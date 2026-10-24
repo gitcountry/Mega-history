@@ -203,12 +203,25 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Single(page.Items);
         }
 
-        // [Constraint] the entry digest alone: same length, root and key, one payload byte changed.
+        private static int IndexOf(byte[] haystack, byte[] needle)
+        {
+            for (int i = 0; i + needle.Length <= haystack.Length; i++)
+            {
+                int j = 0;
+                while (j < needle.Length && haystack[i + j] == needle[j]) j++;
+                if (j == needle.Length) return i;
+            }
+            return -1;
+        }
+
+        // [Constraint] the entry digest alone: same length, root, key and structure; one character of Run changed.
         [Fact]
-        public void EnumerateExecutions_DisclosesEntryWhosePayloadByteChanged_AsDamaged()
+        public void EnumerateExecutions_DisclosesEntryWhoseRunCharacterChanged_AsDamaged()
         {
             byte[] bytes = (byte[])Entry("k1").Bytes.Clone();
-            bytes[bytes.Length - 1] ^= 0x01;
+            int run = IndexOf(bytes, System.Text.Encoding.Unicode.GetBytes("run-k1"));
+            Assert.True(run > 0, "the Run text was not found in the entry");
+            bytes[run] = (byte)'s';
             _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true, new CatalogEntryObservation("k1", CatalogEntryOutcome.Read, bytes)));
             EnumerateResult page = _subject.EnumerateExecutions(First(10), CancellationToken.None);
             Assert.Equal(EnumerateStatus.Partial, page.Status);

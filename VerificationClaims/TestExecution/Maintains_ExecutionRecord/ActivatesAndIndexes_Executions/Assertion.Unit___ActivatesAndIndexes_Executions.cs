@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             for (int i = 0; i < variants.Count; i++) Assert.True(digests.Add(variants[i]), "variant " + i + " did not change the meaning digest");
         }
 
-        private const int PolicyFields = 37;
+        private const int PolicyFields = 39;
 
         // [Constraint] a fully populated policy resolution; field n (0 to PolicyFields - 1) alone takes another value,
         //   -1 changes nothing.
@@ -100,11 +100,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Func<int, int, int> i = (index, value) => n == index ? value + 1 : value;
             Func<int, long, long> l = (index, value) => n == index ? value + 1 : value;
             Func<int, int, TimeSpan> t = (index, ms) => TimeSpan.FromMilliseconds(n == index ? ms + 1 : ms);
-            var obligation = new EvidenceObligation(n == 4 ? EvidenceSourceKind.BrowserFrames : EvidenceSourceKind.FailureVideo, n == 5 ? EvidenceRequirement.Optional : EvidenceRequirement.Required, n == 6 ? (TriggerClass?)null : TriggerClass.ExecutionTimeout);
+            var obligation = new EvidenceObligation(n == 4 ? EvidenceSourceKind.BrowserFrames : EvidenceSourceKind.FailureVideo, n == 5 ? EvidenceRequirement.Optional : EvidenceRequirement.Required, n == 6 ? (TriggerClass?)null : n == 38 ? TriggerClass.ContinuedFailure : TriggerClass.ExecutionTimeout);
             ImmutableArray<EvidenceObligation> obligations = n == 7 ? default(ImmutableArray<EvidenceObligation>) : n == 8 ? ImmutableArray<EvidenceObligation>.Empty : ImmutableArray.Create(obligation);
             CaptureTerms capture = n == 9 ? null : new CaptureTerms(t(10, 250), i(11, 960), i(12, 600), i(13, 80), l(14, 196608), t(15, 10000), t(16, 30000), i(17, 404), i(18, 8), i(19, 4096), l(20, 805306368), l(21, 2097152), t(22, 1000), i(23, 64));
             VideoSpecification video = n == 24 ? null : new VideoSpecification(i(25, 960), i(26, 600), i(27, 4), i(28, 700000), l(29, 100663296), i(30, 60), l(31, 11796480), i(32, 2));
-            AdmissionTerms admission = n == 33 ? null : new AdmissionTerms(i(34, 50), i(35, 90), "scope", t(36, 60000));
+            AdmissionTerms admission = n == 33 ? null : new AdmissionTerms(i(34, 50), i(35, 90), n == 37 ? "scope-2" : "scope", t(36, 60000));
             var terms = n == 3 ? null : new PolicyTerms(n == 0 ? "schema-2" : "schema-1", obligations, capture, video, admission);
             return new FrozenPolicyResolution(n == 1 ? FrozenPolicyKind.Incompatible : FrozenPolicyKind.Resolved, n == 2 ? "settings-digest-2" : "settings-digest-1", terms,
                 n == -2 ? InvalidSettingsReason.Malformed : InvalidSettingsReason.None);

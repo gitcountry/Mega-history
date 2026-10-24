@@ -46,6 +46,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             var pause = new ChangingPause(_clock);
             var cut = new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromMilliseconds(5));
             Task running = Task.Run(() => pause.Pause(cut, CancellationToken.None));
+            Assert.False(running.Wait(200), "the pause returned without the clock moving");
             TimeSpan advanced = AdvanceUntilReturned(running);
             Assert.InRange(advanced, TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(15));
         }
