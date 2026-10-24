@@ -1,0 +1,51 @@
+// ◆ Live control of one execution from activation through release.
+using System.Threading;
+
+namespace Mega.TestExecution.Controls_LiveExecution
+{
+    public interface IRunControl
+    {
+        // [Constraint] ActivateRun [REQ-001, REQ-033, REQ-021, REQ-030, REQ-017]: While the runner names an unreleased
+        //   predecessor, answer PredecessorUnsettled before acquiring or writing anything unless that execution's
+        //   settlement reads Settled; otherwise derive the invocation's stable binding, acquire, stamp and arm the one
+        //   deadline, then resolve policy, activate durably and start capture before any browser effect, the whole
+        //   startup attempt holding the one lifecycle attempt slot so concurrent Activate calls never run a stage
+        //   twice; a retry on the same host keeps the same grant and activation inputs and completes only unfinished
+        //   startup steps, never re-resolving policy, moving the deadline or running a step twice; startup steps run
+        //   only while the run is still starting and before its deadline, and a step that returns after the deadline
+        //   course began never makes the run admitting (it answers Failed with the binding); answer Activated or
+        //   Existing only once startup is complete; an execution another host activated is refused and nothing is
+        //   started; a startup that cannot complete closes this private host, retiring its deadline before releasing,
+        //   with no write after release and no further invocation; the stop contract is held until release.
+        RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
+
+        // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
+        //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal.
+        LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation);
+
+        // [Constraint] ObserveBoundary [REQ-015, REQ-019]: Record a runner, connection or browser observation as a
+        //   fact; an observation alone never ends the run; an observed runner channel loss makes terminal delivery
+        //   Undeliverable, never Delivered.
+        ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation);
+
+        // [Constraint] EndRun [REQ-001, REQ-042]: Elect the terminal from the normal end and report it with release
+        //   still owed; before startup completed, never elect one of its own (never Succeeded): report the terminal the
+        //   deadline course established, Owed until it is durable, or Refused for an abandoned startup; a terminal
+        //   report alone never releases the next test.
+        EndAnswer End(EndRequest request, CancellationToken cancellation);
+
+        // [Constraint] AwaitRelease [REQ-017, REQ-034]: Treat this request after the terminal report as its delivery,
+        //   run the ending course and answer Released only once the handoff is bound and authority released; for a
+        //   startup abandoned with nothing durable, Released once authority is released (nothing to settle); for one
+        //   abandoned with a possibly durable execution of another tenure or a fenced grant, Refused, so the runner
+        //   gate stays closed.
+        ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
+
+        // [Constraint] RetireRunControl [REQ-034]: Answer whether this host's live control may end with its process:
+        //   Retired only when it owns nothing more (Released, or nothing was ever acquired) and both of its Workers are
+        //   retired and joined within the cut; otherwise Owed within the cut, never waiting longer; it elects no
+        //   terminal, records no delivery, starts no attempt and never says the runner gate may open: host retirement
+        //   is not release of the next test.
+        RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation);
+    }
+}

@@ -1,0 +1,110 @@
+// ◆ Owns one execution's capture from start to retirement: standing, every protection's end and the closing order;
+//   reads the frozen terms from the activation.
+using System;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence;
+
+namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
+{
+    // [Constraint] Owns: the capture phase, the single owner's decision to end each protection, owed window deliveries
+    //   and the order.
+    // [Constraint] Excludes: computing windows (Calculates_FailureWindows), storing frames (ProtectedFrameBuffer),
+    //   talking to Maintains_EvidenceInventory (Submits_CapturedEvidence).
+    // [Constraint] Protocol: StartCapture: read the frozen activation (exact execution, CaptureTerms, obligations);
+    //   derive the producer identity, never allocated: (execution id, "capture", BrowserFrames, generation = the live
+    //   grant's epoch), one producer for frames, stills and samples; IEvidenceSubmission.Begin(producer,
+    //   MaxOwedRecords, the series' requirement, grant, cadence, the frozen PolicyTerms.Video when a FailureVideo
+    //   obligation exists, else none), which needs no registration; Register the producer within the cut; the resource
+    //   series always (O75). Media only when requested: when the frozen terms hold a frame-consuming obligation
+    //   (FailureVideo or VerificationStills), ProtectedFrameBuffer.Begin(execution, terms, live grant) and
+    //   StartFrames(sink); otherwise neither runs, no protection is ever opened and no media gap is recorded (nothing
+    //   was requested). Raw full-run frames are not a supported retained source. Each established step is recorded
+    //   (CaptureStartSteps). A step that fails or is not established within the cut (an unreadable activation, a
+    //   Register answered Unavailable, Uncertain or late, a frame or series start failure) stays owed and StartCapture
+    //   answers Degraded: evidence never holds or fails startup. An owed registration is retried first at each later
+    //   submission and at Flush with the same identity (Existing if it had landed); nothing is submitted for the
+    //   producer until it is established, so no acceptance is claimed, and records that cannot wait become owed or gaps
+    //   within their bounds. A retried StartCapture continues the owed steps. Only a stale grant (StaleAuthority) or
+    //   another grant while Starting or Started (Refused) is an authority answer. A frozen resolution that is not
+    //   Resolved has no terms: no producer, frame stream or series starts and no cadence or bound is invented, so the
+    //   O75 series cannot start either; StartCapture answers Degraded("policy") for every such kind; boundaries answer
+    //   Released and RetireCapture answers Retired with nothing owed, so automation never waits. The missing series is
+    //   the seal's Required SourceNeverStarted gap, never a silent exemption.
+    // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary; false answers Released with no
+    //   effect. On every exit after admission, a finally returns any protection claim before ExitBoundary, after the
+    //   call's actual work returns, including an A32 store tail. The cut remains the original cut; a timer answer alone
+    //   never drops ownership. Owed start steps retried inside this call are covered by the same reservation. No
+    //   external call is under the gate.
+    // [Constraint] Protocol: per admitted CommandRef: Start protects any still/video use that can apply, at their
+    //   strongest frozen buffering priority. No use => no protection. OverBound records that use's CaptureMissing gap;
+    //   Required may displace Optional protections, which are already Abandoned and owe gaps, never Required ones.
+    //   Protected bytes are not evicted. At an ending boundary, take the open protection once and Hold one
+    //   PendingBoundary: the original CommandRef/Observed, frames.ReadAdmitted(binding), applicable still obligation
+    //   and exact decided FrameWindow/trigger/video obligation. Verification stills apply only to
+    //   EndSucceeded/EndFailed verification lines and their frozen class/per-run terms. A failed line's window comes
+    //   from FailureWindowBounds.OnEnd once, never a later image or retry. NotPerformed has no use.
+    // [Constraint] Protocol: claim one pending protection before driving it; no gate spans a collaborator. First Still,
+    //   then Window, then End; this ordering is per protection, not a global queue. ReadStill uses its frozen
+    //   Observed/admitted mark. Read or PartiallyMissing with a selected nearest-before frame (Held is valid):
+    //   SubmitStill of that exact immutable frame and selected obligation. Done settles; Owed/Expired transferred the
+    //   bytes/identity to PendingSubmissions. Refused transfers nothing: record the stable CandidateRefused gap for
+    //   this still use. StaleAuthority sends nothing and takes the existing authority exit. Only an established empty
+    //   read records CaptureMissing. Pending, Unavailable, Expired or Cancelled before selection keeps Still pending,
+    //   never establishes absence or releases/narrows protection. A gap transferred to submission settles that use even
+    //   if its record answer is unknown; its owner retries/finalizes it. Only after Still settles: NarrowToWindow with
+    //   the same decided window/mark, then SubmitWindow with the same trigger and class. Established selects
+    //   Transferred; Refused selects Abandoned plus CandidateRefused; NotSubmitted selects Abandoned plus Degraded.
+    //   Owed preserves Window for exact retry. No window selects Released. Only the claim holder calls End, once at End
+    //   after all uses settle. A later boundary re-drives pending courses within its own cut; it never re-selects the
+    //   original time, obligation, window or admission mark. Pending requests consume the existing
+    //   MaxWindows/protected-byte budget; immutable still/gap records, once transferred, consume MaxOwedRecords at
+    //   submission.
+    // [Constraint] Protocol: RetireCapture holds the execution lifecycle's exclusive attempt slot; it first latches
+    //   Retiring and the exact terminal cutoff, atomically closing TryEnterBoundary. Later boundary calls answer
+    //   Released with no effect; pending Start cannot publish/restart a source. Answer CutoffLatched=true on EVERY
+    //   subsequent answer, whatever its Status (including Expired/Cancelled). Request CadenceSamplingLoop.Stop and
+    //   RetireFrames(cutoff) in the same attempt even if one is Owed. Both stops precede waiting for their joins or for
+    //   admitted boundary calls: a held call may require provider shutdown to return. Neither stop does new storage
+    //   work on this thread before requesting the other. ExecutionLifecycle issues browser/provider retirement whenever
+    //   CutoffLatched, regardless of Status. Observe both actual source joins and CaptureStanding.BoundariesActing ==
+    //   0. While any admitted boundary still acts, Owed(CaptureCalls): no Flush, producer fence, unresolved End or
+    //   Finish, even when that call holds no claim yet. Once all three joins are established, boundary admission stays
+    //   closed and the lifecycle slot excludes another Start/Retire driver. Decide EVERY remaining Open protection with
+    //   the original terminal basis/class/window rule, including an Open or Pending standing left by a pre-latch call
+    //   finishing after the latch. No trailing footage. Then re-drive each pending course, Still before Window; all
+    //   admitted JPEG marks are now processed. Every exit releases its claim, retaining the immutable stage for a fresh
+    //   bounded attempt; no gate spans a collaborator. Final Unavailable records Degraded(temporary-read-unavailable)
+    //   for that still's requirement, never claims no frame. Final Expired/Cancelled answers that attempt and preserves
+    //   the pending use for a fresh bounded retirement attempt; it never waits for evidence recovery. An acting
+    //   temporary native read keeps its actual tail/join owed. Then Flush. Merge final Provider/Ingress
+    //   Ordinary/Ingress Cutoff FrameRetireAnswer.Losses and protection.Losses (TemporaryStorage) into at most four
+    //   final Optional Degraded BrowserFrames gaps, one per fixed stage/group, no raw full-run retention. Their stable
+    //   GapIds use EvidenceGap's one full-producer frame-loss convention. Complete source envelopes use Gap.From/To;
+    //   otherwise SourceKnown=false with actual receipt brackets and partial known extent disclosed in bounded
+    //   diagnostics. Counts, count/extent completeness, reason bits and omitted-stage bytes are rendered in fixed
+    //   bounded form; no growing text. These final summaries carry no claim of exact holes. Inventory's assessment
+    //   derives applicable Required/Optional window coverage from the already durable jobs; capture retains no
+    //   historical window list or per-frame loss ledger. RetireProducer with identical final gaps also when
+    //   registration was never confirmed; unknown/late reply leaves Owed(Producer), never mutates a sent gap. Only
+    //   after its fence: end only remaining claimed Window-owed protections Unresolved, then Finish. Retired only after
+    //   all joins/fence/temporary operations settled; FailedDeferred files remain later-writer cleanup. A
+    //   no-terms/no-media run follows the existing honest gap/no-source rules and invents no frame loss or new
+    //   obligation.
+    // [Constraint] Protocol: process loss: protections end with the host and its pending native I/O ends with the
+    //   process. Accepted frames and jobs are durable. A later writer retires the surviving producer (ProducerLost) and
+    //   removes this execution's temporary directory under its Recovery grant (ITemporaryFrameCleanup).
+
+    internal sealed class CaptureLifecycle : ICaptureControl
+    {
+        internal CaptureLifecycle(IFrameProtection protection, IFrameSink sink, IWindowFrames windowFrames, IWindowRules windows, IEvidenceSubmission submission, ISeriesControl series, IFrameStreamControl frames, IInvocationRead invocations, IAuthorityRead authority, string sampleRoot, TimeProvider time) { throw new NotImplementedException(); }
+        public CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+    }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

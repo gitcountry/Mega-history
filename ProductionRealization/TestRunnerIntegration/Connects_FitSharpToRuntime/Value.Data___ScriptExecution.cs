@@ -1,0 +1,146 @@
+// ◆ Fixture and server requests and answers. Each TimeSpan here is a configured duration of a fixture-side (or host
+//   retirement) operation that begins at this box's entry, which stamps it once; it is never a remaining span of
+//   another operation's MonotonicCut.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+
+namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
+{
+    // [Constraint] immutable per-launch input acquired once by the FitSharp Entry. Private bootstrap data, never
+    //   evidence, a command result, log or public StartRuntimeAnswer. The host receives only the matching digest, not
+    //   the credential.
+    // [Constraint] the private live host's one logical launch-argument vector, owned here for producer
+    //   (PrivateHostLaunch) and consumer (LiveRuntimeEntry): exactly ArgumentCount positional values:
+    //   [ArgumentEndpoint] this Endpoint; [ArgumentRunnerPid] the launching runner's actual PID and
+    //   [ArgumentRunnerStartUtcTicks] its actual start time as UTC ticks, both invariant decimal integers
+    //   (ToString/Parse with CultureInfo.InvariantCulture, no sign or grouping for these non-negative values);
+    //   [ArgumentAuthenticationDigest] this AuthenticationDigest. The Credential is never an argument. A missing, extra
+    //   or malformed value is a visible startup refusal, never a guessed identity.
+    public sealed class LaunchBootstrap
+    {
+        public const int ArgumentEndpoint = 0;
+        public const int ArgumentRunnerPid = 1;
+        public const int ArgumentRunnerStartUtcTicks = 2;
+        public const int ArgumentAuthenticationDigest = 3;
+        public const int ArgumentCount = 4;
+        public LaunchBootstrap(string endpoint, string credential, string authenticationDigest) { Endpoint = endpoint; Credential = credential; AuthenticationDigest = authenticationDigest; }
+        public string Endpoint { get; }
+        public string Credential { get; }
+        // [Constraint] matching digest computed once at the Entry along with this launch's credential, not an ambient
+        //   lookup.
+        public string AuthenticationDigest { get; }
+    }
+
+    public sealed class ChannelBinding
+    {
+        public ChannelBinding(LaunchBootstrap bootstrap, ProcessRef host) { Bootstrap = bootstrap; Host = host; }
+        public LaunchBootstrap Bootstrap { get; }
+        public ProcessRef Host { get; }
+    }
+
+    public enum ChannelConnectAnswer { Connected, Refused, Unavailable, Expired, Cancelled }
+
+    public sealed class StartRuntimeRequest
+    {
+        public StartRuntimeRequest(string scriptIdentity, TimeSpan budget, LaunchBootstrap bootstrap) { Bootstrap = bootstrap; ScriptIdentity = scriptIdentity; Budget = budget; }
+        public LaunchBootstrap Bootstrap { get; }
+        public string ScriptIdentity { get; }
+        public TimeSpan Budget { get; }
+    }
+
+    public enum StartRuntimeStatus { Started, Failed, Expired, Cancelled }
+
+    public sealed class StartRuntimeAnswer
+    {
+        public StartRuntimeAnswer(StartRuntimeStatus status, ProcessRef host) { Status = status; Host = host; }
+        public StartRuntimeStatus Status { get; }
+        public ProcessRef Host { get; }
+    }
+
+    public sealed class ScriptActivateRequest
+    {
+        public ScriptActivateRequest(string invocationId, ExternalReferences externalReferences, string durationOverride, string softMaximumOverride, TimeSpan budget, TimeSpan releaseBudget)
+        { InvocationId = invocationId; ExternalReferences = externalReferences; DurationOverride = durationOverride; SoftMaximumOverride = softMaximumOverride; Budget = budget; ReleaseBudget = releaseBudget; }
+        public string InvocationId { get; }
+        public ExternalReferences ExternalReferences { get; }
+        public string DurationOverride { get; }
+        public string SoftMaximumOverride { get; }
+        public TimeSpan Budget { get; }
+        // [Constraint] the configured duration of the startup-failure delivery exit (End, then AwaitRelease), a
+        //   separate operation stamped when that exit begins; it is the same release bound EndExecution uses.
+        public TimeSpan ReleaseBudget { get; }
+    }
+
+    public enum ScriptActivateStatus { Activated, PredecessorUnsettled, Refused, Failed, Disconnected, Expired, Cancelled }
+
+    public sealed class ScriptActivateAnswer
+    {
+        public ScriptActivateAnswer(ScriptActivateStatus status, string executionId, string message) { Status = status; ExecutionId = executionId; Message = message; }
+        public ScriptActivateStatus Status { get; }
+        public string ExecutionId { get; }
+        public string Message { get; }
+    }
+
+    public sealed class ScriptRowRequest
+    {
+        public ScriptRowRequest(int row, ImmutableArray<string> cells, string group, string page, TimeSpan budget) { Row = row; Cells = cells; Group = group; Page = page; Budget = budget; }
+        public int Row { get; }
+        public ImmutableArray<string> Cells { get; }
+        public string Group { get; }
+        public string Page { get; }
+        public TimeSpan Budget { get; }
+    }
+
+    public sealed class ScriptRowAnswer
+    {
+        public ScriptRowAnswer(bool passed, bool continueScript, string message) { Passed = passed; ContinueScript = continueScript; Message = message; }
+        public bool Passed { get; }
+        public bool ContinueScript { get; }
+        public string Message { get; }
+    }
+
+    public sealed class ScriptEndRequest
+    {
+        public ScriptEndRequest(TimeSpan budget) { Budget = budget; }
+        public TimeSpan Budget { get; }
+    }
+
+    public enum ScriptEndStatus { Released, ReleaseOwed, RuntimeGone, Expired, Cancelled }
+
+    public sealed class ScriptEndAnswer
+    {
+        public ScriptEndAnswer(ScriptEndStatus status, TerminalOutcome outcome, bool outcomeKnown, string message) { Status = status; Outcome = outcome; OutcomeKnown = outcomeKnown; Message = message; }
+        public ScriptEndStatus Status { get; }
+        public TerminalOutcome Outcome { get; }
+        public bool OutcomeKnown { get; }
+        public string Message { get; }
+    }
+
+    public sealed class ScriptRetireRequest
+    {
+        public ScriptRetireRequest(TimeSpan budget) { Budget = budget; }
+        public TimeSpan Budget { get; }
+    }
+
+    public enum ScriptRetireAnswer { Retired, Owed }
+
+    public sealed class ServeRequest
+    {
+        public ServeRequest(ProcessRef expectedPeer, string authenticationDigest) { ExpectedPeer = expectedPeer; AuthenticationDigest = authenticationDigest; }
+        public ProcessRef ExpectedPeer { get; }
+        public string AuthenticationDigest { get; }
+    }
+
+    public enum ServeAnswer { Serving, Refused, Unavailable }
+
+    public sealed class ServeRetireRequest
+    {
+        public ServeRetireRequest(TimeSpan budget) { Budget = budget; }
+        public TimeSpan Budget { get; }
+    }
+
+    public enum ServeRetireAnswer { Retired, Owed }
+}

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.Tests.TestExecution.Controls_LiveExecution</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

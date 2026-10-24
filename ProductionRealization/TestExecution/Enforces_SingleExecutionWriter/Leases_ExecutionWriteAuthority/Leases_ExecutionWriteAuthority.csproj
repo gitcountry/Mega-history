@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\Enforces_SingleExecutionWriter.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

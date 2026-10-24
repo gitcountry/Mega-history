@@ -1,0 +1,203 @@
+// ◆ Activation, line, observation, end and release requests and answers.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+
+namespace Mega.TestExecution.Controls_LiveExecution
+{
+    public sealed class RunActivationRequest
+    {
+        public RunActivationRequest(string invocationId, ExternalReferences externalReferences, bool durationOverridden, TimeSpan duration, bool softMaximumOverridden, int softMaximum, ProcessRef runner, RunnerPredecessor predecessor, MonotonicCut cut)
+        { InvocationId = invocationId; ExternalReferences = externalReferences; DurationOverridden = durationOverridden; Duration = duration; SoftMaximumOverridden = softMaximumOverridden; SoftMaximum = softMaximum; Runner = runner; Predecessor = predecessor; Cut = cut; }
+        public string InvocationId { get; }
+        public ExternalReferences ExternalReferences { get; }
+        public bool DurationOverridden { get; }
+        public TimeSpan Duration { get; }
+        public bool SoftMaximumOverridden { get; }
+        public int SoftMaximum { get; }
+        public ProcessRef Runner { get; }
+        public RunnerPredecessor Predecessor { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum PredecessorStanding { None, Unreleased }
+
+    // [Constraint] The runner's next-test gate as the fixture side holds it: Unreleased names the earlier execution of
+    //   this runner whose release was never confirmed to the runner.
+    public sealed class RunnerPredecessor
+    {
+        public RunnerPredecessor(PredecessorStanding standing, string invocationId, ExecutionBinding execution, string reportedTerminalIdentity, ProcessRef host) { Host = host; Standing = standing; InvocationId = invocationId; Execution = execution; ReportedTerminalIdentity = reportedTerminalIdentity; }
+        public PredecessorStanding Standing { get; }
+        // [Constraint] the exact runtime host the fixture launched for the predecessor; the NeverActivated settlement
+        //   observes it.
+        public ProcessRef Host { get; }
+        // [Constraint] the earlier invocation, always known to the fixture; Execution is null when no runtime answer
+        //   ever named its binding (the channel failed first). The runtime then derives it with BindInvocation, so an
+        //   unknown activation is still checked, never assumed absent.
+        public string InvocationId { get; }
+        public ExecutionBinding Execution { get; }
+        // [Constraint] The terminal End reported to the runner, if it did; empty when the runtime vanished first.
+        public string ReportedTerminalIdentity { get; }
+    }
+
+    // [Constraint] Activated and Existing both mean startup is complete (activation durable, deadline armed, capture
+    //   started): Existing answers a retry of a startup this host already completed or has just completed. Uncertain,
+    //   Unavailable and Expired leave startup incomplete and say nothing about durability; the same request retried
+    //   resumes it. Evidence faults never cause any of these: capture degradation still completes startup. Refused and
+    //   Failed close this private host: it serves no further invocation. Failed with a binding means the execution may
+    //   be durable: the fixture follows its bounded startup-failure delivery exit (End, then AwaitRelease) and
+    //   otherwise keeps it as the unreleased predecessor. A step that returned after the deadline course began answers
+    //   Failed, never Activated.
+    public enum RunActivationStatus { Activated, Existing, PredecessorUnsettled, Refused, Failed, Uncertain, Unavailable, Expired, Cancelled }
+
+    public sealed class RunActivationAnswer
+    {
+        public RunActivationAnswer(RunActivationStatus status, ExecutionBinding binding, FrozenPolicyKind policy, RefusalExplanation refusal) { Status = status; Binding = binding; Policy = policy; Refusal = refusal; }
+        public RunActivationStatus Status { get; }
+        public ExecutionBinding Binding { get; }
+        public FrozenPolicyKind Policy { get; }
+        public RefusalExplanation Refusal { get; }
+    }
+
+    public sealed class AuthoredLine
+    {
+        public AuthoredLine(string authoredId, int row, string command, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey)
+        { AuthoredId = authoredId; Row = row; Command = command; Target = target; ProtectedValue = protectedValue; ExpectedValues = expectedValues; Group = group; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; }
+        public string AuthoredId { get; }
+        public int Row { get; }
+        public string Command { get; }
+        public string Target { get; }
+        public string ProtectedValue { get; }
+        public ImmutableArray<string> ExpectedValues { get; }
+        public string Group { get; }
+        public string Page { get; }
+        public ImmutableArray<string> OriginalFields { get; }
+        public string CollectionRowKey { get; }
+    }
+
+    public sealed class ExecuteRequest
+    {
+        // [Constraint] No bound here: ExecutionLifecycle takes the arrival timestamp when the line arrives, and
+        //   Executes_AuthoredLines stamps the line's one cut from it and its own budget snapshot (REQ-021); the
+        //   execution deadline bounds it independently.
+        public ExecuteRequest(ExecutionBinding binding, string requestId, AuthoredLine line) { Binding = binding; RequestId = requestId; Line = line; }
+        public ExecutionBinding Binding { get; }
+        public string RequestId { get; }
+        public AuthoredLine Line { get; }
+    }
+
+    public enum LineStatus { Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled }
+
+    public sealed class LineAnswer
+    {
+        public LineAnswer(LineStatus status, string message, ContinuationKind continuation, TerminalSnapshot terminal, TerminalPersistence persistence) { Status = status; Message = message; Continuation = continuation; Terminal = terminal; Persistence = persistence; }
+        public LineStatus Status { get; }
+        public string Message { get; }
+        public ContinuationKind Continuation { get; }
+        // [Constraint] present only when Persistence is Durable; a deadline answer may come before the terminal is
+        //   saved.
+        public TerminalSnapshot Terminal { get; }
+        public TerminalPersistence Persistence { get; }
+    }
+
+    public sealed class BoundaryObservationRequest
+    {
+        public BoundaryObservationRequest(string invocationId, ExecutionBinding binding, BoundaryKind boundary, BoundaryObservationKind observation, ProcessRef participant, ObservationTime observed)
+        { InvocationId = invocationId; Binding = binding; Boundary = boundary; Observation = observation; Participant = participant; Observed = observed; }
+        // [Constraint] the invocation the server relayed an Activate frame for, known before any reply named a binding;
+        //   Binding is null until a reply named it. The controller matches either against its one held startup and
+        //   ignores an observation for anything else; with no startup held, a runner loss only means nothing more will
+        //   arrive.
+        public string InvocationId { get; }
+        public ExecutionBinding Binding { get; }
+        public BoundaryKind Boundary { get; }
+        public BoundaryObservationKind Observation { get; }
+        public ProcessRef Participant { get; }
+        public ObservationTime Observed { get; }
+    }
+
+    public enum ObservationAnswer { Recorded, Owed, Ignored }
+
+    public sealed class EndRequest
+    {
+        public EndRequest(ExecutionBinding binding, string requestId, MonotonicCut cut) { Binding = binding; RequestId = requestId; Cut = cut; }
+        public ExecutionBinding Binding { get; }
+        public string RequestId { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum EndStatus { TerminalReported, Owed, Refused, Expired, Cancelled }
+
+    public sealed class EndAnswer
+    {
+        // [Constraint] ReleaseOwed is always true here: the next test waits for AwaitRelease.
+        public EndAnswer(EndStatus status, TerminalSnapshot terminal, bool releaseOwed) { Status = status; Terminal = terminal; ReleaseOwed = releaseOwed; }
+        public EndStatus Status { get; }
+        public TerminalSnapshot Terminal { get; }
+        public bool ReleaseOwed { get; }
+    }
+
+    public sealed class AwaitReleaseRequest
+    {
+        public AwaitReleaseRequest(ExecutionBinding binding, string terminalIdentity, MonotonicCut cut) { Binding = binding; TerminalIdentity = terminalIdentity; Cut = cut; }
+        public ExecutionBinding Binding { get; }
+        public string TerminalIdentity { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum ReleaseStatus { Released, Owed, Refused, Expired, Cancelled }
+    public enum ReleaseBlocker { CaptureOwed, BrowserOwed, CleanupNotObserved, WritersOwed, HandoffOwed, AuthorityOwed }
+
+    public sealed class ReleaseAnswer
+    {
+        public ReleaseAnswer(ReleaseStatus status, ImmutableArray<ReleaseBlocker> blockers) { Status = status; Blockers = blockers; }
+        public ReleaseStatus Status { get; }
+        public ImmutableArray<ReleaseBlocker> Blockers { get; }
+    }
+
+    public sealed class ScriptStopRequest
+    {
+        public ScriptStopRequest(ExecutionBinding binding, string requestId, TimeoutNotice notice) { Binding = binding; RequestId = requestId; Notice = notice; }
+        public ExecutionBinding Binding { get; }
+        public string RequestId { get; }
+        public TimeoutNotice Notice { get; }
+    }
+
+    public enum TerminalPersistence { NotApplicable, Unconfirmed, Durable }
+    public enum StopStanding { Requested, Observed, Failed, Unknown }
+
+    // [Constraint] what the deadline path can say without storage: the lapse, the intervention so far, and whether the
+    //   Failed terminal is already durable. Missing durability is stated, never read as success.
+    public sealed class TimeoutNotice
+    {
+        public TimeoutNotice(ObservationTime lapsed, StopStanding stop, TerminalPersistence persistence, TerminalSnapshot terminal) { Lapsed = lapsed; Stop = stop; Persistence = persistence; Terminal = terminal; }
+        public ObservationTime Lapsed { get; }
+        public StopStanding Stop { get; }
+        public TerminalPersistence Persistence { get; }
+        public TerminalSnapshot Terminal { get; }
+    }
+
+    public enum ScriptStopAnswer { Enqueued, NoOutstanding, ChannelGone }
+    public sealed class RunRetireRequest
+    {
+        public RunRetireRequest(MonotonicCut cut) { Cut = cut; }
+        public MonotonicCut Cut { get; }
+    }
+
+    // [Constraint] Retired: this host's live control owns nothing more (Released, or nothing was ever acquired) and its
+    //   Workers are retired and joined, so the entry may let the process exit. It is not a release of the runner gate
+    //   and asserts nothing about the execution's settlement. Owed: something is still owned (a held startup, an ending
+    //   or abandonment, a Release owed, a Worker still unwinding); the entry asks again.
+    public enum RunRetireStatus { Retired, Owed, Cancelled }
+
+    public sealed class RunRetireAnswer
+    {
+        public RunRetireAnswer(RunRetireStatus status) { Status = status; }
+        public RunRetireStatus Status { get; }
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Controls_LiveExecution\Controls_LiveExecution.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\Connects_FitSharpToRuntime.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

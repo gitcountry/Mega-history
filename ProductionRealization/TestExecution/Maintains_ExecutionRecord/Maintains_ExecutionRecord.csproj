@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.TestExecution.Maintains_ExecutionRecord</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Surface.Offered___*.cs" />
+    <Compile Include="Value.Data___*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

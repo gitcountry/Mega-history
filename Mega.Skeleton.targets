@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared build settings for every skeleton project under ProductionRealization and VerificationClaims. A project declares only its assembly name, its sources (by folder) and
+     the projects it uses; everything else, the boundary guard included, comes from here. An isolated declaration/rehearsal build, not adopted product packaging.
+     SDK route (round 97): the pinned .NET SDK (global.json, 10.0.302) evaluates every project through explicit standard Sdk.props and
+     Sdk.targets imports below, after the output roots are set, so the project files keep their declarations and restore/intermediate
+     files go to the fresh out folder. Framework 4.7.2 reference assemblies come from the installed targeting pack, never a package. -->
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MegaDeclarationsRoot>$(MSBuildThisFileDirectory)</MegaDeclarationsRoot>
+    <MegaSourceRoot>$(MSBuildThisFileDirectory)ProductionRealization\</MegaSourceRoot>
+    <!-- Test arrangements live beside src, one project per arrangement folder (grammar-v1); the guard derives each identity from it. -->
+    <MegaTestRoot>$(MSBuildThisFileDirectory)VerificationClaims\</MegaTestRoot>
+    <MegaIsTest>$(MSBuildProjectFullPath.StartsWith($(MegaTestRoot)))</MegaIsTest>
+    <!-- Every build writes one fresh output folder (build.ps1 passes MegaOut); nothing is cleaned recursively. -->
+    <MegaOut Condition="'$(MegaOut)' == ''">$(MSBuildThisFileDirectory)out\</MegaOut>
+    <MegaGuard>$(MegaOut)ArchitectureChecks\Mega.ArchitectureChecks.dll</MegaGuard>
+    <MegaManifestDirectory>$(MegaOut)manifest\</MegaManifestDirectory>
+    <MegaRelativeDirectory>$([MSBuild]::MakeRelative($(MegaSourceRoot), $(MSBuildProjectDirectory)))</MegaRelativeDirectory>
+    <!-- A unit project sits at <Domain>\<Box>\<Unit>; it alone grants friendship, to its own unit test assembly (the guard re-checks both). -->
+    <MegaIsUnit>$([System.Text.RegularExpressions.Regex]::IsMatch($(MegaRelativeDirectory), '^[^\\_]+\\[^\\_]+_[^\\_]+\\[^\\_]+_[^\\_]+\\?$'))</MegaIsUnit>
+    <MegaIsUnit Condition="'$(MegaIsTest)' == 'true'">false</MegaIsUnit>
+
+    <TargetFramework>net472</TargetFramework>
+    <!-- The installed .NET Framework 4.7.2 targeting pack is the reference set (its path is the guard's corlib trust anchor); the
+         reference-assembly package is not in the local cache and is never substituted silently. -->
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Project references stay the dependency truth: no SDK-implicit framework assemblies (System.Data, System.Xml, ...) beyond the
+         explicit System and System.Core below, and no transitive project references a project file did not declare. -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <LangVersion>7.3</LangVersion>
+    <OutputType Condition="'$(OutputType)' == ''">Library</OutputType>
+    <RootNamespace>$(AssemblyName)</RootNamespace>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <WarningLevel>4</WarningLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>CS1591</NoWarn>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <ProduceReferenceAssembly>true</ProduceReferenceAssembly>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateMSBuildEditorConfigFile>true</GenerateMSBuildEditorConfigFile>
+    <!-- Project file names are folder names (unique, short): full assembly names here would exceed MSBuild's 260-character paths. -->
+    <BaseIntermediateOutputPath>$(MegaOut)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
+    <!-- One output folder per project (round 97): no two projects write the same file. A test folder receives copies of what it runs. -->
+    <OutputPath>$(MegaOut)bin\$(MSBuildProjectName)\</OutputPath>
+    <RestoreSources>$(USERPROFILE)\.nuget\packages</RestoreSources>
+    <RestorePackagesPath>$(USERPROFILE)\.nuget\packages</RestorePackagesPath>
+    <NuGetAudit>false</NuGetAudit>
+    <!-- The compiler's own error log (SARIF 2.1) records every diagnostic, including any a source SuppressMessage hid. -->
+    <MegaErrorLog>$(BaseIntermediateOutputPath)$(MSBuildProjectName).sarif</MegaErrorLog>
+    <ErrorLog>$(MegaErrorLog),version=2.1</ErrorLog>
+    <MegaImmutableReference>$(USERPROFILE)\.nuget\packages\system.collections.immutable\1.5.0\lib\portable-net45+win8+wp8+wpa81\System.Collections.Immutable.dll</MegaImmutableReference>
+    <MegaImmutableSha256>85A0B2D005E91A4CBCCD7882369C30465B05520645619B072C2980DD728CAA8F</MegaImmutableSha256>
+    <MegaTimeProviderReference>$(USERPROFILE)\.nuget\packages\microsoft.bcl.timeprovider\9.0.20\lib\net462\Microsoft.Bcl.TimeProvider.dll</MegaTimeProviderReference>
+    <MegaTimeProviderSha256>EC28C1C9AFA752E4C6546A1C255044C8055C07A6A2F763893CD8703EB87F5096</MegaTimeProviderSha256>
+    <MegaAsyncInterfacesReference>$(USERPROFILE)\.nuget\packages\microsoft.bcl.asyncinterfaces\9.0.20\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</MegaAsyncInterfacesReference>
+    <MegaAsyncInterfacesSha256>0261B25120395A3BB03CDE3003FCB7C1645CA4854E47ABB0BE2B717C1DAEBABD</MegaAsyncInterfacesSha256>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Analyzer Include="$(MegaGuard)" />
+    <CompilerVisibleProperty Include="MegaSourceRoot" />
+    <CompilerVisibleProperty Include="MegaTestRoot" />
+  </ItemGroup>
+  <!-- Rehearsal 87 (P1): test projects receive these same pinned packages through restore instead (one binding per assembly). -->
+  <ItemGroup Condition="'$(MegaIsTest)' != 'true'">
+    <Reference Include="Microsoft.Bcl.TimeProvider">
+      <HintPath>$(MegaTimeProviderReference)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- TimeProvider 9.0.20's declared dependency (its nuspec): ITimer is IAsyncDisposable, so any timer use needs it to compile.
+         The same cached package version, compile reference only (closure 64); runtime loading is owed like TimeProvider's. -->
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces">
+      <HintPath>$(MegaAsyncInterfacesReference)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). Compile reference only: package 1.5.0, the asset
+         NuGet selects for .NET Framework 4.5+, pinned by file hash below. Production package/runtime loading is still owed. -->
+    <Reference Include="System.Collections.Immutable">
+      <HintPath>$(MegaImmutableReference)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Rehearsal 87 profile P1 (scratch only): test arrangements execute, so their runtime comes from pinned PackageReferences restored
+       from the existing global package folder as the only source (no network, no install). NuGet's normal closure decides the runtime
+       set; the declaration's compile-only xUnit HintPaths are replaced by the same packages for test projects. Production projects keep
+       their compile-only, Private=false profile above. -->
+  <PropertyGroup Condition="'$(MegaIsTest)' == 'true'">
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- A normal owned .config prevents the SDK testhost's unrelated global redirects from deciding this assembly's runtime.
+         Preserve an explicit AppConfig or ordinary local App.config; normal generated binding redirects remain enabled below.
+         The empty default contains no dependency/version map and applies only to test projects. -->
+    <AppConfig Condition="'$(AppConfig)' == '' and Exists('$(MSBuildProjectDirectory)\App.config')">$(MSBuildProjectDirectory)\App.config</AppConfig>
+    <AppConfig Condition="'$(AppConfig)' == ''">$(MegaDeclarationsRoot)BuildVerification\Test.App.config</AppConfig>
+    <!-- P5: a test assembly is the executable entry of its own run, so it gets the normal generated binding redirects (its output .config);
+         without them FakeTimeProvider (built against Bcl.TimeProvider 8.0.0) cannot load beside the pinned 9.0.0.20, and xUnit skips the
+         whole assembly (r1). -->
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MegaIsTest)' == 'true'">
+    <PackageReference Include="xunit.extensibility.execution" Version="2.9.2" />
+    <PackageReference Include="xunit.assert" Version="2.9.2" />
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="9.0.20" />
+    <PackageReference Include="System.Collections.Immutable" Version="1.5.0" />
+  </ItemGroup>
+  <!-- Facility-specific dependencies belong to their owning project; normal NuGet assets flow through ProjectReference. -->
+
+  <ItemDefinitionGroup Condition="'$(MegaIsTest)' != 'true'">
+    <ProjectReference>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+  <!-- A test assembly runs from its own output folder, so it copies the producer outputs it references; build.ps1 requires every such
+       copy to be byte-identical to its producer's fresh output. -->
+  <ItemDefinitionGroup Condition="'$(MegaIsTest)' == 'true'">
+    <ProjectReference>
+      <Private>true</Private>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Fail closed: no skeleton project compiles unless the guard is supplied and will run. It runs after the host's own
+       _ComputeSkipAnalyzers, so it reads the evaluated _SkipAnalyzers that Csc receives (RunAnalyzers, RunAnalyzersDuringBuild).
+       The guard's rules are NotConfigurable, so NoWarn, severities and suppressions cannot turn them off; a crashed guard reports
+       AD0001, which must stay an error. -->
+  <Target Name="MegaRequireGuard" AfterTargets="_ComputeSkipAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_MegaGuardSupplied Include="@(Analyzer)" Condition="'%(FullPath)' == '$([System.IO.Path]::GetFullPath($(MegaGuard)))'" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(MegaGuard)')" Text="Boundary guard missing at $(MegaGuard); build it first (build.ps1 does)." />
+    <Error Condition="!$(MSBuildProjectFullPath.StartsWith($(MegaSourceRoot))) and '$(MegaIsTest)' != 'true'" Text="$(MSBuildProjectFullPath) is not under the skeleton source root $(MegaSourceRoot) or the test root $(MegaTestRoot)." />
+    <Error Condition="'$(_SkipAnalyzers)' == 'true'" Text="Analyzers are skipped for $(MSBuildProjectName) (RunAnalyzers or RunAnalyzersDuringBuild); the boundary guard must run in every skeleton compilation." />
+    <Error Condition="'@(Analyzer->Count())' != '1' or '@(_MegaGuardSupplied->Count())' != '1'" Text="The evaluated analyzer set must be exactly the reviewed guard for $(MSBuildProjectName); additional analyzers or generators require explicit adoption." />
+    <Error Condition="'$(TreatWarningsAsErrors)' != 'true'" Text="$(MSBuildProjectName) turns off TreatWarningsAsErrors; a crashed boundary guard (AD0001) would then pass." />
+    <Error Condition="$([System.String]::Copy('$(NoWarn);$(WarningsNotAsErrors)').Contains('AD0001'))" Text="$(MSBuildProjectName) suppresses AD0001 (NoWarn or WarningsNotAsErrors); a crashed boundary guard would then pass." />
+  </Target>
+
+  <!-- The pinned package references must be exactly the reviewed bytes. -->
+  <Target Name="MegaPinnedReferences" BeforeTargets="CoreCompile">
+    <GetFileHash Files="$(MegaImmutableReference)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_MegaImmutableActual" />
+    </GetFileHash>
+    <GetFileHash Files="$(MegaTimeProviderReference)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_MegaTimeProviderActual" />
+    </GetFileHash>
+    <GetFileHash Files="$(MegaAsyncInterfacesReference)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_MegaAsyncInterfacesActual" />
+    </GetFileHash>
+    <Error Condition="'$(_MegaImmutableActual)' != '$(MegaImmutableSha256)'" Text="System.Collections.Immutable reference $(MegaImmutableReference) has hash $(_MegaImmutableActual), not the pinned $(MegaImmutableSha256)." />
+    <Error Condition="'$(_MegaTimeProviderActual)' != '$(MegaTimeProviderSha256)'" Text="Microsoft.Bcl.TimeProvider reference $(MegaTimeProviderReference) has hash $(_MegaTimeProviderActual), not the pinned $(MegaTimeProviderSha256)." />
+    <Error Condition="'$(_MegaAsyncInterfacesActual)' != '$(MegaAsyncInterfacesSha256)'" Text="Microsoft.Bcl.AsyncInterfaces reference $(MegaAsyncInterfacesReference) has hash $(_MegaAsyncInterfacesActual), not the pinned $(MegaAsyncInterfacesSha256)." />
+  </Target>
+
+  <Target Name="MegaUnitFriend" BeforeTargets="CoreCompile" DependsOnTargets="PrepareForBuild" Condition="'$(MegaIsUnit)' == 'true'">
+    <ItemGroup>
+      <MegaFriend Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+        <_Parameter1>Mega.Tests.$(AssemblyName.Substring(5))</_Parameter1>
+      </MegaFriend>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(MegaFriend)" Language="C#" OutputFile="$(IntermediateOutputPath)MegaUnitFriend.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
+    </WriteCodeFragment>
+  </Target>
+
+  <!-- NotConfigurable stops NoWarn, severities and pragmas, but a SuppressMessage attribute still hides a guard error from the
+       build result. A guard (or crash) result in the error log of a compilation that succeeded can only be a suppressed one. -->
+  <Target Name="MegaRejectSuppressed" AfterTargets="CoreCompile">
+    <Error Condition="!Exists('$(MegaErrorLog)')" Text="$(MSBuildProjectName) produced no compiler error log at $(MegaErrorLog); the guard's results cannot be confirmed." />
+    <ReadLinesFromFile File="$(MegaErrorLog)" Condition="Exists('$(MegaErrorLog)')">
+      <Output TaskParameter="Lines" ItemName="_MegaErrorLogLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_MegaSuppressed Include="@(_MegaErrorLogLine)" Condition="$([System.String]::Copy('%(Identity)').Contains('&quot;ruleId&quot;: &quot;MEGA')) or $([System.String]::Copy('%(Identity)').Contains('&quot;ruleId&quot;: &quot;AD0001'))" />
+    </ItemGroup>
+    <Error Condition="'@(_MegaSuppressed)' != ''" Text="$(MSBuildProjectName): a boundary guard result was suppressed in source (see $(MegaErrorLog)): @(_MegaSuppressed->'%(Identity)', ' ')" />
+  </Target>
+
+  <!-- Rehearsal amendment: compiler inputs are hashed immediately before compilation by MSBuild's own task.
+       The acceptance wrapper checks these facts, current evaluated membership and the final artifacts. -->
+  <Target Name="MegaHashCompileInputs" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_MegaCompileInput Include="@(Compile);@(ReferencePathWithRefAssemblies);@(Analyzer);$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(ProjectAssetsFile)" />
+      <_MegaCompileInput Remove="@(_MegaCompileInput)" Condition="!Exists('%(Identity)')" />
+    </ItemGroup>
+    <GetFileHash Files="@(_MegaCompileInput)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_MegaHashedCompileInput" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(MegaManifestDirectory)$(AssemblyName).inputs" Lines="@(_MegaHashedCompileInput->'%(FullPath)|%(FileHash)')" Overwrite="true" />
+  </Target>
+  <!-- What the compiler actually received, for build.ps1's membership, graph and freshness checks. -->
+  <Target Name="MegaManifest" AfterTargets="CoreCompile">
+    <ItemGroup>
+      <_MegaLine Include="project=$(MSBuildProjectFullPath)" />
+      <_MegaLine Include="assembly=$(AssemblyName)" />
+      <_MegaLine Include="output=$(TargetPath)" />
+      <_MegaLine Include="refoutput=$([System.IO.Path]::Combine($(MSBuildProjectDirectory), $(TargetRefPath)))" Condition="'$(TargetRefPath)' != ''" />
+      <_MegaLine Include="@(Compile->'source=%(FullPath)')" />
+      <_MegaLine Include="@(ReferencePathWithRefAssemblies->'reference=%(FullPath)')" />
+      <_MegaLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
+      <_MegaLine Include="skipAnalyzers=$(_SkipAnalyzers)" />
+      <_MegaLine Include="errorlog=$(MegaErrorLog)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(MegaManifestDirectory)$(AssemblyName).txt" Lines="@(_MegaLine)" Overwrite="true" />
+  </Target>
+</Project>

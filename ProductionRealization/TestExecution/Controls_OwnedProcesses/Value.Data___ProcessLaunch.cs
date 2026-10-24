@@ -1,0 +1,77 @@
+// ◆ Launch and adoption facts; stdio inheritance is disabled or an allow-list of pipes this box creates and keeps (no
+//   stream leaves the box).
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+
+namespace Mega.TestExecution.Controls_OwnedProcesses
+{
+    public enum StdioInheritance { Disabled, OwnedPipes }
+
+    public sealed class EnvironmentEntry
+    {
+        public EnvironmentEntry(string name, string value) { Name = name; Value = value; }
+        public string Name { get; }
+        public string Value { get; }
+    }
+
+    public sealed class LaunchRequest
+    {
+        public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, MonotonicCut cut)
+        { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Cut = cut; }
+        public OwnedScope Scope { get; }
+        public string Image { get; }
+        public ImmutableArray<string> Arguments { get; }
+        public ImmutableArray<EnvironmentEntry> Environment { get; }
+        public StdioInheritance Stdio { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum LaunchStatus { Launched, Failed, Refused, Expired, Cancelled, Unknown }
+
+    // [Constraint] Launched only for a process admitted within the cut and before cancellation; Process is then its
+    //   identity. On Expired, Cancelled or Refused, Process is present only when this call created a process it could
+    //   not publish and did not observe it exit: the process is retained by this box, is not a member, and stays in its
+    //   scope's Retire StillOwned until an exit is observed. Unknown (within the cut and before cancellation): a
+    //   process was created but its start identity could not be read. A created unidentified process never has a
+    //   Process here, under Unknown, Expired or Cancelled; unless its exit was observed and released it is retained by
+    //   this box and its scope's Retire stays Owed with no reference for it. So an absent Process never by itself
+    //   establishes that no created resource remains: only the scope's Retired does. The status is decided when the
+    //   answer is given, after this call's own cleanup of an unpublished process ended: elapsed first, then
+    //   cancellation, else the reason established in time.
+    public sealed class LaunchResult
+    {
+        public LaunchResult(LaunchStatus status, ProcessRef process, int win32Error, OwnedRefusal refusal)
+        { Status = status; Process = process; Win32Error = win32Error; Refusal = refusal; }
+        public LaunchStatus Status { get; }
+        public ProcessRef Process { get; }
+        public int Win32Error { get; }
+        public OwnedRefusal Refusal { get; }
+    }
+
+    public sealed class RegisterRequest
+    {
+        public RegisterRequest(OwnedScope scope, int pid, DateTimeOffset expectedStartTime, MonotonicCut cut)
+        { Scope = scope; Pid = pid; ExpectedStartTime = expectedStartTime; Cut = cut; }
+        public OwnedScope Scope { get; }
+        public int Pid { get; }
+        public DateTimeOffset ExpectedStartTime { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum RegisterStatus { Registered, AlreadyExited, Refused, Expired, Cancelled, Unavailable }
+
+    // [Constraint] Registered only for the exact process admitted within the cut and before cancellation; Process is
+    //   then its identity. Every other answer is given after this call released the pin it did not admit (never
+    //   terminating it) and is classified at that point: elapsed first, then cancellation, else the reason established
+    //   in time.
+    public sealed class RegisterResult
+    {
+        public RegisterResult(RegisterStatus status, ProcessRef process, OwnedRefusal refusal) { Status = status; Process = process; Refusal = refusal; }
+        public RegisterStatus Status { get; }
+        public ProcessRef Process { get; }
+        public OwnedRefusal Refusal { get; }
+    }
+}

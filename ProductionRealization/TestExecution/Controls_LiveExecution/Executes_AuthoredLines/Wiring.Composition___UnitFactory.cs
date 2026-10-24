@@ -1,0 +1,20 @@
+// ◆ Construction surface of unit Executes_AuthoredLines (box Controls_LiveExecution): inert wiring of its own
+//   components and Adapters.
+using System;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+
+namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
+{
+    // [Constraint] used only by Controls_LiveExecution's box composition (boundary guard MEGA003); each call builds new
+    //   instances and forwards no operation.
+    public static class UnitFactory
+    {
+        // [Constraint] the one-line-at-a-time protocol.
+        public static ILineExecution Create(IExecutionHistoryRecord history, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
+        {
+            return new AuthoredLineProtocol(history, sessions, effects, capture, time);
+        }
+    }
+}

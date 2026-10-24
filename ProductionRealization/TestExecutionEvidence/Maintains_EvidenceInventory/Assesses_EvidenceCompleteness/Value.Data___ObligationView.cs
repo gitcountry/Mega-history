@@ -1,0 +1,45 @@
+// ◆ Frozen inputs for obligation decisions, owned by this rule unit.
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+
+namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
+{
+    public sealed class ObligationHistoryView
+    {
+        public ObligationHistoryView(string executionId, TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events) { ExecutionId = executionId; Terminal = terminal; Commands = commands; Events = events; }
+        public string ExecutionId { get; }
+        public TerminalSnapshot Terminal { get; }
+        public ImmutableArray<CommandFact> Commands { get; }
+        // [Constraint] the lifecycle facts (the Deadline and boundary facts among them), so they are derived as trigger
+        //   sources like commands.
+        public ImmutableArray<LifecycleFact> Events { get; }
+    }
+
+    public sealed class ObligationView
+    {
+        public ObligationView(string executionId, long revision, ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<EvidenceGap> gaps, ImmutableArray<JobSummary> jobs, Handoff handoff)
+        { ExecutionId = executionId; Revision = revision; Producers = producers; Items = items; Gaps = gaps; Jobs = jobs; Handoff = handoff; }
+        public string ExecutionId { get; }
+        public long Revision { get; }
+        public ImmutableArray<ProducerSummary> Producers { get; }
+        public ImmutableArray<ItemSummary> Items { get; }
+        public ImmutableArray<EvidenceGap> Gaps { get; }
+        public ImmutableArray<JobSummary> Jobs { get; }
+        public Handoff Handoff { get; }
+    }
+
+    // [Constraint] the store's own observation of one accepted payload, made for this decision. Present: read with its
+    //   recorded length and digest. Retired: its deletion is already established (not read). ConfirmedAbsent: a
+    //   successful read of this execution's payload store found no such file. ConfirmedMismatch: the file was read and
+    //   its length or digest differs. Unreadable: the read itself failed or expired; this proves nothing about the
+    //   payload.
+    public enum PayloadAssessment { Present, Retired, ConfirmedAbsent, ConfirmedMismatch, Unreadable }
+
+    public sealed class PayloadCheck
+    {
+        public PayloadCheck(EvidenceReference item, PayloadAssessment assessment) { Item = item; Assessment = assessment; }
+        public EvidenceReference Item { get; }
+        public PayloadAssessment Assessment { get; }
+    }
+}
