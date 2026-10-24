@@ -324,49 +324,95 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return store.Commit(HistorySpecimen.Grant(binding, 3), binding, expected, chunks, new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
         }
 
-        // [Constraint] a lapse placed before each successive native step stops the commit there: every outcome is
-        //   NotPublished with the head unchanged, or Committed with exactly the proposed head; the log never goes below
-        //   the published end; the tail is always given back; and progress never runs past the step after the lapse,
-        //   so each chunk write, the flush, the temporary head and the rename has an observed case where it never
-        //   started.
+        // [Constraint] the store reads the clock once per elapsed check, in this order for a 3-chunk revision at a
+        //   published head: 1 entry, 2 under the tail, 3 head probe, 4 log open, 5-7 each chunk, 8 flush, 9 temporary
+        //   head, 10 its flush, 11 rename. A lapse at reading k+1 stops before that step, after exactly k+1 readings;
+        //   at k = 11 nothing lapses and the commit publishes after 11 readings. Each row pins what exists at that stop.
         [Fact]
-        public void Commit_StopsBeforeTheNextNativeStep_WhereverTheCutLapses()
+        public void Commit_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
-            var observed = new System.Collections.Generic.List<string>();
-            long previousLength = -1;
-            bool committed = false;
-            for (long k = 0; k < 40 && !committed; k++)
+            for (long k = 0; k <= 11; k++)
             {
                 ExecutionBinding binding = Binding("exec-sweep-" + k);
                 HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"));
                 byte[] chunks = HistoryFormat.EncodeRevision(binding, 2, HistorySpecimen.FactDelta(new string('x', 300 * 1024), 2), head.TailDigest);
-                HistoryCommit commit = CommitWithClock(binding, head, chunks, k);
+                long[] frames = FrameEnds(chunks);
+                Assert.Equal(3, frames.Length);
+                var clock = new LapsingClock(k);
+                HistoryCommit commit = new HistoryStore(_root.Root, _tail, clock, TestCommitBytes).Commit(HistorySpecimen.Grant(binding, 3), binding, head, chunks, new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
                 HistoryHead now = NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head;
-                long length = new FileInfo(LogPath(binding)).Length;
+                long written = new FileInfo(LogPath(binding)).Length - head.EndOffset;
                 bool temporary = File.Exists(Path.Combine(Folder(binding), "head.tmp"));
+                string at = "k=" + k;
                 Assert.Equal(0, _tail.Held);
-                Assert.True(length >= now.EndOffset);
-                Assert.True(length >= previousLength, "progress went backwards at k=" + k);
-                if (commit.Status == HistoryCommitStatus.Committed)
+                if (k == 11)
                 {
+                    Assert.Equal(HistoryCommitStatus.Committed, commit.Status);
+                    Assert.Equal(11, clock.Readings);
                     Assert.Equal(2, now.Revision);
-                    Assert.True(HistoryFormat.SameHead(commit.Head, now));
-                    committed = true;
+                    Assert.True(HistoryFormat.SameHead(commit.Head, now), at);
+                    Assert.Equal(chunks.Length, written);
+                    Assert.False(temporary, at);
+                    continue;
                 }
-                else
-                {
-                    Assert.Equal(HistoryCommitStatus.NotPublished, commit.Status);
-                    Assert.True(HistoryFormat.SameHead(head, now));
-                }
-                string state = commit.Status + "|" + (length - head.EndOffset) + "|" + temporary;
-                if (!observed.Contains(state)) observed.Add(state);
-                previousLength = length;
+                Assert.True(commit.Status == HistoryCommitStatus.NotPublished, at + " answered " + commit.Status);
+                Assert.True(clock.Readings == k + 1, at + " read the clock " + clock.Readings + " times");
+                Assert.True(HistoryFormat.SameHead(head, now), at);
+                long expectedWritten = k <= 4 ? 0 : k <= 7 ? frames[k - 5] : chunks.Length;
+                Assert.True(expectedWritten == written, at + " wrote " + written + " bytes, expected " + expectedWritten);
+                Assert.True(temporary == (k == 9 || k == 10), at + " temporary head present: " + temporary);
             }
-            Assert.True(committed, "no lapse point let the commit finish");
-            // [Constraint] distinct stops: nothing written; after the first, second and third chunk; written but no
-            //   temporary head; temporary head but not renamed; then committed.
-            Assert.True(observed.Count >= 6, "observed only: " + string.Join(", ", observed));
-            Assert.Contains("NotPublished|0|False", observed);
+        }
+
+        // [Constraint] genesis reads the clock: 1 entry, 2 under the tail, 3-6 the head probes (head, log, head
+        //   temporary file, root), 7 history folder, 8-10 head(0) temporary head, flush and rename, 11 log open,
+        //   12 the chunk, 13 flush, 14-16 revision 1's temporary head, flush and rename. A lapse at reading k+1 leaves
+        //   exactly the pinned state: no history folder before step 7; head(0) published only from k = 10; no
+        //   revision 1 before k = 16.
+        [Fact]
+        public void Genesis_StopsBeforeEachStep_AtEachPinnedReading()
+        {
+            for (long k = 0; k <= 16; k++)
+            {
+                ExecutionBinding binding = Binding("exec-genesis-" + k);
+                byte[] chunks = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
+                var clock = new LapsingClock(k);
+                HistoryCommit commit = new HistoryStore(_root.Root, _tail, clock, TestCommitBytes).Commit(HistorySpecimen.Grant(binding, 3), binding, null, chunks, new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
+                string at = "k=" + k;
+                bool folder = Directory.Exists(Folder(binding));
+                bool temporary = File.Exists(Path.Combine(Folder(binding), "head.tmp"));
+                bool log = File.Exists(LogPath(binding));
+                HistoryHeadRead head = NewStore().ReadHead(binding, Cut(), CancellationToken.None);
+                Assert.Equal(0, _tail.Held);
+                if (k == 16)
+                {
+                    Assert.Equal(HistoryCommitStatus.Committed, commit.Status);
+                    Assert.Equal(16, clock.Readings);
+                    Assert.Equal(1, head.Head.Revision);
+                    continue;
+                }
+                Assert.True(commit.Status == HistoryCommitStatus.NotPublished, at + " answered " + commit.Status);
+                Assert.True(clock.Readings == k + 1, at + " read the clock " + clock.Readings + " times");
+                Assert.True(folder == k >= 7, at + " history folder present: " + folder);
+                Assert.True(temporary == (k == 8 || k == 9 || k == 14 || k == 15), at + " temporary head present: " + temporary);
+                Assert.True(log == k >= 11, at + " log present: " + log);
+                if (k < 10) Assert.True(head.Status == HistoryHeadStatus.Absent, at + " head " + head.Status);
+                else Assert.True(head.Status == HistoryHeadStatus.Found && head.Head.Revision == 0, at + " head " + head.Status);
+            }
+        }
+
+        private static long[] FrameEnds(byte[] chunks)
+        {
+            var ends = new System.Collections.Generic.List<long>();
+            int offset = 0;
+            while (offset < chunks.Length)
+            {
+                byte[] header = new byte[HistoryFormat.ChunkHeaderBytes];
+                Array.Copy(chunks, offset, header, 0, header.Length);
+                offset += HistoryFormat.ChunkHeaderBytes + HistoryFormat.ReadChunkHeader(header).PayloadLength;
+                ends.Add(offset);
+            }
+            return ends.ToArray();
         }
 
         // [Constraint] correction 1: a lapse found right after a refused rename starts no re-read; the outcome stays

@@ -206,6 +206,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         // [Constraint] Live and Recovery grants alike (IExecutionRecoveryRecord.CloseCommandRecording): the closure is
         //   IOutcomeRules.OnRecordingClosed's proposal; NoChange answers Closed with the recorded closure; the read
         //   that precedes it settles this process's own unestablished commits first.
+        // [Constraint] vocabulary limit: CloseRecordingAnswer has no refusal field, so a closure delta over the
+        //   admitted bound and committed-region damage found while loading or committing both answer a bare Refused
+        //   here, where the operations whose answers carry a refusal give Refused(Invalid) and Refused(Corrupt).
         public CloseRecordingAnswer CloseCommandRecording(CloseRecordingRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null) return new CloseRecordingAnswer(CloseRecordingStatus.Refused, null);
