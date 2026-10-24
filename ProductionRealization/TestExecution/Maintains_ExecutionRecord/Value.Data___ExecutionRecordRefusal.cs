@@ -5,5 +5,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 {
 
 
-    public enum RefusalExplanation { None, Invalid, Foreign, Conflict, Closed, IncompatibleFormat, Corrupt, DigestMismatch, UnsupportedLoss, RecordingClosed, OperationMismatch, OriginalTenureEnded }
+    // [Constraint] CommandLimitReached: admission refused because the execution already holds its supported-command
+    //   bound; nothing was admitted.
+    public enum RefusalExplanation { None, Invalid, Foreign, Conflict, Closed, IncompatibleFormat, Corrupt, DigestMismatch, UnsupportedLoss, RecordingClosed, OperationMismatch, OriginalTenureEnded, CommandLimitReached }
 }
