@@ -77,7 +77,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             DateTime until = DateTime.UtcNow + ReadyWait;
             while (DateTime.UtcNow < until)
             {
-                if (File.Exists(ready)) return File.ReadAllText(ready) == "idle";
+                if (File.Exists(ready)) return AuthorityStoreChildSetup.ReadControl(ready) == "idle";
                 if (!Alive) return false;
                 Thread.Sleep(5);
             }

@@ -135,6 +135,32 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         internal static string ReleasedFile(string control) { return Path.Combine(control, "released.txt"); }
         internal static string ExitOrder(string control) { return Path.Combine(control, "exit.order"); }
 
+        // [Workaround] A scanner can hold a just-renamed control file for a moment, so a read shares everything and
+        //   retries a sharing failure for at most 1 s before failing.
+        internal static string ReadControl(string path)
+        {
+            IOException last = null;
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                try
+                {
+                    using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var reader = new StreamReader(stream))
+                        return reader.ReadToEnd();
+                }
+                catch (FileNotFoundException)
+                {
+                    throw;
+                }
+                catch (IOException failure)
+                {
+                    last = failure;
+                    Thread.Sleep(5);
+                }
+            }
+            throw new IOException("the control file stayed unreadable: " + path, last);
+        }
+
         internal static void Publish(string path, string content)
         {
             string beside = path + ".tmp";
@@ -207,7 +233,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             {
                 if (File.Exists(ready))
                 {
-                    string[] parts = File.ReadAllText(ready).Split(' ');
+                    string[] parts = AuthorityStoreChildSetup.ReadControl(ready).Split(' ');
                     if (parts.Length != 3 || parts[0] != "held") return false;
                     _pid = int.Parse(parts[1]);
                     _created = long.Parse(parts[2]);
@@ -226,7 +252,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Stopwatch waited = Stopwatch.StartNew();
             while (waited.Elapsed < ReadyWait)
             {
-                if (File.Exists(advanced)) return long.Parse(File.ReadAllText(advanced).Split(' ')[1]);
+                if (File.Exists(advanced)) return long.Parse(AuthorityStoreChildSetup.ReadControl(advanced).Split(' ')[1]);
                 if (!_launcher.IsAlive) return -1;
                 Thread.Sleep(5);
             }
@@ -241,7 +267,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Stopwatch waited = Stopwatch.StartNew();
             while (waited.Elapsed < ReadyWait)
             {
-                if (File.Exists(released)) return File.ReadAllText(released);
+                if (File.Exists(released)) return AuthorityStoreChildSetup.ReadControl(released);
                 if (!_launcher.IsAlive) return null;
                 Thread.Sleep(5);
             }
