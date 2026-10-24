@@ -18,7 +18,42 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
         // [Constraint] floor(timestamp * 10^7 / timestampFrequency), computed without overflow; the conversion adds at
         //   most one unit of error, and an observation's Precision is never finer than max(1 unit, 1 /
         //   timestampFrequency).
-        public static long ToPersistedUnits(long timestamp, long timestampFrequency) { throw new NotImplementedException(); }
+        // [Constraint] Precondition: timestampFrequency is positive (ArgumentException otherwise) and the
+        //   floor fits a long (OverflowException otherwise). The result is the exact floor for every input, a negative
+        //   timestamp included, with no intermediate overflow and no floating point.
+        public static long ToPersistedUnits(long timestamp, long timestampFrequency)
+        {
+            if (timestampFrequency <= 0) throw new ArgumentException("The timestamp frequency must be positive.", nameof(timestampFrequency));
+            long whole = timestamp / timestampFrequency;
+            long remainder = timestamp % timestampFrequency;
+            if (remainder < 0)
+            {
+                whole--;
+                remainder += timestampFrequency;
+            }
+            long fraction = 0;
+            for (int digit = 0; digit < 7; digit++)
+            {
+                long next = 0;
+                long carry = 0;
+                for (int times = 0; times < 10; times++)
+                {
+                    if (carry >= timestampFrequency - remainder)
+                    {
+                        carry -= timestampFrequency - remainder;
+                        next++;
+                    }
+                    else
+                    {
+                        carry += remainder;
+                    }
+                }
+                fraction = fraction * 10 + next;
+                remainder = carry;
+            }
+            if (whole < 0) return checked((whole + 1) * UnitsPerSecond + (fraction - UnitsPerSecond));
+            return checked(whole * UnitsPerSecond + fraction);
+        }
 
         // [Constraint] later minus earlier, from SourceTick when both sources are known and ReceiptTick otherwise, as
         //   Observed; Unavailable when the clock domains differ or either domain is empty. Never derived from UTC.
@@ -27,6 +62,18 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
         //   persisted observations it shows and orders). Order by time holds only when the delta's magnitude exceeds
         //   that sum; otherwise the two are unordered by time, and a per-execution sequence (the record's revision or
         //   command order) decides.
-        public static Measured<TimeSpan> Between(ObservationTime earlier, ObservationTime later) { throw new NotImplementedException(); }
+        // [Constraint] A null or empty domain, a domain mismatch and a delta that does not fit a TimeSpan are all
+        //   Unavailable; a negative delta stays negative.
+        public static Measured<TimeSpan> Between(ObservationTime earlier, ObservationTime later)
+        {
+            var unavailable = new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero);
+            if (string.IsNullOrEmpty(earlier.ClockDomain) || !string.Equals(earlier.ClockDomain, later.ClockDomain)) return unavailable;
+            bool bothKnown = earlier.SourceKnown && later.SourceKnown;
+            long from = bothKnown ? earlier.SourceTick : earlier.ReceiptTick;
+            long to = bothKnown ? later.SourceTick : later.ReceiptTick;
+            if (to >= 0 && from < 0 && to > long.MaxValue + from) return unavailable;
+            if (to < 0 && from >= 0 && to < long.MinValue + from) return unavailable;
+            return new Measured<TimeSpan>(Disposition.Observed, new TimeSpan(to - from));
+        }
     }
 }
