@@ -1,0 +1,48 @@
+<!-- The boundary guard, compiled against the pinned SDK compiler's own Roslyn assemblies (Roslyn\bincore, the .NET host csc runs on),
+     so it loads in exactly that compiler. One binary for that host: it is not claimed to load in the Visual Studio (.NET Framework)
+     compiler. Build tooling, not a skeleton node; it imports none of the skeleton's shared targets. The SDK is imported explicitly
+     after the output roots are set, so restore and intermediate files go to this build's fresh out folder, never into the source tree. -->
+<Project>
+  <PropertyGroup>
+    <AssemblyName>Mega.ArchitectureChecks</AssemblyName>
+    <!-- The host compiler's runtime (sdk\10.0.302\Roslyn\bincore\csc.runtimeconfig.json: net10.0). -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <MegaOut Condition="'$(MegaOut)' == ''">$(MSBuildThisFileDirectory)..\out\</MegaOut>
+    <BaseIntermediateOutputPath>$(MegaOut)obj\$(AssemblyName)\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
+    <OutputPath>$(MegaOut)ArchitectureChecks\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <RestoreSources>$(USERPROFILE)\.nuget\packages</RestoreSources>
+    <RestorePackagesPath>$(USERPROFILE)\.nuget\packages</RestorePackagesPath>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <MegaHostRoslyn>$(RoslynTargetsPath)\bincore\</MegaHostRoslyn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="BoundaryGuard.cs" />
+    <Compile Include="ComponentGuard.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(MegaHostRoslyn)Microsoft.CodeAnalysis.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(MegaHostRoslyn)Microsoft.CodeAnalysis.CSharp.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Target Name="MegaRequireHostRoslyn" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(MegaHostRoslyn)Microsoft.CodeAnalysis.dll')" Text="The pinned SDK compiler's Roslyn is not at $(MegaHostRoslyn)." />
+  </Target>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

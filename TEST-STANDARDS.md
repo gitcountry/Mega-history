@@ -6,7 +6,7 @@ Standards derived from the October21 source-backed review and later rehearsals, 
 
 A test's named subject is exercised, its distinguishing condition is established, and its assertions observe the named outcome. Expected results come from approved requirements, current Contracts and independently justified regression knowledge; the subject's own algorithm cannot calculate its decisive expected answer. Setup may use production Data constructors and returned identities to arrange values. Incidental implementation counts/layout are not acceptance criteria unless themselves promised invariants.
 
-Use the existing owner-first grammar: mirrored production Domain/Box/Unit, caller-owned Pair, stable Guarantees and Goals, named Providers and specific-purpose Facilities. Assertion markers and their bars are:
+Use the existing owner-first grammar: mirrored production Domain/Box/Unit, caller-owned Pair, stable CooperationGuarantees and ProductGoals, named ProviderAssumptions and specific-purpose TestFacilities. Assertion markers and their bars are:
 
 | Marker | Evidence required |
 |---|---|
@@ -36,7 +36,7 @@ Keep helpers with the narrowest arrangement whose knowledge/lifetime they own. S
 
 Extract a facility for actual multiple consumers and one precise common mechanism, using existing libraries first (for example TimeProvider/FakeTimeProvider, with only the thin fault behavior needed). Share code and immutable assets; isolate mutable instances. No omnibus fixture, unrelated fake protocols, foreign private fixtures or reusable assertion classes. A little scenario-specific duplication can be cheaper than a configurable shared framework.
 
-The current guard allows neutral Facilities with no Mega production/other-test dependencies, and narrow own-box Unit setup exports of public Contracts/Data/closed values. Public-neighbor substitutes belong to their consumers. Multi-box composition belongs with the Guarantee/Goal that needs it. Newly authored public-format corpora may be shared as inert content without importing another test assembly or private fixture. Earlier corpora are research only under the clean-rewrite decision. A product-aware typed builder needing cross-box reuse is a concrete design question only if real consumers establish the need; no extra identity/package is introduced pre-emptively.
+The current guard allows neutral TestFacilities with no Mega production/other-test dependencies, and narrow own-box Unit setup exports of public Contracts/Data/closed values. Public-neighbor substitutes belong to their consumers. Multi-box composition belongs with the CooperationGuarantees or ProductGoals arrangement that needs it. Newly authored public-format corpora may be shared as inert content without importing another test assembly or private fixture. Earlier corpora are research only under the clean-rewrite decision. A product-aware typed builder needing cross-box reuse is a concrete design question only if real consumers establish the need; no extra identity/package is introduced pre-emptively.
 
 Declare the actual resource lifetime: test, arrangement or run. Immutable compiled probe artifacts or read-only corpora can be prepared once and reused within that lifetime, then cleaned up by their owner after all consumers finish. Do not delete a shared artifact in one consumer's teardown. Retained diagnostic evidence stays explicitly owned and bounded; it is different from leaked live work.
 

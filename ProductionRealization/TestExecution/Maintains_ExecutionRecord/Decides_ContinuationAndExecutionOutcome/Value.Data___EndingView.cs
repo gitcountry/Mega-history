@@ -1,7 +1,7 @@
 // ◆ Frozen inputs for ending decisions; owned by this rule unit.
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome

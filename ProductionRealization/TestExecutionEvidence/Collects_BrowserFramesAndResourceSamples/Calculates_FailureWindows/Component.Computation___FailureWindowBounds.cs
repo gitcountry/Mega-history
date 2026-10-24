@@ -1,7 +1,7 @@
 // ◆ Start minus lead-in, through observed failure, no trailing, clamped to the frozen maximum; overlapping windows
 //   allowed.
 using System;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows

@@ -1,6 +1,6 @@
 // ◆ Bounded read and conditional replacement of one history record.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory

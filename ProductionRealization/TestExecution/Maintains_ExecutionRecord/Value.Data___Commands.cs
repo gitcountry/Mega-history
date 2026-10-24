@@ -3,8 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Observation;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord
@@ -27,7 +27,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   because no session exists before its creation (the session its answer names is recorded in its result's
         //   Session).
         public string SessionId { get; }
-        // [Constraint] ValueDigest.Of(the line's value inputs) (Support/Integrity); the record keeps the digest, never
+        // [Constraint] ValueDigest.Of(the line's value inputs) (SharedPrimitives/Computes_ValueDigests); the record
+        //   keeps the digest, never
         //   the inputs.
         public string ProtectedInputDigest { get; }
         public WaitIntent WaitIntent { get; }

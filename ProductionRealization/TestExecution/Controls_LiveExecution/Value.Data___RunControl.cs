@@ -2,8 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Observation;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;

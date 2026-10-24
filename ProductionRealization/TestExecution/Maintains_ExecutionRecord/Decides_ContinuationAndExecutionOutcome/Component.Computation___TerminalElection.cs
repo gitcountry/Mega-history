@@ -1,7 +1,7 @@
 // ◆ Soft counter, N+1 stop, blocking, normal end with unestablished command, necessary-boundary loss and recovery
 //   election.
 using System;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome

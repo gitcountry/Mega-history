@@ -60,6 +60,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   the encoder it received: Retired gives Retired, Owed gives Owed with the acting job, Expired gives Expired.
         //   The EncodeJobSlot keeps the acting job's session and scratch duty; the physical tail stays on
         //   MediaFoundationEncoder's own thread; nothing here waits beyond the cut.
-        public VideoRetirement Retire(Mega.Support.Timing.MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public VideoRetirement Retire(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
     }
 }

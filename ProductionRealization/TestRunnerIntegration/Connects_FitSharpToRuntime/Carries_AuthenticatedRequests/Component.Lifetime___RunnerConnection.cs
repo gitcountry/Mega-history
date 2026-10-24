@@ -1,7 +1,7 @@
 // ◆ The accepted runner connection's frame reader, single dispatch and reply writer, and their join.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

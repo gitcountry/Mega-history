@@ -1,6 +1,6 @@
 // ◆ One bounded, scoped read of candidate bytes; no stream escapes.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {

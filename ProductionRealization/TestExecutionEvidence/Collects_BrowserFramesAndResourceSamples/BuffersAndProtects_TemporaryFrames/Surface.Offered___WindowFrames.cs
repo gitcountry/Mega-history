@@ -1,6 +1,6 @@
 // ◆ Read-only access to a protected window's frames for delivery; changes no protection.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
@@ -25,6 +25,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //   remains valid. CaptureLifecycle calls before narrowing and keeps the original at/mark across retries and
         //   excludes sequences above it even with an older source time; selected immutable bytes transfer to submission
         //   within that call.
-        FramesRead ReadStill(FrameProtection protection, Mega.Support.Observation.ObservationTime at, long admittedThrough, MonotonicCut cut, CancellationToken cancellation);
+        FramesRead ReadStill(FrameProtection protection, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime at, long admittedThrough, MonotonicCut cut, CancellationToken cancellation);
     }
 }

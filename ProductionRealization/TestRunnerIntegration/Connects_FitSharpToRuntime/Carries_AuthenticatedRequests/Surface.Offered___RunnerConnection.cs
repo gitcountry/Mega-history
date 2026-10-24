@@ -1,7 +1,7 @@
 // ◆ The accepted runner connection's activities, received by RuntimeChannelServer from this unit's composition.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

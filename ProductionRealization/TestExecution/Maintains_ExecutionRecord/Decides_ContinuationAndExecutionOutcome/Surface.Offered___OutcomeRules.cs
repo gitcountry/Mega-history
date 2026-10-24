@@ -1,5 +1,5 @@
 // ◆ Pure continuation and terminal election over frozen views.
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome

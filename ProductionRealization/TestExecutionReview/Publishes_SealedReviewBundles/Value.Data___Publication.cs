@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -114,7 +114,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     //   Admission.Revision, a lifecycle fact at its own Revision (never a caller value or the latest result revision);
     //   each keeps its original observation time separately. Exactly one of Command or Lifecycle is set. A boundary
     //   observation is shown with its own ordering context only: ClosureScope chooses this exact ClosureTarget session
-    //   or the execution; None adds no closure wording. Support ObservedOrder must order Source after OwnClosureBegan
+    //   or the execution; None adds no closure wording. SharedPrimitives ObservedOrder must order Source after
+    //   OwnClosureBegan
     //   to say "observed after Mega began closing"; Unordered says "order relative to Mega's closing unknown". Session
     //   joins only preceding admitted EndSession commands of that exact neutral session id/occurrence, by commit
     //   revision (name all if several); Execution may name its terminal. The source/seal retain this context unchanged.

@@ -14,7 +14,7 @@ Use this entry, then read only the relevant authorities:
 | How work advances and is reviewed | [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md); startup checks and first-wave packets in [INITIAL-WORK.md](INITIAL-WORK.md) |
 | Actual local commands and proof limits | [COMMAND-ROUTE.md](COMMAND-ROUTE.md) |
 
-For an authorized owner-local code/regression change, use [mega-change-one-responsibility](skills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](skills/mega-review-responsibility-freeze/SKILL.md). They are not installed globally and still need a fresh-context trial in this repository.
+For an authorized owner-local code/regression change, use [mega-change-one-responsibility](AgentSkills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). They are not installed globally and still need a fresh-context trial in this repository.
 
 The source program is the Blueprint: ownership paths, offered/required declarations, composition and project references. Generated `inventory.json`, `edges.json` and `links.json` navigate compiled structure; links do not prove runtime reach or coverage. Purpose, exclusions and guarantees live with the owning source, not in a second structural map.
 

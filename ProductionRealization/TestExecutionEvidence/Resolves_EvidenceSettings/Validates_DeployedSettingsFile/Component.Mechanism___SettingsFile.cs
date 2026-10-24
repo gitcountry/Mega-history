@@ -1,7 +1,7 @@
 // ◆ Reads the deployed file as one whole; reports a replacement in progress.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {

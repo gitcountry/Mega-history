@@ -1,6 +1,6 @@
 // ◆ Protection specification and the window decision, owned by this rule unit.
 using System;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows
 {

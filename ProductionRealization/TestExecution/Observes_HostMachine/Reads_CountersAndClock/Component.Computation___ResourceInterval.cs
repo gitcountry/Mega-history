@@ -1,7 +1,7 @@
 // ◆ One rule for a CPU share over one interval of cumulative counters; anything that is not one measurable interval is
 //   Unavailable.
 using System;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {

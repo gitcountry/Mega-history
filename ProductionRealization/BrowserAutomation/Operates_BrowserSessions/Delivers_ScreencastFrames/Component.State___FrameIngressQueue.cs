@@ -2,7 +2,7 @@
 //   under it).
 using System;
 using System.Collections.Immutable;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

@@ -1,7 +1,7 @@
 // ◆ Frozen activation: identity, lifecycle settings, policy resolution and deadline coordinates.
 using System;
-using Mega.Support.Observation;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 

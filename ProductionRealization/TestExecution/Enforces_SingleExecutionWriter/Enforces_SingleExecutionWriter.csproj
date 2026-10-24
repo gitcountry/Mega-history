@@ -8,7 +8,7 @@
     <Compile Include="Value.Data___*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Support\Support.csproj" />
+    <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

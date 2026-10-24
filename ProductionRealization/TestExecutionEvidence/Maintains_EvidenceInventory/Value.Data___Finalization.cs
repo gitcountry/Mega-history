@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -151,7 +151,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     //   observed effect on the run (a fact, not a diagnosis).
     public sealed class TriggerFact
     {
-        public TriggerFact(string triggerId, TriggerClass triggerClass, TriggerSource source, Mega.TestExecution.Maintains_ExecutionRecord.CommandReference command, Mega.Support.Observation.ObservationTime observed, Mega.TestExecution.Maintains_ExecutionRecord.ContinuationKind? continuation, bool terminal, EvidenceRequirement? requirement, ImmutableArray<JobRef> jobs, string footageGapId, string coverageGapId)
+        public TriggerFact(string triggerId, TriggerClass triggerClass, TriggerSource source, Mega.TestExecution.Maintains_ExecutionRecord.CommandReference command, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime observed, Mega.TestExecution.Maintains_ExecutionRecord.ContinuationKind? continuation, bool terminal, EvidenceRequirement? requirement, ImmutableArray<JobRef> jobs, string footageGapId, string coverageGapId)
         { TriggerId = triggerId; TriggerClass = triggerClass; Source = source; Command = command; Observed = observed; Continuation = continuation; Terminal = terminal; Requirement = requirement; Jobs = jobs; FootageGapId = footageGapId; CoverageGapId = coverageGapId; }
         public string TriggerId { get; }
         public TriggerClass TriggerClass { get; }
@@ -161,7 +161,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public Mega.TestExecution.Maintains_ExecutionRecord.CommandReference Command { get; }
         // [Constraint] the source fact's own observation time (a gap's From, an Irrecoverable job's Failure.Observed);
         //   null only when the fact genuinely carries none, never invented.
-        public Mega.Support.Observation.ObservationTime Observed { get; }
+        public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime Observed { get; }
         // [Constraint] the command's continuation for a Command source; null otherwise (an EvidenceDegradation trigger
         //   never changes automation flow, REQ-047).
         public Mega.TestExecution.Maintains_ExecutionRecord.ContinuationKind? Continuation { get; }

@@ -1,7 +1,7 @@
 // ◆ One provider frame or degradation event as received.
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

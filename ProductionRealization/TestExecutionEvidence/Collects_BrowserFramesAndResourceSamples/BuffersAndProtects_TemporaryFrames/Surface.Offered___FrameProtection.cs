@@ -35,6 +35,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //   returned failure; safe to leave to the later writer's cleanup, release proceeds. Unfinished: native calls
         //   that have not returned keep their write tails, so Enforces_SingleExecutionWriter's Release answers Owed
         //   until they join; nothing is deferred while still acting.
-        BufferFinish Finish(Mega.Support.Timing.MonotonicCut cut, System.Threading.CancellationToken cancellation);
+        BufferFinish Finish(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut, System.Threading.CancellationToken cancellation);
     }
 }

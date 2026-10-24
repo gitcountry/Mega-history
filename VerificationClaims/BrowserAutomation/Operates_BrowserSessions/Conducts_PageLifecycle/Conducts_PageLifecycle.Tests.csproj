@@ -10,7 +10,7 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Conducts_PageLifecycle\Conducts_PageLifecycle.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Delivers_ScreencastFrames\Delivers_ScreencastFrames.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\Support\Support.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />

@@ -9,7 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Delivers_ScreencastFrames\Delivers_ScreencastFrames.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\Support\Support.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

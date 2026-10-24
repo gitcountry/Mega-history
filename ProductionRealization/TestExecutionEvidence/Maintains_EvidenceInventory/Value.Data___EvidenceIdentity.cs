@@ -40,7 +40,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     //   once however many uses it has.
     public sealed class SourceOccurrence
     {
-        public SourceOccurrence(string occurrenceId, Mega.TestExecution.Maintains_ExecutionRecord.ObservedSession session, Mega.Support.Observation.ObservationTime captured, bool held, ContentBinding binding) { Held = held; OccurrenceId = occurrenceId; Session = session; Captured = captured; Binding = binding; }
+        public SourceOccurrence(string occurrenceId, Mega.TestExecution.Maintains_ExecutionRecord.ObservedSession session, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime captured, bool held, ContentBinding binding) { Held = held; OccurrenceId = occurrenceId; Session = session; Captured = captured; Binding = binding; }
         public string OccurrenceId { get; }
         // [Constraint] the browser session the occurrence came from (null when the source has none); part of the
         //   occurrence's immutable facts, compared on an exact retry like the binding and capture time.
@@ -53,7 +53,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   represented ReceiptTick point for both fresh and held samples. Original image SourceTick/knownness/UTC is
         //   provenance only, never a reason to exclude a valid held sample. A normalized sample point retains
         //   domain/precision and cannot reuse the image's source UTC.
-        public Mega.Support.Observation.ObservationTime Captured { get; }
+        public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime Captured { get; }
         // [Constraint] the occurrence is a held frame (FrameOfferKind.HeldFrame: the browser gave no new image at this
         //   cadence slot), never a freshly observed screenshot; compared on an exact retry and kept through the record,
         //   manifest, index, job and encoder routes, so a held image cannot satisfy a required fresh observation. Equal

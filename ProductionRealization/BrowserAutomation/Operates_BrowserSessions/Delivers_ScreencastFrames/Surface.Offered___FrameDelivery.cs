@@ -1,6 +1,6 @@
 // ◆ The stream's delivery activity, received by ScreencastFrameStream from this unit's composition.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

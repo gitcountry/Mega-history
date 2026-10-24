@@ -8,9 +8,9 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Facilities\ProcessControl\ProcessControl.Tests.csproj" />
-    <ProjectReference Include="..\..\..\Facilities\TimeControl\TimeControl.Tests.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\Support\Support.csproj" />
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Leases_ExecutionWriteAuthority\Leases_ExecutionWriteAuthority.csproj" />
   </ItemGroup>

@@ -1,5 +1,5 @@
 // ◆ The immutable inputs and progress of one protection's still-before-window delivery course.
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;

@@ -1,7 +1,7 @@
 // ◆ Starting, Admitting, Ending, Abandoning, Released; this host's startup; the authored line in progress; live grant;
 //   owed facts; delivery standing (class L, never held across a call).
 using System;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -82,7 +82,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   Disconnected observation (a Retire frame or a transport loss seen by the authenticated server), never an
         //   inferred process death. The durable TerminalDelivery(Undeliverable) fact is written later by ending step 5,
         //   under the slot, from this latch.
-        internal bool TryLatchRunnerLoss(string invocationId, Mega.Support.Observation.ObservationTime observed) { throw new NotImplementedException(); }
+        internal bool TryLatchRunnerLoss(string invocationId, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime observed) { throw new NotImplementedException(); }
         internal bool RunnerLost { get { throw new NotImplementedException(); } }
         internal void MarkReleased() { throw new NotImplementedException(); }
     }

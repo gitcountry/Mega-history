@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -28,7 +28,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   the call continues on that thread; a later call for the same job resumes it, any other job answers Busy (the
     //   job stays Pending, EncoderBusy). Late completion is retained for the same job, never applied to another. The
     //   physical retirement (Owed until the call returns) and the scratch cleanup duty stay separate facts; a host
-    //   exits only on Retired (RuntimeHostEntry), so a held call keeps it alive.
+    //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
     internal enum EncoderRetirementStatus { Retired, Owed, Expired }
 
     internal sealed class EncoderRetirement

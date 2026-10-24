@@ -7,8 +7,8 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Facilities\TimeControl\TimeControl.Tests.csproj" />
-    <ProjectReference Include="..\..\..\ProductionRealization\Support\Support.csproj" />
+    <ProjectReference Include="..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.Composition.csproj" />

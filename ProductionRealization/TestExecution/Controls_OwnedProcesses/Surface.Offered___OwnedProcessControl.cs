@@ -1,6 +1,6 @@
 // ◆ Exact owned processes: launch, adopt, intervene and retire by pinned identity only.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses
 {

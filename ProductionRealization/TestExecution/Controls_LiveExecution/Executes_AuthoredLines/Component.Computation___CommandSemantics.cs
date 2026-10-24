@@ -6,7 +6,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     internal static class CommandSemantics
     {
-        // [Constraint] ProtectedInputDigest is ValueDigest.Of the line's value inputs (Support/Integrity), the same
+        // [Constraint] ProtectedInputDigest is ValueDigest.Of the line's value inputs
+        //   (SharedPrimitives/Computes_ValueDigests), the same
         //   function the browser applies to the values it receives, so a substituted value is detectable without the
         //   record keeping it.
         internal static ProtectedCommandMeaning Meaning(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, string sessionId, TimeSpan effectiveTimeout, string timeoutSource) { throw new NotImplementedException(); }

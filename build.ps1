@@ -1,5 +1,5 @@
 # Isolated guarded build of responsibility projects, including assigned rehearsal bodies; behavior runs separately.
-# One project per skeleton node: Support, each box's API (its Surface.Offered___ and Value.Data___ files) and Composition (its Wiring.Composition___
+# One project per skeleton node: SharedPrimitives, each box's API (its Surface.Offered___ and Value.Data___ files) and Composition (its Wiring.Composition___
 # files), each unit, and the two entries. The project files under ProductionRealization are the dependency truth: this script holds no list. It builds
 # into a fresh out-<stamp> folder (an existing one is refused) with warnings as errors, the boundary guard running inside every compilation, then checks what
 # the compiler actually received. Any failure exits non-zero. Restore uses only the existing local package cache; no network.
@@ -38,7 +38,7 @@ function Invoke-MegaMSBuild([string[]]$MSBuildArgs) {
   try { & $Dotnet msbuild @MSBuildArgs | Out-Null; return $LASTEXITCODE } finally { Pop-Location }
 }
 
-$code = Invoke-MegaMSBuild @((Join-Path $root 'guard\Mega.Skeleton.Guard.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', $megaOut, "-flp:logfile=$(Join-Path $out 'guard.log');verbosity=minimal")
+$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', $megaOut, "-flp:logfile=$(Join-Path $out 'guard.log');verbosity=minimal")
 if ($code -ne 0) { Write-Output "FAIL boundary guard build (exit $code); see out\guard.log"; exit 1 }
 # Every SDK-evaluated project restores into this build's fresh obj folder from the global package folder as the only source (the shared
 # targets set it). No network source exists, so nothing is downloaded. A selected project's restore covers its ProjectReference closure.
@@ -60,19 +60,19 @@ if ($code -ne 0) {
 }
 
 # What each compilation received (written by Mega.Skeleton.targets after CoreCompile).
-$guard = [IO.Path]::GetFullPath((Join-Path $out 'guard\Mega.Skeleton.Guard.dll'))
+$guard = [IO.Path]::GetFullPath((Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll'))
 $obj = [IO.Path]::GetFullPath((Join-Path $out 'obj')) + '\'
 $srcFull = [IO.Path]::GetFullPath($src) + '\'
 $vcFull = [IO.Path]::GetFullPath($vc) + '\'
 function RoleOf([string]$a, [string]$project) {
   if ($project.StartsWith($vcFull, 'OrdinalIgnoreCase')) {
     $t = $project.Substring($vcFull.Length).Split('\')
-    if ($t[0] -in 'Support', 'Guarantees', 'Goals', 'Providers', 'Facilities') { return "Test.$($t[0])" }
+    if ($t[0] -in 'SharedPrimitives', 'CooperationGuarantees', 'ProductGoals', 'ProviderAssumptions', 'TestFacilities') { return "Test.$($t[0])" }
     return $(if ($t.Length -eq 4) { 'Test.Unit' } else { 'Test.Box' })
   }
   $rel = $project.Substring($srcFull.Length).Split('\')
-  if ($a -eq 'Mega.Support') { return 'Support' }
-  if ($rel.Length -eq 3 -and $rel[1].EndsWith('Entry')) { return 'Entry' }
+  if ($a -eq 'Mega.SharedPrimitives') { return 'SharedPrimitives' }
+  if ($a -eq 'Mega.Automation.RunnerIntegration' -or $a.EndsWith('.Entry')) { return 'Entry' }
   if ($rel.Length -eq 4) { return 'Unit' }
   if ($a.EndsWith('.Composition')) { return 'Composition' }
   return 'Api'
@@ -128,7 +128,7 @@ if($selectedProject){
   foreach($e in $entries.Values){
     $role=RoleOf $e.Assembly $e.Project
     $dir=Split-Path $e.Project -Parent
-    $files=if($role -in 'Support','Unit' -or $role.StartsWith('Test.') -and $role -ne 'Test.Box'){@(Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.cs' -File | Where-Object {-not($_.FullName.StartsWith($vcFull,'OrdinalIgnoreCase') -and (& $isData $_.FullName))})}else{@(Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)}
+    $files=if($role -in 'SharedPrimitives','Unit' -or $role.StartsWith('Test.') -and $role -ne 'Test.Box'){@(Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.cs' -File | Where-Object {-not($_.FullName.StartsWith($vcFull,'OrdinalIgnoreCase') -and (& $isData $_.FullName))})}else{@(Get-ChildItem -LiteralPath $dir -Filter '*.cs' -File)}
     if($role -in 'Api','Composition'){
       foreach($f in $files){
         if(-not($f.Name.StartsWith('Surface.Offered___') -or $f.Name.StartsWith('Value.Data___') -or $f.Name.StartsWith('Wiring.Composition___'))){$fail.Add("box-level source has no legal owner role: $($f.FullName)")}
@@ -212,9 +212,9 @@ if ($longestPath.Length -ge 260) { $fail.Add("generated path of $($longestPath.L
 
 # Graph: assembly edges from the references the compiler received; the box projection must be acyclic as well.
 function BoxOf([string]$a) {
-  if ($a -eq 'Mega.Support' -or $a.StartsWith('Mega.Tests.')) { return $null }
+  if ($a -eq 'Mega.SharedPrimitives' -or $a.StartsWith('Mega.Tests.')) { return $null }
   $p = $a.Split('.')
-  if ($a -eq 'Mega.Automation.RunnerIntegration' -or $p[-1].EndsWith('Entry')) { return $a }
+  if ($a -eq 'Mega.Automation.RunnerIntegration' -or $p[-1] -eq 'Entry') { return $a }
   return ($p[0..2] -join '.')
 }
 $edges = New-Object System.Collections.Generic.List[object]

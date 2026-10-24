@@ -1,6 +1,6 @@
 // ◆ Pure start, pause and defer thresholds, and the configured-scope encoder exclusion.
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 

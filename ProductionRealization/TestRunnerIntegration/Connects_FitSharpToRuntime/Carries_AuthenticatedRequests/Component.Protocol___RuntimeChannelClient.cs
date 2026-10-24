@@ -1,7 +1,7 @@
 // ◆ Fixture side: bounded request-reply over the authenticated transport.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

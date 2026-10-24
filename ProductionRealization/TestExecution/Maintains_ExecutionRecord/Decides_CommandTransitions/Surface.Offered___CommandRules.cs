@@ -1,5 +1,5 @@
 // ◆ Pure command-stage decisions over frozen views; returns proposals only this unit can construct.
-using Mega.Support.Observation;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {

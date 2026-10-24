@@ -16,12 +16,12 @@ Run from the repository root in a console-attached Windows PowerShell, with fres
 
 | # | Check | Command | Expected |
 |---|---|---|---|
-| 1 | Whole guarded build | `& ./tools/Invoke-VerifiedBuild.ps1 -OutName out-boot1` | `PASS build provenance written`. `inventory.json` lists 130 projects; every compilation declares the 19 guard rules with no MEGA or AD0001 result; `owed.json` reports measured owed bodies, not completed behavior |
+| 1 | Whole guarded build | `& ./BuildVerification/Invoke-VerifiedBuild.ps1 -OutName out-boot1` | `PASS build provenance written`. `inventory.json` lists 130 projects; every compilation declares the 19 guard rules with no MEGA or AD0001 result; `owed.json` reports measured owed bodies, not completed behavior |
 | 2 | Fresh source and artifact identity | compare `out-boot1/provenance.json` `workspace` hashes with the startup source freeze | every snapshotted source equals its freeze hash. Artifacts are this build's outputs, with no older output or receipt reused |
-| 3 | Facility calibration, positive | `& ./tools/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.Facilities.TimeControl -RunName boot-time1` | PASS: exactly the 4 calibration Facts executed and passed, with normal owned cleanup |
-| 4 | Owned-Job inheritance calibration | `& ./tools/Calibrate-Inheritance.ps1 -RunName boot-inherit1` | `runs/boot-inherit1/results.md`: both rows pass. The listed handle is inherited, the unlisted one is not, the marker output is present and completion is normal |
-| 5 | Empty selection refused | `& ./tools/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions -RunName boot-empty1` | FAIL: empty scope (the assembly declares no Fact) |
-| 6 | Reached owed product case refused | `& ./tools/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.Support.Timing -RunName boot-owed1` | FAIL: the 4 Timing Facts run and fail as owed; nothing reports a pass |
+| 3 | Facility calibration, positive | `& ./BuildVerification/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.TestFacilities.Controls_TestTime -RunName boot-time1` | PASS: exactly the 4 calibration Facts executed and passed, with normal owned cleanup |
+| 4 | Owned-Job inheritance calibration | `& ./BuildVerification/Calibrate-Inheritance.ps1 -RunName boot-inherit1` | `runs/boot-inherit1/results.md`: both rows pass. The listed handle is inherited, the unlisted one is not, the marker output is present and completion is normal |
+| 5 | Empty selection refused | `& ./BuildVerification/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions -RunName boot-empty1` | FAIL: empty scope (the assembly declares no Fact) |
+| 6 | Reached owed product case refused | `& ./BuildVerification/Invoke-Acceptance.ps1 -BuildName out-boot1 -Assemblies Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts -RunName boot-owed1` | FAIL: the 4 Timing Facts run and fail as owed; nothing reports a pass |
 
 The earlier flat-bin probe scripts are not a supported command route for the current per-project outputs. A paired focused scratch build can exercise a shared permission rule with the unchanged guard.
 
@@ -49,9 +49,9 @@ All four packages author against frozen contracts; joined acceptance follows pre
 - **Box partitions** (assembly `Mega.Tests.TestExecution.Enforces_SingleExecutionWriter`, through the public box factory, G8): ExecutionAuthority, AuthorityRead and ExecutionWriteTail.
 - **Arrangements to author first** (all are owed shells now):
   - AuthorityRootSetup: a unique root under the run output, with a refused deletion reported;
-  - AuthorityStoreChildSetup: a compiled child entry (I3) inside the ProcessControl owned Job;
+  - AuthorityStoreChildSetup: a compiled child entry (I3) inside the Controls_TestProcesses owned Job;
   - FileOpenOplockSetup.
-- **Prerequisite:** MonotonicCut's owed methods (Support, below).
+- **Prerequisite:** MonotonicCut's owed methods (SharedPrimitives, below).
 - **First join:** M1 with D.
 
 ### D. History and reached activation: authored alongside A
@@ -64,7 +64,7 @@ All four packages author against frozen contracts; joined acceptance follows pre
 - **Box partitions:**
   - `ExecutionActivationBoxTest` (3 owed Facts);
   - `ExecutionHistoryRecordBoxTest`, `ExecutionReadBoxTest`, `ExecutionRecoveryRecordBoxTest` and `EffectAuthorizationBoxTest`.
-- **Prerequisites:** the Support helpers where reached, C's decisions in the real composition, and A accepted at the join.
+- **Prerequisites:** the SharedPrimitives helpers where reached, C's decisions in the real composition, and A accepted at the join.
 - **First join, M1:** the actual ExecutionRecordBox factory composed with the actual SingleExecutionWriter authority, real decisions and the history/catalog stores. It must show:
   - activate/freeze, write, read, then restart and read;
   - closed or stale writer refusal and lost-reply settlement;
@@ -98,7 +98,7 @@ All four packages author against frozen contracts; joined acceptance follows pre
 - **Prerequisites:** MonotonicCut, and calibration check 4 above.
 - **First dependents (M3):** the private-runtime, Chrome and independent-worker launches, each a Pair in its caller box.
 
-### Support helpers (P-0), beside A–D
+### SharedPrimitives helpers (P-0), beside A–D
 
 - **MonotonicCut** (Lapsed, Remaining, End, ArmInterval) is owed and reached by every cut-reading body. `TimingUnitTest` holds its 4 owed Facts.
 - **ValueDigest, ObservedOrder and ObservedDuration** are owed. Their homes are `IntegrityUnitTest`, `ObservationUnitTest` and `ObservedDurationUnitTest` (2 owed Facts). Author each fresh, with its own tests, before a consumer's acceptance relies on it.

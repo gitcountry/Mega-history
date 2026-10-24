@@ -1,14 +1,14 @@
-// ◆ Owed real Windows cases: the actual NativeProcessHost over live and exited owned children (ProcessControl Job) and
-//   this process. Separate from the controlled-port cases; time is the system clock except where a case says it
-//   controls only the cut. No case here launches through the host or kills anything.
+// ◆ Owed real Windows cases: the actual NativeProcessHost over live and exited owned children (Controls_TestProcesses
+//   Job) and this process. Separate from the controlled-port cases; time is the system clock except where a case says
+//   it controls only the cut. No case here launches through the host or kills anything.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
-using Mega.Tests.Facilities.TimeControl;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles

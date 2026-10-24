@@ -23,3 +23,12 @@ The design set's 409 owed production bodies became 436. The 27 added are the con
 The owned-Job launcher was developed for the new verification route during design rehearsals, using standard Windows Job/process/handle mechanisms and lessons from prior launch failures. It is test containment only, with no legacy assembly/runtime dependency, Mega business implementation or old product fixture. Root inspected its code and compared the two legacy donors its earlier header cited (named in immutable design evidence): the largest identical code-line runs were only 3/4 lines of common imports/braces, not shared function bodies. This comparison is a provenance aid, not proof of independent authorship. Its fresh-root calibration remains required; old passes certify nothing here. Historical attribution stays in immutable design evidence.
 
 The earlier design's flat-bin boundary-probe scripts were excluded because they do not match current per-project outputs; originals remain outside as research. Guard source/rules and project references are unchanged. Neutral Facilities comments follow the same grammar as other verification sources, with executable lines unchanged. Git stores exact working-file bytes (`* -text`) so newline conversion cannot silently separate committed and checked identities. Use LF for newly authored text; preserved bytes need no cosmetic rewrite.
+
+## Subsequent naming
+
+The exact-input statements above describe bootstrap commit `bcdd95b8f8b451fd6f9015d5d5e58bbc1bd0c00e`.
+The naming revision renamed `guard` to `ArchitectureChecks`, `tools` to `BuildVerification`,
+`Support` to `SharedPrimitives`, and `Facilities` to `TestFacilities` (`TimeControl` to
+`Controls_TestTime`, `ProcessControl` to `Controls_TestProcesses`). Responsibility paths and their
+projects follow the current [conventions](CONVENTIONS.md); Git retains the original formation inputs.
+No production behavior or test oracle was imported or implemented by this naming revision.

@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     }
 
     // [Constraint] one owned-process unit offered three ways: Control to its controllers, Read to samplers that must
-    //   not control it, and Independent only to the shared-worker kick (RuntimeHostEntry passes it nowhere else).
+    //   not control it, and Independent only to the shared-worker kick (Runs_RuntimeCommands passes it nowhere else).
     public sealed class OwnedProcessesOffer
     {
         public OwnedProcessesOffer(IOwnedProcessControl control, IOwnedProcessRead read, IIndependentLaunch independent) { Control = control; Read = read; Independent = independent; }

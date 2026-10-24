@@ -5,8 +5,8 @@ The local route uses pinned SDK10.0.302, net472/C#7.3, the installed Framework4.
 From the assigned root in a console-attached PowerShell session:
 
 ```powershell
-& ./tools/Invoke-VerifiedBuild.ps1 -OutName out-local1 -Project VerificationClaims/<domain>/<box>/<unit>/<unit>.Tests.csproj
-& ./tools/Invoke-Acceptance.ps1 -BuildName out-local1 -Assemblies '<actual-AssemblyName>' -RunName local1
+& ./BuildVerification/Invoke-VerifiedBuild.ps1 -OutName out-local1 -Project VerificationClaims/<domain>/<box>/<unit>/<unit>.Tests.csproj
+& ./BuildVerification/Invoke-Acceptance.ps1 -BuildName out-local1 -Assemblies '<actual-AssemblyName>' -RunName local1
 ```
 
 The calibrated route shares that existing console with the tool roots and sets VSTest's standard `RunConfiguration.CreateNoNewWindow=false` for its hosts. The receipt records the launcher's actual pre-launch console observation; a non-console runspace takes the windowless fallback and is outside this calibrated composition. This is a tool-route limit, not a product or CI installation claim. The owned test launcher uses the standard creation-time Job-list attribute (Windows10/Server2016+), so a created child is contained before fallible identity reads. Unsupported hosts refuse before creation. This local floor does not establish company VM/CI compatibility; that remains a commissioning check.

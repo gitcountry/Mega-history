@@ -1,8 +1,8 @@
 // ◆ Lifecycle facts, the one terminal and the closing of command recording.
 using System;
 using System.Collections.Generic;
-using Mega.Support.Observation;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord
@@ -54,7 +54,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   Unavailable.
         public ObservationTime Source { get; }
         // [Constraint] when Mega had itself begun closing what this fact concerns, or Unavailable. Context for review
-        //   ordering (Support ObservedOrder); it grants or removes no outcome authority and suppresses no trigger.
+        //   ordering (SharedPrimitives ObservedOrder); it grants or removes no outcome authority and suppresses no
+        //   trigger.
         public ObservationTime OwnClosureBegan { get; }
         public OwnClosureScope ClosureScope { get; }
         // [Constraint] non-null exactly for Session; the record's neutral session id and occurrence, never a browser

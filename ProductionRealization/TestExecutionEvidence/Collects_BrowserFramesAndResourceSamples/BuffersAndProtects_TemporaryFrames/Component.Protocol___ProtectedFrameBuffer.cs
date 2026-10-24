@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
@@ -40,7 +40,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     {
         internal ProtectedFrameBuffer(ITemporaryFrames storage, TimeProvider time) { throw new NotImplementedException(); }
         public SinkAnswer Offer(FrameOffer offer) { throw new NotImplementedException(); }
-        public FramesRead ReadStill(FrameProtection protection, Mega.Support.Observation.ObservationTime at, long admittedThrough, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public FramesRead ReadStill(FrameProtection protection, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime at, long admittedThrough, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public BufferBegin Begin(CaptureScope scope) { throw new NotImplementedException(); }
         public ProtectionAnswer Protect(FrameProtectionRequest request) { throw new NotImplementedException(); }
         public ProtectionAnswer NarrowToWindow(FrameProtection protection, FrameWindow window, long admittedThrough) { throw new NotImplementedException(); }

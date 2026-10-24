@@ -1,7 +1,7 @@
 // ◆ Platform JPEG decoder on its own native owner thread; one outstanding decode; reports measured facts only.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -102,14 +102,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     //   an unknown field is counted, never silent.
     public sealed class ReviewFilter
     {
-        public ReviewFilter(long fromSequence, long toSequence, ImmutableArray<ItemRole> roles, bool gapsOnly, Mega.Support.Observation.ObservationTime capturedFrom, Mega.Support.Observation.ObservationTime capturedTo, ImmutableArray<string> producerIds, ImmutableArray<SealedPayload> availability, ImmutableArray<string> windowIds, ImmutableArray<string> triggerIds, ImmutableArray<string> sessionIds)
+        public ReviewFilter(long fromSequence, long toSequence, ImmutableArray<ItemRole> roles, bool gapsOnly, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedFrom, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedTo, ImmutableArray<string> producerIds, ImmutableArray<SealedPayload> availability, ImmutableArray<string> windowIds, ImmutableArray<string> triggerIds, ImmutableArray<string> sessionIds)
         { FromSequence = fromSequence; ToSequence = toSequence; Roles = roles; GapsOnly = gapsOnly; CapturedFrom = capturedFrom; CapturedTo = capturedTo; ProducerIds = producerIds; Availability = availability; WindowIds = windowIds; TriggerIds = triggerIds; SessionIds = sessionIds; }
         public long FromSequence { get; }
         public long ToSequence { get; }
         public ImmutableArray<ItemRole> Roles { get; }
         public bool GapsOnly { get; }
-        public Mega.Support.Observation.ObservationTime CapturedFrom { get; }
-        public Mega.Support.Observation.ObservationTime CapturedTo { get; }
+        public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedFrom { get; }
+        public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedTo { get; }
         public ImmutableArray<string> ProducerIds { get; }
         public ImmutableArray<SealedPayload> Availability { get; }
         public ImmutableArray<string> WindowIds { get; }

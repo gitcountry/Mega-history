@@ -1,6 +1,6 @@
 # Conventions: the one marker catalogue and what each kind may do
 
-This is the current naming and meaning document for this repository. The guards read the same catalogue (`guard/ComponentGuard.cs` `KindOfMarker`, `guard/BoundaryGuard.cs` `AssertionMarkers`/`HelperMarkers`). There is no per-file registry: a file's kind is its marker, and a compilation's role is its folder.
+This is the current naming and meaning document for this repository. The guards read the same catalogue (`ArchitectureChecks/ComponentGuard.cs` `KindOfMarker`, `ArchitectureChecks/BoundaryGuard.cs` `AssertionMarkers`/`HelperMarkers`). There is no per-file registry: a file's kind is its marker, and a compilation's role follows its ownership path and project category.
 
 ## Files and roots
 
@@ -8,12 +8,19 @@ This is the current naming and meaning document for this repository. The guards 
 - **Roots:**
   - production sources live under `ProductionRealization/`;
   - tests live under `VerificationClaims/`;
+  - the compiler analyzers live under `ArchitectureChecks/`;
+  - build, evidence and test commands live under `BuildVerification/`;
+  - development guidance lives under `DevelopmentPractice/`, with agent skills in `DevelopmentPractice/AgentSkills/`.
+- **Folder grammar:** root categories and domains use PascalCase noun phrases. Every responsibility folder uses `Verb_Object`, with PascalCase on both sides of exactly one underscore: boxes, internal units, process entries, primitive operations and test facilities follow the same grammar. Provider-assumption arrangements also name the observation they make. There is no noun-only entry or helper-folder exemption. An entry owner contains its single `<Owner>.Entry.csproj` and no box or unit projects beneath it; a folder cannot serve both roles. The compiler checks the spelling/placement; semantic review checks that the verb and object describe the actual owner.
+- **Test scopes:** product-owner tests mirror the production path. `SharedPrimitives` does the same for pure operations. `TestFacilities`, `ProviderAssumptions`, `CooperationGuarantees` and `ProductGoals` are scope categories, not product responsibilities; they use the same noun-phrase grammar as the other categories.
+- **Project placement and identity:** project files stay beside the sources they own. API and unit projects use `<Owner>.csproj`; box composition uses `<Owner>.Composition.csproj`; process entries use `<Owner>.Entry.csproj`; test arrangements use `<Owner>.Tests.csproj`. Assemblies derive from their ownership path and category (`.Composition`, `.Entry`, or `Mega.Tests`); the shared primitive assembly is `Mega.SharedPrimitives`. Shared settings and the root build traversal are centralized, not the project files. FitNesse's pinned external assembly/type `Mega.Automation.RunnerIntegration.Mega` is preserved; its source folder still follows `Verb_Object`.
+- **Skill packages:** `AgentSkills/` is a category. Its individual packages use their standard kebab-case skill IDs and `SKILL.md`; they are instructions, not product responsibility nodes.
 - **Production project categories:**
-  - `Support`;
+  - `SharedPrimitives`;
   - each box's API: its `Surface.Offered___*` and `Value.Data___*` files at the box root, and nothing else (MEGA005);
   - each box's Composition: its `Wiring.Composition___*` files at the box root;
   - each unit: every file in the unit folder;
-  - two entries: `TestExecution/RuntimeHostEntry` and `TestRunnerIntegration/FitSharpFixtureEntry`.
+  - two entries: `TestExecution/Runs_RuntimeCommands` and `TestRunnerIntegration/Exposes_FitSharpFixture`.
 
   There is no project per kind.
 - **Test projects:** one per arrangement folder (below). `TestData/` specimens never compile. Exact current project/source/test counts come from the verified build inventory, not this document.
@@ -31,7 +38,7 @@ This is the current naming and meaning document for this repository. The guards 
 | `Surface.Offered` | Offered | interfaces a unit or box offers; **interfaces only** | — |
 | `Surface.Required` | Required | a unit's own port to technology. Its observation types may carry native single-owner transfer buffers (`byte[]`) and issued capabilities (`PinnedProcess`). A port that issues a capability its holder must give back declares that exit on the same port (`IProcessHost.Release`, `IProviderPage.Close`, `IDispatchExclusion.Close`, `ITransport.Close`, which reports Closed only once no native operation acts), so its owning Protocol ends the hold through the port and never through the handle (process-ownership 72; a convention, not a guard rule) | — |
 | `Value.Data` | Value (pure) | inert data: closed shapes only | as Computation |
-| `Wiring.Composition` | Assembly | `UnitFactory`, box factories, Options and offers; construction only. A box with a native tail offers its work contract and its retirement separately (`EvidenceBytesOffer`, `EvidenceVideosOffer`). Each process root that can reach native work hands the retirements to its entry only; the read roots reach none and hold none | owed row |
+| `Wiring.Composition` | Composition | `UnitFactory`, box factories, Options and offers; construction only. A box with a native tail offers its work contract and its retirement separately (`EvidenceBytesOffer`, `EvidenceVideosOffer`). Each process root that can reach native work hands the retirements to its entry only; the read roots reach none and hold none | owed row |
 
 **Shared permission rules (repair 99; CHECKS has the enforcement and controls).** One process-ambient family (system clock outside a root entry, raw timers, runtime activation and reflection) is refused for every kind by resolved framework identity. Naming an operating-system object is technology. A capability, or a value of a type parameter, is never manufactured by a conversion (implicit or explicit, `dynamic` included), `as`, `is` or pattern: it arrives typed through construction or an operation contract. Recovering the unit's own State from the token it issued is own memory, not authority.
 
@@ -41,7 +48,7 @@ Activity that can outlive the operation that started it is owned by a Lifetime o
 
 Private nested helpers share their nearest component's declared inputs and memory permissions; helper bodies retain that component kind. A nonprivate nested or separate top-level type is another component, even in the same file: it has its own inputs/self identity and grants none of its enclosing component's inputs. Lifetime/Mechanism/Entry operation inputs are declared interface implementations or nonprivate ordinary operations on that component root; arbitrary private/helper methods introduce no received roots. A Lifetime may retain callbacks supplied to those declared operations until its contractual retirement. All of this is type-level: no instance provenance, runtime alias or escape solver, or third-party/native effect inference.
 
-**Support** holds only `Component.Computation` and `Value.Data`.
+**SharedPrimitives** holds only `Component.Computation` and `Value.Data`.
 
 ## Closed Value shapes
 
@@ -54,7 +61,7 @@ A Value is a sealed class over `object`, or a struct. Its instance fields are re
 
 **Presence:** `default(ImmutableArray<T>)` (`IsDefault`) means *missing*, and `Empty` means *present and empty*. Value constructors never throw for either. The owning operation's Contract says whether missing is refused or equals empty, and checks bounds before anything is built from untrusted input.
 
-A Value checked in its own compilation is trusted as metadata by its consumers (its sealedness and closed type arguments are rechecked). A metadata type's kind follows its producer's role: an API's interfaces are offered and its other types are Values; a unit's interfaces are offered, its static class is wiring and its other types are Values; compositions are wiring; entries are entries; Support's static classes are computations. `build.ps1` checks that every consumed image is this build's output of that producer.
+A Value checked in its own compilation is trusted as metadata by its consumers (its sealedness and closed type arguments are rechecked). A metadata type's kind follows its producer's role: an API's interfaces are offered and its other types are Values; a unit's interfaces are offered, its static class is wiring and its other types are Values; compositions are wiring; entries are entries; SharedPrimitives's static classes are computations. `build.ps1` checks that every consumed image is this build's output of that producer.
 
 **Pure generics:** a generic declared in a pure kind may be instantiated only with pure arguments: primitives, enums, admitted corlib values, Values, `Nullable`/`ImmutableArray` of those, or a type parameter of another pure generic. A Required observation or an interface is never a pure argument. Inside a pure generic, `new T()` and calls through `T` are therefore pure. State and Protocol never write `new T()`.
 
@@ -76,12 +83,12 @@ Owed means not implemented and not passing. A message argument, a nested or cond
 
 | Arrangement (folder) | Assertion markers | Helpers |
 |---|---|---|
-| unit `VerificationClaims/<area>/<box>/<unit>/` and `Support/<x>/` | `Assertion.Unit`, `Assertion.Tool` | `Arrangement.Setup`, `Arrangement.Substitute`, `Arrangement.TestData` |
+| unit `VerificationClaims/<area>/<box>/<unit>/` and `SharedPrimitives/<x>/` | `Assertion.Unit`, `Assertion.Tool` | `Arrangement.Setup`, `Arrangement.Substitute`, `Arrangement.TestData` |
 | box `VerificationClaims/<area>/<box>/` | `Assertion.Box`, `Assertion.Pair`, `Assertion.Tool` | same |
-| `Guarantees/` | `Assertion.Cooperation`, `Assertion.Tool` | same |
-| `Goals/` | `Assertion.Product`, `Assertion.Tool` | same |
-| `Providers/<provider>/` | `Assertion.Assumption`, `Assertion.Tool` | same |
-| `Facilities/<facility>/` | `Assertion.Tool` | same |
+| `CooperationGuarantees/` | `Assertion.Cooperation`, `Assertion.Tool` | same |
+| `ProductGoals/` | `Assertion.Product`, `Assertion.Tool` | same |
+| `ProviderAssumptions/<provider>/` | `Assertion.Assumption`, `Assertion.Tool` | same |
+| `TestFacilities/<facility>/` | `Assertion.Tool` | same |
 
 `Assertion.Pair___<ProviderBox>` names the provider box of one used edge, and `build.ps1` validates that edge from the EDGE001 facts. Test methods live only in assertion files. Another test assembly may reuse an `Arrangement.Setup` export, never an assertion class (MEGA010).
 
@@ -91,7 +98,7 @@ A State may use its own private nested helpers only within the common lexical St
 
 ## Source comments: a short purpose header, then Constraint or Workaround
 
-One rule covers authored production and test sources. Compiler/build tooling outside the governed roots (`guard/`, `tools/`, build scripts) and uncompiled TestData specimens are reviewed separately. Facilities are authored VerificationClaims sources and follow this same comment rule; their executable code is retained independently of comment formatting. Legal notices and generated output are separate.
+One rule covers authored production and test sources. Compiler/build tooling outside the governed roots (`ArchitectureChecks/`, `BuildVerification/`, build scripts) and uncompiled TestData specimens are reviewed separately. TestFacilities are authored VerificationClaims sources and follow this same comment rule; their executable code is retained independently of comment formatting. Legal notices and generated output are separate.
 
 - **Header.** At most 3 lines, each at most 120 columns. The first line is `// ◆ <purpose>` in domain terms; `//   ` continues it. Optional boundary detail must earn its place. Never repeat the path, kind, type list or dependency inventory. A test header states the subject, scope and owed status briefly.
 - **Every other comment** is `// [Constraint] <fact>` or `// [Workaround] <identified defect or limit and its treatment>`. It is continued by `//` plus at least three spaces, and every line is at most 120 columns. It earns its place only if it is:

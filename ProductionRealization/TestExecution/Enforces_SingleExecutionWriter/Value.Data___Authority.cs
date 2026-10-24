@@ -1,6 +1,6 @@
 // ◆ Acquire, release, standing and the write-tail request; the tail itself is a capability, never Data.
 using System;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter
 {

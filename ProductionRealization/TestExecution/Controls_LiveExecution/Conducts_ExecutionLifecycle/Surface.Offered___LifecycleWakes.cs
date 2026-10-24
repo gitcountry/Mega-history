@@ -1,7 +1,7 @@
 // ◆ The lifecycle's two wake-only activities, received by ExecutionLifecycle from this unit's composition.
 using System;
 using System.Threading;
-using Mega.Support.Timing;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle

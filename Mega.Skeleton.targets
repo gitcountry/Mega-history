@@ -13,10 +13,10 @@
     <MegaIsTest>$(MSBuildProjectFullPath.StartsWith($(MegaTestRoot)))</MegaIsTest>
     <!-- Every build writes one fresh output folder (build.ps1 passes MegaOut); nothing is cleaned recursively. -->
     <MegaOut Condition="'$(MegaOut)' == ''">$(MSBuildThisFileDirectory)out\</MegaOut>
-    <MegaGuard>$(MegaOut)guard\Mega.Skeleton.Guard.dll</MegaGuard>
+    <MegaGuard>$(MegaOut)ArchitectureChecks\Mega.ArchitectureChecks.dll</MegaGuard>
     <MegaManifestDirectory>$(MegaOut)manifest\</MegaManifestDirectory>
     <MegaRelativeDirectory>$([MSBuild]::MakeRelative($(MegaSourceRoot), $(MSBuildProjectDirectory)))</MegaRelativeDirectory>
-    <!-- A unit project sits at <Domain>\<Box>\<Unit>; it alone grants friendship, to its own Inside test assembly (the guard re-checks both). -->
+    <!-- A unit project sits at <Domain>\<Box>\<Unit>; it alone grants friendship, to its own unit test assembly (the guard re-checks both). -->
     <MegaIsUnit>$([System.Text.RegularExpressions.Regex]::IsMatch($(MegaRelativeDirectory), '^[^\\_]+\\[^\\_]+_[^\\_]+\\[^\\_]+_[^\\_]+\\?$'))</MegaIsUnit>
     <MegaIsUnit Condition="'$(MegaIsTest)' == 'true'">false</MegaIsUnit>
 
@@ -108,7 +108,7 @@
          Preserve an explicit AppConfig or ordinary local App.config; normal generated binding redirects remain enabled below.
          The empty default contains no dependency/version map and applies only to test projects. -->
     <AppConfig Condition="'$(AppConfig)' == '' and Exists('$(MSBuildProjectDirectory)\App.config')">$(MSBuildProjectDirectory)\App.config</AppConfig>
-    <AppConfig Condition="'$(AppConfig)' == ''">$(MegaDeclarationsRoot)tools\Test.App.config</AppConfig>
+    <AppConfig Condition="'$(AppConfig)' == ''">$(MegaDeclarationsRoot)BuildVerification\Test.App.config</AppConfig>
     <!-- P5: a test assembly is the executable entry of its own run, so it gets the normal generated binding redirects (its output .config);
          without them FakeTimeProvider (built against Bcl.TimeProvider 8.0.0) cannot load beside the pinned 9.0.0.20, and xUnit skips the
          whole assembly (r1). -->

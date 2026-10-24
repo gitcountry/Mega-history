@@ -1,13 +1,13 @@
-// ◆ Owed real-effects arrangement: one compiled windowless owned child inside the existing ProcessControl kill-on-close
-//   Job, with its own stdio files only. The child publishes its own pid, then waits for the test's release file and
-//   exits with code 23.
+// ◆ Owed real-effects arrangement: one compiled windowless owned child inside the existing Controls_TestProcesses
+//   kill-on-close Job, with its own stdio files only. The child publishes its own pid, then waits for the test's
+//   release file and exits with code 23.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Mega.Tests.Facilities.ProcessControl;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {

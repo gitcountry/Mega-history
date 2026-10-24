@@ -8,7 +8,7 @@
     <Compile Include="Value.Data___*.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Support\Support.csproj" />
+    <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
