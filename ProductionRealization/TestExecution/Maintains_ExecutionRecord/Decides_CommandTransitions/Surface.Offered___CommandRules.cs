@@ -3,9 +3,12 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
+    // [Constraint] Precondition: the views are the committed facts under the history gate; every comparison is
+    //   ordinal. A missing (default) Facts array is Refused(Invalid), and no sequence or revision is proposed past
+    //   long.MaxValue (Refused(Invalid)).
     // [Constraint] once RecordingClosed, nothing new is admitted, issued, completed or marked uncertain:
-    //   Refused(RecordingClosed). An exact retry of an already established result or uncertainty answers NoChange with
-    //   the existing fact, never a fresh effect permission.
+    //   Refused(RecordingClosed). An exact retry of an already established admission, result or uncertainty answers
+    //   NoChange with the existing fact, never a fresh effect permission, also after closure or a terminal.
     // [Constraint] Issue compares the actual OperationBinding with the admitted meaning (intent, session, authored
     //   target, protected-input digest) and refuses any difference with Refused(OperationMismatch); only a fresh
     //   attempt, or a repeat with a recorded justification, is Proposed. A command whose intent needs no provider

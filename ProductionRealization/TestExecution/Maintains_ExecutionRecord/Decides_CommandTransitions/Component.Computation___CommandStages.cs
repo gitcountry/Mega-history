@@ -5,11 +5,6 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
-    // [Constraint] Precondition: the views are the committed facts under the history gate, built by the committer; a
-    //   missing (default) Facts array is Refused(Invalid), and Bound is a positive command-admission ceiling.
-    // [Constraint] Order: the whole CommandReference is validated first; an exact retry of an established fact answers
-    //   NoChange before the recording-closed check, so it still finds its fact after closure (ICommandRules,
-    //   CloseCommandRecording). Every comparison is ordinal.
     internal sealed class CommandStages : ICommandRules
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
@@ -57,6 +52,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 if (!justified) return Refuse(RefusalExplanation.Invalid);
             }
             else if (fact.Stage != CommandStage.Admitted) return Refuse(RefusalExplanation.Invalid);
+            if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             EffectIssuance issuance = new EffectIssuance(attemptId, reason, justification, commands.Revision + 1);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
@@ -85,6 +81,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             }
             else if (fact.Stage != CommandStage.Admitted || attemptId != null) return Refuse(RefusalExplanation.Invalid);
+            if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
@@ -97,6 +94,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain)
             {
+                if (fact.Issuance == null) return Refuse(RefusalExplanation.Invalid);
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
                 if (fact.Stage == CommandStage.Uncertain && fact.Uncertainty != kind) return Refuse(RefusalExplanation.Conflict);
                 return Existing(fact);
@@ -104,6 +102,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
             if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+            if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 

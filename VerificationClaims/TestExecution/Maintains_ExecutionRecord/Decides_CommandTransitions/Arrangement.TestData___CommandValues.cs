@@ -19,7 +19,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         internal static ObservationTime Time(long tick)
         {
             DateTimeOffset utc = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
-            return new ObservationTime("boot-1", true, tick, tick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.Zero);
+            return new ObservationTime("boot-1", true, tick, tick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
         internal static ProtectedCommandMeaning Meaning(CommandIntent intent, string authoredId = "line-7", int row = 7, string command = "cmd",
