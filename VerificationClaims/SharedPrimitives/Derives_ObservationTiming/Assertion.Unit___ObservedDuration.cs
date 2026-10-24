@@ -99,10 +99,13 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
         [Fact]
         public void ToPersistedUnits_Throws_WhenFrequencyIsNotPositive()
         {
-            Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(1, 0));
-            Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(0, 0));
-            Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(1, -1));
-            Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(1, Min));
+            foreach (long frequency in new[] { 0L, -1L, Min })
+            {
+                var refusal = Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(1, frequency));
+                Assert.Equal("timestampFrequency", refusal.ParamName);
+            }
+            Assert.Equal("timestampFrequency",
+                Assert.Throws<ArgumentException>(() => ObservedDuration.ToPersistedUnits(0, 0)).ParamName);
         }
 
         [Fact]

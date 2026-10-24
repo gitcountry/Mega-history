@@ -54,10 +54,10 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
             Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(Ticks("boot", true, 1000, 3), Ticks("boot", true, 1004, 1)));
         }
 
+        // [Constraint] Receipt ticks are far apart in every case here: they never stand in for occurrence time.
         [Fact]
         public void Compare_ReturnsUnordered_WhenSourceCoordinatesCannotBeCompared()
         {
-            // Receipt ticks are far apart in every case: they must never stand in for occurrence time.
             Assert.Equal(OccurrenceOrder.Unordered,
                 ObservedOrder.Compare(Ticks("boot", false, 1000, 1, 0), Ticks("boot", true, 9000, 1, 90000)));
             Assert.Equal(OccurrenceOrder.Unordered,
@@ -96,6 +96,22 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
         }
 
         [Fact]
+        public void Compare_OrdersByDisjointObservedUtc_WhenAPrecisionBelowOneUnitSkipsTheTickRule()
+        {
+            var utcFirst = new[] { Noon, Noon.AddSeconds(1) };
+            var utcSecond = new[] { Noon.AddSeconds(2), Noon.AddSeconds(3) };
+
+            Assert.Equal(OccurrenceOrder.Before,
+                ObservedOrder.Compare(Both(9000, 0, utcFirst[0], utcFirst[1]), Both(4000, 1, utcSecond[0], utcSecond[1])));
+            Assert.Equal(OccurrenceOrder.After,
+                ObservedOrder.Compare(Both(9000, -5, utcSecond[0], utcSecond[1]), Both(4000, 1, utcFirst[0], utcFirst[1])));
+            Assert.Equal(OccurrenceOrder.Before,
+                ObservedOrder.Compare(Both(4000, 1, utcFirst[0], utcFirst[1]), Both(9000, 0, utcSecond[0], utcSecond[1])));
+            Assert.Equal(OccurrenceOrder.Unordered,
+                ObservedOrder.Compare(Both(9000, 0, Noon, Noon.AddSeconds(2)), Both(4000, 1, Noon.AddSeconds(1), Noon.AddSeconds(3))));
+        }
+
+        [Fact]
         public void Compare_OrdersDisjointObservedUtcIntervals_WhenTicksCannotDecide()
         {
             var first = Utc(Noon, Noon.AddSeconds(1));
@@ -107,7 +123,6 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
                 ObservedOrder.Compare(Utc(Noon, Noon.AddSeconds(1), shape: TimeShape.Point), Utc(Noon.AddSeconds(2), Noon.AddSeconds(3), shape: TimeShape.Point)));
             Assert.Equal(OccurrenceOrder.Before, ObservedOrder.Compare(Utc(Noon, Noon), Utc(Noon.AddTicks(1), Noon.AddTicks(1))));
 
-            // Instants compare, not clock readings: 14:00+02:00 is 12:00Z, before 12:30Z.
             var offsetAfter = new DateTimeOffset(2026, 3, 1, 14, 0, 0, TimeSpan.FromHours(2));
             Assert.Equal(OccurrenceOrder.Before,
                 ObservedOrder.Compare(Utc(offsetAfter.AddMinutes(-5), offsetAfter), Utc(Noon.AddMinutes(30), Noon.AddMinutes(31))));
@@ -142,15 +157,12 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
             var utcBefore = Utc(Noon, Noon.AddSeconds(1));
             var utcAfter = Utc(Noon.AddSeconds(2), Noon.AddSeconds(3));
 
-            // Ticks conclusive and UTC contradicting: the ticks decide.
             Assert.Equal(OccurrenceOrder.Before,
                 ObservedOrder.Compare(Both(1000, 1, utcAfter.UtcBefore, utcAfter.UtcAfter), Both(2000, 1, utcBefore.UtcBefore, utcBefore.UtcAfter)));
-            // Ticks within precision: disjoint UTC decides, in either direction.
             Assert.Equal(OccurrenceOrder.Before,
                 ObservedOrder.Compare(Both(1000, 10, utcBefore.UtcBefore, utcBefore.UtcAfter), Both(1005, 10, utcAfter.UtcBefore, utcAfter.UtcAfter)));
             Assert.Equal(OccurrenceOrder.After,
                 ObservedOrder.Compare(Both(1000, 10, utcAfter.UtcBefore, utcAfter.UtcAfter), Both(1005, 10, utcBefore.UtcBefore, utcBefore.UtcAfter)));
-            // Ticks within precision and UTC overlapping: nothing establishes order.
             Assert.Equal(OccurrenceOrder.Unordered,
                 ObservedOrder.Compare(Both(1000, 10, Noon, Noon.AddSeconds(5)), Both(1005, 10, Noon.AddSeconds(2), Noon.AddSeconds(3))));
         }
