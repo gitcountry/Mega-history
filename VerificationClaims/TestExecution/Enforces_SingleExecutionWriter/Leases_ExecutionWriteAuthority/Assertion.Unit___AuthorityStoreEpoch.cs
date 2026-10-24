@@ -17,6 +17,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
     // [Constraint] No private file name or record format is asserted: the record is discovered as the one file an
     //   epoch write adds to the execution directory, which is itself the one directory a take adds to a fresh root.
     //   Damage is applied to those discovered bytes. A power loss is not simulated; a process killed mid-advance is.
+    // [Constraint] Runs JobLaunch children, so it shares the InheritableHandles collection (AuthorityStoreUnitTest).
+    [Collection("InheritableHandles")]
     public sealed class AuthorityStoreEpochUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -108,6 +110,32 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(ExclusionStatus.Held, Take(competitor, binding));
             Assert.Equal(EpochWriteStatus.Committed, Write(competitor, binding, 3, "competitor-three", 2));
             AssertFound(Read(holder, binding), 3, "competitor-three");
+        }
+
+        // [Constraint] A reader that opened the record before a write, sharing read and delete but not write, keeps
+        //   reading the previous record whole after the write commits: the record is replaced as a file, never
+        //   rewritten in place (an in-place writer could not even open it for writing).
+        [Fact]
+        public void WriteEpoch_ReplacesTheRecordWhole_SoAnEarlierReaderStillReadsThePreviousRecordIntact()
+        {
+            ExecutionBinding binding = Binding(_root, "exec-replace");
+            AuthorityStore writer = Store(_root);
+            Assert.Equal(ExclusionStatus.Held, Take(writer, binding));
+            string directory = TheOnlyDirectory(_root);
+            string[] before = Directory.GetFiles(directory);
+            Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 1, "fence-one", 0));
+            string record = Directory.GetFiles(directory).Except(before).Single();
+            byte[] previous = File.ReadAllBytes(record);
+
+            using (var earlier = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 2, "fence-two", 1));
+
+                var seen = new byte[previous.Length + 1];
+                int length = earlier.Read(seen, 0, seen.Length);
+                Assert.Equal(previous, seen.Take(length).ToArray());
+            }
+            AssertFound(Read(Store(_root), binding), 2, "fence-two");
         }
 
         [Fact]

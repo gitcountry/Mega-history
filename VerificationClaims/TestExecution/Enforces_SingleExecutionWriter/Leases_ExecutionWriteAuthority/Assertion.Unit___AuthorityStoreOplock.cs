@@ -3,11 +3,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
@@ -119,6 +121,39 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             ExclusionStatus opened = late.TakeExclusion(binding, new MonotonicCut(lateClock.GetTimestamp(), TimeSpan.FromSeconds(20)), CancellationToken.None).Status;
             Assert.Equal(ExclusionStatus.Expired, opened);
             Assert.Equal(4, lateClock.Reads);
+            Assert.Equal(ExclusionStatus.Held, Take(Store(), binding));
+        }
+
+        // [Constraint] WriteAuthority over the real store on controlled time: a real oplock holds the native epoch read
+        //   open while the cut lapses; the late read answers Expired, the attempt abandons its lock, and another store
+        //   then takes that lock.
+        [Fact]
+        public void Acquire_EpochReadStalledPastTheCut_AbandonsItsLock_SoAnotherStoreTakesIt()
+        {
+            ExecutionBinding binding = Binding("exec-stalled-epoch");
+            AuthorityStore seed = Store();
+            Assert.Equal(ExclusionStatus.Held, seed.TakeExclusion(binding, Cut(), CancellationToken.None).Status);
+            string directory = Directory.GetDirectories(_root.Path).Single();
+            string[] before = Directory.GetFiles(directory);
+            Assert.Equal(EpochWriteStatus.Committed, seed.WriteEpoch(binding, 1, "seed", 0, Cut(), CancellationToken.None).Status);
+            string record = Directory.GetFiles(directory).Except(before).Single();
+            Assert.Equal(ExclusionStatus.Released, seed.ReleaseExclusion(binding, Cut(), CancellationToken.None).Status);
+            FileOpenOplockSetup oplock = FileOpenOplockSetup.Open(record);
+            _oplocks.Add(oplock);
+            var clock = new UndeliveredTimerClock();
+            var root = new StorageRoot(_root.Path);
+            var authority = new WriteAuthority(root, new AuthorityStore(root, clock), clock);
+
+            Task<AcquireResult> acquiring = Task.Factory.StartNew(() => authority.Acquire(new AcquireRequest(binding, "holder-a", GrantPurpose.Live, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(20))), CancellationToken.None), TaskCreationOptions.LongRunning);
+            _stalled.Add(acquiring);
+            Assert.True(oplock.WaitBreak(Watchdog), "the acquisition's epoch read never reached its native open");
+            Assert.False(acquiring.IsCompleted, "the epoch read returned before its open was released");
+            clock.Advance(TimeSpan.FromSeconds(25));
+            oplock.Close();
+
+            Assert.True(acquiring.Wait(Watchdog), "the acquisition did not return after its epoch read was released");
+            Assert.Equal(AcquireStatus.Expired, acquiring.Result.Status);
+            Assert.Null(acquiring.Result.Grant);
             Assert.Equal(ExclusionStatus.Held, Take(Store(), binding));
         }
 

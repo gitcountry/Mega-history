@@ -18,6 +18,10 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
     //   the test's own watchdogs. A competing holder is always another real handle (another store or a child
     //   process), never a scripted Busy. Disposal releases every hold a case took, then removes the owned roots, and
     //   fails the case when either is refused.
+    // [Constraint] InheritableHandles collection: the inheriting child would duplicate any inheritable handle this
+    //   test host holds at its launch, and JobLaunch creates inheritable output handles, so every class that does
+    //   either runs in this one collection and never beside another.
+    [Collection("InheritableHandles")]
     public sealed class AuthorityStoreUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);

@@ -34,6 +34,16 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         private const int MaximumRecordLength = 1024;
         private const uint MoveFileReplaceExisting = 0x1;
         private const uint MoveFileWriteThrough = 0x8;
+        private const uint DeleteAccess = 0x00010000;
+        private const uint GenericWrite = 0x40000000;
+        private const uint CreateNew = 1;
+        private const uint FileFlagWriteThrough = 0x80000000;
+        private const int FileRenameInfoEx = 22;
+        private const int RenameReplaceIfExists = 0x1;
+        private const int RenamePosixSemantics = 0x2;
+        private const int ErrorInvalidFunction = 1;
+        private const int ErrorNotSupported = 50;
+        private const int ErrorInvalidParameter = 87;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPathNotFound = 3;
         private const int ErrorSharingViolation = 32;
@@ -329,34 +339,76 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return text.ToString();
         }
 
-        // [Constraint] Write-through and flushed beside the record, then renamed over it with write-through, so a
-        //   crash leaves the previous or the new record whole. Temporaries left by an interrupted earlier writer are
-        //   removed first: this store holds the exclusion, so no live writer owns them.
+        // [Constraint] Write-through and flushed beside the record, then renamed over it through the new file's own
+        //   handle with POSIX semantics (Windows 10 1709 or later), and flushed again so the rename is committed
+        //   before Committed is answered. The replace then succeeds while a reader that shares delete still has the
+        //   previous record open, and that reader keeps reading it whole. Where POSIX rename is unsupported,
+        //   MoveFileEx with replace and write-through is used instead; a concurrent reader can refuse that
+        //   (Unavailable). A crash leaves the previous or the new record whole. Temporaries left by an interrupted
+        //   earlier writer are removed first: this store holds the exclusion, so no live writer owns them.
         private static EpochWriteStatus Replace(string directory, long epoch, string fence, long expectedEpoch)
         {
             string target = Path.Combine(directory, EpochFileName);
             string beside = Path.Combine(directory, EpochFileName + "." + Guid.NewGuid().ToString("N") + TemporarySuffix);
             byte[] record = EncodeRecord(epoch, fence);
+            bool renamed = false;
+            int renameError = 0;
             try
             {
                 foreach (string stale in Directory.EnumerateFiles(directory, EpochFileName + ".*" + TemporarySuffix)) TryDelete(stale);
-                using (var stream = new FileStream(beside, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                SafeFileHandle handle = CreateWritable(beside, DeleteAccess | GenericWrite, 0, IntPtr.Zero, CreateNew, FileAttributeNormal | FileFlagWriteThrough, IntPtr.Zero);
+                if (handle.IsInvalid)
+                {
+                    handle.Dispose();
+                    return EpochWriteStatus.Unavailable;
+                }
+                using (var stream = new FileStream(handle, FileAccess.Write, 1, false))
                 {
                     stream.Write(record, 0, record.Length);
                     stream.Flush(true);
+                    renamed = RenameOver(handle, target, out renameError);
+                    if (renamed) stream.Flush(true);
                 }
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
+                if (renamed) return EpochWriteStatus.Unknown;
                 TryDelete(beside);
                 return EpochWriteStatus.Unavailable;
             }
-            if (MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return EpochWriteStatus.Committed;
+            if (renamed) return EpochWriteStatus.Committed;
+            bool unsupported = renameError == ErrorInvalidFunction || renameError == ErrorNotSupported || renameError == ErrorInvalidParameter;
+            if (unsupported && MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return EpochWriteStatus.Committed;
             TryDelete(beside);
             EpochRead now = ReadRecord(directory);
             if (now.Status == EpochReadStatus.Found && now.Epoch == epoch && now.Fence == fence) return EpochWriteStatus.Unknown;
             bool unchanged = now.Status == EpochReadStatus.Found ? now.Epoch == expectedEpoch : now.Status == EpochReadStatus.Absent && expectedEpoch == 0;
             return unchanged ? EpochWriteStatus.Unavailable : EpochWriteStatus.Unknown;
+        }
+
+        // [Constraint] FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
+        //   then the full target name; field offsets follow the process's pointer size.
+        private static bool RenameOver(SafeFileHandle handle, string target, out int error)
+        {
+            bool wide = IntPtr.Size == 8;
+            int nameOffset = wide ? 20 : 12;
+            int size = Math.Max(wide ? 24 : 16, nameOffset + target.Length * 2 + 2);
+            IntPtr information = Marshal.AllocHGlobal(size);
+            try
+            {
+                for (int i = 0; i < size; i++) Marshal.WriteByte(information, i, 0);
+                Marshal.WriteInt32(information, 0, RenameReplaceIfExists | RenamePosixSemantics);
+                Marshal.WriteInt32(information, wide ? 16 : 8, target.Length * 2);
+                char[] name = target.ToCharArray();
+                Marshal.Copy(name, 0, information + nameOffset, name.Length);
+                bool done = SetFileInformationByHandle(handle, FileRenameInfoEx, information, size);
+                error = done ? 0 : Marshal.GetLastWin32Error();
+                return done;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(information);
+            }
         }
 
         private static void TryDelete(string path)
@@ -448,6 +500,12 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
 
         [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileEx(string existingFileName, string newFileName, uint flags);
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateWritable(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, IntPtr information, int size);
 
         private sealed class LockEntry
         {
