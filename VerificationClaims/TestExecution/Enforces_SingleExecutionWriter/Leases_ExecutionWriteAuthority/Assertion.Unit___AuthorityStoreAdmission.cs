@@ -92,13 +92,11 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 3);
-            Assert.Equal(ExclusionStatus.Expired, _store.TakeExclusion(binding, Cut(), CancellationToken.None).Status);
-            using (var withdrawn = new CancellationTokenSource())
-            {
-                stamp = _clock.Reads;
-                _clock.At(stamp + 3, withdrawn.Cancel);
-                Assert.Equal(ExclusionStatus.Unavailable, _store.TakeExclusion(binding, Cut(), withdrawn.Token).Status);
-            }
+            Assert.Equal(ExclusionStatus.Expired, Bounded(() => _store.TakeExclusion(binding, Cut(), CancellationToken.None).Status, "the lapsed take"));
+            var withdrawn = new CancellationTokenSource();
+            stamp = _clock.Reads;
+            _clock.At(stamp + 3, withdrawn.Cancel);
+            Assert.Equal(ExclusionStatus.Unavailable, Bounded(() => _store.TakeExclusion(binding, Cut(), withdrawn.Token).Status, "the withdrawn take"));
             Assert.False(oplock.WaitBreak(Unbroken), "a lapsed or withdrawn take opened the lock file");
 
             Task<ExclusionStatus> healthy = Pending(() => Take(SystemStore(), binding, SystemCut));
@@ -116,7 +114,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 1);
-            Assert.Equal(ExclusionStatus.Expired, _store.ProbeExclusion(binding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(ExclusionStatus.Expired, Bounded(() => _store.ProbeExclusion(binding, Cut(), CancellationToken.None).Status, "the lapsed probe"));
             Assert.Equal(stamp + 3, _clock.Reads);
             Assert.False(oplock.WaitBreak(Unbroken), "a lapsed probe opened the lock file");
 
@@ -160,7 +158,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 1);
-            Assert.Equal(EpochReadStatus.Expired, _store.ReadEpoch(binding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(EpochReadStatus.Expired, Bounded(() => _store.ReadEpoch(binding, Cut(), CancellationToken.None).Status, "the lapsed read"));
             Assert.False(oplock.WaitBreak(Unbroken), "a lapsed read opened the record");
 
             Task<EpochRead> healthy = Pending(() => SystemStore().ReadEpoch(binding, SystemCut(), CancellationToken.None));
@@ -322,6 +320,15 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             FileOpenOplockSetup oplock = FileOpenOplockSetup.Open(path);
             _oplocks.Add(oplock);
             return oplock;
+        }
+
+        // [Constraint] A call that must submit no open runs off the test thread: if it does submit one, the oplock
+        //   holds it, the bounded wait fails the case, and disposal closes the oplock so the call can end.
+        private T Bounded<T>(Func<T> call, string what)
+        {
+            Task<T> task = Pending(call);
+            Assert.True(task.Wait(TimeSpan.FromSeconds(2)), what + " did not return: it submitted an open that the oplock holds");
+            return task.Result;
         }
 
         private Task<T> Pending<T>(Func<T> call)
