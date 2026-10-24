@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\ProductionRealization\Support\Support.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Reads_CountersAndClock\Reads_CountersAndClock.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

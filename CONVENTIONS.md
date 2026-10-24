@@ -1,0 +1,126 @@
+# Conventions: the one marker catalogue and what each kind may do
+
+This is the current naming and meaning document for this repository. The guards read the same catalogue (`guard/ComponentGuard.cs` `KindOfMarker`, `guard/BoundaryGuard.cs` `AssertionMarkers`/`HelperMarkers`). There is no per-file registry: a file's kind is its marker, and a compilation's role is its folder.
+
+## Files and roots
+
+- **Filename:** `<Marker>___<Concept>.cs`. The marker is not part of any type name. The concept names the concrete artifact the file declares, read with its full path: `TestExecutionEvidence/Encodes_EvidenceVideos/Encodes_AcceptedJobFrames/Component.State___EncodeJobSlot.cs` is that unit's job slot. A technical artifact keeps its technical name (`Wiring.Composition___UnitFactory.cs` in every unit). A role word does not stand in for a concept the file actually holds.
+- **Roots:**
+  - production sources live under `ProductionRealization/`;
+  - tests live under `VerificationClaims/`;
+- **Production project categories:**
+  - `Support`;
+  - each box's API: its `Surface.Offered___*` and `Value.Data___*` files at the box root, and nothing else (MEGA005);
+  - each box's Composition: its `Wiring.Composition___*` files at the box root;
+  - each unit: every file in the unit folder;
+  - two entries: `TestExecution/RuntimeHostEntry` and `TestRunnerIntegration/FitSharpFixtureEntry`.
+
+  There is no project per kind.
+- **Test projects:** one per arrangement folder (below). `TestData/` specimens never compile. Exact current project/source/test counts come from the verified build inventory, not this document.
+
+## Production markers (10)
+
+| Marker | Kind | Meaning | May use (enforced rows in CHECKS.md) |
+|---|---|---|---|
+| `Component.Computation` | Computation (pure) | deterministic functions of their inputs | pure kinds; admitted corlib values and members; `ImmutableArray<T>` reads and `Create`; memory carriers and `SHA256Managed` as `using` locals |
+| `Component.State` | State | owns process memory and its invariants; coordinates nothing | pure kinds, its own type and private nested helpers, `Interlocked`, owned `List`/`Dictionary` (dispatched keys and compared elements are pure; stored values are opaque, so it may hold and enumerate capabilities it never calls), reads of the `TimeProvider` it received |
+| `Component.Protocol` | Protocol | orders one responsibility's steps over the surfaces it receives | pure kinds, its own component (private nested helpers only), **offered or required surfaces it receives through construction, implements, or receives as an input of an offered operation it implements (held only for that contract's declared lifetime), and those its received capabilities return or hand back through `out`** (the declared capability graph), **its own unit's State owners** (received, or owned and created while constructing itself), reads of the `TimeProvider` it received, an operation-scoped `using` timer on it, cancellation-token reads, and the auto-implemented getters of observations its own unit's ports return; no ambient static capability (`TimeProvider.System` included) |
+| `Component.Lifetime` | Lifetime | owns a running activity (thread, loop) and its join | pure kinds, its own component, its unit's State, surfaces supplied through construction or its declared operations, the received TimeProvider's instance members and its provider-aware helpers (`Delay`, `WaitAsync`, `CreateCancellationTokenSource`), `ITimer`, supplied callbacks, framework `System.Threading`/`System.Threading.Tasks` activity primitives except named operating-system objects; assessed awaiters only (CHECKS, permission rows) |
+| `Component.Mechanism` | Mechanism | the only place for native/technology calls (`extern`/`DllImport` only here) | external technology (reviewed provider dependencies and real-effect tests still own its behavior), pure kinds, its own component (private nested helpers only), its unit's State and Required observations, supplied surfaces; never another first-party Protocol, Lifetime, Mechanism or factory, nor the shared ambient/activation families |
+| `Component.Entry` | Entry | outside-host entry: reads host startup input, refuses bad configuration visibly | startup input (environment, command line, console), corlib primitives, `Lazy<T>`, composition factories, the offers its own assembly's composition returns and surfaces supplied as parameters; selects the one system clock (root); no technology I/O, monitor or asynchronous activity |
+| `Surface.Offered` | Offered | interfaces a unit or box offers; **interfaces only** | — |
+| `Surface.Required` | Required | a unit's own port to technology. Its observation types may carry native single-owner transfer buffers (`byte[]`) and issued capabilities (`PinnedProcess`). A port that issues a capability its holder must give back declares that exit on the same port (`IProcessHost.Release`, `IProviderPage.Close`, `IDispatchExclusion.Close`, `ITransport.Close`, which reports Closed only once no native operation acts), so its owning Protocol ends the hold through the port and never through the handle (process-ownership 72; a convention, not a guard rule) | — |
+| `Value.Data` | Value (pure) | inert data: closed shapes only | as Computation |
+| `Wiring.Composition` | Assembly | `UnitFactory`, box factories, Options and offers; construction only. A box with a native tail offers its work contract and its retirement separately (`EvidenceBytesOffer`, `EvidenceVideosOffer`). Each process root that can reach native work hands the retirements to its entry only; the read roots reach none and hold none | owed row |
+
+**Shared permission rules (repair 99; CHECKS has the enforcement and controls).** One process-ambient family (system clock outside a root entry, raw timers, runtime activation and reflection) is refused for every kind by resolved framework identity. Naming an operating-system object is technology. A capability, or a value of a type parameter, is never manufactured by a conversion (implicit or explicit, `dynamic` included), `as`, `is` or pattern: it arrives typed through construction or an operation contract. Recovering the unit's own State from the token it issued is own memory, not authority.
+
+A component's representation fields are private to it (private, or in a private nested representation type). Compiler visibility and the shared guard enforce this together: a separate nonprivate nested component cannot inspect the enclosing component's representation despite C# lexical access. Pure closed-value reads and own-unit Required observation descriptions remain permitted. One write judgement covers every kind: assignments, deconstruction, `++`/`--`, ref/out arguments and the taking of writable references go only to locals, parameter variables, its own representation, or fresh or own arrays. A local array is fresh only if its declaration creates it (any array-creation spelling) and its variable binding is never written again in its member. A type parameter covers what its declared constraints cover. A Mechanism may fill a supplied buffer through its port.
+
+Activity that can outlive the operation that started it is owned by a Lifetime or a Mechanism. A Protocol that orders a separate activity receives it as an own-unit surface its unit's composition constructs; where the activity is itself the offered operation, the Lifetime implements that surface and no Protocol forwards to it. A Protocol's one-operation `using` wake timer does not outlive its operation, but disposing it does not prove an in-flight callback finished. A Lifetime that owns a timer disposes it exactly once at retirement and joins its admitted callbacks; a disabled timer is not disposed.
+
+Private nested helpers share their nearest component's declared inputs and memory permissions; helper bodies retain that component kind. A nonprivate nested or separate top-level type is another component, even in the same file: it has its own inputs/self identity and grants none of its enclosing component's inputs. Lifetime/Mechanism/Entry operation inputs are declared interface implementations or nonprivate ordinary operations on that component root; arbitrary private/helper methods introduce no received roots. A Lifetime may retain callbacks supplied to those declared operations until its contractual retirement. All of this is type-level: no instance provenance, runtime alias or escape solver, or third-party/native effect inference.
+
+**Support** holds only `Component.Computation` and `Value.Data`.
+
+## Closed Value shapes
+
+A Value is a sealed class over `object`, or a struct. Its instance fields are readonly. Its instance properties are non-virtual and get-only. Every member type is closed. **Closed** means:
+- primitives, `string`, enums, `TimeSpan`, `DateTimeOffset` (all resolved in the framework corlib) and `Nullable<T>` of those;
+- other Values;
+- `System.Collections.Immutable.ImmutableArray<T>` over closed elements, admitted by the exact assembly identity `System.Collections.Immutable, Version=1.2.3.0, PublicKeyToken=b03f5f7f11d50a3a`. Nesting is allowed.
+
+**Not closed:** a `Surface.Required` observation inside a Value (directly, through `ImmutableArray`/`Nullable`, or in a pure kind's own storage, whether an explicit field or an auto-property; it is a transient transport shape that may carry transfer buffers, admitted only as a direct input or output and inside another observation), raw arrays inside a Value, `object`, delegates, interfaces (capabilities), `IntPtr`, other collections (including `ImmutableList<T>` and `IReadOnlyList<T>`) and unsealed classes.
+
+**Presence:** `default(ImmutableArray<T>)` (`IsDefault`) means *missing*, and `Empty` means *present and empty*. Value constructors never throw for either. The owning operation's Contract says whether missing is refused or equals empty, and checks bounds before anything is built from untrusted input.
+
+A Value checked in its own compilation is trusted as metadata by its consumers (its sealedness and closed type arguments are rechecked). A metadata type's kind follows its producer's role: an API's interfaces are offered and its other types are Values; a unit's interfaces are offered, its static class is wiring and its other types are Values; compositions are wiring; entries are entries; Support's static classes are computations. `build.ps1` checks that every consumed image is this build's output of that producer.
+
+**Pure generics:** a generic declared in a pure kind may be instantiated only with pure arguments: primitives, enums, admitted corlib values, Values, `Nullable`/`ImmutableArray` of those, or a type parameter of another pure generic. A Required observation or an interface is never a pure argument. Inside a pure generic, `new T()` and calls through `T` are therefore pure. State and Protocol never write `new T()`.
+
+**Operators:** a user-defined operator is a call. `++`, `+=` and conversions dispatch to it, and it must be a pure target in a pure body (a Value's operators are; a Required observation's are not).
+
+**Supported operation profile (State and Protocol, operation-admission 76):** synchronous calls to resolved, admitted targets only. No `dynamic` (no resolved target) and no `await` (asynchronous activity is Lifetime/Mechanism scope). An event subscription is a call to its `add`/`remove` accessor, checked like any call. Corlib `Nullable<T>` over an existing recursively safe value T admits its inert constructor/default copy, `HasValue`, `Value` and `GetValueOrDefault` overloads (nullable-profile191); no `Equals`/`GetHashCode`/`ToString` dispatch on T is thereby admitted, and argument operations are still checked. The inert corlib reads the pure kinds use (`string.Length`, `Array.Length`, static `string.Equals(string, string)`, `Math.Min`/`Max`) are shared, as is closed text: `value[i]` code-unit reads, `string.IsNullOrEmpty`, and `new string(char[])`, its range form and `new string(c, count)` (CHECKS MEGA012, text-profile169); another type's static field is not, unless it is a constant or a static readonly closed value whose declaring type's initializer is already governed (corlib, the immutable identity, a first-party pure kind, or the reader's own type; static-initialization 78).
+
+**Implicit calls:** string concatenation calls `ToString`, `using` calls `Dispose`, `foreach` calls `GetEnumerator`/`MoveNext`/`Current`/`Dispose`, and deconstruction calls `Deconstruct`. All are checked like explicit calls, in every constrained kind (implicit-contexts 75). Enumerating an owned collection calls nothing on its elements. Pure kinds and Lifetime refuse culture-dependent primitive formatting and numeric concatenation; `char`, `bool`, enums and checked Values retain their admitted formatting. Their integral text uses explicit `value.ToString(CultureInfo.InvariantCulture)` (CHECKS MEGA012, invariant-text159). Entry gains the inert invariant getter and retains its broader primitive startup profile; Mechanism retains its external-technology profile, so neither has the preceding blanket formatting-refusal guarantee. Protocol/State remain unchanged under MEGA016; no forwarding component is required absent an actual need.
+
+**Observations:** a pure body, a Protocol or a State may read the fields and auto-implemented getters of a Required observation (a Protocol or State only of its own unit's). Explicit getters, constructors and operators of observations run user code and stay refused.
+
+## Owed bodies
+
+A member whose **whole** body is `throw new System.NotImplementedException()` is owed. The exception type is resolved in the framework corlib, the expression has no arguments, and both block and expression bodies count. Every owed body emits one `OWED001` Info fact (`owed=<member>|kind=<kind>|file=<file>`), which `build.ps1` counts in `owed.json`.
+
+Owed means not implemented and not passing. A message argument, a nested or conditional throw, a same-named local type, field initializers and constructor initializers are ordinary code and are checked as such. Test methods keep their `NotImplementedException("owed: …")` text. They are assertions that fail, not owed production bodies.
+
+## Test markers
+
+| Arrangement (folder) | Assertion markers | Helpers |
+|---|---|---|
+| unit `VerificationClaims/<area>/<box>/<unit>/` and `Support/<x>/` | `Assertion.Unit`, `Assertion.Tool` | `Arrangement.Setup`, `Arrangement.Substitute`, `Arrangement.TestData` |
+| box `VerificationClaims/<area>/<box>/` | `Assertion.Box`, `Assertion.Pair`, `Assertion.Tool` | same |
+| `Guarantees/` | `Assertion.Cooperation`, `Assertion.Tool` | same |
+| `Goals/` | `Assertion.Product`, `Assertion.Tool` | same |
+| `Providers/<provider>/` | `Assertion.Assumption`, `Assertion.Tool` | same |
+| `Facilities/<facility>/` | `Assertion.Tool` | same |
+
+`Assertion.Pair___<ProviderBox>` names the provider box of one used edge, and `build.ps1` validates that edge from the EDGE001 facts. Test methods live only in assertion files. Another test assembly may reuse an `Arrangement.Setup` export, never an assertion class (MEGA010).
+
+## Private State representation
+
+A State may use its own private nested helpers only within the common lexical State owner, through entirely private nested ancestry. Another top-level State or a nonprivate helper is not the same owner. Every helper body remains checked as State; a hidden native call is refused. Index-based List.RemoveAt is admitted for opaque elements because it does not dispatch element equality; List.Remove/Contains remain subject to the pure compared-element rule. This is the checked language for private representation; it adds no responsibility level or public contract.
+
+## Source comments: a short purpose header, then Constraint or Workaround
+
+One rule covers authored production and test sources. Compiler/build tooling outside the governed roots (`guard/`, `tools/`, build scripts) and uncompiled TestData specimens are reviewed separately. Facilities are authored VerificationClaims sources and follow this same comment rule; their executable code is retained independently of comment formatting. Legal notices and generated output are separate.
+
+- **Header.** At most 3 lines, each at most 120 columns. The first line is `// ◆ <purpose>` in domain terms; `//   ` continues it. Optional boundary detail must earn its place. Never repeat the path, kind, type list or dependency inventory. A test header states the subject, scope and owed status briefly.
+- **Every other comment** is `// [Constraint] <fact>` or `// [Workaround] <identified defect or limit and its treatment>`. It is continued by `//` plus at least three spaces, and every line is at most 120 columns. It earns its place only if it is:
+  - necessary: names, types, code and assertions do not already say it;
+  - nonredundant: the fact has one home;
+  - grounded: in an approved requirement, a contract, a platform fact or an identified defect;
+  - local: it sits on the declaration it governs.
+
+  Ask what plausible wrong edit or false inference an agent would make without it. If there is none, omit it.
+- **Approved guarantees are high-importance Constraints.** An offered promise is `// [Constraint] <PromiseKey> [REQ-...]: <promise>` at its canonical home. A responsibility statement keeps its leading word (`Owns:`, `Excludes:`, `Precondition:`, `Protocol:`, `Bound:`, `Lifetime:`), so a caller obligation is never read as a guarantee. These are not algorithm narration and are never cut to save lines.
+- **One home per fact.** A consumer-visible obligation lives once, on its offered or required member. An internal invariant lives on its implementing member or class, and data meaning on its Data type. Elsewhere, name the home.
+- **Size.** Aim for about two lines per entry. An irreducible ordered sequence, state set or outcome mapping keeps its full conditions, quantifiers, order, uncertainty and lifetime, with hanging-indented items; never truncate it to meet a count. A Workaround or plain platform Constraint stays at about two lines and points to longer evidence.
+- **Not in comments:**
+  - obvious narration;
+  - round, reviewer or rehearsal history;
+  - implementation diaries or pass-count/status narration;
+  - copied requirement prose (cite the REQ id);
+  - DEBT/TODO backlogs;
+  - agent workflow;
+  - free-form trailing comments.
+- **Tests.** Owed case groups sit as Constraints on their assertion class or member and remain intent until real assertions exist, which then replace them. An owed Fact fails when selected. A `nameof` subject is compile-bound intent, not coverage. Composition and proof limits are stated where they bind.
+- **Changes.**
+  - An equivalent rewording or wrap is ordinary review.
+  - Removing or moving a fact records its disposition in the ordinary review evidence: duplicate → named home, non-promise detail, or moved → destination.
+  - A change to responsibility, exclusion, guarantee or test-oracle meaning needs design review before dependents rely on it.
+  - A comment is never rewritten to excuse code.
+
+The grammar identifies purpose; AI review and discriminating tests judge truth. There is no comment analyzer, length gate or disposition ledger.
+
+## Shared runtime and native profile
+
+Production and VerificationClaims share the supported runtime-construction/discovery and native-declaration restrictions in CHECKS; the existing production T5 catalogue/effect rules still apply only to production. Real OS tests keep independent clocks/watchdogs. Native language/declaration/bridge forms have a production Mechanism or owned test Setup or native Facility owner; ordinary sequential marshalling data remains valid. Framework object-graph serializer families include derived types and overrides, classified from their resolved base/interface identities. Construction uses declared composition or explicit checked factories; known CLR implicit factories are closed-value only. No test marker is a runtime-discovery exemption. Compiler metadata tools remain outside both governed code roots. The evaluated analyzer input is exactly the reviewed guard; other generators/analyzers require explicit architecture adoption.

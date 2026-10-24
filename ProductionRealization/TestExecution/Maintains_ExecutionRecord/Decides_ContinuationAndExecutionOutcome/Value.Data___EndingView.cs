@@ -1,0 +1,50 @@
+// ◆ Frozen inputs for ending decisions; owned by this rule unit.
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.Support.Observation;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+
+namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
+{
+    public sealed class EndingView
+    {
+        public EndingView(string executionId, long revision, long commandHighWater, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal, CommandRecordingClosure recordingClosure)
+        { ExecutionId = executionId; Revision = revision; CommandHighWater = commandHighWater; Events = events; Terminal = terminal; RecordingClosure = recordingClosure; }
+        public string ExecutionId { get; }
+        public long Revision { get; }
+        public long CommandHighWater { get; }
+        public ImmutableArray<LifecycleFact> Events { get; }
+        public TerminalSnapshot Terminal { get; }
+        public CommandRecordingClosure RecordingClosure { get; }
+    }
+
+    // [Constraint] the tenure inputs of a boundary-loss election, constructed only by HistoryCommitter: LiveEpoch from
+    //   the committed frozen activation; GrantEpoch and GrantPurpose from the presented grant, speculative until the
+    //   store's Replace admits that exact grant. The decision is pure and private; it becomes a fact only through that
+    //   admitted commit.
+    public sealed class LiveTenureView
+    {
+        public LiveTenureView(long liveEpoch, long grantEpoch, GrantPurpose grantPurpose, ObservationTime established) { LiveEpoch = liveEpoch; GrantEpoch = grantEpoch; GrantPurpose = grantPurpose; Established = established; }
+        public long LiveEpoch { get; }
+        public long GrantEpoch { get; }
+        public GrantPurpose GrantPurpose { get; }
+        public ObservationTime Established { get; }
+    }
+
+    public sealed class CommandOutcome
+    {
+        public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount)
+        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; }
+        public long Sequence { get; }
+        public EffectiveClassification Classification { get; }
+        public CommandStage Stage { get; }
+        public ObjectiveResultKind ResultKind { get; }
+        public int SoftFailureCount { get; }
+    }
+
+    public sealed class CommandOutcomeView
+    {
+        public CommandOutcomeView(ImmutableArray<CommandOutcome> commands) { Commands = commands; }
+        public ImmutableArray<CommandOutcome> Commands { get; }
+    }
+}

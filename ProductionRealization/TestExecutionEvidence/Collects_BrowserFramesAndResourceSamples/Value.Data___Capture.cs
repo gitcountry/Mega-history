@@ -1,0 +1,114 @@
+// ◆ Capture requests and answers.
+using System;
+using Mega.Support.Observation;
+using Mega.Support.Timing;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
+namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
+{
+    public sealed class StartCaptureRequest
+    {
+        public StartCaptureRequest(WriterGrant grant, OwnedScope scope, MonotonicCut cut) { Grant = grant; Scope = scope; Cut = cut; }
+        public WriterGrant Grant { get; }
+        public OwnedScope Scope { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    // [Constraint] Degraded covers every evidence fault under a valid grant, including a registration whose answer was
+    //   Unavailable, Uncertain or late; Refused and StaleAuthority are authority answers only (a foreign or stale
+    //   grant).
+    public enum CaptureStatus { Started, Degraded, Refused, StaleAuthority, Cancelled }
+
+    public sealed class CaptureAnswer
+    {
+        public CaptureAnswer(CaptureStatus status, ProducerRef producer, string degradedStage) { Status = status; Producer = producer; DegradedStage = degradedStage; }
+        public CaptureStatus Status { get; }
+        public ProducerRef Producer { get; }
+        public string DegradedStage { get; }
+    }
+
+    // [Constraint] NotPerformed closes a protection whose effect was never authorized: released, no failure window.
+    public enum BoundaryPhase { Start, EndSucceeded, EndFailed, NotPerformed }
+
+    public sealed class BoundaryRequest
+    {
+        public BoundaryRequest(WriterGrant grant, CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut)
+        { Grant = grant; Command = command; Phase = phase; TriggerClass = triggerClass; Verification = verification; LineTimeout = lineTimeout; Observed = observed; Cut = cut; }
+        public WriterGrant Grant { get; }
+        public CommandReference Command { get; }
+        public BoundaryPhase Phase { get; }
+        // [Constraint] the trigger class of an EndFailed boundary, selecting the frozen failure-video obligation that
+        //   sets the window's requirement. The window's trigger id is the shared convention over the command
+        //   (TriggerFact): ValueDigest.Of(execution id, "trigger", "Command", the command's AdmissionId), passed to
+        //   SubmitWindow.
+        public TriggerClass? TriggerClass { get; }
+        // [Constraint] the line is a verification (REQ-022 intent), so a frozen VerificationStills obligation selects
+        //   its still.
+        public bool Verification { get; }
+        public TimeSpan LineTimeout { get; }
+        public ObservationTime Observed { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    // [Constraint] Released also answers a boundary that arrives after RetireCapture: its protection was already ended
+    //   at the terminal boundary under the terminal's trigger, so nothing more is windowed or claimed.
+    public enum BoundaryStatus { Protected, Released, WindowDelivered, WindowOwed, WindowAbandoned, Degraded }
+
+    public sealed class BoundaryAnswer
+    {
+        public BoundaryAnswer(BoundaryStatus status, JobRef job, string degradedStage) { Status = status; Job = job; DegradedStage = degradedStage; }
+        public BoundaryStatus Status { get; }
+        public JobRef Job { get; }
+        public string DegradedStage { get; }
+    }
+
+    public sealed class RetireCaptureRequest
+    {
+        public RetireCaptureRequest(WriterGrant grant, ObservationTime terminalBoundary, TerminalBasis terminalBasis, TriggerClass? terminalClass, MonotonicCut cut) { Grant = grant; TerminalBoundary = terminalBoundary; TerminalBasis = terminalBasis; TerminalClass = terminalClass; Cut = cut; }
+        public WriterGrant Grant { get; }
+        public ObservationTime TerminalBoundary { get; }
+        // [Constraint] the record's TerminalBasis unchanged; null for a Succeeded terminal. Capture maps it to the
+        //   trigger source of the same kind and FactId, so a window closed at the terminal boundary names the deadline,
+        //   boundary loss or command that ended the run by the shared TriggerId convention.
+        public TerminalBasis TerminalBasis { get; }
+        // [Constraint] the trigger class of that ending (ExecutionTimeout, InterruptionOrBoundaryLoss, BlockingFailure
+        //   or ContinuationThreshold), selecting the window's frozen FailureVideo requirement; null when nothing
+        //   qualifies.
+        public TriggerClass? TerminalClass { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum RetireCaptureStatus { Retired, Owed, StaleAuthority, Expired, Cancelled }
+    // [Constraint] only stages that must be joined or established: the series and frame callbacks, and producer
+    //   retirement, which fences intake and records the final gaps. Undelivered evidence is not a stage: its known
+    //   outcome travels as a final gap.
+    public enum CaptureOwedStage { None, Series, Frames, CaptureCalls, Producer }
+
+    public sealed class RetireCaptureAnswer
+    {
+        public RetireCaptureAnswer(RetireCaptureStatus status, CaptureOwedStage owed, int windowsTransferred, int windowsAbandoned, int windowsUnresolved, int finalGaps, int temporaryFilesDeferred, int temporaryOperationsActing, bool cutoffLatched)
+        { Status = status; Owed = owed; WindowsTransferred = windowsTransferred; WindowsAbandoned = windowsAbandoned; WindowsUnresolved = windowsUnresolved; FinalGaps = finalGaps; TemporaryFilesDeferred = temporaryFilesDeferred; TemporaryOperationsActing = temporaryOperationsActing; CutoffLatched = cutoffLatched; }
+        public RetireCaptureStatus Status { get; }
+        public CaptureOwedStage Owed { get; }
+        public int WindowsTransferred { get; }
+        public int WindowsAbandoned { get; }
+        // [Constraint] windows whose delivery was still unknown at the fence; Maintains_EvidenceInventory's record says
+        //   what was accepted.
+        public int WindowsUnresolved { get; }
+        public int FinalGaps { get; }
+        // [Constraint] deletions whose native calls returned failure, left for the later writer's cleanup.
+        public int TemporaryFilesDeferred { get; }
+        // [Constraint] temporary native calls still acting; their write tails make Enforces_SingleExecutionWriter's
+        //   Release answer Owed.
+        public int TemporaryOperationsActing { get; }
+        // [Constraint] this owner established the immutable terminal cutoff and closed boundary/start admission; true
+        //   on every later answer. False if refusal/expiry/cancellation occurred before that latch. No Owed stage
+        //   substitutes for it.
+        public bool CutoffLatched { get; }
+    }
+
+}

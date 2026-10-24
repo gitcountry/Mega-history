@@ -1,0 +1,26 @@
+// ◆ Host readings with explicit dispositions; a missing value is never fabricated.
+using System.Threading;
+
+namespace Mega.TestExecution.Observes_HostMachine
+{
+    public interface IHostObservation
+    {
+        // [Constraint] ObserveProcesses [REQ-015, REQ-025]: Report each requested exact process as Alive, Exited or
+        //   Unknown, retaining the independently established exit code/source time with their dispositions and the
+        //   separate finding time. Unreadable identity is Unknown; unreadable code/time never erases an established
+        //   exit. Never infer death from a disconnect or a failed resource read, or occurrence time from a finding.
+        //   Answer under the original cut/token, elapsed first.
+        ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation);
+
+        // [Constraint] SampleMachine [REQ-016]: Return one bounded machine and own-process sample whose unreadable
+        //   fields, including each own process's cumulative I/O bytes, are Unavailable; machine CPU and each own
+        //   process's share of the machine cover the one interval since the caller's Previous sample, Unavailable when
+        //   there is no valid interval; never wait beyond the cut, except that the free-disk query on the storage
+        //   volume is a storage call that can return late (A32); the final status is still decided elapsed-first.
+        MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation);
+
+        // [Constraint] ReadClock [REQ-025]: Return UTC with its disposition, the monotonic tick in persisted units and
+        //   the boot domain; backward UTC makes only UTC Unavailable.
+        ClockReading ReadClock();
+    }
+}

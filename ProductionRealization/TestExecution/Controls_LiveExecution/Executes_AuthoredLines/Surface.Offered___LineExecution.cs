@@ -1,0 +1,18 @@
+// ◆ One authored line's semantics within its budget.
+using System.Threading;
+
+namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
+{
+    public interface ILineExecution
+    {
+        // [Constraint] Precondition: ExecutionLifecycle calls this only while Admitting, holding the live grant, one
+        //   line at a time, and never after the execution deadline. The line's start time is the context's arrival
+        //   timestamp, taken before admission, and is the protection's start.
+        // [Constraint] the line's budget and its source are read once from LineStanding at the start of Run and govern
+        //   this whole line; its one MonotonicCut is MonotonicCut(context.ArrivalTimestamp, that budget), stamped once
+        //   and passed unchanged to every seam. A line that sets or resets the timeout runs under the budget in force
+        //   when it arrived; the new value governs only later lines. The budget and source recorded in the command
+        //   meaning are that snapshot.
+        LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation);
+    }
+}

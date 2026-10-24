@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Composition</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Wiring.Composition___*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
+    <ProjectReference Include="Admits_EncodingByHostCapacity\Admits_EncodingByHostCapacity.csproj" />
+    <ProjectReference Include="Encodes_AcceptedJobFrames\Encodes_AcceptedJobFrames.csproj" />
+    <ProjectReference Include="Encodes_EvidenceVideos.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

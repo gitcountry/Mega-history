@@ -1,0 +1,5 @@
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup><AssemblyName>Mega.Tests.Facilities.ProcessControl</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="*.cs" /></ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

@@ -1,0 +1,138 @@
+// ◆ Handoff, reconciliation and dispatch requests and answers.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.Support.Timing;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+
+namespace Mega.TestExecution.Settles_ExecutionObligations
+{
+    // [Constraint] the shared worker's launch arguments (the kicked binding is appended) and the bound of one launch
+    //   attempt, stamped once when the attempt is admitted. The image is the process owner's configured independent
+    //   image, never chosen here.
+    public sealed class WorkerLaunchTerms
+    {
+        public WorkerLaunchTerms(ImmutableArray<string> arguments, TimeSpan launchBudget) { Arguments = arguments; LaunchBudget = launchBudget; }
+        public ImmutableArray<string> Arguments { get; }
+        public TimeSpan LaunchBudget { get; }
+    }
+
+    public sealed class LiveHandoffRequest
+    {
+        public LiveHandoffRequest(WriterGrant grant, bool temporaryFramesRemoved, MonotonicCut cut) { Grant = grant; TemporaryFramesRemoved = temporaryFramesRemoved; Cut = cut; }
+        public WriterGrant Grant { get; }
+        // [Constraint] true only when RetireCapture answered Retired with no deferred temporary file and no temporary
+        //   operation still acting (its Finish removed the directory); passed to BindHandoff, which otherwise records a
+        //   TemporaryFrames duty.
+        public bool TemporaryFramesRemoved { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum LiveHandoffStatus { HandoffBound, Owed, Refused, StaleAuthority, Uncertain, Unavailable, Expired, Cancelled }
+    public enum HandoffBlocker { TerminalNotDurable, WritersNotRetired, CleanupNotObserved, DeliveryNotSettled, ProducersNotRetired }
+
+    public sealed class LiveHandoffAnswer
+    {
+        public LiveHandoffAnswer(LiveHandoffStatus status, Handoff handoff, ImmutableArray<HandoffBlocker> blockers) { Status = status; Handoff = handoff; Blockers = blockers; }
+        public LiveHandoffStatus Status { get; }
+        public Handoff Handoff { get; }
+        public ImmutableArray<HandoffBlocker> Blockers { get; }
+    }
+
+    public sealed class SettlementRequest
+    {
+        public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; OriginalHost = originalHost; Cut = cut; }
+        // [Constraint] the predecessor's binding; when its activation reads definitively Absent the NeverActivated
+        //   basis applies, otherwise its records are expected and one that cannot be found is Unavailable.
+        public ExecutionBinding Execution { get; }
+        // [Constraint] the exact runtime host the fixture launched for the predecessor (StartRuntimeAnswer.Host); null
+        //   when unknown.
+        public ProcessRef OriginalHost { get; }
+        // [Constraint] The terminal the runner was told about, when End reported one; empty when the runtime vanished
+        //   first.
+        public string ExpectedTerminalIdentity { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum SettlementStatus { Settled, Owed, Unavailable, Expired, Cancelled }
+    // [Constraint] Discharged: the activated execution's live obligation is durably discharged. NeverActivated: no
+    //   activation was frozen and none can be: the activation reads definitively Absent and the exact original host was
+    //   observed exited.
+    public enum SettlementBasis { None, Discharged, NeverActivated }
+    public enum SettlementBlocker { TerminalNotDurable, TerminalMismatch, WritersNotRetired, CleanupNotObserved, HandoffNotBound, BindingTenureActive, OriginalHostNotExited }
+
+    public sealed class SettlementAnswer
+    {
+        public SettlementAnswer(SettlementStatus status, SettlementBasis basis, ImmutableArray<SettlementBlocker> blockers) { Status = status; Basis = basis; Blockers = blockers; }
+        public SettlementStatus Status { get; }
+        public SettlementBasis Basis { get; }
+        public ImmutableArray<SettlementBlocker> Blockers { get; }
+    }
+
+    public sealed class ReconcileRequest
+    {
+        public ReconcileRequest(ExecutionBinding binding, MonotonicCut cut) { Binding = binding; Cut = cut; }
+        public ExecutionBinding Binding { get; }
+        public MonotonicCut Cut { get; }
+    }
+
+    public enum ReconcileStatus { Settled, Pending, Busy, Refused, Unavailable, Expired, Cancelled }
+    // [Constraint] CleanupOwed is auxiliary (an open temporary-frame or scratch duty): reported, selected again by the
+    //   next census, but it never keeps a shared worker from its idle exit; every other member is product work that
+    //   does.
+    public enum ReconcilePending { JobsPending, SealNotReady, PublishIncomplete, ReleaseOwed, UncertainCommit, CleanupOwed }
+
+    public sealed class ReconcileAnswer
+    {
+        public ReconcileAnswer(ReconcileStatus status, ImmutableArray<ReconcilePending> pending, PublicationRef publication) { Status = status; Pending = pending; Publication = publication; }
+        public ReconcileStatus Status { get; }
+        public ImmutableArray<ReconcilePending> Pending { get; }
+        public PublicationRef Publication { get; }
+    }
+
+    public sealed class KickRequest
+    {
+        public KickRequest(ExecutionBinding binding) { Binding = binding; }
+        public ExecutionBinding Binding { get; }
+    }
+
+    public enum KickAnswer { Enqueued, Busy, Closed }
+
+    public enum KickRetireStatus { Retired, Owed }
+
+    // [Constraint] for the entry's log: how many admitted attempts finished, and the last finished attempt's own result
+    //   (its disposition and its observed creation, kept apart), or null when none finished. No result is a dispatch or
+    //   a settlement: durable readiness and final wait tell what the worker achieved. Owed while the one admitted
+    //   attempt is still acting. Nothing here is durable.
+    public sealed class KickRetireAnswer
+    {
+        public KickRetireAnswer(KickRetireStatus status, int finished, IndependentLaunchResult last) { Status = status; Finished = finished; Last = last; }
+        public KickRetireStatus Status { get; }
+        public int Finished { get; }
+        public IndependentLaunchResult Last { get; }
+    }
+
+    public sealed class RunDispatchRequest
+    {
+        // [Constraint] Kicked is the execution named by the kick that launched this worker (from its launch arguments),
+        //   reconciled once before the census; null for a census-only run.
+        public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; Kicked = kicked; }
+        public StorageRoot Root { get; }
+        public ExecutionBinding Kicked { get; }
+        public TimeSpan IdleBound { get; }
+        public TimeSpan WaiterBound { get; }
+    }
+
+    public enum DispatchExit { Idle, WaiterAlreadyPresent, WaiterBoundElapsed, Cancelled, Unavailable }
+
+    public sealed class DispatchSummary
+    {
+        public DispatchSummary(DispatchExit exit, int reconciled, int stillPending) { Exit = exit; Reconciled = reconciled; StillPending = stillPending; }
+        public DispatchExit Exit { get; }
+        public int Reconciled { get; }
+        public int StillPending { get; }
+    }
+}

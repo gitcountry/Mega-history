@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AssemblyName>Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Composition</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Wiring.Composition___*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
+    <ProjectReference Include="BuffersAndProtects_TemporaryFrames\BuffersAndProtects_TemporaryFrames.csproj" />
+    <ProjectReference Include="Calculates_FailureWindows\Calculates_FailureWindows.csproj" />
+    <ProjectReference Include="Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="Conducts_CaptureLifecycle\Conducts_CaptureLifecycle.csproj" />
+    <ProjectReference Include="Samples_MachineAndOwnProcessResources\Samples_MachineAndOwnProcessResources.csproj" />
+    <ProjectReference Include="Submits_CapturedEvidence\Submits_CapturedEvidence.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>
