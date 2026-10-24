@@ -7,8 +7,7 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
 {
-    // [Constraint] Every expected digest is a literal computed outside Mega from independently written canonical bytes
-    //   (count int32 LE; per value 0 | 1, int32 LE code-unit length, UTF-16LE code units), never from ValueDigest.
+    // [Constraint] Every expected digest is a literal computed outside Mega, never from ValueDigest.
     public sealed class IntegrityUnitTest
     {
         private static string Of(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }
@@ -34,6 +33,10 @@ namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
             var manyEmpty = new string[300];
             for (int i = 0; i < manyEmpty.Length; i++) manyEmpty[i] = "";
             Assert.Equal("c7976e1baf202fc8689b23d738483d7ad828c4eb0511bdac1efdfcf283d4a301", Of(manyEmpty));
+            var manyMore = new string[65536];
+            for (int i = 0; i < manyMore.Length; i++) manyMore[i] = "";
+            Assert.Equal("41958f186148c4bdbf131a40b1d81939cff3620c1d735e970428e1d2115b509e", Of(manyMore));
+            Assert.Equal("b6dd07c76df8edc48894b3f1e49c64b0221c884c184a21178f3f84c67890f84d", Of(new string[65537]));
             Assert.Equal("f411ff26727e5a5254372ced4d40c1ce8e1955cbc11c020ea40f44a04dda5c06",
                 Of(new string((char)120, 70000)));
         }
@@ -76,11 +79,11 @@ namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
         {
             Assert.Equal("8ebe2da078f997befb648d4714b96e360e71f02274bc1b58996e462d8b1bebd8", Of("\uD800"));
             Assert.Equal("3d18c4f923c15a672413c65196553bcd5a3892eed25bf9b576d51dd8d4f1f0ae", Of("\uDC00"));
-            Assert.Equal("b0ec05f5c2b470c6960a03d649355aa9d2ef6305bee2290440ba85ab3a12d716", Of("�"));
-            Assert.Equal("0790c128dde4c6684ae55a4e6fe8da3f3dbc7e5865ec0e1fbd3224e2aef8e63f", Of("😀"));
+            Assert.Equal("b0ec05f5c2b470c6960a03d649355aa9d2ef6305bee2290440ba85ab3a12d716", Of("\uFFFD"));
+            Assert.Equal("0790c128dde4c6684ae55a4e6fe8da3f3dbc7e5865ec0e1fbd3224e2aef8e63f", Of("\uD83D\uDE00"));
             Assert.Equal("83965165daa0470e10b4438f9430f15d502a60b27acc746ab2c0c0cd9a465f55", Of("\uDE00\uD83D"));
-            Assert.Equal("c88fa8f66871ce7b5b36e0ad59a16082d3593fb77c7bfb9e87b96755f36b86c3", Of("café"));
-            Assert.Equal("42ff991b013da18544706239fcfac70536c9171147b0097b113396c837ce7fc2", Of("café"));
+            Assert.Equal("c88fa8f66871ce7b5b36e0ad59a16082d3593fb77c7bfb9e87b96755f36b86c3", Of("caf\u00e9"));
+            Assert.Equal("42ff991b013da18544706239fcfac70536c9171147b0097b113396c837ce7fc2", Of("cafe\u0301"));
         }
 
         [Fact]
