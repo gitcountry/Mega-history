@@ -123,14 +123,13 @@
   </ItemGroup>
   <!-- Facility-specific dependencies belong to their owning project; normal NuGet assets flow through ProjectReference. -->
 
-  <ItemDefinitionGroup Condition="'$(MegaIsTest)' != 'true'">
-    <ProjectReference>
-      <Private>false</Private>
-    </ProjectReference>
-  </ItemDefinitionGroup>
-  <!-- A test assembly runs from its own output folder, so it copies the producer outputs it references; build.ps1 requires every such
-       copy to be byte-identical to its producer's fresh output. -->
-  <ItemDefinitionGroup Condition="'$(MegaIsTest)' == 'true'">
+  <!-- Runtime closure: every project copies what it references (the standard Private=true) into its own output folder. A referenced
+       project's own references arrive beside it the same way, so an assembly that runs, a test above all, finds the closure its
+       ProjectReferences actually reach, a box composition's unit assemblies included, without any list. Compile access is untouched:
+       DisableTransitiveProjectReferences stays on and the compiler is given only the declared references; a transitive assembly
+       copied beside the output is runtime presence, never a compile reference (boundary guard MEGA002 still refuses a test project
+       that declares a unit). build.ps1 requires every copy in a test folder to be byte-identical to its producer's fresh output. -->
+  <ItemDefinitionGroup>
     <ProjectReference>
       <Private>true</Private>
     </ProjectReference>
