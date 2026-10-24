@@ -7,6 +7,7 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />

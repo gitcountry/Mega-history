@@ -1,15 +1,55 @@
-// ◆ Owed setup arrangement for Maintains_ExecutionRecord: nothing is built yet; nameof subjects are compile-bound
-//   intent, not coverage.
+// ◆ Composes this box through its public factory over a test-owned storage root, a controlled clock and the scripted
+//   write authority; owns the root's cleanup.
+using System;
+using System.IO;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] Composes this box through its public factory (owed).
-    internal static class MaintainsExecutionRecordSetup
+    // [Constraint] controlled box evidence, not the M1 join: the real decision units and stores, with the scripted
+    //   authority standing in for Enforces_SingleExecutionWriter. Compose may be called again for a fresh box instance
+    //   over the same root (reconstruction).
+    internal sealed class MaintainsExecutionRecordSetup : IDisposable
     {
-        internal static void Compose()
+        internal MaintainsExecutionRecordSetup()
         {
-            _ = nameof(global::Mega.TestExecution.Maintains_ExecutionRecord.ExecutionRecordBox);
-            throw new global::System.NotImplementedException("owed");
+            RootPath = Path.Combine(Path.GetTempPath(), "mega-d1-box-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(RootPath);
+            Root = new StorageRoot(RootPath);
+        }
+
+        internal string RootPath { get; }
+        internal StorageRoot Root { get; }
+        internal UndeliveredTimerClock Clock { get; } = new UndeliveredTimerClock();
+        internal ScriptedWriteAuthority Authority { get; } = new ScriptedWriteAuthority();
+
+        internal ExecutionRecordOffer Compose() { return ExecutionRecordBox.Create(new ExecutionRecordOptions(Root, Clock), Authority); }
+
+        internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+
+        // [Constraint] makes a grant of this binding current for the scripted authority and returns it.
+        internal WriterGrant Grant(ExecutionBinding binding, long epoch, GrantPurpose purpose)
+        {
+            var grant = new WriterGrant(binding, purpose == GrantPurpose.Live ? "live-holder" : "recovery-holder", epoch, "fence-" + epoch, purpose);
+            Authority.Current = grant;
+            return grant;
+        }
+
+        public void Dispose()
+        {
+            if (!Directory.Exists(RootPath)) return;
+            Exception last = null;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try { Directory.Delete(RootPath, true); return; }
+                catch (IOException e) { last = e; }
+                catch (UnauthorizedAccessException e) { last = e; }
+                System.Threading.Thread.Sleep(100);
+            }
+            throw new InvalidOperationException("owned box root cleanup incomplete: " + RootPath, last);
         }
     }
 }

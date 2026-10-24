@@ -1,0 +1,46 @@
+// ◆ Closed public values for this box's cases: activation requests, one authored command and its objective results.
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
+namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
+{
+    internal static class ExecutionRecordSpecimen
+    {
+        internal static ObservationTime Time(long tick)
+        {
+            return new ObservationTime("boot-a", true, tick, tick + 1, Disposition.Observed, new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 24, 12, 0, 1, TimeSpan.Zero), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        internal static ActivateRequest Activation(WriterGrant grant, string invocationId, MonotonicCut cut)
+        {
+            return new ActivateRequest(grant, invocationId, new ExternalReferences("run-1", "test-1", "attempt-1"), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false),
+                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), new DeadlineCoordinates(1000, "boot-a", TimeSpan.FromMinutes(20)), Time(1000), cut);
+        }
+
+        // [Constraint] one authored Navigate line in session s1; Operation is its matching actual binding.
+        internal static ProtectedCommandMeaning Navigate(string authoredId, int row)
+        {
+            return new ProtectedCommandMeaning(authoredId, row, CommandIntent.Navigate, "navigate", "https://example.test/page", "group-1", "s1", "input-digest-" + authoredId, WaitIntent.NotAWait, "page-1", ImmutableArray.Create("target"), null, TimeSpan.FromSeconds(10), "default");
+        }
+
+        internal static OperationBinding Operation(ProtectedCommandMeaning meaning)
+        {
+            return new OperationBinding(meaning.Intent, meaning.SessionId, meaning.OriginalTarget, meaning.ProtectedInputDigest);
+        }
+
+        internal static ObjectiveResult Result(ObjectiveResultKind kind, long tick)
+        {
+            return new ObjectiveResult(kind, true, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(tick), TimeSpan.FromMilliseconds(250), Time(tick + 2));
+        }
+
+        internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, ObservedEffect effect, long tick)
+        {
+            return new LifecycleFact(identity, kind, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Time(tick), null, null, OwnClosureScope.Execution, null, null, 0);
+        }
+    }
+}
