@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -230,24 +232,53 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 1, "healthy", 0));
         }
 
-        // [Constraint] The write's clock advances 11 s on every read against a 20 s cut: stamped at n, checked before
-        //   the replacement at n + 11, so any read after the replacement would find it lapsed (n + 22).
+        // [Constraint] A first write takes its eight admission checks (AuthorityStore's order) on reads n + 1 to n + 8
+        //   after the cut is stamped at n; the cut lapses from read n + 9, which only a classification taken after the
+        //   replacement would read.
         [Fact]
         public void WriteEpoch_ReplacedBeforeItsCutLapses_AnswersCommitted_NeverHidingTheDurableAdvance()
         {
-            var clock = new SteppingClock(TimeSpan.FromSeconds(11));
+            var clock = new SteppingClock(TimeSpan.Zero);
             var root = new StorageRoot(_root.Path);
             var writer = new AuthorityStore(root, clock);
             ExecutionBinding binding = Binding(_root, "exec-late-write");
             Assert.Equal(ExclusionStatus.Held, writer.TakeExclusion(binding, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None).Status);
             _holds.Add(new KeyValuePair<AuthorityStore, ExecutionBinding>(writer, binding));
 
-            long before = clock.Reads;
-            EpochWriteStatus written = writer.WriteEpoch(binding, 1, "just-in-time", 0, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(20)), CancellationToken.None).Status;
+            long stamp = clock.Reads;
+            clock.LapseAt(stamp + 9);
+            EpochWriteStatus written = writer.WriteEpoch(binding, 1, "just-in-time", 0, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None).Status;
 
             Assert.Equal(EpochWriteStatus.Committed, written);
-            Assert.Equal(before + 2, clock.Reads);
+            Assert.Equal(stamp + 9, clock.Reads);
             AssertFound(Read(Store(_root), binding), 1, "just-in-time");
+        }
+
+        [Fact]
+        public void ReadEpoch_DeniedRecord_IsUnavailable_NeverAbsentNorCorrupt_AndIsNeverReplaced()
+        {
+            ExecutionBinding binding = Binding(_root, "exec-denied-record");
+            AuthorityStore writer = Store(_root);
+            Assert.Equal(ExclusionStatus.Held, Take(writer, binding));
+            string directory = TheOnlyDirectory(_root);
+            string[] before = Directory.GetFiles(directory);
+            Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 1, "fence-one", 0));
+            string record = Directory.GetFiles(directory).Except(before).Single();
+            var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.ReadData, AccessControlType.Deny);
+            FileSecurity security = File.GetAccessControl(record);
+            security.AddAccessRule(deny);
+            File.SetAccessControl(record, security);
+            try
+            {
+                Assert.Equal(EpochReadStatus.Unavailable, Read(Store(_root), binding).Status);
+                Assert.Equal(EpochWriteStatus.Unavailable, Write(writer, binding, 2, "fence-two", 1));
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                File.SetAccessControl(record, security);
+            }
+            AssertFound(Read(Store(_root), binding), 1, "fence-one");
         }
 
         [Fact]

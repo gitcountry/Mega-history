@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -347,6 +349,31 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.False(Directory.Exists(missing));
             Assert.Equal(ExclusionStatus.Released, Probe(Store(_root), Binding(_root, "exec-probe")));
             Assert.Empty(Directory.EnumerateFileSystemEntries(_root.Path));
+        }
+
+        [Fact]
+        public void Probe_DeniedLockFile_IsUnavailable_NeitherFreeNorHeld()
+        {
+            ExecutionBinding binding = Binding(_root, "exec-denied");
+            AuthorityStore store = Store(_root);
+            Assert.Equal(ExclusionStatus.Held, Take(store, binding));
+            Assert.Equal(ExclusionStatus.Released, Release(store, binding));
+            string lockFile = Directory.GetFiles(Directory.GetDirectories(_root.Path).Single()).Single();
+            var deny = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.ReadData, AccessControlType.Deny);
+            FileSecurity security = File.GetAccessControl(lockFile);
+            security.AddAccessRule(deny);
+            File.SetAccessControl(lockFile, security);
+            try
+            {
+                Assert.Equal(ExclusionStatus.Unavailable, Probe(Store(_root), binding));
+                Assert.Equal(ExclusionStatus.Unavailable, Take(Store(_root), binding));
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                File.SetAccessControl(lockFile, security);
+            }
+            Assert.Equal(ExclusionStatus.Released, Probe(Store(_root), binding));
         }
 
         [Fact]

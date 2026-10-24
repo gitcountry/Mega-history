@@ -97,30 +97,31 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         }
 
         // [Constraint] A real native sharing denial reached after the original cut lapsed (a controlled late-denial
-        //   schedule): another store really holds the file; the contender's controlled clock advances 11 s on every
-        //   read, so the cut is stamped at 0, the pre-open check reads 11, and the final classification 22 against a
-        //   20 s cut. Elapsed-first: Expired, never Busy. The twin on a free file opens at 11, finds the cut lapsed at
-        //   its admission check (22) and closes the late handle again: Expired, and nothing stays held.
+        //   schedule): another store really holds the file; the contender's controlled clock advances 5 s on every
+        //   read, so against a 20 s cut stamped at 0 the root query (5), directory (10) and open (15) checks admit the
+        //   open, and the final classification reads 20. Elapsed-first: Expired, never Busy. The twin on a free file
+        //   opens at 15, finds the cut lapsed at its admission check (20) and closes the late handle again: Expired,
+        //   and nothing stays held.
         [Fact]
         public void Take_LateNativeSharingDenial_AnswersExpired_NotBusy()
         {
             ExecutionBinding binding = Binding("exec-late");
             AuthorityStore holder = Store();
             Assert.Equal(ExclusionStatus.Held, Take(holder, binding));
-            var contenderClock = new SteppingClock(TimeSpan.FromSeconds(11));
+            var contenderClock = new SteppingClock(TimeSpan.FromSeconds(5));
             var contender = new AuthorityStore(new StorageRoot(_root.Path), contenderClock);
 
             ExclusionStatus denied = contender.TakeExclusion(binding, new MonotonicCut(contenderClock.GetTimestamp(), TimeSpan.FromSeconds(20)), CancellationToken.None).Status;
 
             Assert.Equal(ExclusionStatus.Expired, denied);
-            Assert.Equal(3, contenderClock.Reads);
+            Assert.Equal(5, contenderClock.Reads);
             Assert.Equal(ExclusionStatus.Released, holder.ReleaseExclusion(binding, Cut(), CancellationToken.None).Status);
 
-            var lateClock = new SteppingClock(TimeSpan.FromSeconds(11));
+            var lateClock = new SteppingClock(TimeSpan.FromSeconds(5));
             var late = new AuthorityStore(new StorageRoot(_root.Path), lateClock);
             ExclusionStatus opened = late.TakeExclusion(binding, new MonotonicCut(lateClock.GetTimestamp(), TimeSpan.FromSeconds(20)), CancellationToken.None).Status;
             Assert.Equal(ExclusionStatus.Expired, opened);
-            Assert.Equal(4, lateClock.Reads);
+            Assert.Equal(6, lateClock.Reads);
             Assert.Equal(ExclusionStatus.Held, Take(Store(), binding));
         }
 

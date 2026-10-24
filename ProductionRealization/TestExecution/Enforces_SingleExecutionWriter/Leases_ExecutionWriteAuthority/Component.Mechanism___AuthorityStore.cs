@@ -24,6 +24,20 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     // [Constraint] One monitor guards only this store's memory and is never held across a native call, so one
     //   execution's stalled open or close never delays another execution's call. Per execution, a claim marks the one
     //   native operation in flight; a concurrent call on that execution answers at once instead of waiting.
+    // [Constraint] Native admission: each filesystem submission of a call starts only after the cut is checked again
+    //   (Admitted); once the cut lapses or the caller withdraws, nothing further is submitted and the call ends through
+    //   its single elapsed-first answer. A submission already started may return late (A32). Closing a handle or
+    //   deleting a temporary this store acquired is cleanup and runs whatever the cut. Each call's checks, in order:
+    //   - Take: root query, directory creation, open, then the admission of the opened handle;
+    //   - Probe: open, then (only after "not found") the root query;
+    //   - Release: none (it only closes what it owns);
+    //   - ReadEpoch, and WriteEpoch's read of the current record: open, then each read up to end of file, or (only
+    //     after "not found") the root query;
+    //   - WriteEpoch's replacement: listing stale temporaries, each stale deletion, creating the temporary, the write,
+    //     its flush, the rename, then the flush that commits the rename.
+    // [Constraint] Absence is claimed only from a specific "not found" beneath a root positively found to exist; a
+    //   failed, denied or indeterminate query is Unavailable. A local release comes only from this store's memory or a
+    //   confirmed close, never from probing the file system.
     internal sealed class AuthorityStore : IAuthorityStore
     {
         private const string LockFileName = "authority.lock";
@@ -75,11 +89,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             ExclusionStatus established = ExclusionStatus.Unavailable;
             try
             {
-                if (Lapsed(cut, cancellation)) return Answer(cut, cancellation, established);
                 int error;
-                LockHandle opened = OpenLock(directory, true, out error);
+                LockHandle opened = OpenLock(directory, true, cut, cancellation, out error);
                 if (opened == null) established = error == ErrorSharingViolation ? ExclusionStatus.Busy : ExclusionStatus.Unavailable;
-                else if (!Lapsed(cut, cancellation))
+                else if (Admitted(cut, cancellation))
                 {
                     Keep(entry, opened, false);
                     established = ExclusionStatus.Held;
@@ -95,6 +108,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
+        // [Constraint] Closing the owned handle is cleanup, so it runs even after the cut, while the answer stays
+        //   elapsed-first. After a failed close the handle cannot be closed again: ReleaseUnknown, with no file-system
+        //   probe to claim otherwise.
         public ExclusionOutcome ReleaseExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -106,17 +122,16 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             ExclusionStatus established = ExclusionStatus.ReleaseUnknown;
             try
             {
-                if (Lapsed(cut, cancellation)) return Answer(cut, cancellation, established);
                 LockHandle held = entry.Handle;
                 if (!entry.CloseFailed)
                 {
-                    if (CloseLock(held)) established = ExclusionStatus.Released;
-                    else entry.CloseFailed = true;
+                    if (CloseLock(held))
+                    {
+                        Keep(entry, null, false);
+                        established = ExclusionStatus.Released;
+                    }
+                    else Keep(entry, held, true);
                 }
-                // [Constraint] After a failed close the handle cannot be closed again; the release is established only
-                //   when a momentary exclusive open finds the lock file free (or gone).
-                else if (ProbeLock(directory) == ExclusionStatus.Released) established = ExclusionStatus.Released;
-                if (established == ExclusionStatus.Released) Keep(entry, null, false);
             }
             finally
             {
@@ -136,10 +151,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             ExclusionStatus established = ExclusionStatus.Unavailable;
             try
             {
-                if (Lapsed(cut, cancellation)) return Answer(cut, cancellation, established);
                 int error;
-                LockHandle opened = OpenLock(directory, false, out error);
-                if (opened == null) established = error == ErrorSharingViolation ? ExclusionStatus.Held : KnownFree(error, directory) ? ExclusionStatus.Released : ExclusionStatus.Unavailable;
+                LockHandle opened = OpenLock(directory, false, cut, cancellation, out error);
+                if (opened == null) established = error == ErrorSharingViolation ? ExclusionStatus.Held : KnownFree(error, directory, cut, cancellation) ? ExclusionStatus.Released : ExclusionStatus.Unavailable;
                 else if (CloseLock(opened)) established = ExclusionStatus.Released;
                 else Keep(entry, opened, true);
             }
@@ -151,24 +165,24 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         }
 
         // [Constraint] A read takes no claim: the record is only ever replaced whole, so a read sees the previous or
-        //   the new record, never a mixture. Absent when no record exists beneath a root that exists (a missing or
-        //   unmapped root is Unavailable, as for KnownFree); Corrupt when one exists but is not a whole valid record.
-        //   Elapsed-first end-of-call precedence applies.
+        //   the new record, never a mixture. Absent only from "not found" beneath a root found to exist; Corrupt when a
+        //   record exists but is not a whole valid record. Elapsed-first end-of-call precedence applies.
         public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
-            if (!Locate(binding, out name, out directory) || Lapsed(cut, cancellation)) return ReadAnswer(cut, cancellation, new EpochRead(EpochReadStatus.Unavailable, 0, null));
-            return ReadAnswer(cut, cancellation, ReadRecord(directory));
+            if (!Locate(binding, out name, out directory)) return ReadAnswer(cut, cancellation, new EpochRead(EpochReadStatus.Unavailable, 0, null));
+            return ReadAnswer(cut, cancellation, ReadRecord(directory, cut, cancellation));
         }
 
         // [Constraint] Only while this store holds the execution's exclusion (otherwise Unavailable, nothing touched),
         //   and only as an advance (epoch above expectedEpoch, a one-line fence of at most 256 characters): when the
-        //   durable epoch equals expectedEpoch (0 for no record) the record is replaced whole, written through to the
-        //   disk beside it and then renamed over it; a Corrupt or different record is Conflict and is never replaced.
-        //   The claim also makes a concurrent Release of that execution answer ReleaseUnknown until the write returns.
-        // [Constraint] Expired or Unavailable only when the cut had ended before the replacement began; afterwards the
-        //   established outcome is answered, so a durable advance is never reported as not done. Unknown: the rename
-        //   failed yet the record now reads as the new one, so its durability is not established.
+        //   durable epoch equals expectedEpoch (0 for no record) the record is replaced whole; a Corrupt or different
+        //   record is Conflict and is never replaced. The claim also makes a concurrent Release of that execution
+        //   answer ReleaseUnknown until the write returns.
+        // [Constraint] A write stopped before its rename changed nothing durable and answers elapsed-first (Expired or
+        //   Unavailable). Once the rename has happened the established outcome is answered, never Expired: Committed
+        //   after the commit flush, Unknown when that flush could not be admitted or failed (the record already reads
+        //   as the new one, its durability not established).
         public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -182,12 +196,13 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             if (entry == null) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
             try
             {
-                if (Lapsed(cut, cancellation)) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
-                EpochRead current = ReadRecord(directory);
-                if (current.Status == EpochReadStatus.Unavailable) return new EpochWrite(EpochWriteStatus.Unavailable);
+                EpochRead current = ReadRecord(directory, cut, cancellation);
+                if (current.Status == EpochReadStatus.Unavailable) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
                 long durable = current.Status == EpochReadStatus.Found ? current.Epoch : current.Status == EpochReadStatus.Absent ? 0 : -1;
                 if (durable != expectedEpoch) return new EpochWrite(EpochWriteStatus.Conflict);
-                return new EpochWrite(Replace(directory, epoch, fence, expectedEpoch));
+                Replacement replaced = Replace(directory, epoch, fence, expectedEpoch, cut, cancellation);
+                if (replaced == Replacement.Stopped) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
+                return new EpochWrite(replaced == Replacement.Committed ? EpochWriteStatus.Committed : replaced == Replacement.Unknown ? EpochWriteStatus.Unknown : EpochWriteStatus.Unavailable);
             }
             finally
             {
@@ -196,6 +211,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         }
 
         private enum Claim { Claimed, InFlight, Holding, Nothing }
+
+        private enum Replacement { Committed, Unknown, Failed, Stopped }
 
         // [Constraint] Take and Probe claim even an entry whose close failed (the native open settles it); Release
         //   claims only an entry that owns a handle and reports Nothing otherwise.
@@ -235,9 +252,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        private bool Lapsed(MonotonicCut cut, CancellationToken cancellation)
+        private bool Admitted(MonotonicCut cut, CancellationToken cancellation)
         {
-            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None;
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
         // [Constraint] Elapsed-first end-of-call precedence (IAuthorityStore): read after the call's native work.
@@ -279,34 +296,39 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Strict.GetBytes(body + Checksum(body) + "\n");
         }
 
-        private static EpochRead ReadRecord(string directory)
+        private EpochRead ReadRecord(string directory, MonotonicCut cut, CancellationToken cancellation)
         {
-            byte[] content;
+            var unavailable = new EpochRead(EpochReadStatus.Unavailable, 0, null);
+            var corrupt = new EpochRead(EpochReadStatus.Corrupt, 0, null);
+            if (!Admitted(cut, cancellation)) return unavailable;
+            var content = new byte[MaximumRecordLength + 1];
+            int filled = 0;
             try
             {
                 using (var stream = new FileStream(Path.Combine(directory, EpochFileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
-                    if (stream.Length > MaximumRecordLength) return new EpochRead(EpochReadStatus.Corrupt, 0, null);
-                    content = new byte[(int)stream.Length];
-                    int filled = 0;
-                    while (filled < content.Length)
+                    while (true)
                     {
+                        if (!Admitted(cut, cancellation)) return unavailable;
                         int read = stream.Read(content, filled, content.Length - filled);
-                        if (read == 0) return new EpochRead(EpochReadStatus.Corrupt, 0, null);
+                        if (read == 0) break;
                         filled += read;
+                        if (filled > MaximumRecordLength) return corrupt;
                     }
                 }
             }
             catch (Exception failure) when (failure is FileNotFoundException || failure is DirectoryNotFoundException)
             {
-                bool rootPresent = Directory.Exists(Path.GetDirectoryName(directory));
-                return new EpochRead(rootPresent ? EpochReadStatus.Absent : EpochReadStatus.Unavailable, 0, null);
+                if (!Admitted(cut, cancellation)) return unavailable;
+                return Directory.Exists(Path.GetDirectoryName(directory)) ? new EpochRead(EpochReadStatus.Absent, 0, null) : unavailable;
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
-                return new EpochRead(EpochReadStatus.Unavailable, 0, null);
+                return unavailable;
             }
-            return ParseRecord(content);
+            var record = new byte[filled];
+            Array.Copy(content, record, filled);
+            return ParseRecord(record);
         }
 
         private static EpochRead ParseRecord(byte[] content)
@@ -343,47 +365,78 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         //   handle with POSIX semantics (Windows 10 1709 or later), and flushed again so the rename is committed
         //   before Committed is answered. The replace then succeeds while a reader that shares delete still has the
         //   previous record open, and that reader keeps reading it whole. Where POSIX rename is unsupported,
-        //   MoveFileEx with replace and write-through is used instead; a concurrent reader can refuse that
-        //   (Unavailable). A crash leaves the previous or the new record whole. Temporaries left by an interrupted
-        //   earlier writer are removed first: this store holds the exclusion, so no live writer owns them.
-        private static EpochWriteStatus Replace(string directory, long epoch, string fence, long expectedEpoch)
+        //   MoveFileEx with replace and write-through is used instead; a concurrent reader can refuse that. A crash
+        //   leaves the previous or the new record whole. Temporaries left by an interrupted earlier writer are removed
+        //   first: this store holds the exclusion, so no live writer owns them. This call's own temporary is deleted
+        //   whenever it was not renamed, whatever the cut.
+        private Replacement Replace(string directory, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(directory, EpochFileName);
             string beside = Path.Combine(directory, EpochFileName + "." + Guid.NewGuid().ToString("N") + TemporarySuffix);
             byte[] record = EncodeRecord(epoch, fence);
-            bool renamed = false;
+            bool created = false, renamed = false, committed = false, stopped = false;
             int renameError = 0;
             try
             {
-                foreach (string stale in Directory.EnumerateFiles(directory, EpochFileName + ".*" + TemporarySuffix)) TryDelete(stale);
+                if (!Admitted(cut, cancellation)) return Replacement.Stopped;
+                foreach (string stale in Directory.GetFiles(directory, EpochFileName + ".*" + TemporarySuffix))
+                {
+                    if (!Admitted(cut, cancellation)) return Replacement.Stopped;
+                    TryDelete(stale);
+                }
+                if (!Admitted(cut, cancellation)) return Replacement.Stopped;
                 SafeFileHandle handle = CreateWritable(beside, DeleteAccess | GenericWrite, 0, IntPtr.Zero, CreateNew, FileAttributeNormal | FileFlagWriteThrough, IntPtr.Zero);
                 if (handle.IsInvalid)
                 {
                     handle.Dispose();
-                    return EpochWriteStatus.Unavailable;
+                    return Replacement.Failed;
                 }
+                created = true;
                 using (var stream = new FileStream(handle, FileAccess.Write, 1, false))
                 {
-                    stream.Write(record, 0, record.Length);
-                    stream.Flush(true);
-                    renamed = RenameOver(handle, target, out renameError);
-                    if (renamed) stream.Flush(true);
+                    stopped = !Admitted(cut, cancellation);
+                    if (!stopped) stream.Write(record, 0, record.Length);
+                    stopped = stopped || !Admitted(cut, cancellation);
+                    if (!stopped) stream.Flush(true);
+                    stopped = stopped || !Admitted(cut, cancellation);
+                    if (!stopped) renamed = RenameOver(handle, target, out renameError);
+                    if (renamed && Admitted(cut, cancellation))
+                    {
+                        stream.Flush(true);
+                        committed = true;
+                    }
                 }
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
-                if (renamed) return EpochWriteStatus.Unknown;
-                TryDelete(beside);
-                return EpochWriteStatus.Unavailable;
+                if (renamed) return Replacement.Unknown;
+                if (created) TryDelete(beside);
+                return Replacement.Failed;
             }
-            if (renamed) return EpochWriteStatus.Committed;
+            if (renamed) return committed ? Replacement.Committed : Replacement.Unknown;
+            if (stopped)
+            {
+                TryDelete(beside);
+                return Replacement.Stopped;
+            }
             bool unsupported = renameError == ErrorInvalidFunction || renameError == ErrorNotSupported || renameError == ErrorInvalidParameter;
-            if (unsupported && MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return EpochWriteStatus.Committed;
+            if (!unsupported)
+            {
+                TryDelete(beside);
+                return Replacement.Failed;
+            }
+            if (!Admitted(cut, cancellation))
+            {
+                TryDelete(beside);
+                return Replacement.Stopped;
+            }
+            if (MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return Replacement.Committed;
             TryDelete(beside);
-            EpochRead now = ReadRecord(directory);
-            if (now.Status == EpochReadStatus.Found && now.Epoch == epoch && now.Fence == fence) return EpochWriteStatus.Unknown;
-            bool unchanged = now.Status == EpochReadStatus.Found ? now.Epoch == expectedEpoch : now.Status == EpochReadStatus.Absent && expectedEpoch == 0;
-            return unchanged ? EpochWriteStatus.Unavailable : EpochWriteStatus.Unknown;
+            // [Constraint] A failed MoveFileEx may still have moved before its write-through failed: a disambiguation
+            //   read, itself admitted, decides between Unknown and Failed; without it the outcome stays Unknown.
+            EpochRead now = ReadRecord(directory, cut, cancellation);
+            if (now.Status == EpochReadStatus.Found && now.Epoch == expectedEpoch || now.Status == EpochReadStatus.Absent && expectedEpoch == 0) return Replacement.Failed;
+            return Replacement.Unknown;
         }
 
         // [Constraint] FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
@@ -450,15 +503,17 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return full.Length > volume.Length ? full.TrimEnd('\\', '/') : full;
         }
 
-        // [Constraint] Take creates the execution directory beneath an existing root only, never the root itself.
-        private static LockHandle OpenLock(string directory, bool create, out int error)
+        // [Constraint] Take creates the execution directory beneath an existing root only, never the root itself. A
+        //   null handle with error 0 means nothing was opened (not admitted, no root, or the directory step failed).
+        private LockHandle OpenLock(string directory, bool create, MonotonicCut cut, CancellationToken cancellation, out int error)
         {
             error = 0;
             if (create)
             {
                 try
                 {
-                    if (!Directory.Exists(Path.GetDirectoryName(directory))) return null;
+                    if (!Admitted(cut, cancellation) || !Directory.Exists(Path.GetDirectoryName(directory))) return null;
+                    if (!Admitted(cut, cancellation)) return null;
                     Directory.CreateDirectory(directory);
                 }
                 catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException)
@@ -466,6 +521,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                     return null;
                 }
             }
+            if (!Admitted(cut, cancellation)) return null;
             LockHandle handle = CreateFile(Path.Combine(directory, LockFileName), GenericRead, 0, IntPtr.Zero, create ? OpenAlways : OpenExisting, FileAttributeNormal, IntPtr.Zero);
             error = Marshal.GetLastWin32Error();
             if (!handle.IsInvalid) return handle;
@@ -479,20 +535,12 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return handle.CloseSucceeded;
         }
 
-        private static ExclusionStatus ProbeLock(string directory)
-        {
-            int error;
-            LockHandle opened = OpenLock(directory, false, out error);
-            if (opened == null) return KnownFree(error, directory) ? ExclusionStatus.Released : ExclusionStatus.ReleaseUnknown;
-            return CloseLock(opened) ? ExclusionStatus.Released : ExclusionStatus.ReleaseUnknown;
-        }
-
         // [Constraint] A missing lock file or execution directory means free only beneath a root that still exists:
         //   Windows answers "path not found" alike for a missing root and for a drive this logon session has not
-        //   mapped, and neither establishes that no handle holds the lock.
-        private static bool KnownFree(int error, string directory)
+        //   mapped, and neither establishes that no handle holds the lock. The root query is itself admitted.
+        private bool KnownFree(int error, string directory, MonotonicCut cut, CancellationToken cancellation)
         {
-            return (error == ErrorFileNotFound || error == ErrorPathNotFound) && Directory.Exists(Path.GetDirectoryName(directory));
+            return (error == ErrorFileNotFound || error == ErrorPathNotFound) && Admitted(cut, cancellation) && Directory.Exists(Path.GetDirectoryName(directory));
         }
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
