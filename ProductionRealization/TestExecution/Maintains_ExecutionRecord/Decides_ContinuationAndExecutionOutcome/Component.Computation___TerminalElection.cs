@@ -12,8 +12,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         // [Constraint] REQ-020/023: a Blocking failure or exhausted budget stops at once and elects Failed (basis:
         //   that command); a ContinuationPermitted failure or verification-wait expiry is the next soft failure,
         //   counted over the earlier completed commands: it continues up to SoftFailureMaximum, and failure N+1 stops
-        //   and elects Failed. A Neutral wait expiry, a success and a lost observation (Unobservable) neither count nor
-        //   reset the counter. With a terminal already elected nothing is elected again and the answer is Stop.
+        //   and elects Failed. A Neutral wait expiry does not count; the counter is one per execution. A terminal
+        //   already elected is never replaced.
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)
         {
             if (ending.Terminal != null) return Settled(ContinuationKind.Stop, PriorSoftFailures(commands, admission.Reference.Sequence));
@@ -53,7 +53,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         // [Constraint] order: a caller-supplied LiveAuthorityEnded is refused; an equal fact already recorded is
         //   NoChange and a changed closure context a Conflict; then only NormalEnd, Deadline and a required-boundary
         //   loss can elect, and only while no terminal exists. A fact after the terminal appends and leaves the winner.
-        //   Recovery-purpose election and required-boundary loss (Chrome, PageLifecycle, RuntimeHost) are owed.
         public EndingDecision OnLifecycle(EndingView ending, CommandOutcomeView commands, LifecycleFact fact, GrantPurpose purpose)
         {
             if (fact.Observation == BoundaryObservationKind.LiveAuthorityEnded) return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
@@ -86,8 +85,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         // [Constraint] REQ-042: Failed when a completed command failed (a wait expiry counts unless the wait is
         //   Neutral) or any command has no established result (Issued or Uncertain: it stays Unknown and is never
-        //   replayed); else Interrupted when a required observation was lost (Unobservable); else Succeeded. A
-        //   command only Admitted is owed.
+        //   replayed); else Interrupted when a required observation was lost (Unobservable), which a Neutral standalone
+        //   wait cannot cause; else Succeeded.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
             bool failed = false;
@@ -99,7 +98,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                 if (command.Stage == CommandStage.Issued || command.Stage == CommandStage.Uncertain) failed = true;
                 else if (command.Stage == CommandStage.Admitted) anyAdmitted = true;
                 else if (IsFailure(command)) failed = true;
-                else if (command.ResultKind == ObjectiveResultKind.Unobservable) unobservable = true;
+                else if (command.ResultKind == ObjectiveResultKind.Unobservable && command.Classification != EffectiveClassification.Neutral) unobservable = true;
             }
             if (failed) return Elect(ending, fact, TerminalOutcome.Failed);
             if (anyAdmitted) return AdmittedAtNormalEndOwed();
@@ -156,7 +155,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         private const int ChangedContext = 2;
 
         // [Constraint] a retry with an equal Identity must also carry equal closure scope, target and time; a changed
-        //   context is a conflict, never an existing fact. Unavailable time stays equal only to unavailable time.
+        //   context is a conflict, never an existing fact.
         private static int SameIdentityContext(EndingView ending, LifecycleFact fact)
         {
             for (int i = 0; i < ending.Events.Length; i++)

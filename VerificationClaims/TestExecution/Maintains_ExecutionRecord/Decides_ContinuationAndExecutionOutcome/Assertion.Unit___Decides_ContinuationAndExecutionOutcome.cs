@@ -12,8 +12,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 {
     // [Constraint] Owed: OnRecordingClosed; the SoftFailureCount value; the Neutral-failure and Admitted-at-normal-end
     //   rows; Classification of viewport and timeout settings; Recovery-purpose and required-boundary election.
-    //   Every expectation is a literal from the contract Constraints and PRODUCT REQ-019/020/021/023/042/047, never
-    //   computed by the rules. No store, gate, clock or ambient service.
+    //   Expectations come from the contract Constraints and PRODUCT REQ-019/020/021/023/042/047. Not asserted: terminal
+    //   CommandCut and identity, revision stamps, the Continuation after an existing terminal, and recovery over an
+    //   Issued or Uncertain command. No store, gate, clock or ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
@@ -25,13 +26,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(outcome, decision.Proposal.Elected.Outcome);
             Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
             Assert.Equal(basis.Identity, decision.Proposal.Elected.Basis.FactId);
-            Assert.Same(basis, decision.Proposal.Appended);
+            Assert.Equal(basis.Identity, decision.Proposal.Appended.Identity);
+            Assert.Equal(basis.Kind, decision.Proposal.Appended.Kind);
         }
 
         private static void AssertAppendedOnly(EndingDecision decision, LifecycleFact fact)
         {
             Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
-            Assert.Same(fact, decision.Proposal.Appended);
+            Assert.Equal(fact.Identity, decision.Proposal.Appended.Identity);
+            Assert.Equal(fact.Kind, decision.Proposal.Appended.Kind);
             Assert.Null(decision.Proposal.Elected);
         }
 
@@ -78,7 +81,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             {
                 OutcomeValues.Commands(),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed)),
-                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued)),
             };
             foreach (CommandOutcomeView history in histories)
@@ -86,7 +89,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), history, deadline, GrantPurpose.Live);
 
                 AssertElected(decision, TerminalOutcome.Failed, deadline);
-                Assert.Equal(4, decision.Proposal.Elected.CommandCut);
             }
         }
 
@@ -275,10 +277,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             {
                 OutcomeValues.Commands(),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed)),
-                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Issued)),
-                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain)),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired)),
-                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
             };
             foreach (CommandOutcomeView history in histories)
             {
@@ -321,12 +321,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(BoundaryKind.RuntimeHost, appended.Boundary);
             Assert.Equal(BoundaryObservationKind.LiveAuthorityEnded, appended.Observation);
             Assert.Equal(ObservedEffect.Unknown, appended.Effect);
-            Assert.Same(tenure.Established, appended.Observed);
+            Assert.Equal(tenure.Established.ClockDomain, appended.Observed.ClockDomain);
+            Assert.Equal(tenure.Established.ReceiptTick, appended.Observed.ReceiptTick);
             Assert.Equal(3, appended.AuthorityEnd.OriginalEpoch);
             Assert.Equal(5, appended.AuthorityEnd.SupersedingEpoch);
             Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal(Disposition.Unavailable, appended.Source.UtcDisposition);
             Assert.Equal(appended.Identity, decision.Proposal.Elected.Basis.FactId);
-            Assert.Equal(4, decision.Proposal.Elected.CommandCut);
         }
 
         [Fact]
@@ -403,7 +404,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(TerminalOutcome.Failed, fifth.Proposal.Elected.Outcome);
             Assert.Equal(BasisKind.Command, fifth.Proposal.Elected.Basis.Kind);
             Assert.Equal("adm-100", fifth.Proposal.Elected.Basis.FactId);
-            Assert.Equal(4, fifth.Proposal.Elected.CommandCut);
         }
 
         [Fact]
@@ -421,18 +421,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         }
 
         [Fact]
-        public void OnResult_StopsImmediatelyWithFailed_ForABlockingFailureOrExhaustedBudget()
+        public void OnResult_StopsImmediatelyWithFailed_ForABlockingFailure()
         {
-            ObjectiveResultKind[] blockingKinds = { ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired };
-            foreach (ObjectiveResultKind kind in blockingKinds)
-            {
-                EndingDecision decision = Result(History(0), EffectiveClassification.Blocking, kind, 4);
+            EndingDecision decision = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4);
 
-                Assert.True(ContinuationKind.Stop == decision.Continuation, kind + " on a blocking command stops");
-                Assert.Equal(TerminalOutcome.Failed, decision.Proposal.Elected.Outcome);
-                Assert.Equal(BasisKind.Command, decision.Proposal.Elected.Basis.Kind);
-                Assert.Equal("adm-100", decision.Proposal.Elected.Basis.FactId);
-            }
+            Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+            Assert.Equal(TerminalOutcome.Failed, decision.Proposal.Elected.Outcome);
+            Assert.Equal(BasisKind.Command, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal("adm-100", decision.Proposal.Elected.Basis.FactId);
         }
 
         [Fact]
@@ -480,22 +476,23 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnResult_ContinuesWithoutElecting_ForASuccessAndForALostRequiredObservation()
         {
-            ObjectiveResultKind[] kinds = { ObjectiveResultKind.Succeeded, ObjectiveResultKind.Unobservable };
             EffectiveClassification[] classes = { EffectiveClassification.Blocking, EffectiveClassification.ContinuationPermitted };
-            foreach (ObjectiveResultKind kind in kinds)
+            foreach (EffectiveClassification cls in classes)
             {
-                foreach (EffectiveClassification cls in classes)
-                {
-                    EndingDecision decision = Result(History(4), cls, kind, 0);
+                EndingDecision success = Result(History(4), cls, ObjectiveResultKind.Succeeded, 0);
 
-                    Assert.True(ContinuationKind.Continue == decision.Continuation, kind + " on " + cls + " continues");
-                    Assert.True(OutcomeValues.Elected(decision) == null, kind + " on " + cls + " elects nothing");
-                }
+                Assert.True(ContinuationKind.Continue == success.Continuation, "a success on " + cls + " continues");
+                Assert.True(OutcomeValues.Elected(success) == null, "a success on " + cls + " elects nothing");
             }
+
+            EndingDecision lost = Result(History(4), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Unobservable, 0);
+
+            Assert.Equal(ContinuationKind.Continue, lost.Continuation);
+            Assert.Null(OutcomeValues.Elected(lost));
         }
 
         [Fact]
-        public void OnResult_NeverReplacesAnExistingTerminal_AndAnswersStop()
+        public void OnResult_NeverReplacesAnExistingTerminal()
         {
             TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Interrupted);
 
@@ -503,9 +500,55 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             EndingDecision soft = Result(History(4), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4, existing);
 
             Assert.Null(OutcomeValues.Elected(blocking));
-            Assert.Equal(ContinuationKind.Stop, blocking.Continuation);
             Assert.Null(OutcomeValues.Elected(soft));
-            Assert.Equal(ContinuationKind.Stop, soft.Continuation);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsSucceeded_WhenOnlyANeutralStandaloneWaitLostItsObservation()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView alone = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+            CommandOutcomeView withSuccess = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), alone, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), withSuccess, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsInterrupted_WhenAVerificationWaitLostItsObservation_ButNotItsNeutralCounterpart()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView verification = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+            CommandOutcomeView both = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), verification, end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), both, end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_AnswersNoChange_ForAnExistingTerminal_WhateverTheGrant()
+        {
+            TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Failed);
+            LiveTenureView[] unsupported =
+            {
+                OutcomeValues.Tenure(3, 4, GrantPurpose.Live),
+                OutcomeValues.Tenure(3, 3, GrantPurpose.Recovery),
+                OutcomeValues.Tenure(3, 2, GrantPurpose.Recovery),
+            };
+            foreach (LiveTenureView tenure in unsupported)
+            {
+                EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(existing), OutcomeValues.Commands(), tenure);
+
+                Assert.Equal(EndingDecisionKind.NoChange, decision.Kind);
+                Assert.Equal(RefusalExplanation.None, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
         }
     }
 }

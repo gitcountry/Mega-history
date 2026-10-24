@@ -6,8 +6,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
     internal sealed class Classification : IClassification
     {
         // [Constraint] PRODUCT REQ-023: session establishment and ending and the hard actions block; property and
-        //   collection verification and verification-only waits permit continuation; a standalone wait is neutral. The
-        //   remaining rows (viewport, timeout settings, a wait without wait intent) are owed.
+        //   collection verification and verification-only waits permit continuation; a standalone wait is neutral.
         public ClassificationDecision Classify(ProtectedCommandMeaning meaning)
         {
             switch (meaning.Intent)
