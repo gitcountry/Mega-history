@@ -1,6 +1,7 @@
 // ◆ Native admission of the actual AuthorityStore on controlled time and real owned files: a lapse or a withdrawal on
 //   one named check stops the next filesystem submission, and each stop is followed by a healthy progression.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,13 +205,24 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             string record = files.Except(unwritten).Single();
             byte[] original = File.ReadAllBytes(record);
 
-            foreach (int check in new[] { 4, 5, 6, 7, 8 })
+            using (var watcher = new FileSystemWatcher(directory) { NotifyFilter = NotifyFilters.FileName, IncludeSubdirectories = false })
             {
-                long stamp = _clock.Reads;
-                _clock.LapseAt(stamp + check);
-                Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
-                Assert.Equal(files, Directory.GetFiles(directory));
-                Assert.Equal(original, File.ReadAllBytes(record));
+                var created = new ConcurrentQueue<string>();
+                watcher.Created += (sender, change) => created.Enqueue(change.Name);
+                watcher.EnableRaisingEvents = true;
+                foreach (int check in new[] { 4, 5, 6, 7, 8 })
+                {
+                    string ignored;
+                    while (created.TryDequeue(out ignored)) { }
+                    long stamp = _clock.Reads;
+                    _clock.LapseAt(stamp + check);
+                    Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
+                    Assert.Equal(files, Directory.GetFiles(directory));
+                    Assert.Equal(original, File.ReadAllBytes(record));
+                    // [Constraint] Stopped at or before the creation check, no file appears in the directory; from the
+                    //   write check on the temporary was created (and removed again), which calibrates the observer.
+                    Assert.Equal(check > 5, Observed(created));
+                }
             }
             using (var withdrawn = new CancellationTokenSource())
             {
@@ -290,6 +302,19 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, store.WriteEpoch(binding, 1, "fence-one", 0, SystemCut(), CancellationToken.None).Status);
             Assert.Equal(ExclusionStatus.Released, store.ReleaseExclusion(binding, SystemCut(), CancellationToken.None).Status);
             return Directory.GetFiles(Path.GetDirectoryName(lockFile)).Single(f => !string.Equals(f, lockFile, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // [Constraint] Change notification is asynchronous, so a creation is awaited for at most 1 s in every phase;
+        //   the phases that do create one show that this window observes it.
+        private static bool Observed(ConcurrentQueue<string> created)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (waited.Elapsed < TimeSpan.FromSeconds(1))
+            {
+                if (!created.IsEmpty) return true;
+                Thread.Sleep(10);
+            }
+            return !created.IsEmpty;
         }
 
         private FileOpenOplockSetup Oplock(string path)
