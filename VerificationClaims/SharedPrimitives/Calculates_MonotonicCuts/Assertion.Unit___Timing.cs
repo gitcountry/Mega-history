@@ -39,11 +39,37 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.False(late.Lapsed(Bound - Tick));
             Assert.True(late.Lapsed(Bound));
             Assert.False(new MonotonicCut(0, Bound).Lapsed(TimeSpan.Zero));
+        }
 
-            Assert.True(new MonotonicCut(0, TimeSpan.Zero).Lapsed(TimeSpan.Zero));
-            Assert.True(new MonotonicCut(0, -Bound).Lapsed(TimeSpan.Zero));
+        [Fact]
+        public void Lapsed_CountsNegativeElapsedAsZero()
+        {
+            var cut = new MonotonicCut(0, Bound);
+
+            Assert.False(cut.Lapsed(-Tick));
+            Assert.False(cut.Lapsed(-Bound));
             Assert.False(cut.Lapsed(TimeSpan.MinValue));
+            Assert.True(new MonotonicCut(0, TimeSpan.Zero).Lapsed(-Tick));
             Assert.True(new MonotonicCut(0, TimeSpan.Zero).Lapsed(TimeSpan.MinValue));
+        }
+
+        [Fact]
+        public void Lapsed_IsImmediate_WhenBoundIsNotPositive()
+        {
+            var zero = new MonotonicCut(0, TimeSpan.Zero);
+            var negative = new MonotonicCut(0, -Bound);
+
+            Assert.True(zero.Lapsed(TimeSpan.Zero));
+            Assert.True(zero.Lapsed(Tick));
+            Assert.True(negative.Lapsed(TimeSpan.Zero));
+            Assert.True(negative.Lapsed(-Tick));
+            Assert.True(negative.Lapsed(-Bound));
+            Assert.True(negative.Lapsed(-Bound - Bound));
+            Assert.True(negative.Lapsed(TimeSpan.MinValue));
+            Assert.True(new MonotonicCut(0, TimeSpan.MinValue).Lapsed(TimeSpan.MinValue));
+            Assert.Equal(CutEnd.Expired, zero.End(TimeSpan.Zero, false));
+            Assert.Equal(CutEnd.Expired, zero.End(TimeSpan.Zero, true));
+            Assert.Equal(CutEnd.Expired, negative.End(TimeSpan.MinValue, true));
         }
 
         [Fact]
@@ -66,18 +92,30 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.Equal(TimeSpan.Zero, cut.Remaining(Bound));
             Assert.Equal(TimeSpan.Zero, cut.Remaining(Bound + Tick));
             Assert.Equal(TimeSpan.Zero, cut.Remaining(TimeSpan.MaxValue));
-
             Assert.Equal(Bound, cut.Remaining(TimeSpan.Zero));
+        }
+
+        [Fact]
+        public void Remaining_NeverExceedsBound_WhenElapsedIsNegativeOrAtAnExtreme()
+        {
+            var cut = new MonotonicCut(0, Bound);
             Assert.Equal(Bound, cut.Remaining(-Tick));
             Assert.Equal(Bound, cut.Remaining(TimeSpan.MinValue));
+
             var huge = new MonotonicCut(0, TimeSpan.MaxValue);
             Assert.Equal(TimeSpan.MaxValue, huge.Remaining(TimeSpan.MinValue));
             Assert.Equal(TimeSpan.MaxValue - TimeSpan.FromSeconds(1), huge.Remaining(TimeSpan.FromSeconds(1)));
             Assert.Equal(TimeSpan.Zero, huge.Remaining(TimeSpan.MaxValue));
+        }
 
+        [Fact]
+        public void Remaining_IsZero_WhenBoundIsNotPositive()
+        {
             Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, TimeSpan.Zero).Remaining(TimeSpan.Zero));
             Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, -Bound).Remaining(TimeSpan.Zero));
+            Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, -Bound).Remaining(-Bound - Bound));
             Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, -Bound).Remaining(TimeSpan.MinValue));
+            Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, TimeSpan.MinValue).Remaining(TimeSpan.MinValue));
         }
 
         // [Constraint] Both happened: the lapse is reported, whatever the token says.
@@ -96,15 +134,12 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.Equal(CutEnd.Expired, cut.End(Bound, true));
             Assert.Equal(CutEnd.Expired, cut.End(Bound + Tick, true));
             Assert.Equal(CutEnd.Expired, cut.End(TimeSpan.MaxValue, true));
-
-            Assert.Equal(CutEnd.Expired, new MonotonicCut(0, TimeSpan.Zero).End(TimeSpan.Zero, true));
         }
 
         [Fact]
         public void ArmInterval_IsFinitePositiveAndRoundedUpToWholeMilliseconds()
         {
             var ms = TimeSpan.FromMilliseconds(1);
-            const long TimerMaximumMilliseconds = 4294967294L;
 
             Assert.Equal(ms, MonotonicCut.ArmInterval(ms));
             Assert.Equal(TimeSpan.FromMilliseconds(2), MonotonicCut.ArmInterval(ms + Tick));
@@ -115,12 +150,35 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.Equal(ms, MonotonicCut.ArmInterval(TimeSpan.FromTicks(9999)));
             Assert.Equal(TimeSpan.FromSeconds(10), MonotonicCut.ArmInterval(TimeSpan.FromSeconds(10)));
 
+            for (long ticks = 1; ticks <= 50000; ticks += 7)
+            {
+                TimeSpan armed = MonotonicCut.ArmInterval(TimeSpan.FromTicks(ticks));
+                Assert.Equal(0, armed.Ticks % TimeSpan.TicksPerMillisecond);
+                Assert.True(armed.Ticks >= ticks, "never earlier than wanted: " + ticks);
+                Assert.True(armed.Ticks - ticks < TimeSpan.TicksPerMillisecond, "rounded up: " + ticks);
+            }
+        }
+
+        [Fact]
+        public void ArmInterval_IsOneMillisecond_WhenWantIsNotPositive()
+        {
+            var ms = TimeSpan.FromMilliseconds(1);
+
             Assert.Equal(ms, MonotonicCut.ArmInterval(TimeSpan.Zero));
+            Assert.Equal(ms, MonotonicCut.ArmInterval(-Tick));
             Assert.Equal(ms, MonotonicCut.ArmInterval(-TimeSpan.FromSeconds(1)));
             Assert.Equal(ms, MonotonicCut.ArmInterval(TimeSpan.MinValue));
             Assert.Equal(ms, MonotonicCut.ArmInterval(Timeout.InfiniteTimeSpan));
+            using (new Timer(_ => { }, null, MonotonicCut.ArmInterval(TimeSpan.Zero), Timeout.InfiniteTimeSpan)) { }
+        }
 
+        [Fact]
+        public void ArmInterval_IsCappedAtTheTimerMaximum_WhenWantExceedsIt()
+        {
+            var ms = TimeSpan.FromMilliseconds(1);
+            const long TimerMaximumMilliseconds = 4294967294L;
             var cap = TimeSpan.FromMilliseconds(TimerMaximumMilliseconds);
+
             Assert.Equal(cap - ms, MonotonicCut.ArmInterval(cap - ms));
             Assert.Equal(cap, MonotonicCut.ArmInterval(cap));
             Assert.Equal(cap, MonotonicCut.ArmInterval(cap + Tick));
@@ -131,7 +189,6 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             using (new Timer(_ => { }, null, MonotonicCut.ArmInterval(TimeSpan.MaxValue), Timeout.InfiniteTimeSpan)) { }
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => new Timer(_ => { }, null, cap + ms, Timeout.InfiniteTimeSpan));
-            using (new Timer(_ => { }, null, MonotonicCut.ArmInterval(TimeSpan.Zero), Timeout.InfiniteTimeSpan)) { }
         }
     }
 }
