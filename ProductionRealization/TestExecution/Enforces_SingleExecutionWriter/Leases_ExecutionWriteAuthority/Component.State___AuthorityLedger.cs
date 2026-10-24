@@ -1,11 +1,11 @@
-// ◆ One tenure per execution: grant, epoch, fence, admission-closed and acting count, under one class-L lock.
+// ◆ One tenure per execution: grant, epoch, fence, admission-closed and acting count, under one lock.
 using System.Collections.Generic;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
     internal enum LedgerAcquire { Reserved, Existing, Busy, Pending }
     internal enum LedgerRelease { Ready, Acting, Pending, Released, Stale }
-    internal enum LedgerSettle { Released, Retained, Unsettled }
+    internal enum LedgerSettle { Released, Retained }
     internal enum LedgerTenure { Held, Ended, Unknown }
     internal enum LedgerStanding { Valid, Retained, Released, Stale, Unknown }
 
@@ -157,8 +157,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] Ends the reserved release attempt: Released and Retained are recorded; Unsettled (the attempt
-        //   lapsed or was withdrawn) keeps the earlier phase, so a Retained tenure stays Retained.
+        // [Constraint] Ends the reserved release attempt: Released once the native release is confirmed; otherwise
+        //   Retained, since the attempt may have closed the handle without confirming it.
         internal void Settle(string key, WriterGrant grant, LedgerSettle settle)
         {
             lock (_gate)
@@ -166,13 +166,14 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                 Execution execution;
                 if (!_executions.TryGetValue(key, out execution) || execution.Grant == null || !execution.Releasing || !SameGrant(execution.Grant, grant)) return;
                 execution.Releasing = false;
-                if (settle == LedgerSettle.Released) execution.Phase = Phase.Released;
-                else if (settle == LedgerSettle.Retained) execution.Phase = Phase.Retained;
+                execution.Phase = settle == LedgerSettle.Released ? Phase.Released : Phase.Retained;
             }
         }
 
         // [Constraint] The standing of `grant` (or, when null, of the execution's last tenure) as this process knows
-        //   it; holdsExclusion is true while that tenure is not Released, so its epoch is still the durable one.
+        //   it; holdsExclusion is true only while that tenure surely keeps the exclusion (Live or Closing), so its
+        //   epoch is still the durable one. Retained is uncertain and Released is free: both leave the epoch to the
+        //   durable record.
         internal LedgerStanding Standing(string key, WriterGrant grant, out long epoch, out bool holdsExclusion)
         {
             epoch = 0;
@@ -182,7 +183,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                 Execution execution;
                 if (!_executions.TryGetValue(key, out execution) || execution.Grant == null) return LedgerStanding.Unknown;
                 epoch = execution.Grant.Epoch;
-                holdsExclusion = execution.Phase != Phase.Released;
+                holdsExclusion = execution.Phase == Phase.Live || execution.Phase == Phase.Closing;
                 if (grant != null && !SameGrant(execution.Grant, grant)) return LedgerStanding.Stale;
                 if (execution.Phase == Phase.Released) return LedgerStanding.Released;
                 return execution.Phase == Phase.Retained ? LedgerStanding.Retained : LedgerStanding.Valid;

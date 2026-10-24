@@ -3,11 +3,9 @@ using System;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] An execution id is usable only as one plain directory segment: 1 to 96 ASCII letters, digits, '-',
-    //   '_' or '.', neither starting nor ending with '.', and not a reserved Windows device name (CON, PRN, AUX, NUL,
-    //   COM0-9, LPT0-9) before its first '.'. Anything else is refused, never escaped, so no id can leave the root.
-    // [Constraint] Letters fold to lower case because NTFS compares names without case: ids differing only in case
-    //   name one lock file, so they are one execution for the exclusion and for the ledger alike.
+    // [Constraint] Implements the ExecutionBinding id grammar (its home). An id outside it is refused, never escaped,
+    //   so no id can leave the root. Letters fold to lower case because NTFS compares names without case, so the
+    //   folded name keys the exclusion and the ledger alike.
     internal static class ExecutionDirectory
     {
         internal const int MaximumLength = 96;

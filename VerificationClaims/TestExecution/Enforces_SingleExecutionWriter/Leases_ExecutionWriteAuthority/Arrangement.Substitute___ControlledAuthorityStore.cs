@@ -11,13 +11,15 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 {
     internal sealed class StoreCall
     {
-        internal StoreCall(string operation, ExecutionBinding binding, long epoch, string fence, long expectedEpoch)
+        internal StoreCall(string operation, ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             Operation = operation;
             Binding = binding;
             Epoch = epoch;
             Fence = fence;
             ExpectedEpoch = expectedEpoch;
+            Cut = cut;
+            CancelledAtCall = cancellation.IsCancellationRequested;
         }
 
         internal string Operation { get; }
@@ -25,6 +27,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         internal long Epoch { get; }
         internal string Fence { get; }
         internal long ExpectedEpoch { get; }
+        internal MonotonicCut Cut { get; }
+        internal bool CancelledAtCall { get; }
     }
 
     // [Constraint] Without a queued step each operation answers from the model: Take Held, Release Released, Probe
@@ -83,36 +87,27 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return string.Join(",", names);
         }
 
-        internal int Pending(string operation)
-        {
-            lock (_gate)
-            {
-                Queue<Func<object>> queue;
-                return _steps.TryGetValue(operation, out queue) ? queue.Count : 0;
-            }
-        }
-
         public ExclusionOutcome TakeExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            Func<object> step = Record(new StoreCall(Take, binding, 0, null, 0));
+            Func<object> step = Record(new StoreCall(Take, binding, 0, null, 0, cut, cancellation));
             return step != null ? (ExclusionOutcome)step() : new ExclusionOutcome(ExclusionStatus.Held);
         }
 
         public ExclusionOutcome ReleaseExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            Func<object> step = Record(new StoreCall(Release, binding, 0, null, 0));
+            Func<object> step = Record(new StoreCall(Release, binding, 0, null, 0, cut, cancellation));
             return step != null ? (ExclusionOutcome)step() : new ExclusionOutcome(ExclusionStatus.Released);
         }
 
         public ExclusionOutcome ProbeExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            Func<object> step = Record(new StoreCall(Probe, binding, 0, null, 0));
+            Func<object> step = Record(new StoreCall(Probe, binding, 0, null, 0, cut, cancellation));
             return step != null ? (ExclusionOutcome)step() : new ExclusionOutcome(ExclusionStatus.Released);
         }
 
         public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            Func<object> step = Record(new StoreCall(Read, binding, 0, null, 0));
+            Func<object> step = Record(new StoreCall(Read, binding, 0, null, 0, cut, cancellation));
             if (step != null) return (EpochRead)step();
             lock (_gate)
             {
@@ -123,7 +118,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
-            Func<object> step = Record(new StoreCall(Write, binding, epoch, fence, expectedEpoch));
+            Func<object> step = Record(new StoreCall(Write, binding, epoch, fence, expectedEpoch, cut, cancellation));
             if (step != null) return (EpochWrite)step();
             lock (_gate)
             {

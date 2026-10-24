@@ -53,7 +53,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.NotEqual("earlier-fence", grant.Fence);
             Assert.Equal(5, _store.DurableEpoch("exec-1"));
 
-            // [Constraint] An execution without an authority record starts at epoch 1, written over an expected 0.
             AcquireResult first = Acquire(Binding("exec-2"), "holder-a", GrantPurpose.Live);
             Assert.Equal(AcquireStatus.Acquired, first.Status);
             Assert.Equal(1, first.Grant.Epoch);
@@ -191,10 +190,36 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 Assert.Equal(AcquireStatus.Cancelled, _authority.Acquire(new AcquireRequest(Binding("exec-1"), "holder-a", GrantPurpose.Live, Cut()), withdrawn.Token).Status);
             }
 
-            Assert.Equal("Take,Take,Take", _store.Sequence());
+            Assert.Equal("Take,Release,Take,Release,Take,Release", _store.Sequence());
+            foreach (StoreCall call in _store.Calls) if (call.Operation == ControlledAuthorityStore.Release) AssertAbandonment(call);
             AcquireResult healthy = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live);
             Assert.Equal(AcquireStatus.Acquired, healthy.Status);
             Assert.Equal(1, healthy.Grant.Epoch);
+        }
+
+        [Fact]
+        public void Acquire_LapsedOrWithdrawnDuringTheEpochStep_ReleasesTheExclusionUnderItsOwnBudget()
+        {
+            _store.Next(ControlledAuthorityStore.Read, () => { _clock.Advance(PastBudget); return new EpochRead(EpochReadStatus.Found, 3, "f3"); });
+            AcquireResult lapsed = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live);
+            Assert.Equal(AcquireStatus.Expired, lapsed.Status);
+            Assert.Null(lapsed.Grant);
+            Assert.Equal("Take,ReadEpoch,Release", _store.Sequence());
+            AssertAbandonment(_store.Calls[2]);
+
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                _store.Next(ControlledAuthorityStore.Write, () => { withdrawn.Cancel(); return new EpochWrite(EpochWriteStatus.Unavailable); });
+                AcquireResult cancelled = _authority.Acquire(new AcquireRequest(Binding("exec-2"), "holder-a", GrantPurpose.Live, Cut()), withdrawn.Token);
+                Assert.Equal(AcquireStatus.Cancelled, cancelled.Status);
+                Assert.Null(cancelled.Grant);
+            }
+            StoreCall abandoned = _store.Calls[_store.Calls.Count - 1];
+            Assert.Equal(ControlledAuthorityStore.Release, abandoned.Operation);
+            AssertAbandonment(abandoned);
+
+            Assert.Equal(AcquireStatus.Acquired, Acquire(Binding("exec-1"), "holder-b", GrantPurpose.Recovery).Status);
+            Assert.Equal(AcquireStatus.Acquired, Acquire(Binding("exec-2"), "holder-b", GrantPurpose.Recovery).Status);
         }
 
         [Fact]
@@ -350,6 +375,36 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         }
 
         [Fact]
+        public void Release_LapsedOrWithdrawnNativeAttempt_LeavesTheTenureRetained_NotValid()
+        {
+            _store.Durable("exec-1", 4, "f4");
+            ExecutionBinding binding = Binding("exec-1");
+            WriterGrant grant = Acquire(binding, "holder-a", GrantPurpose.Live).Grant;
+            IWriteTail tail;
+            _store.Next(ControlledAuthorityStore.Release, () => { _clock.Advance(PastBudget); return new ExclusionOutcome(ExclusionStatus.Expired); });
+
+            Assert.Equal(AuthorityReleaseStatus.Expired, Release(grant).Status);
+
+            ReadAuthorityResult retained = ReadAuthority(binding, grant);
+            Assert.Equal(AuthorityStanding.Retained, retained.Standing);
+            Assert.Equal(5, retained.Epoch);
+            _store.Durable("exec-1", 6, "f6");
+            Assert.Equal(6, ReadAuthority(binding, grant).Epoch);
+            Assert.Equal(BeginTailStatus.Closed, Begin(grant, out tail));
+            Assert.Equal(AcquireStatus.Busy, Acquire(binding, "holder-b", GrantPurpose.Recovery).Status);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                _store.Next(ControlledAuthorityStore.Release, () => { withdrawn.Cancel(); return new ExclusionOutcome(ExclusionStatus.Unavailable); });
+                Assert.Equal(AuthorityReleaseStatus.Cancelled, _authority.Release(new ReleaseRequest(grant, Cut()), withdrawn.Token).Status);
+            }
+            Assert.Equal(AuthorityStanding.Retained, ReadAuthority(binding, grant).Standing);
+
+            Assert.Equal(AuthorityReleaseStatus.Released, Release(grant).Status);
+            Assert.Equal(AuthorityStanding.Released, ReadAuthority(binding, grant).Standing);
+            Assert.Equal(AcquireStatus.Acquired, Acquire(binding, "holder-b", GrantPurpose.Recovery).Status);
+        }
+
+        [Fact]
         public void Release_ConfirmedLateOrRepeated_AnswersElapsedFirstThenReleased_WithOneNativeRelease()
         {
             WriterGrant grant = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live).Grant;
@@ -470,6 +525,15 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
             Assert.Equal(AcquireStatus.Acquired, Acquire(Binding(new string('a', 96)), "holder-a", GrantPurpose.Live).Status);
             Assert.Equal(AcquireStatus.Acquired, Acquire(Binding("com10.run_2-b"), "holder-a", GrantPurpose.Live).Status);
+        }
+
+        // [Constraint] An abandonment release runs under its own live cut, not the caller's lapsed one, and without the
+        //   caller's cancellation; otherwise a real store would keep the handle.
+        private void AssertAbandonment(StoreCall call)
+        {
+            Assert.Equal(ControlledAuthorityStore.Release, call.Operation);
+            Assert.False(call.CancelledAtCall, "the abandonment carried the caller's cancellation");
+            Assert.Equal(CutEnd.None, call.Cut.End(_clock.GetElapsedTime(call.Cut.EntryTimestamp), false));
         }
 
         private ExecutionBinding Binding(string execution, string activation = "act-1")

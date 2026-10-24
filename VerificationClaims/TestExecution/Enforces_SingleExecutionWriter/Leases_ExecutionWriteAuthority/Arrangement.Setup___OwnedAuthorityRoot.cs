@@ -27,14 +27,18 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         internal string Path { get; }
 
         // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored, and a
+        //   later Dispose tries again.
         public void Dispose()
         {
             if (_disposed) return;
-            _disposed = true;
             string parent = System.IO.Path.GetDirectoryName(Path);
             if (!string.Equals(parent, _output, StringComparison.OrdinalIgnoreCase) || !System.IO.Path.GetFileName(Path).StartsWith(Prefix, StringComparison.Ordinal)) throw new InvalidOperationException("refusing to remove a directory outside the owned boundary: " + Path);
-            if (!Directory.Exists(Path)) return;
+            if (!Directory.Exists(Path))
+            {
+                _disposed = true;
+                return;
+            }
             if ((File.GetAttributes(Path) & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("owned authority root became a reparse point; not removed: " + Path);
             Exception refused = null;
             for (int attempt = 0; attempt < 40; attempt++)
@@ -45,7 +49,11 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 }
                 catch (IOException failure) { refused = failure; }
                 catch (UnauthorizedAccessException failure) { refused = failure; }
-                if (!Directory.Exists(Path)) return;
+                if (!Directory.Exists(Path))
+                {
+                    _disposed = true;
+                    return;
+                }
                 Thread.Sleep(50);
             }
             throw new InvalidOperationException("owned authority root was not removed; a handle or process still holds part of it: " + Path, refused);

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -110,8 +111,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(ExclusionStatus.Busy, Take(right, Binding(_root, "exec-one")));
             Assert.Equal(ExclusionStatus.Busy, Take(left, Binding(_root, "exec-two")));
 
-            // [Constraint] Ids differing only in case name one lock file: a release through either spelling closes the
-            //   one real handle, which the other store then takes.
             Assert.Equal(ExclusionStatus.Busy, Take(right, Binding(_root, "EXEC-ONE")));
             Assert.Equal(ExclusionStatus.Released, Release(left, Binding(_root, "EXEC-ONE")));
             Assert.Equal(ExclusionStatus.Held, Take(right, Binding(_root, "exec-one")));
@@ -295,9 +294,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 Assert.Equal(ExclusionStatus.Held, Probe(parent, binding));
 
                 Assert.Equal("released Released", child.RequestRelease());
-
-                // [Constraint] The hold ends while its process still lives, so the store's release (not process exit)
-                //   freed it.
                 Assert.True(child.ChildAlive());
                 Assert.Equal(ExclusionStatus.Held, Take(parent, binding));
                 JobLaunchResult ended = child.Complete(false);
@@ -327,6 +323,91 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             }
             Assert.Equal(ExclusionStatus.Held, Take(parent, binding));
             Assert.Equal(ExclusionStatus.Released, Release(parent, binding));
+        }
+
+        [Fact]
+        public void Probe_MissingOrUnmappedRoot_IsUnavailable_WhileAnExistingRootWithoutTheExecutionIsReleased()
+        {
+            string missing = Path.Combine(_root.Path, "missing-root");
+            string unmapped = UnmappedDriveRoot();
+            Assert.NotNull(unmapped);
+
+            foreach (string unreachable in new[] { missing, unmapped })
+            {
+                var store = new AuthorityStore(new StorageRoot(unreachable), _clock);
+                var binding = new ExecutionBinding(new StorageRoot(unreachable), "exec-probe", "activation-1");
+                Assert.Equal(ExclusionStatus.Unavailable, store.ProbeExclusion(binding, Cut(), CancellationToken.None).Status);
+                Assert.Equal(ExclusionStatus.Unavailable, store.TakeExclusion(binding, Cut(), CancellationToken.None).Status);
+            }
+
+            Assert.False(Directory.Exists(missing));
+            Assert.Equal(ExclusionStatus.Released, Probe(Store(_root), Binding(_root, "exec-probe")));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(_root.Path));
+        }
+
+        [Fact]
+        public void HeldLock_CannotBeDeletedOrRenamed_NorItsDirectoryMoved_UntilRelease()
+        {
+            AuthorityStore holder = Store(_root);
+            ExecutionBinding binding = Binding(_root, "exec-pinned");
+            Assert.Equal(ExclusionStatus.Held, Take(holder, binding));
+            string directory = Directory.GetDirectories(_root.Path).Single();
+            string lockFile = Directory.GetFiles(directory).Single();
+
+            Assert.True(Refused(() => File.Delete(lockFile)), "the held lock file was deleted");
+            Assert.True(Refused(() => File.Move(lockFile, lockFile + ".moved")), "the held lock file was renamed");
+            Assert.True(Refused(() => Directory.Move(directory, directory + "-moved")), "the held lock's directory was moved");
+            Assert.True(Refused(() => Directory.Delete(directory, true)), "the held lock's directory was deleted");
+            Assert.True(File.Exists(lockFile));
+            Assert.Equal(ExclusionStatus.Busy, Take(Store(_root), binding));
+
+            Assert.Equal(ExclusionStatus.Released, Release(holder, binding));
+            Directory.Delete(directory, true);
+            Assert.False(Directory.Exists(directory));
+            Assert.Equal(ExclusionStatus.Held, Take(Store(_root), binding));
+        }
+
+        [Fact]
+        public void LockHandle_IsNotInherited_ByAChildThatInheritsEveryInheritableHandle()
+        {
+            AuthorityRootSetup control = NewRoot();
+            AuthorityStore holder = Store(_root);
+            ExecutionBinding binding = Binding(_root, "exec-inherit");
+            Assert.Equal(ExclusionStatus.Held, Take(holder, binding));
+            using (var child = new InheritingChildSetup(control.Path))
+            {
+                child.Launch();
+                Assert.True(child.WaitReady(), "the inheriting child never became ready");
+                child.CloseParentControl();
+                Assert.Equal(ExclusionStatus.Released, Release(holder, binding));
+
+                Assert.True(child.Alive);
+                Assert.True(child.ControlHeld(), "calibration: the launch did not inherit the deliberately inheritable control handle");
+                Assert.Equal(ExclusionStatus.Held, Take(Store(_root), binding));
+
+                Assert.Equal(AuthorityStoreChildSetup.Released, child.Exit());
+                Assert.False(child.ControlHeld());
+            }
+        }
+
+        private static bool Refused(Action change)
+        {
+            try { change(); return false; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
+        // [Constraint] A drive letter with no volume in this logon session, as a root this process cannot reach.
+        private static string UnmappedDriveRoot()
+        {
+            var present = new HashSet<char>();
+            foreach (DriveInfo drive in DriveInfo.GetDrives()) present.Add(char.ToUpperInvariant(drive.Name[0]));
+            for (char letter = 'Z'; letter >= 'D'; letter--)
+            {
+                string root = letter + @":\";
+                if (!present.Contains(letter) && !Directory.Exists(root)) return root;
+            }
+            return null;
         }
 
         private AuthorityRootSetup NewRoot()

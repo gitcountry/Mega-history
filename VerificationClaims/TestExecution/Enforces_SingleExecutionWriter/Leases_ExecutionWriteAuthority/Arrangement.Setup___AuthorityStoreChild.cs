@@ -34,8 +34,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         {
             try
             {
-                if (args.Length != 4 || args[0] != "hold") return Usage;
-                return Hold(args[1], args[2], args[3]);
+                if (args.Length == 4 && args[0] == "hold") return Hold(args[1], args[2], args[3]);
+                if (args.Length == 2 && args[0] == "idle") return Idle(args[1]);
+                return Usage;
             }
             catch (Exception failure)
             {
@@ -65,6 +66,32 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Publish(ReleasedFile(control), "released " + released);
             if (!ordered || !AwaitFile(ExitOrder(control))) return Abandoned;
             return released == ExclusionStatus.Released ? Released : ReleaseFailed;
+        }
+
+        // [Constraint] Touches no store: publishes "idle" and waits for the exit order, holding whatever handles it
+        //   inherited until it exits.
+        public static int Idle(string control)
+        {
+            Publish(ReadyFile(control), "idle");
+            return AwaitFile(ExitOrder(control)) ? Released : Abandoned;
+        }
+
+        // [Constraint] xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
+        //   a shadow-copy image.
+        internal static string BoundEntry()
+        {
+            string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
+            const string Suffix = ".exe.config";
+            if (configuration == null || !configuration.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("no bound .exe configuration for this test assembly: " + configuration);
+            string entry = configuration.Substring(0, configuration.Length - ".config".Length);
+            if (!File.Exists(entry)) throw new InvalidOperationException("the bound test entry is missing: " + entry);
+            return entry;
+        }
+
+        internal static string Quote(string argument)
+        {
+            if (argument.IndexOf('"') >= 0 || argument.EndsWith("\\", StringComparison.Ordinal)) throw new ArgumentException("argument cannot be quoted safely: " + argument);
+            return "\"" + argument + "\"";
         }
 
         internal static string ReadyFile(string control) { return Path.Combine(control, "ready.txt"); }
@@ -114,15 +141,13 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private int _pid;
         private long _created;
 
-        // [Constraint] xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
-        //   a shadow-copy image.
         // [Constraint] Use the original bound test output. WinExe gives this file-only child no console-helper
         //   lifetime.
         internal AuthorityChildRunSetup(string root, string execution, string control)
         {
-            string entry = BoundEntry();
+            string entry = AuthorityStoreChildSetup.BoundEntry();
             _control = control;
-            string command = Quote(entry) + " hold " + Quote(root) + " " + Quote(execution) + " " + Quote(control);
+            string command = AuthorityStoreChildSetup.Quote(entry) + " hold " + AuthorityStoreChildSetup.Quote(root) + " " + AuthorityStoreChildSetup.Quote(execution) + " " + AuthorityStoreChildSetup.Quote(control);
             string stdout = Path.Combine(control, "child.stdout.txt");
             string stderr = Path.Combine(control, "child.stderr.txt");
             _launcher = new Thread(() =>
@@ -255,22 +280,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var reader = new StreamReader(stream))
                 return reader.ReadToEnd();
-        }
-
-        private static string BoundEntry()
-        {
-            string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
-            const string Suffix = ".exe.config";
-            if (configuration == null || !configuration.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("no bound .exe configuration for this test assembly: " + configuration);
-            string entry = configuration.Substring(0, configuration.Length - ".config".Length);
-            if (!File.Exists(entry)) throw new InvalidOperationException("the bound test entry is missing: " + entry);
-            return entry;
-        }
-
-        private static string Quote(string argument)
-        {
-            if (argument.IndexOf('"') >= 0 || argument.EndsWith("\\", StringComparison.Ordinal)) throw new ArgumentException("argument cannot be quoted safely: " + argument);
-            return "\"" + argument + "\"";
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]

@@ -8,21 +8,22 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     // [Constraint] Protocol: Acquire: refuse a malformed request (Invalid) or a binding of another storage root
     //   (Foreign); then the cut; then the ledger: Existing hands back the same live holder's grant with no store call,
     //   Busy or Pending (Unavailable) touch nothing. Reserved: TakeExclusion (Busy retried, below) -> ReadEpoch (Absent
-    //   is 0) -> WriteEpoch(current + 1, a fresh fence, expected current) -> install the grant. Anything short of a
-    //   committed write grants nothing and releases the exclusion while the cut allows (a late handle otherwise stays
-    //   with the store, which hands it to this execution's next take).
+    //   is 0) -> the cut again -> WriteEpoch(current + 1, a fresh fence, expected current) -> install the grant.
+    //   Anything short of a committed write grants nothing and abandons the exclusion the store may hold (Abandon).
     // [Constraint] Every answer is classified elapsed-first at the end of its call (Expired, then Cancelled), whatever
     //   the store established. A grant installed by a call answered Expired stays live, so the holder's retry answers
     //   Existing with it, as for any lost reply.
     // [Constraint] Protocol: Release: the ledger closes admission and reads the acting count in one step; Owed while
-    //   any tail acts; otherwise ReleaseExclusion, and only its Released confirms the release. ReleaseUnknown, or
-    //   Unavailable without cancellation, is Retained until a later Release confirms it; a lapsed or withdrawn attempt
-    //   changes no standing.
+    //   any tail acts; otherwise ReleaseExclusion, and only its Released confirms the release. Any other outcome of
+    //   that native attempt (it may have closed the handle and still lapsed) leaves the tenure Retained until a later
+    //   Release confirms it, while the answer itself stays elapsed-first.
     internal sealed class WriteAuthority : IExecutionAuthority, IAuthorityRead, IExecutionWriteTail
     {
         // [Constraint] A store Busy can be a reader's momentary exclusive probe (IAuthorityStore.ProbeExclusion), so a
         //   take is retried back to back while the cut allows, at most this many attempts, before Busy is answered.
         private const int TakeAttempts = 4;
+
+        private static readonly TimeSpan AbandonmentBudget = TimeSpan.FromSeconds(5);
 
         private readonly StorageRoot _root;
         private readonly IAuthorityStore _store;
@@ -79,14 +80,14 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             if (step == LedgerRelease.Pending) return Released(End(cut, cancellation), AuthorityReleaseStatus.Retained, 0);
             if (step == LedgerRelease.Acting) return Released(End(cut, cancellation), AuthorityReleaseStatus.Owed, acting);
             AuthorityReleaseStatus status = AuthorityReleaseStatus.Retained;
-            LedgerSettle settle = LedgerSettle.Unsettled;
+            LedgerSettle settle = LedgerSettle.Retained;
             try
             {
                 ExclusionStatus native = _store.ReleaseExclusion(grant.Binding, cut, cancellation).Status;
                 if (native == ExclusionStatus.Released) status = AuthorityReleaseStatus.Released;
                 else if (native == ExclusionStatus.Expired) status = AuthorityReleaseStatus.Expired;
                 else if (native == ExclusionStatus.Unavailable && cancellation.IsCancellationRequested) status = AuthorityReleaseStatus.Cancelled;
-                settle = status == AuthorityReleaseStatus.Released ? LedgerSettle.Released : status == AuthorityReleaseStatus.Retained ? LedgerSettle.Retained : LedgerSettle.Unsettled;
+                if (status == AuthorityReleaseStatus.Released) settle = LedgerSettle.Released;
             }
             finally
             {
@@ -95,9 +96,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Released(End(cut, cancellation), status, 0);
         }
 
-        // [Constraint] ReadAuthority reads no exclusion: while this process's tenure is unreleased its epoch is the
-        //   durable one; otherwise the durable epoch is read. A grant this process never installed is Stale. A failed
-        //   epoch read answers Unavailable with the standing this process knows, so Retained survives it.
+        // [Constraint] ReadAuthority reads no exclusion: while this process's tenure surely keeps it (Live or Closing)
+        //   its epoch is the durable one; otherwise the durable epoch is read. A grant this process never installed is
+        //   Stale. A failed epoch read answers Unavailable with the standing this process knows, so Retained survives.
         public ReadAuthorityResult ReadAuthority(ReadAuthorityRequest request, CancellationToken cancellation)
         {
             string key = null;
@@ -175,8 +176,11 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                 if (taken != ExclusionStatus.Busy) break;
             }
             if (taken == ExclusionStatus.Busy) return AcquireStatus.Busy;
-            if (taken == ExclusionStatus.Expired) return AcquireStatus.Expired;
-            if (taken != ExclusionStatus.Held) return cancellation.IsCancellationRequested ? AcquireStatus.Cancelled : AcquireStatus.Unavailable;
+            if (taken != ExclusionStatus.Held)
+            {
+                Abandon(request.Binding);
+                return taken == ExclusionStatus.Expired ? AcquireStatus.Expired : cancellation.IsCancellationRequested ? AcquireStatus.Cancelled : AcquireStatus.Unavailable;
+            }
             EpochRead durable = _store.ReadEpoch(request.Binding, cut, cancellation);
             long current = durable.Status == EpochReadStatus.Found ? durable.Epoch : 0;
             bool readable = durable.Status == EpochReadStatus.Found || durable.Status == EpochReadStatus.Absent;
@@ -184,20 +188,36 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             //   the record was replaced or damaged: no epoch is advanced over it.
             if (!readable || current < _ledger.GrantedEpoch(key) || current == long.MaxValue)
             {
-                _store.ReleaseExclusion(request.Binding, cut, cancellation);
+                Abandon(request.Binding);
                 return durable.Status == EpochReadStatus.Expired ? AcquireStatus.Expired : cancellation.IsCancellationRequested ? AcquireStatus.Cancelled : AcquireStatus.Unavailable;
+            }
+            CutEnd beforeWrite = End(cut, cancellation);
+            if (beforeWrite != CutEnd.None)
+            {
+                Abandon(request.Binding);
+                return beforeWrite == CutEnd.Expired ? AcquireStatus.Expired : AcquireStatus.Cancelled;
             }
             long epoch = current + 1;
             string fence = GrantFence.Text(epoch, _time.GetTimestamp(), _ledger.NextSerial());
             EpochWrite written = _store.WriteEpoch(request.Binding, epoch, fence, current, cut, cancellation);
             if (written.Status != EpochWriteStatus.Committed)
             {
-                _store.ReleaseExclusion(request.Binding, cut, cancellation);
+                Abandon(request.Binding);
                 return written.Status == EpochWriteStatus.Expired ? AcquireStatus.Expired : cancellation.IsCancellationRequested ? AcquireStatus.Cancelled : AcquireStatus.Unavailable;
             }
             grant = new WriterGrant(request.Binding, request.Holder, epoch, fence, request.Purpose);
             _ledger.CompleteAcquire(key, grant);
             return AcquireStatus.Acquired;
+        }
+
+        // [Constraint] ExclusionAbandonment, a separately named internal operation with its own finite budget: after a
+        //   failed acquisition the store may still hold the lock file (taken, or admitted just before a lapse), and no
+        //   tenure records it. It is released at once under AbandonmentBudget and without the caller's cancellation,
+        //   which never extends or replaces the caller's cut: that cut still classifies the answer. If even this
+        //   release is not confirmed, the store keeps the handle and hands it to this execution's next take here.
+        private void Abandon(ExecutionBinding binding)
+        {
+            _store.ReleaseExclusion(binding, new MonotonicCut(_time.GetTimestamp(), AbandonmentBudget), CancellationToken.None);
         }
 
         private AuthorityRefusal Check(ExecutionBinding binding, out string key)

@@ -118,7 +118,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                 if (Lapsed(cut, cancellation)) return Answer(cut, cancellation, established);
                 int error;
                 LockHandle opened = OpenLock(directory, false, out error);
-                if (opened == null) established = error == ErrorSharingViolation ? ExclusionStatus.Held : error == ErrorFileNotFound || error == ErrorPathNotFound ? ExclusionStatus.Released : ExclusionStatus.Unavailable;
+                if (opened == null) established = error == ErrorSharingViolation ? ExclusionStatus.Held : KnownFree(error, directory) ? ExclusionStatus.Released : ExclusionStatus.Unavailable;
                 else if (CloseLock(opened)) established = ExclusionStatus.Released;
                 else Keep(entry, opened, true);
             }
@@ -252,8 +252,16 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         {
             int error;
             LockHandle opened = OpenLock(directory, false, out error);
-            if (opened == null) return error == ErrorFileNotFound || error == ErrorPathNotFound ? ExclusionStatus.Released : ExclusionStatus.Held;
+            if (opened == null) return KnownFree(error, directory) ? ExclusionStatus.Released : ExclusionStatus.ReleaseUnknown;
             return CloseLock(opened) ? ExclusionStatus.Released : ExclusionStatus.ReleaseUnknown;
+        }
+
+        // [Constraint] A missing lock file or execution directory means free only beneath a root that still exists:
+        //   Windows answers "path not found" alike for a missing root and for a drive this logon session has not
+        //   mapped, and neither establishes that no handle holds the lock.
+        private static bool KnownFree(int error, string directory)
+        {
+            return (error == ErrorFileNotFound || error == ErrorPathNotFound) && Directory.Exists(Path.GetDirectoryName(directory));
         }
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
