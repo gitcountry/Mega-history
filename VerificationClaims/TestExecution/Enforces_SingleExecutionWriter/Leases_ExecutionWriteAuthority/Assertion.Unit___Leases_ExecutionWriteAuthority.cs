@@ -433,7 +433,20 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(5, earlier.CurrentEpoch);
             Assert.Equal(calls, _store.Calls.Count);
             Assert.Equal(AuthorityReleaseStatus.Released, Release(grant).Status);
-            Assert.Equal(TenureStanding.Ended, ReadTenure(binding, 5).Standing);
+            TenureAnswer released = ReadTenure(binding, 5);
+            Assert.Equal(TenureStanding.Ended, released.Standing);
+            Assert.Equal(5, released.CurrentEpoch);
+
+            // [Constraint] Once this process no longer holds the exclusion, CurrentEpoch is the durable epoch; an
+            //   unreadable record leaves the own epoch, and Ended still stands.
+            _store.Durable("exec-1", 9, "f9");
+            TenureAnswer advanced = ReadTenure(binding, 5);
+            Assert.Equal(TenureStanding.Ended, advanced.Standing);
+            Assert.Equal(9, advanced.CurrentEpoch);
+            _store.Next(ControlledAuthorityStore.Read, () => new EpochRead(EpochReadStatus.Unavailable, 0, null));
+            TenureAnswer unread = ReadTenure(binding, 5);
+            Assert.Equal(TenureStanding.Ended, unread.Standing);
+            Assert.Equal(5, unread.CurrentEpoch);
         }
 
         [Fact]

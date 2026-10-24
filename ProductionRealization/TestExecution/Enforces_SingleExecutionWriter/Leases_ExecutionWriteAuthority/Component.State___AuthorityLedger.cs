@@ -192,14 +192,17 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
 
         // [Constraint] Held while this process's tenure of exactly that epoch is unreleased; Ended once it is Released
         //   or this process has granted a later epoch; Unknown otherwise (the durable record and the exclusion decide).
-        internal LedgerTenure Tenure(string key, long epoch, out long current)
+        //   holdsExclusion as for Standing: only then is `current` surely the durable epoch.
+        internal LedgerTenure Tenure(string key, long epoch, out long current, out bool holdsExclusion)
         {
             current = 0;
+            holdsExclusion = false;
             lock (_gate)
             {
                 Execution execution;
                 if (!_executions.TryGetValue(key, out execution) || execution.Grant == null) return LedgerTenure.Unknown;
                 current = execution.Grant.Epoch;
+                holdsExclusion = execution.Phase == Phase.Live || execution.Phase == Phase.Closing;
                 if (current > epoch) return LedgerTenure.Ended;
                 if (current < epoch) return LedgerTenure.Unknown;
                 return execution.Phase == Phase.Released ? LedgerTenure.Ended : LedgerTenure.Held;

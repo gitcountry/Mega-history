@@ -1,8 +1,11 @@
 // ◆ Real Windows exclusion and epoch-file mechanics only; authority decisions belong to WriteAuthority.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Microsoft.Win32.SafeHandles;
@@ -24,6 +27,13 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     internal sealed class AuthorityStore : IAuthorityStore
     {
         private const string LockFileName = "authority.lock";
+        private const string EpochFileName = "authority.epoch";
+        private const string TemporarySuffix = ".tmp";
+        private const string EpochHeader = "mega-authority-epoch 1";
+        private const int MaximumFenceLength = 256;
+        private const int MaximumRecordLength = 1024;
+        private const uint MoveFileReplaceExisting = 0x1;
+        private const uint MoveFileWriteThrough = 0x8;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPathNotFound = 3;
         private const int ErrorSharingViolation = 32;
@@ -36,6 +46,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private readonly Dictionary<string, LockEntry> _entries = new Dictionary<string, LockEntry>(StringComparer.Ordinal);
+        private static readonly UTF8Encoding Strict = new UTF8Encoding(false, true);
 
         internal AuthorityStore(StorageRoot root, TimeProvider time)
         {
@@ -129,8 +140,50 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
-        public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] A read takes no claim: the record is only ever replaced whole, so a read sees the previous or
+        //   the new record, never a mixture. Absent when no record exists beneath a root that exists (a missing or
+        //   unmapped root is Unavailable, as for KnownFree); Corrupt when one exists but is not a whole valid record.
+        //   Elapsed-first end-of-call precedence applies.
+        public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string name, directory;
+            if (!Locate(binding, out name, out directory) || Lapsed(cut, cancellation)) return ReadAnswer(cut, cancellation, new EpochRead(EpochReadStatus.Unavailable, 0, null));
+            return ReadAnswer(cut, cancellation, ReadRecord(directory));
+        }
+
+        // [Constraint] Only while this store holds the execution's exclusion (otherwise Unavailable, nothing touched),
+        //   and only as an advance (epoch above expectedEpoch, a one-line fence of at most 256 characters): when the
+        //   durable epoch equals expectedEpoch (0 for no record) the record is replaced whole, written through to the
+        //   disk beside it and then renamed over it; a Corrupt or different record is Conflict and is never replaced.
+        //   The claim also makes a concurrent Release of that execution answer ReleaseUnknown until the write returns.
+        // [Constraint] Expired or Unavailable only when the cut had ended before the replacement began; afterwards the
+        //   established outcome is answered, so a durable advance is never reported as not done. Unknown: the rename
+        //   failed yet the record now reads as the new one, so its durability is not established.
+        public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string name, directory;
+            if (!Locate(binding, out name, out directory) || expectedEpoch < 0 || epoch <= expectedEpoch || !Representable(fence)) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
+            LockEntry entry;
+            lock (_gate)
+            {
+                if (!_entries.TryGetValue(name, out entry) || entry.InFlight || entry.Handle == null || entry.CloseFailed) entry = null;
+                else entry.InFlight = true;
+            }
+            if (entry == null) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
+            try
+            {
+                if (Lapsed(cut, cancellation)) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
+                EpochRead current = ReadRecord(directory);
+                if (current.Status == EpochReadStatus.Unavailable) return new EpochWrite(EpochWriteStatus.Unavailable);
+                long durable = current.Status == EpochReadStatus.Found ? current.Epoch : current.Status == EpochReadStatus.Absent ? 0 : -1;
+                if (durable != expectedEpoch) return new EpochWrite(EpochWriteStatus.Conflict);
+                return new EpochWrite(Replace(directory, epoch, fence, expectedEpoch));
+            }
+            finally
+            {
+                Unclaim(name, entry);
+            }
+        }
 
         private enum Claim { Claimed, InFlight, Holding, Nothing }
 
@@ -184,6 +237,132 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             if (end == CutEnd.Expired) return new ExclusionOutcome(ExclusionStatus.Expired);
             if (end == CutEnd.Withdrawn) return new ExclusionOutcome(ExclusionStatus.Unavailable);
             return new ExclusionOutcome(established);
+        }
+
+        private EpochRead ReadAnswer(MonotonicCut cut, CancellationToken cancellation, EpochRead established)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return new EpochRead(EpochReadStatus.Expired, 0, null);
+            if (end == CutEnd.Withdrawn) return new EpochRead(EpochReadStatus.Unavailable, 0, null);
+            return established;
+        }
+
+        private EpochWrite WriteAnswer(MonotonicCut cut, CancellationToken cancellation, EpochWriteStatus established)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return new EpochWrite(EpochWriteStatus.Expired);
+            if (end == CutEnd.Withdrawn) return new EpochWrite(EpochWriteStatus.Unavailable);
+            return new EpochWrite(established);
+        }
+
+        private static bool Representable(string fence)
+        {
+            return !string.IsNullOrEmpty(fence) && fence.Length <= MaximumFenceLength && fence.IndexOf('\n') < 0 && fence.IndexOf('\r') < 0;
+        }
+
+        // [Constraint] The record is UTF-8 text: the header line, the epoch in invariant digits, the fence, then the
+        //   lower-case SHA-256 of those three lines, each line ending in '\n'. Anything else, including any torn or
+        //   truncated copy, is Corrupt.
+        private static byte[] EncodeRecord(long epoch, string fence)
+        {
+            string body = EpochHeader + "\n" + epoch.ToString(CultureInfo.InvariantCulture) + "\n" + fence + "\n";
+            return Strict.GetBytes(body + Checksum(body) + "\n");
+        }
+
+        private static EpochRead ReadRecord(string directory)
+        {
+            byte[] content;
+            try
+            {
+                using (var stream = new FileStream(Path.Combine(directory, EpochFileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (stream.Length > MaximumRecordLength) return new EpochRead(EpochReadStatus.Corrupt, 0, null);
+                    content = new byte[(int)stream.Length];
+                    int filled = 0;
+                    while (filled < content.Length)
+                    {
+                        int read = stream.Read(content, filled, content.Length - filled);
+                        if (read == 0) return new EpochRead(EpochReadStatus.Corrupt, 0, null);
+                        filled += read;
+                    }
+                }
+            }
+            catch (Exception failure) when (failure is FileNotFoundException || failure is DirectoryNotFoundException)
+            {
+                bool rootPresent = Directory.Exists(Path.GetDirectoryName(directory));
+                return new EpochRead(rootPresent ? EpochReadStatus.Absent : EpochReadStatus.Unavailable, 0, null);
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            {
+                return new EpochRead(EpochReadStatus.Unavailable, 0, null);
+            }
+            return ParseRecord(content);
+        }
+
+        private static EpochRead ParseRecord(byte[] content)
+        {
+            var corrupt = new EpochRead(EpochReadStatus.Corrupt, 0, null);
+            string text;
+            try
+            {
+                text = Strict.GetString(content);
+            }
+            catch (ArgumentException)
+            {
+                return corrupt;
+            }
+            string[] lines = text.Split('\n');
+            long epoch;
+            if (lines.Length != 5 || lines[0] != EpochHeader || lines[4].Length != 0 || !Representable(lines[2])) return corrupt;
+            if (lines[1].Length == 0 || lines[1].Length > 19 || !long.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out epoch) || epoch < 1) return corrupt;
+            string body = lines[0] + "\n" + lines[1] + "\n" + lines[2] + "\n";
+            if (lines[1] != epoch.ToString(CultureInfo.InvariantCulture) || lines[3] != Checksum(body)) return corrupt;
+            return new EpochRead(EpochReadStatus.Found, epoch, lines[2]);
+        }
+
+        private static string Checksum(string body)
+        {
+            byte[] digest;
+            using (var sha = new SHA256Managed()) digest = sha.ComputeHash(Strict.GetBytes(body));
+            var text = new StringBuilder(digest.Length * 2);
+            foreach (byte value in digest) text.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            return text.ToString();
+        }
+
+        // [Constraint] Write-through and flushed beside the record, then renamed over it with write-through, so a
+        //   crash leaves the previous or the new record whole. Temporaries left by an interrupted earlier writer are
+        //   removed first: this store holds the exclusion, so no live writer owns them.
+        private static EpochWriteStatus Replace(string directory, long epoch, string fence, long expectedEpoch)
+        {
+            string target = Path.Combine(directory, EpochFileName);
+            string beside = Path.Combine(directory, EpochFileName + "." + Guid.NewGuid().ToString("N") + TemporarySuffix);
+            byte[] record = EncodeRecord(epoch, fence);
+            try
+            {
+                foreach (string stale in Directory.EnumerateFiles(directory, EpochFileName + ".*" + TemporarySuffix)) TryDelete(stale);
+                using (var stream = new FileStream(beside, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(record, 0, record.Length);
+                    stream.Flush(true);
+                }
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            {
+                TryDelete(beside);
+                return EpochWriteStatus.Unavailable;
+            }
+            if (MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return EpochWriteStatus.Committed;
+            TryDelete(beside);
+            EpochRead now = ReadRecord(directory);
+            if (now.Status == EpochReadStatus.Found && now.Epoch == epoch && now.Fence == fence) return EpochWriteStatus.Unknown;
+            bool unchanged = now.Status == EpochReadStatus.Found ? now.Epoch == expectedEpoch : now.Status == EpochReadStatus.Absent && expectedEpoch == 0;
+            return unchanged ? EpochWriteStatus.Unavailable : EpochWriteStatus.Unknown;
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { File.Delete(path); }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException) { }
         }
 
         private bool Locate(ExecutionBinding binding, out string name, out string directory)
@@ -266,6 +445,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern LockHandle CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool MoveFileEx(string existingFileName, string newFileName, uint flags);
 
         private sealed class LockEntry
         {

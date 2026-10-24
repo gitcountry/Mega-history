@@ -132,6 +132,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         // [Constraint] Protocol: ReadTenure: this process's own tenure answers first (Held while unreleased, Ended once
         //   Released or superseded by a later grant here); otherwise ReadEpoch: an epoch past the named one is Ended
         //   without touching the exclusion; else ProbeExclusion decides: free is Ended, held is Held. Nothing waits.
+        //   CurrentEpoch is the durable epoch; an own Ended answer whose exclusion is not surely kept reads it, and
+        //   keeps the own epoch when it cannot.
         public TenureAnswer ReadTenure(ReadTenureRequest request, CancellationToken cancellation)
         {
             string key = null;
@@ -140,9 +142,16 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             CutEnd end = End(cut, cancellation);
             if (end != CutEnd.None) return Tenure(end, TenureStanding.Unavailable, 0);
             long own;
-            LedgerTenure tenure = _ledger.Tenure(key, request.Epoch, out own);
+            bool holdsExclusion;
+            LedgerTenure tenure = _ledger.Tenure(key, request.Epoch, out own, out holdsExclusion);
             if (tenure == LedgerTenure.Held) return Tenure(End(cut, cancellation), TenureStanding.Held, own);
-            if (tenure == LedgerTenure.Ended) return Tenure(End(cut, cancellation), TenureStanding.Ended, own);
+            if (tenure == LedgerTenure.Ended && holdsExclusion) return Tenure(End(cut, cancellation), TenureStanding.Ended, own);
+            if (tenure == LedgerTenure.Ended)
+            {
+                EpochRead advanced = _store.ReadEpoch(request.Binding, cut, cancellation);
+                long latest = advanced.Status == EpochReadStatus.Found && advanced.Epoch > own ? advanced.Epoch : own;
+                return Tenure(End(cut, cancellation), TenureStanding.Ended, latest);
+            }
             EpochRead durable = _store.ReadEpoch(request.Binding, cut, cancellation);
             if (durable.Status != EpochReadStatus.Found && durable.Status != EpochReadStatus.Absent) return Tenure(End(cut, cancellation), Unestablished(durable.Status == EpochReadStatus.Expired, cancellation), 0);
             long current = durable.Status == EpochReadStatus.Found ? durable.Epoch : 0;

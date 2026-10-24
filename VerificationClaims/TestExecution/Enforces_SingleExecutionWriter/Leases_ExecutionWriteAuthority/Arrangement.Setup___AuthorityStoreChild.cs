@@ -35,6 +35,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             try
             {
                 if (args.Length == 4 && args[0] == "hold") return Hold(args[1], args[2], args[3]);
+                if (args.Length == 4 && args[0] == "advance") return Advance(args[1], args[2], args[3]);
                 if (args.Length == 2 && args[0] == "idle") return Idle(args[1]);
                 return Usage;
             }
@@ -94,6 +95,41 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return "\"" + argument + "\"";
         }
 
+        // [Constraint] Takes the exclusion, then advances the epoch by one in a tight loop (fence "child-<epoch>"),
+        //   publishing "advanced <epoch>" once AdvanceReport advances committed; it never stops on its own before the
+        //   watchdog, so the case's external kill lands at an arbitrary point of a read, write or rename.
+        public static int Advance(string root, string execution, string control)
+        {
+            TimeProvider clock = TimeProvider.System;
+            var storage = new StorageRoot(root);
+            var binding = new ExecutionBinding(storage, execution, ActivationId);
+            var store = new AuthorityStore(storage, clock);
+            if (store.TakeExclusion(binding, new MonotonicCut(clock.GetTimestamp(), Bound), CancellationToken.None).Status != ExclusionStatus.Held)
+            {
+                Publish(ReadyFile(control), "refused");
+                return Refused;
+            }
+            long created, exited, kernel, user;
+            if (!GetProcessTimes(GetCurrentProcess(), out created, out exited, out kernel, out user)) return Faulted;
+            Publish(ReadyFile(control), "held " + Process.GetCurrentProcess().Id + " " + created);
+            Stopwatch watchdog = Stopwatch.StartNew();
+            for (long committed = 0; watchdog.Elapsed < OrderWait; )
+            {
+                EpochRead read = store.ReadEpoch(binding, new MonotonicCut(clock.GetTimestamp(), Bound), CancellationToken.None);
+                if (read.Status != EpochReadStatus.Found && read.Status != EpochReadStatus.Absent) throw new InvalidOperationException("epoch read answered " + read.Status);
+                long next = read.Status == EpochReadStatus.Found ? read.Epoch + 1 : 1;
+                EpochWriteStatus written = store.WriteEpoch(binding, next, "child-" + next, next - 1, new MonotonicCut(clock.GetTimestamp(), Bound), CancellationToken.None).Status;
+                if (written != EpochWriteStatus.Committed) throw new InvalidOperationException("epoch write answered " + written);
+                committed++;
+                if (committed == AdvanceReport) Publish(AdvancedFile(control), "advanced " + next);
+            }
+            store.ReleaseExclusion(binding, new MonotonicCut(clock.GetTimestamp(), Bound), CancellationToken.None);
+            return Abandoned;
+        }
+
+        public const int AdvanceReport = 50;
+
+        internal static string AdvancedFile(string control) { return Path.Combine(control, "advanced.txt"); }
         internal static string ReadyFile(string control) { return Path.Combine(control, "ready.txt"); }
         internal static string ReleaseOrder(string control) { return Path.Combine(control, "release.order"); }
         internal static string ReleasedFile(string control) { return Path.Combine(control, "released.txt"); }
@@ -134,6 +170,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private const uint ProcessQueryLimitedInformation = 0x1000;
         private static readonly TimeSpan ReadyWait = TimeSpan.FromSeconds(30);
         private readonly string _control;
+        private readonly bool _advance;
         private readonly Thread _launcher;
         private JobLaunchResult _result;
         private Exception _failure;
@@ -143,11 +180,12 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         // [Constraint] Use the original bound test output. WinExe gives this file-only child no console-helper
         //   lifetime.
-        internal AuthorityChildRunSetup(string root, string execution, string control)
+        internal AuthorityChildRunSetup(string root, string execution, string control, bool advance = false)
         {
             string entry = AuthorityStoreChildSetup.BoundEntry();
             _control = control;
-            string command = AuthorityStoreChildSetup.Quote(entry) + " hold " + AuthorityStoreChildSetup.Quote(root) + " " + AuthorityStoreChildSetup.Quote(execution) + " " + AuthorityStoreChildSetup.Quote(control);
+            _advance = advance;
+            string command = AuthorityStoreChildSetup.Quote(entry) + (advance ? " advance " : " hold ") + AuthorityStoreChildSetup.Quote(root) + " " + AuthorityStoreChildSetup.Quote(execution) + " " + AuthorityStoreChildSetup.Quote(control);
             string stdout = Path.Combine(control, "child.stdout.txt");
             string stderr = Path.Combine(control, "child.stderr.txt");
             _launcher = new Thread(() =>
@@ -179,6 +217,20 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 Thread.Sleep(5);
             }
             return false;
+        }
+
+        // [Constraint] The epoch an advancing child reported after AdvanceReport committed advances, or -1.
+        internal long WaitAdvanced()
+        {
+            string advanced = AuthorityStoreChildSetup.AdvancedFile(_control);
+            Stopwatch waited = Stopwatch.StartNew();
+            while (waited.Elapsed < ReadyWait)
+            {
+                if (File.Exists(advanced)) return long.Parse(File.ReadAllText(advanced).Split(' ')[1]);
+                if (!_launcher.IsAlive) return -1;
+                Thread.Sleep(5);
+            }
+            return -1;
         }
 
         // [Constraint] Orders the child's own release and returns the store's answer the child published, or null.
@@ -225,12 +277,13 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return _result;
         }
 
-        // [Constraint] Orders a release and an exit if the case did not, then requires the launcher to have returned
-        //   with its cleanup confirmed.
+        // [Constraint] Orders a release and an exit if the case did not (an advancing child, which obeys no order, is
+        //   killed), then requires the launcher to have returned with its cleanup confirmed.
         public void Dispose()
         {
             if (_completed) return;
-            Order();
+            if (_advance && _pid != 0 && _launcher.IsAlive) Kill();
+            else Order();
             Join();
             if (!_result.CleanupConfirmed) throw new InvalidOperationException("the owned child's cleanup was not confirmed: " + _result.Describe());
         }
