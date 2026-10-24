@@ -85,8 +85,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
-                return step == Common.Committed ? new AdmitResult(AdmitStatus.Accepted, fact.Admission, RefusalExplanation.None) : new AdmitResult(Admit(step), null, RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next, out refusal);
+                return step == Common.Committed ? new AdmitResult(AdmitStatus.Accepted, fact.Admission, RefusalExplanation.None) : new AdmitResult(Admit(step), null, refusal);
             }
             finally { _gate.Exit(binding); }
         }
@@ -119,8 +120,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
-                return step == Common.Committed ? new IssueResult(IssueStatus.FreshIssued, fact.Issuance, null, RefusalExplanation.None) : new IssueResult(Issue(step), null, null, RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next, out refusal);
+                return step == Common.Committed ? new IssueResult(IssueStatus.FreshIssued, fact.Issuance, null, RefusalExplanation.None) : new IssueResult(Issue(step), null, null, refusal);
             }
             finally { _gate.Exit(binding); }
         }
@@ -155,8 +157,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact fact = HistoryRevision.Stamp(proposed, previous, revision, true, ending.Continuation, ending.SoftFailureCount);
                 HistoryDelta delta = HistoryRevision.EndingDelta(record, ending.Kind == EndingDecisionKind.Proposed ? ending.Proposal : null, fact, decision.Proposal.NewHighWater, revision);
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next);
-                return step == Common.Committed ? new ResultAnswer(ResultStatus.Accepted, Receipt(fact, next.Terminal, revision), RefusalExplanation.None) : new ResultAnswer(Result(step), null, RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next, out refusal);
+                return step == Common.Committed ? new ResultAnswer(ResultStatus.Accepted, Receipt(fact, next.Terminal, revision), RefusalExplanation.None) : new ResultAnswer(Result(step), null, refusal);
             }
             finally { _gate.Exit(binding); }
         }
@@ -181,8 +184,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
-                return step == Common.Committed ? new UncertaintyAnswer(ResultStatus.Accepted, fact, RefusalExplanation.None) : new UncertaintyAnswer(Result(step), null, RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next, out refusal);
+                return step == Common.Committed ? new UncertaintyAnswer(ResultStatus.Accepted, fact, RefusalExplanation.None) : new UncertaintyAnswer(Result(step), null, refusal);
             }
             finally { _gate.Exit(binding); }
         }
@@ -218,7 +222,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (ending.Kind != EndingDecisionKind.Proposed) return new CloseRecordingAnswer(CloseRecordingStatus.Refused, null);
                 long revision = record.Revision + 1;
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next, out refusal);
                 return step == Common.Committed ? new CloseRecordingAnswer(CloseRecordingStatus.Closed, next.RecordingClosure) : new CloseRecordingAnswer(Close(step), null);
             }
             finally { _gate.Exit(binding); }
@@ -244,8 +249,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (ending.Kind != EndingDecisionKind.Proposed) return new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, ending.Refusal);
                 long revision = record.Revision + 1;
                 HistoryRecord next;
-                Common step = Commit(grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next);
-                return step == Common.Committed ? new BoundaryLossAnswer(BoundaryLossStatus.Elected, next.Terminal, RefusalExplanation.None) : new BoundaryLossAnswer(Loss(step), null, RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next, out refusal);
+                return step == Common.Committed ? new BoundaryLossAnswer(BoundaryLossStatus.Elected, next.Terminal, RefusalExplanation.None) : new BoundaryLossAnswer(Loss(step), null, refusal);
             }
             finally { _gate.Exit(binding); }
         }
@@ -266,6 +272,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   (0: none) and ExpectedTerminalIdentity (empty: none) are pins: a record older than the pinned revision,
         //   missing, or without the pinned terminal is Unavailable(ExpectedRecordMissing), never an invented or older
         //   answer. The writer's memory is never used.
+        // [Constraint] P4 gate: the full snapshot materializes the whole fold, so its memory is the size of the record;
+        //   only its I/O is paged (TraversalPageBytes). A healthy bounded full-snapshot read stays owed until producer
+        //   cardinality or read-shape admission exists; no persistence cap stands in for it.
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.ExpectedRevision < 0) return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.Invalid);
@@ -298,6 +307,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   which was published after the cut lapsed, answers Uncertain (PRODUCT invariant 7: a late commit is never
         //   reported as success); the retry that reads back exactly that head answers Committed. A grant for another
         //   binding answers StaleAuthority; an unreadable record answers Unavailable and nothing is written.
+        // [Constraint] vocabulary limit: ActivationCommitStatus has no Refused, so an activation over the admitted body
+        //   bound and committed-region damage found while committing both answer Unavailable here, where the other
+        //   operations answer Refused(Invalid) and Refused(Corrupt); the catalog's own prior history read normally
+        //   surfaces Refused(Corrupt) first.
         public ActivationCommitAnswer Freeze(ActivationFreeze freeze, CancellationToken cancellation)
         {
             if (freeze == null || freeze.Activation == null || freeze.Activation.Binding == null || freeze.Grant == null) throw new ArgumentNullException(nameof(freeze));
@@ -321,7 +334,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     return new ActivationCommitAnswer(loaded.Failure == Common.Expired ? ActivationCommitStatus.Expired : loaded.Failure == Common.Cancelled ? ActivationCommitStatus.Cancelled : ActivationCommitStatus.Unavailable, null);
                 var stamped = new ActivationSnapshot(binding, presented.InvocationId, presented.ExternalReferences, presented.Settings, presented.Policy, presented.Deadline, presented.Activated, 1, presented.MeaningDigest, presented.LiveEpoch);
                 HistoryRecord next;
-                Common step = Commit(freeze.Grant, binding, loaded, new HistoryDelta(stamped, null, 0, null, null, null), freeze.Cut, cancellation, out next);
+                RefusalExplanation refusal;
+                Common step = Commit(freeze.Grant, binding, loaded, new HistoryDelta(stamped, null, 0, null, null, null), freeze.Cut, cancellation, out next, out refusal);
                 switch (step)
                 {
                     case Common.Committed: return new ActivationCommitAnswer(ActivationCommitStatus.Committed, stamped);
@@ -361,8 +375,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 long revision = record.Revision + 1;
                 HistoryDelta delta = HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision);
                 HistoryRecord next;
-                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next);
-                if (step != Common.Committed) return Lifecycle(Life(step), RefusalExplanation.None);
+                RefusalExplanation refusal;
+                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next, out refusal);
+                if (step != Common.Committed) return Lifecycle(Life(step), refusal);
                 return new LifecycleAnswer(record.Terminal != null ? LifecycleStatus.AppendedAfterTerminal : LifecycleStatus.Accepted, delta.Appended, next.Terminal, revision, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -478,16 +493,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             loaded.Record = record;
         }
 
-        // [Constraint] one logical revision: the delta's size is admitted before anything is encoded, then its chunks
-        //   are committed at the loaded head (none: genesis) with the presented grant. A publication after the cut, or
-        //   one left unestablished, is remembered (revision, tail digest) and answered Uncertain; NotPublished answers
-        //   from the cut and the caller's withdrawal. The writer's memory follows only a known publication and is
-        //   dropped on conflict, damage or unknown publication.
-        private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryRecord next)
+        // [Constraint] one logical revision: the delta's size is admitted before anything is encoded (over the admitted
+        //   body bound: Refused(Invalid), a producer exceeding its bounds), then its chunks are committed at the loaded
+        //   head (none: genesis) with the presented grant. A publication after the cut, or one left unestablished, is
+        //   remembered (revision, tail digest) and answered Uncertain, as is a Conflict. Every other outcome is
+        //   classified elapsed-first at the actual end (Expired, then Cancelled, before Unavailable, StaleAuthority or
+        //   Refused(Corrupt)), so a call that stalled past the cut and then failed answers Expired. The writer's memory
+        //   follows only a known publication and is dropped on conflict, damage or unknown publication.
+        private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryRecord next, out RefusalExplanation refusal)
         {
             long revision = loaded.Record == null ? 1 : loaded.Record.Revision + 1;
             next = null;
-            if (HistoryFormat.MeasureRevision(binding, delta) > _maxCommitBytes) return Common.Unavailable;
+            refusal = RefusalExplanation.None;
+            if (HistoryFormat.MeasureRevision(binding, delta) > _maxCommitBytes) { refusal = RefusalExplanation.Invalid; return Common.Refused; }
             HistoryHead expected = loaded.Head;
             string previous = expected == null ? HistoryFormat.GenesisDigest : expected.TailDigest;
             byte[] chunks = HistoryFormat.EncodeRevision(binding, revision, delta, previous);
@@ -510,17 +528,21 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 case HistoryCommitStatus.Conflict:
                     _heads.Forget(binding);
                     return Common.Uncertain;
-                case HistoryCommitStatus.Corrupt:
-                    _heads.Forget(binding);
-                    return Common.Unavailable;
+            }
+            if (commit.Status == HistoryCommitStatus.Corrupt) _heads.Forget(binding);
+            CutEnd end = End(cut, cancellation);
+            if (end == CutEnd.Expired) return Common.Expired;
+            if (end == CutEnd.Withdrawn) return Common.Cancelled;
+            switch (commit.Status)
+            {
                 case HistoryCommitStatus.Stale:
                 case HistoryCommitStatus.Closed:
                     return Common.StaleAuthority;
-                case HistoryCommitStatus.NotPublished:
-                    CutEnd end = End(cut, cancellation);
-                    return end == CutEnd.Expired ? Common.Expired : end == CutEnd.Withdrawn ? Common.Cancelled : Common.Unavailable;
+                case HistoryCommitStatus.Corrupt:
+                    refusal = RefusalExplanation.Corrupt;
+                    return Common.Refused;
                 default:
-                    return Withdrawn(cut, cancellation) ? Common.Cancelled : Common.Unavailable;
+                    return Common.Unavailable;
             }
         }
 

@@ -171,7 +171,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             byte[] log = File.ReadAllBytes(LogPath(binding));
             log[log.Length - 5] ^= 0x10;
             File.WriteAllBytes(LogPath(binding), log);
-            Assert.NotEqual(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, head).Status);
+            Assert.Equal(HistoryFrameStatus.Corrupt, ReadAll(NewStore(), binding, head).Status);
             Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
 
             byte[] shorter = new byte[log.Length - 10];
@@ -316,6 +316,128 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _tail.Held);
             Assert.True(HistoryFormat.SameHead(head, store.ReadHead(binding, Cut(), CancellationToken.None).Head));
             Assert.Equal(logLength, new FileInfo(LogPath(binding)).Length);
+        }
+
+        private HistoryCommit CommitWithClock(ExecutionBinding binding, HistoryHead expected, byte[] chunks, long lapseAfter)
+        {
+            var store = new HistoryStore(_root.Root, _tail, new LapsingClock(lapseAfter), TestCommitBytes);
+            return store.Commit(HistorySpecimen.Grant(binding, 3), binding, expected, chunks, new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
+        }
+
+        // [Constraint] a lapse placed before each successive native step stops the commit there: every outcome is
+        //   NotPublished with the head unchanged, or Committed with exactly the proposed head; the log never goes below
+        //   the published end; the tail is always given back; and progress never runs past the step after the lapse,
+        //   so each chunk write, the flush, the temporary head and the rename has an observed case where it never
+        //   started.
+        [Fact]
+        public void Commit_StopsBeforeTheNextNativeStep_WhereverTheCutLapses()
+        {
+            var observed = new System.Collections.Generic.List<string>();
+            long previousLength = -1;
+            bool committed = false;
+            for (long k = 0; k < 40 && !committed; k++)
+            {
+                ExecutionBinding binding = Binding("exec-sweep-" + k);
+                HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"));
+                byte[] chunks = HistoryFormat.EncodeRevision(binding, 2, HistorySpecimen.FactDelta(new string('x', 300 * 1024), 2), head.TailDigest);
+                HistoryCommit commit = CommitWithClock(binding, head, chunks, k);
+                HistoryHead now = NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head;
+                long length = new FileInfo(LogPath(binding)).Length;
+                bool temporary = File.Exists(Path.Combine(Folder(binding), "head.tmp"));
+                Assert.Equal(0, _tail.Held);
+                Assert.True(length >= now.EndOffset);
+                Assert.True(length >= previousLength, "progress went backwards at k=" + k);
+                if (commit.Status == HistoryCommitStatus.Committed)
+                {
+                    Assert.Equal(2, now.Revision);
+                    Assert.True(HistoryFormat.SameHead(commit.Head, now));
+                    committed = true;
+                }
+                else
+                {
+                    Assert.Equal(HistoryCommitStatus.NotPublished, commit.Status);
+                    Assert.True(HistoryFormat.SameHead(head, now));
+                }
+                string state = commit.Status + "|" + (length - head.EndOffset) + "|" + temporary;
+                if (!observed.Contains(state)) observed.Add(state);
+                previousLength = length;
+            }
+            Assert.True(committed, "no lapse point let the commit finish");
+            // [Constraint] distinct stops: nothing written; after the first, second and third chunk; written but no
+            //   temporary head; temporary head but not renamed; then committed.
+            Assert.True(observed.Count >= 6, "observed only: " + string.Join(", ", observed));
+            Assert.Contains("NotPublished|0|False", observed);
+        }
+
+        // [Constraint] correction 1: a lapse found right after a refused rename starts no re-read; the outcome stays
+        //   EndedUnestablished; with the cut still open the re-read decides NotPublished; never Committed.
+        [Fact]
+        public void FailedRename_StaysUnestablished_WhenTheCutLapsesBeforeTheReRead()
+        {
+            var statuses = new System.Collections.Generic.List<HistoryCommitStatus>();
+            for (long k = 8; k < 20; k++)
+            {
+                ExecutionBinding binding = Binding("exec-rename-lapse-" + k);
+                HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"));
+                byte[] chunks = HistoryFormat.EncodeRevision(binding, 2, HistorySpecimen.FactDelta("f", 2), head.TailDigest);
+                HistoryCommit commit;
+                using (new FileStream(HeadPath(binding), FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    commit = CommitWithClock(binding, head, chunks, k);
+                }
+                Assert.NotEqual(HistoryCommitStatus.Committed, commit.Status);
+                Assert.True(HistoryFormat.SameHead(head, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head));
+                statuses.Add(commit.Status);
+            }
+            Assert.Contains(HistoryCommitStatus.EndedUnestablished, statuses);
+            Assert.Equal(HistoryCommitStatus.NotPublished, statuses[statuses.Count - 1]);
+        }
+
+        [Fact]
+        public void Commit_WritesNothing_WhenTailIsStaleOrClosed()
+        {
+            ExecutionBinding binding = Binding("exec-refused");
+            HistoryStore store = NewStore();
+            _tail.Answer = BeginTailStatus.Stale;
+            Assert.Equal(HistoryCommitStatus.Stale, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "m")).Status);
+            _tail.Answer = BeginTailStatus.Closed;
+            Assert.Equal(HistoryCommitStatus.Closed, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "m")).Status);
+            Assert.Equal(2, _tail.Begun);
+            Assert.Empty(_root.Files());
+        }
+
+        // [Constraint] format-private: a whole head of another format version (its version field changed and its own
+        //   digest recomputed) is Incompatible, not Corrupt.
+        [Fact]
+        public void ReadHead_AnswersIncompatible_ForAWholeHeadOfAnotherVersion()
+        {
+            ExecutionBinding binding = Binding("exec-version");
+            CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            byte[] head = File.ReadAllBytes(HeadPath(binding));
+            Array.Copy(BitConverter.GetBytes(HistoryFormat.Version + 1), 0, head, 8, 4);
+            byte[] digest;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) { digest = sha.ComputeHash(head, 0, head.Length - 32); }
+            Array.Copy(digest, 0, head, head.Length - 32, 32);
+            File.WriteAllBytes(HeadPath(binding), head);
+            Assert.Equal(HistoryHeadStatus.Incompatible, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Status);
+        }
+
+        // [Constraint] ruling: a leftover head temporary file that validates as a head of revision 1 or more, with head
+        //   and log missing, is evidence that history existed: Corrupt, refused and kept, never Absent.
+        [Fact]
+        public void LeftoverTemporaryHeadOfACommittedRevision_IsCorrupt_AndKept()
+        {
+            ExecutionBinding binding = Binding("exec-lost-history");
+            HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            string temporary = Path.Combine(Folder(binding), "head.tmp");
+            File.WriteAllBytes(temporary, HistoryFormat.EncodeHead(binding, head));
+            File.Delete(HeadPath(binding));
+            File.Delete(LogPath(binding));
+            HistoryStore store = NewStore();
+            Assert.Equal(HistoryHeadStatus.Corrupt, store.ReadHead(binding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.Corrupt, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "n")).Status);
+            Assert.True(File.Exists(temporary));
+            Assert.False(File.Exists(HeadPath(binding)));
         }
     }
 

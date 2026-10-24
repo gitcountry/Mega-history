@@ -136,6 +136,38 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Null(_store.Head(_binding));
         }
 
+        // [Constraint] genesis retry: with only head(0) published, the freeze commits revision 1 at head(0); a writer
+        //   that presented no head would meet a Conflict and answer Uncertain.
+        [Fact]
+        public void Freeze_CommitsRevisionOneAtHeadZero_WhenOnlyHeadZeroIsPublished()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.Replace(_binding, new HistoryHead(0, 0, HistoryFormat.GenesisDigest), new byte[0]);
+            Assert.Equal(ReadExecutionStatus.Absent, Read(committer, 0, "").Status);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Head(_binding).Revision);
+            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+        }
+
+        // [Constraint] elapsed first at the actual end: a store call that stalled past the cut and then failed answers
+        //   Expired, never Unavailable.
+        [Fact]
+        public void Freeze_AnswersExpired_WhenTheStoreFailsAfterTheCutLapsed()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.HoldNext();
+            _store.ScriptNext(HistoryCommitStatus.Unavailable, false);
+            ActivationFreeze freeze = Freeze(_binding, "meaning-a", 5);
+            Task<ActivationCommitAnswer> failed = Task.Run(() => committer.Freeze(freeze, CancellationToken.None));
+            Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            _store.Release();
+            Assert.True(failed.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Expired, failed.Result.Status);
+            _store.ScriptNext(HistoryCommitStatus.Unavailable, false);
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+        }
+
         [Fact]
         public void ReadExecution_AnswersChanging_OnlyWhileThisProcessCommitActs()
         {

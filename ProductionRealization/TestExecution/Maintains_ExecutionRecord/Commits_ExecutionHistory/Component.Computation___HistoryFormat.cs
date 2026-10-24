@@ -140,7 +140,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         // [Constraint] folds the whole revisions in content (whole chunk frames, as the store returns them) onto prior,
         //   which ends at priorRevision with priorDigest. Corrupt for any broken frame, chain, index, count or revision
-        //   step, a partial trailing revision, an activation anywhere but revision 1, or a revision 1 without one.
+        //   step, a partial trailing revision, an activation anywhere but revision 1, a revision 1 without one, or a
+        //   terminal or closure in a revision when one is already committed: such bytes are damage, never ignored.
         internal static HistoryFold Fold(HistoryRecord prior, long priorRevision, string priorDigest, byte[] content, ExecutionBinding binding)
         {
             HistoryRecord record = prior;
@@ -203,6 +204,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     CommandRecordingClosure closure = ReadClosure(stream, reader);
                     if (stream.Position != stream.Length) return Broken(HistoryFrameStatus.Corrupt);
                     if ((record == null) != (activation != null)) return Broken(HistoryFrameStatus.Corrupt);
+                    if (record != null && (record.Terminal != null && terminal != null || record.RecordingClosure != null && closure != null)) return Broken(HistoryFrameStatus.Corrupt);
                     var delta = new HistoryDelta(activation, command, highWater, appended, terminal, closure);
                     return new HistoryFold(HistoryFrameStatus.Valid, HistoryRevision.Apply(record, stored, revision, delta), revision, null);
                 }

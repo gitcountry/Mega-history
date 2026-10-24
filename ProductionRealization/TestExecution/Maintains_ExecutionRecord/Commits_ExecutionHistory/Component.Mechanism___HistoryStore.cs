@@ -35,7 +35,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (before != CutEnd.None) return new HistoryHeadRead(before == CutEnd.Expired ? HistoryHeadStatus.Expired : HistoryHeadStatus.Unavailable, null);
             Paths paths = Locate(binding);
             if (paths == null) return new HistoryHeadRead(HistoryHeadStatus.Foreign, null);
-            HistoryHeadRead observed = ObserveHead(paths, binding);
+            HistoryHeadRead observed = ObserveHead(paths, binding, cut, cancellation);
             CutEnd after = End(cut, cancellation);
             if (after != CutEnd.None) return new HistoryHeadRead(after == CutEnd.Expired ? HistoryHeadStatus.Expired : HistoryHeadStatus.Unavailable, null);
             return observed;
@@ -102,12 +102,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private HistoryCommitStatus CommitUnderTail(Paths paths, ExecutionBinding binding, HistoryHead expected, HistoryHead proposed, byte[] chunks, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return HistoryCommitStatus.NotPublished;
-            HistoryHeadRead current = ObserveHead(paths, binding);
+            HistoryHeadRead current = ObserveHead(paths, binding, cut, cancellation);
+            if (current.Status == HistoryHeadStatus.Expired) return HistoryCommitStatus.NotPublished;
             HistoryHead basis = expected;
             if (expected == null)
             {
                 if (current.Status == HistoryHeadStatus.Found) return HistoryCommitStatus.Conflict;
                 if (current.Status != HistoryHeadStatus.Absent) return current.Status == HistoryHeadStatus.Unavailable ? HistoryCommitStatus.Unavailable : HistoryCommitStatus.Corrupt;
+                if (End(cut, cancellation) != CutEnd.None) return HistoryCommitStatus.NotPublished;
                 try { Directory.CreateDirectory(paths.Folder); }
                 catch (IOException) { return HistoryCommitStatus.Unavailable; }
                 catch (UnauthorizedAccessException) { return HistoryCommitStatus.Unavailable; }
@@ -174,36 +176,27 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (End(cut, cancellation) != CutEnd.None) return HistoryCommitStatus.NotPublished;
             if (MoveFileExW(paths.Temporary, paths.Head, MoveReplaceExisting | MoveWriteThrough)) return HistoryCommitStatus.Committed;
             if (End(cut, cancellation) != CutEnd.None) return HistoryCommitStatus.EndedUnestablished;
-            HistoryHeadRead reread = ObserveHead(paths, binding);
+            HistoryHeadRead reread = ObserveHead(paths, binding, cut, cancellation);
             if (reread.Status == HistoryHeadStatus.Found && HistoryFormat.SameHead(reread.Head, proposed)) return HistoryCommitStatus.Committed;
             if (prior == null ? reread.Status == HistoryHeadStatus.Absent : reread.Status == HistoryHeadStatus.Found && HistoryFormat.SameHead(reread.Head, prior)) return HistoryCommitStatus.NotPublished;
             return HistoryCommitStatus.EndedUnestablished;
         }
 
-        // [Constraint] the head as published now. A missing head is Absent only when no log exists either and the root
-        //   is observed to be a directory; a log without a head is Corrupt.
-        private static HistoryHeadRead ObserveHead(Paths paths, ExecutionBinding binding)
+        // [Constraint] the head as published now, with the cut checked before each native probe (head, log, head
+        //   temporary file, root); a lapse answers Expired and a withdrawal Unavailable. A missing head is Absent only
+        //   when no log exists, no head temporary file validates as a head of revision 1 or more (evidence
+        //   of lost history: Corrupt, kept), and the root is observed a directory; a log without a head is Corrupt.
+        private HistoryHeadRead ObserveHead(Paths paths, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
+            HistoryHeadRead lapse = Lapse(cut, cancellation);
+            if (lapse != null) return lapse;
             byte[] bytes;
-            try
-            {
-                using (var stream = new FileStream(paths.Head, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-                {
-                    if (stream.Length > HistoryFormat.MaxHeadBytes) return new HistoryHeadRead(HistoryHeadStatus.Corrupt, null);
-                    bytes = new byte[stream.Length];
-                    int filled = 0;
-                    while (filled < bytes.Length)
-                    {
-                        int read = stream.Read(bytes, filled, bytes.Length - filled);
-                        if (read == 0) return new HistoryHeadRead(HistoryHeadStatus.Corrupt, null);
-                        filled += read;
-                    }
-                }
-            }
-            catch (FileNotFoundException) { return MissingHead(paths); }
-            catch (DirectoryNotFoundException) { return MissingHead(paths); }
+            try { bytes = ReadSmall(paths.Head); }
+            catch (FileNotFoundException) { return MissingHead(paths, binding, cut, cancellation); }
+            catch (DirectoryNotFoundException) { return MissingHead(paths, binding, cut, cancellation); }
             catch (IOException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
             catch (UnauthorizedAccessException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
+            if (bytes == null) return new HistoryHeadRead(HistoryHeadStatus.Corrupt, null);
             HeadDecoding decoded = HistoryFormat.DecodeHead(bytes, binding);
             switch (decoded.Status)
             {
@@ -214,8 +207,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        private static HistoryHeadRead MissingHead(Paths paths)
+        private HistoryHeadRead MissingHead(Paths paths, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
+            HistoryHeadRead lapse = Lapse(cut, cancellation);
+            if (lapse != null) return lapse;
             try
             {
                 using (new FileStream(paths.Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { }
@@ -225,7 +220,39 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             catch (DirectoryNotFoundException) { }
             catch (IOException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
             catch (UnauthorizedAccessException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
+            lapse = Lapse(cut, cancellation);
+            if (lapse != null) return lapse;
+            try
+            {
+                byte[] temporary = ReadSmall(paths.Temporary);
+                HeadDecoding left = temporary == null ? null : HistoryFormat.DecodeHead(temporary, binding);
+                if (left != null && left.Status == HistoryFrameStatus.Valid && left.Head.Revision >= 1) return new HistoryHeadRead(HistoryHeadStatus.Corrupt, null);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
+            catch (UnauthorizedAccessException) { return new HistoryHeadRead(HistoryHeadStatus.Unavailable, null); }
+            lapse = Lapse(cut, cancellation);
+            if (lapse != null) return lapse;
             return new HistoryHeadRead(RootIsDirectory(paths.Root) ? HistoryHeadStatus.Absent : HistoryHeadStatus.Unavailable, null);
+        }
+
+        // [Constraint] the whole small file (at most MaxHeadBytes), or null when it is larger or ends early.
+        private static byte[] ReadSmall(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                if (stream.Length > HistoryFormat.MaxHeadBytes) return null;
+                byte[] bytes = new byte[stream.Length];
+                return Fill(stream, bytes) ? bytes : null;
+            }
+        }
+
+        private HistoryHeadRead Lapse(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = End(cut, cancellation);
+            if (end == CutEnd.None) return null;
+            return new HistoryHeadRead(end == CutEnd.Expired ? HistoryHeadStatus.Expired : HistoryHeadStatus.Unavailable, null);
         }
 
         // [Constraint] one whole revision's chunk frames from the log at offset, or null for a broken frame, a frame

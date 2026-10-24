@@ -100,6 +100,25 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), HistorySpecimen.ActivationDelta(Binding, "n") }, out head), Binding).Status);
         }
 
+        // [Constraint] ruling: a revision carrying a terminal or a closure when one is already committed is damage,
+        //   Corrupt like a repeated activation, never silently ignored.
+        [Fact]
+        public void Fold_AnswersCorrupt_ForASecondTerminalOrASecondClosure()
+        {
+            HistoryDelta[] deltas = HistorySpecimen.FullDeltas(Binding);
+            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
+            var secondTerminal = new HistoryDelta(null, null, 0, null, full.Terminal, null);
+            var secondClosure = new HistoryDelta(null, null, 0, null, null, full.RecordingClosure);
+            foreach (HistoryDelta extra in new[] { secondTerminal, secondClosure })
+            {
+                var all = new HistoryDelta[deltas.Length + 1];
+                Array.Copy(deltas, all, deltas.Length);
+                all[deltas.Length] = extra;
+                HistoryHead head;
+                Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, all, out head), Binding).Status);
+            }
+        }
+
         [Fact]
         public void Fold_AnswersForeign_WhenRevisionsBelongToAnotherBinding()
         {

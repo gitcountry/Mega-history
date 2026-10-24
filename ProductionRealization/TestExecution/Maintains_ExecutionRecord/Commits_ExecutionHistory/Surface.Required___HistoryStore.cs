@@ -49,8 +49,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     }
 
     // [Constraint] Committed: the new head was published (by the rename or established by the re-read after a
-    //   failed rename), also when that finished after the cut lapsed; Head is it. NotPublished: established that the
-    //   published head did not change (stopped at a lapse or withdrawal before publication, or the old head re-read).
+    //   failed rename), also when that finished after the cut lapsed; Head is it. NotPublished: established that no
+    //   revision of 1 or more was published (head(0) may have been; stopped at a lapse or withdrawal before
+    //   publication, or the prior head re-read).
     //   NotSubmitted: nothing was submitted (inadmissible request). Conflict: the published head is not expected.
     //   Corrupt: committed-region damage (head missing beside a log, or a log shorter than the published end); nothing
     //   was changed. Unavailable: a native fault before publication. EndedUnestablished: publication unknown.
