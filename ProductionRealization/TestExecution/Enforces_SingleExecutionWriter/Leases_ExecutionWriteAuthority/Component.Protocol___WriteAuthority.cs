@@ -219,11 +219,13 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return AcquireStatus.Acquired;
         }
 
-        // [Constraint] ExclusionAbandonment, a separately named internal operation with its own finite budget: after a
-        //   failed acquisition the store may still hold the lock file (taken, or admitted just before a lapse), and no
-        //   tenure records it. It is released at once under AbandonmentBudget and without the caller's cancellation,
-        //   which never extends or replaces the caller's cut: that cut still classifies the answer. If even this
-        //   release is not confirmed, the store keeps the handle and hands it to this execution's next take here.
+        // [Constraint] ExclusionAbandonment: after a failed acquisition the store may still hold the lock file (taken,
+        //   or admitted just before a lapse), and no tenure records it, so it is released at once, without the
+        //   caller's cancellation and never extending or replacing the caller's cut, which still classifies the
+        //   answer. The store's Release is unconditional owned cleanup (IAuthorityStore), so AbandonmentBudget no
+        //   longer governs whether or when the close is admitted and is no completion limit; it only classifies the
+        //   release answer that Abandon discards. If even this release is not confirmed, the store keeps the handle
+        //   and hands it to this execution's next take here.
         private void Abandon(ExecutionBinding binding)
         {
             _store.ReleaseExclusion(binding, new MonotonicCut(_time.GetTimestamp(), AbandonmentBudget), CancellationToken.None);

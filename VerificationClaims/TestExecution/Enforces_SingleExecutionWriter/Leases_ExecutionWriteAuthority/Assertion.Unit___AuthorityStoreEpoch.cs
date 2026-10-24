@@ -282,6 +282,26 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         }
 
         [Fact]
+        public void ReadEpoch_RecordHeldWithoutSharing_IsUnavailable_NeverAbsentNorCorrupt()
+        {
+            ExecutionBinding binding = Binding(_root, "exec-shared-record");
+            AuthorityStore writer = Store(_root);
+            Assert.Equal(ExclusionStatus.Held, Take(writer, binding));
+            string directory = TheOnlyDirectory(_root);
+            string[] before = Directory.GetFiles(directory);
+            Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 1, "fence-one", 0));
+            string record = Directory.GetFiles(directory).Except(before).Single();
+
+            using (new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.Equal(EpochReadStatus.Unavailable, Read(Store(_root), binding).Status);
+                Assert.Equal(EpochWriteStatus.Unavailable, Write(writer, binding, 2, "fence-two", 1));
+            }
+
+            AssertFound(Read(Store(_root), binding), 1, "fence-one");
+        }
+
+        [Fact]
         public void ForeignRootEpochCalls_AreUnavailable_AndTouchNeitherRoot()
         {
             AuthorityRootSetup other = NewRoot();

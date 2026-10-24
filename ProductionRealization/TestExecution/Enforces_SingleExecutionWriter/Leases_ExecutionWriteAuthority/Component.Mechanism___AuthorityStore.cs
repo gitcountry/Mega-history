@@ -35,9 +35,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     //     after "not found") the root query;
     //   - WriteEpoch's replacement: listing stale temporaries, each stale deletion, creating the temporary, the write,
     //     its flush, the rename, then the flush that commits the rename.
-    // [Constraint] Absence is claimed only from a specific "not found" beneath a root positively found to exist; a
-    //   failed, denied or indeterminate query is Unavailable. A local release comes only from this store's memory or a
-    //   confirmed close, never from probing the file system.
+    // [Constraint] The answers, including absence and local release, are IAuthorityStore's obligations.
     internal sealed class AuthorityStore : IAuthorityStore
     {
         private const string LockFileName = "authority.lock";
@@ -108,9 +106,6 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
-        // [Constraint] Closing the owned handle is cleanup, so it runs even after the cut, while the answer stays
-        //   elapsed-first. After a failed close the handle cannot be closed again: ReleaseUnknown, with no file-system
-        //   probe to claim otherwise.
         public ExclusionOutcome ReleaseExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -164,9 +159,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
-        // [Constraint] A read takes no claim: the record is only ever replaced whole, so a read sees the previous or
-        //   the new record, never a mixture. Absent only from "not found" beneath a root found to exist; Corrupt when a
-        //   record exists but is not a whole valid record. Elapsed-first end-of-call precedence applies.
+        // [Constraint] No claim is needed: Replace only ever swaps whole files, so a read sees the previous or the new
+        //   record, never a mixture.
         public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -174,15 +168,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return ReadAnswer(cut, cancellation, ReadRecord(directory, cut, cancellation));
         }
 
-        // [Constraint] Only while this store holds the execution's exclusion (otherwise Unavailable, nothing touched),
-        //   and only as an advance (epoch above expectedEpoch, a one-line fence of at most 256 characters): when the
-        //   durable epoch equals expectedEpoch (0 for no record) the record is replaced whole; a Corrupt or different
-        //   record is Conflict and is never replaced. The claim also makes a concurrent Release of that execution
-        //   answer ReleaseUnknown until the write returns.
-        // [Constraint] A write stopped before its rename changed nothing durable and answers elapsed-first (Expired or
-        //   Unavailable). Once the rename has happened the established outcome is answered, never Expired: Committed
-        //   after the commit flush, Unknown when that flush could not be admitted or failed (the record already reads
-        //   as the new one, its durability not established).
+        // [Constraint] The write takes the execution's claim, which is how a concurrent Release answers ReleaseUnknown
+        //   until it returns. Every answer before the rename goes through WriteAnswer; after the rename the established
+        //   Committed or Unknown is answered as it is.
         public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -199,10 +187,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                 EpochRead current = ReadRecord(directory, cut, cancellation);
                 if (current.Status == EpochReadStatus.Unavailable) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
                 long durable = current.Status == EpochReadStatus.Found ? current.Epoch : current.Status == EpochReadStatus.Absent ? 0 : -1;
-                if (durable != expectedEpoch) return new EpochWrite(EpochWriteStatus.Conflict);
+                if (durable != expectedEpoch) return WriteAnswer(cut, cancellation, EpochWriteStatus.Conflict);
                 Replacement replaced = Replace(directory, epoch, fence, expectedEpoch, cut, cancellation);
-                if (replaced == Replacement.Stopped) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
-                return new EpochWrite(replaced == Replacement.Committed ? EpochWriteStatus.Committed : replaced == Replacement.Unknown ? EpochWriteStatus.Unknown : EpochWriteStatus.Unavailable);
+                if (replaced == Replacement.Stopped || replaced == Replacement.Failed) return WriteAnswer(cut, cancellation, EpochWriteStatus.Unavailable);
+                return new EpochWrite(replaced == Replacement.Committed ? EpochWriteStatus.Committed : EpochWriteStatus.Unknown);
             }
             finally
             {

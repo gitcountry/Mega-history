@@ -190,7 +190,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         // [Constraint] Over an existing record a write checks on reads s + 1 to s + 3 (reading it), then s + 4 (stale
         //   listing), s + 5 (creating the temporary), s + 6 (write), s + 7 (flush), s + 8 (rename), s + 9 (commit
-        //   flush).
+        //   flush). Stopped at or before the creation check no file appears in the directory; from the write check on
+        //   the temporary is created and removed again, which calibrates the observer.
         [Fact]
         public void WriteEpoch_StoppedBeforeTheRename_NeverChangesTheRecordAndLeavesNoFile()
         {
@@ -217,8 +218,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                     Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
                     Assert.Equal(files, Directory.GetFiles(directory));
                     Assert.Equal(original, File.ReadAllBytes(record));
-                    // [Constraint] Stopped at or before the creation check, no file appears in the directory; from the
-                    //   write check on the temporary was created (and removed again), which calibrates the observer.
                     Assert.Equal(check > 5, Observed(created));
                 }
             }
@@ -257,6 +256,60 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(2, visible.Epoch);
             Assert.Equal(files, Directory.GetFiles(directory).Length);
             Assert.Equal(EpochWriteStatus.Committed, _store.WriteEpoch(binding, 3, "fence-three", 2, Cut(), CancellationToken.None).Status);
+        }
+
+        // [Constraint] The stale temporary is a real one: a file named as the temporary a stopped write actually
+        //   created (seen by the observer), as an interrupted writer leaves it. With it present the write checks the
+        //   stale listing on read s + 4 and its deletion on s + 5.
+        [Fact]
+        public void WriteEpoch_LapsedBeforeStaleRemoval_LeavesTheStaleTemporary_ThenAHealthyWriteRemovesIt()
+        {
+            ExecutionBinding binding = Binding("exec-stale");
+            Assert.Equal(ExclusionStatus.Held, Take(_store, binding, Cut));
+            Assert.Equal(EpochWriteStatus.Committed, _store.WriteEpoch(binding, 1, "fence-one", 0, Cut(), CancellationToken.None).Status);
+            string directory = Directory.GetDirectories(_root.Path).Single();
+            string temporary;
+            using (var watcher = new FileSystemWatcher(directory) { NotifyFilter = NotifyFilters.FileName, IncludeSubdirectories = false })
+            {
+                var created = new ConcurrentQueue<string>();
+                watcher.Created += (sender, change) => created.Enqueue(change.Name);
+                watcher.EnableRaisingEvents = true;
+                long first = _clock.Reads;
+                _clock.LapseAt(first + 6);
+                Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
+                Assert.True(Observed(created), "the stopped write's temporary was not observed");
+                Assert.True(created.TryDequeue(out temporary));
+            }
+            string stale = Path.Combine(directory, temporary);
+            File.WriteAllText(stale, "left by an interrupted writer");
+
+            foreach (int check in new[] { 4, 5 })
+            {
+                long stamp = _clock.Reads;
+                _clock.LapseAt(stamp + check);
+                Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
+                Assert.True(File.Exists(stale), "a write stopped at check " + check + " still removed the stale temporary");
+            }
+
+            Assert.Equal(EpochWriteStatus.Committed, _store.WriteEpoch(binding, 2, "fence-two", 1, Cut(), CancellationToken.None).Status);
+            Assert.False(File.Exists(stale));
+        }
+
+        // [Constraint] Over an existing record the read takes checks s + 1 to s + 3 and the classification reads
+        //   s + 4, so a Conflict found as the cut lapses answers elapsed-first.
+        [Fact]
+        public void WriteEpoch_ConflictFoundAsTheCutLapses_AnswersElapsedFirst_ThenConflict()
+        {
+            ExecutionBinding binding = Binding("exec-conflict");
+            Assert.Equal(ExclusionStatus.Held, Take(_store, binding, Cut));
+            Assert.Equal(EpochWriteStatus.Committed, _store.WriteEpoch(binding, 1, "fence-one", 0, Cut(), CancellationToken.None).Status);
+
+            long stamp = _clock.Reads;
+            _clock.LapseAt(stamp + 4);
+            Assert.Equal(EpochWriteStatus.Expired, _store.WriteEpoch(binding, 3, "fence-three", 2, Cut(), CancellationToken.None).Status);
+            Assert.Equal(stamp + 5, _clock.Reads);
+
+            Assert.Equal(EpochWriteStatus.Conflict, _store.WriteEpoch(binding, 3, "fence-three", 2, Cut(), CancellationToken.None).Status);
         }
 
         public void Dispose()
