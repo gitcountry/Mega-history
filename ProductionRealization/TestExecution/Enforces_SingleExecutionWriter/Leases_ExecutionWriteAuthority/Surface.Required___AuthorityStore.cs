@@ -23,11 +23,12 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         // [Constraint] Released only when this store holds no handle for the execution's lock file after the call
         //   (closed now, or none held), established from its own memory or a confirmed close, never by probing the
         //   file system and never as a claim about other holders. Closing an owned handle is cleanup: it runs whatever
-        //   the cut. ReleaseUnknown when closing failed (the handle stays owned and no later call can confirm its
-        //   release) or when this store's own native operation on the same lock file is still in flight; Expired or
-        //   Unavailable when the cut lapsed or the caller cancelled. It never waits for another execution's native
-        //   call. The same end-of-call precedence applies: Expired or Unavailable never says whether the handle was
-        //   released, even when the close ran; a later Release then answers Released from memory.
+        //   the cut. ReleaseUnknown when closing failed (the failed handle stays owned and Release alone cannot confirm
+        //   its release; a later take that re-opens the lock file replaces it, and a Release after that can) or when
+        //   this store's own native operation on the same lock file is still in flight; Expired or Unavailable when the
+        //   cut lapsed or the caller cancelled. It never waits for another execution's native call. The same
+        //   end-of-call precedence applies: Expired or Unavailable never says whether the handle was released, even
+        //   when the close ran; a later Release then answers Released from memory.
         ExclusionOutcome ReleaseExclusion(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] A momentary exclusive open and close of the lock file, holding nothing afterwards: Held when
         //   another handle has it, Released when it is free. Free is established only from a specific "not found" of
@@ -46,10 +47,11 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         //   expectedEpoch, a one-line fence of at most 256 characters); otherwise Unavailable with nothing touched.
         //   Committed: the durable record read as expectedEpoch (0 for none) and was replaced whole by this epoch and
         //   fence, durably. Conflict: it read otherwise (a Corrupt record included) and is never replaced. Unknown: the
-        //   replacement became visible but its durability was not established. Unavailable or Expired: nothing durable
-        //   changed (end-of-call precedence, Conflict included). Once a replacement is visible the answer is Committed
-        //   or Unknown, never Expired, so a durable advance is never reported as not done; only Committed grants
-        //   anything. A concurrent Release of the execution answers ReleaseUnknown while the write runs.
+        //   replacement became, or may have become, visible but its durability was not established. Unavailable or
+        //   Expired: nothing durable changed (end-of-call precedence, Conflict included). Once a replacement is visible
+        //   the answer is Committed or Unknown, never Expired, so a durable advance is never reported as not done; only
+        //   Committed grants anything. A concurrent Release of the execution answers ReleaseUnknown while the write
+        //   runs.
         EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation);
     }
 
