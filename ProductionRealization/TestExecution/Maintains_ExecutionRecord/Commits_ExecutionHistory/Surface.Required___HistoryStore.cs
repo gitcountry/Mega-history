@@ -16,6 +16,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         HistoryCommit Replace(WriterGrant grant, ExecutionBinding binding, long expectedRevision, byte[] content, MonotonicCut cut, CancellationToken cancellation);
     }
 
+    // [Constraint] Found carries one whole valid frame of the binding, read in one native read. Foreign also covers a
+    //   binding outside this store's root. Expired: the cut lapsed before the read began or by the time it returned,
+    //   whatever it found; Unavailable: a native fault, or the caller withdrew. A read never repairs.
     internal enum StoredHistoryStatus { Found, Absent, Corrupt, Incompatible, Foreign, Oversize, Unavailable, Expired }
 
     internal sealed class StoredHistory
@@ -25,7 +28,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal byte[] Content { get; }
     }
 
-    // [Constraint] Expired: the cut lapsed before any native work was submitted, so nothing was done.
+    // [Constraint] Expired: the cut lapsed before any native work was submitted, so nothing was done. NotSubmitted:
+    //   nothing was submitted either: the caller withdrew first, or the request was not admissible (a binding outside
+    //   this root or unlike the grant's, or content that is not the valid frame of revision expectedRevision + 1).
+    //   Conflict: the stored record is not at expectedRevision (or not a valid frame), and nothing was written.
+    //   Committed: the new frame replaced the record, also when that finished after the cut lapsed. Unavailable: a
+    //   native fault established that the record was not replaced.
     internal enum HistoryCommitStatus { Committed, NotSubmitted, Conflict, EndedUnestablished, Stale, Closed, Oversize, Unavailable, Expired }
 
     internal sealed class HistoryCommit
