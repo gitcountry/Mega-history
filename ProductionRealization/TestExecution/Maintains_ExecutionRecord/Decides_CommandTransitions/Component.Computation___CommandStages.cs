@@ -1,49 +1,88 @@
 // ◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
-using System;
+using System.Collections.Immutable;
+using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
-    // [Constraint] an established Completed or Uncertain fact answers NoChange before the recording-closed check, so an
-    //   exact retry after closure still finds its fact (ICommandRules, CloseCommandRecording). A repeat attempt on an
-    //   Issued command is Proposed only with reason ConclusiveBeforeEffect or ProvenIdempotent and a recorded
-    //   justification (REQ-021).
+    // [Constraint] Precondition: the views are the committed facts under the history gate, built by the committer; a
+    //   missing (default) Facts array is Refused(Invalid), and Bound is a positive command-admission ceiling.
+    // [Constraint] Order: the whole CommandReference is validated first; an exact retry of an established fact answers
+    //   NoChange before the recording-closed check, so it still finds its fact after closure (ICommandRules,
+    //   CloseCommandRecording). Every comparison is ordinal.
     internal sealed class CommandStages : ICommandRules
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
         {
+            if (commands.Facts.IsDefault || meaning.OriginalFields.IsDefault || commands.Bound <= 0) return Refuse(RefusalExplanation.Invalid);
+            int running = 0;
+            for (int i = 0; i < commands.Facts.Length; i++)
+            {
+                CommandFact fact = commands.Facts[i];
+                if (fact.SoftFailureCount > running) running = fact.SoftFailureCount;
+                if (!string.Equals(fact.Admission.Meaning.AuthoredId, meaning.AuthoredId)) continue;
+                bool same = SameMeaning(fact.Admission.Meaning, meaning) && fact.Admission.Classification == classification;
+                return same ? Existing(fact) : Refuse(RefusalExplanation.Conflict);
+            }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
-            return AdmitFresh(commands, cut, meaning, classification, started);
+            if (cut.TerminalElected) return Refuse(RefusalExplanation.Closed);
+            if (commands.Facts.Length >= commands.Bound) return Refuse(RefusalExplanation.CommandLimitReached);
+            if (commands.HighWater == long.MaxValue || commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
+            long sequence = commands.HighWater + 1;
+            CommandReference reference = new CommandReference(commands.ExecutionId, "adm-" + sequence.ToString(CultureInfo.InvariantCulture), sequence);
+            CommandAdmission admission = new CommandAdmission(reference, meaning, classification, started, commands.Revision + 1);
+            CommandFact admitted = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, running, commands.Revision + 1);
+            return new CommandDecision(DecisionKind.Proposed, new CommandsProposal(admitted, sequence), null, RefusalExplanation.None);
         }
 
         public CommandDecision Issue(CommandsView commands, CutView cut, CommandReference command, string attemptId, EffectReason reason, string justification, OperationBinding actual)
         {
+            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
-            if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
+            ProtectedCommandMeaning meaning = fact.Admission.Meaning;
+            if (fact.Issuance != null)
+            {
+                if (!Matches(meaning, actual)) return Refuse(RefusalExplanation.OperationMismatch);
+                if (string.Equals(fact.Issuance.AttemptId, attemptId)) return Existing(fact);
+                if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Foreign);
+            }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
-            if (string.IsNullOrEmpty(attemptId) || !NeedsEffect(fact.Admission.Meaning.Intent)) return Refuse(RefusalExplanation.Invalid);
-            if (!Matches(fact.Admission.Meaning, actual)) return Refuse(RefusalExplanation.OperationMismatch);
+            if (cut.TerminalElected) return Refuse(RefusalExplanation.Closed);
+            if (string.IsNullOrEmpty(attemptId) || !NeedsEffect(meaning.Intent)) return Refuse(RefusalExplanation.Invalid);
+            if (!Matches(meaning, actual)) return Refuse(RefusalExplanation.OperationMismatch);
             if (fact.Stage == CommandStage.Issued)
             {
-                if (string.Equals(fact.Issuance.AttemptId, attemptId)) return Existing(fact);
                 bool justified = (reason == EffectReason.ConclusiveBeforeEffect || reason == EffectReason.ProvenIdempotent) && !string.IsNullOrEmpty(justification);
                 if (!justified) return Refuse(RefusalExplanation.Invalid);
             }
+            else if (fact.Stage != CommandStage.Admitted) return Refuse(RefusalExplanation.Invalid);
             EffectIssuance issuance = new EffectIssuance(attemptId, reason, justification, commands.Revision + 1);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
         {
+            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
-            if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
+            if (result == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
+            string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
+            if (fact.Stage == CommandStage.Completed)
+            {
+                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                return SameResult(fact.Result, result) ? Existing(fact) : Refuse(RefusalExplanation.Conflict);
+            }
+            if (fact.Stage == CommandStage.Uncertain)
+            {
+                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Conflict);
+            }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
-            if (result == null) return Refuse(RefusalExplanation.Invalid);
             if (NeedsEffect(fact.Admission.Meaning.Intent))
             {
-                if (fact.Stage != CommandStage.Issued || !string.Equals(fact.Issuance.AttemptId, attemptId)) return Refuse(RefusalExplanation.Invalid);
+                if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
+                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             }
             else if (fact.Stage != CommandStage.Admitted || attemptId != null) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
@@ -51,29 +90,49 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind)
         {
+            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
-            if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
+            if (kind == UncertaintyKind.None) return Refuse(RefusalExplanation.Invalid);
+            string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
+            if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain)
+            {
+                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                if (fact.Stage == CommandStage.Uncertain && fact.Uncertainty != kind) return Refuse(RefusalExplanation.Conflict);
+                return Existing(fact);
+            }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
-            if (kind == UncertaintyKind.None || fact.Stage != CommandStage.Issued || !string.Equals(fact.Issuance.AttemptId, attemptId)) return Refuse(RefusalExplanation.Invalid);
+            if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
+            if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        private static CommandDecision AdmitFresh(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started) { throw new NotImplementedException(); }
-
+        // [Constraint] execution, sequence and admission must all name the recorded command.
         private static CommandFact Find(CommandsView commands, CommandReference command)
         {
-            if (!string.Equals(command.ExecutionId, commands.ExecutionId)) return null;
+            if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId)) return null;
             for (int i = 0; i < commands.Facts.Length; i++)
             {
-                CommandFact fact = commands.Facts[i];
-                if (string.Equals(fact.Admission.Reference.AdmissionId, command.AdmissionId)) return fact;
+                CommandReference recorded = commands.Facts[i].Admission.Reference;
+                if (string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
+                    && string.Equals(recorded.ExecutionId, command.ExecutionId)) return commands.Facts[i];
             }
             return null;
         }
 
-        // [Constraint] read-only verification and waits and the local timeout settings need no provider effect, so they
-        //   complete with a null attempt (ICommandRules).
+        // [Constraint] a reference naming another execution or another sequence of a known admission is Foreign; an
+        //   unknown admission or a missing reference is Invalid.
+        private static RefusalExplanation Unmatched(CommandsView commands, CommandReference command)
+        {
+            if (command == null) return RefusalExplanation.Invalid;
+            if (!string.Equals(command.ExecutionId, commands.ExecutionId)) return RefusalExplanation.Foreign;
+            for (int i = 0; i < commands.Facts.Length; i++)
+            {
+                if (string.Equals(commands.Facts[i].Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;
+            }
+            return RefusalExplanation.Invalid;
+        }
+
         private static bool NeedsEffect(CommandIntent intent)
         {
             return intent != CommandIntent.SetOperationTimeout && intent != CommandIntent.ResetOperationTimeout
@@ -87,6 +146,106 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && string.Equals(admitted.SessionId, actual.SessionId)
                 && string.Equals(admitted.OriginalTarget, actual.AuthoredTarget)
                 && string.Equals(admitted.ProtectedInputDigest, actual.ProtectedInputDigest);
+        }
+
+        private static bool SameMeaning(ProtectedCommandMeaning a, ProtectedCommandMeaning b)
+        {
+            return string.Equals(a.AuthoredId, b.AuthoredId) && a.Row == b.Row && a.Intent == b.Intent
+                && string.Equals(a.OriginalCommand, b.OriginalCommand) && string.Equals(a.OriginalTarget, b.OriginalTarget)
+                && string.Equals(a.Group, b.Group) && string.Equals(a.SessionId, b.SessionId)
+                && string.Equals(a.ProtectedInputDigest, b.ProtectedInputDigest) && a.WaitIntent == b.WaitIntent
+                && string.Equals(a.Page, b.Page) && SameTexts(a.OriginalFields, b.OriginalFields)
+                && string.Equals(a.CollectionRowKey, b.CollectionRowKey) && a.EffectiveTimeout.Ticks == b.EffectiveTimeout.Ticks
+                && string.Equals(a.TimeoutSource, b.TimeoutSource);
+        }
+
+        private static bool SameTexts(ImmutableArray<string> a, ImmutableArray<string> b)
+        {
+            if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (!string.Equals(a[i], b[i])) return false;
+            }
+            return true;
+        }
+
+        private static bool SameResult(ObjectiveResult a, ObjectiveResult b)
+        {
+            if (a == b) return true;
+            if (a == null || b == null) return false;
+            return a.Kind == b.Kind && a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
+                && string.Equals(a.ProviderCode, b.ProviderCode) && a.DiagnosticsCollection == b.DiagnosticsCollection
+                && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && a.Elapsed.Ticks == b.Elapsed.Ticks
+                && SameTime(a.Observed, b.Observed) && SameDetails(a.Details, b.Details) && SameDiagnostics(a.Diagnostics, b.Diagnostics)
+                && SamePolls(a.Polls, b.Polls);
+        }
+
+        private static bool SameSession(ObservedSession a, ObservedSession b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return string.Equals(a.SessionId, b.SessionId) && a.Occurrence == b.Occurrence;
+        }
+
+        private static bool SameTime(ObservationTime a, ObservationTime b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return string.Equals(a.ClockDomain, b.ClockDomain) && a.SourceKnown == b.SourceKnown && a.SourceTick == b.SourceTick
+                && a.ReceiptTick == b.ReceiptTick && a.UtcDisposition == b.UtcDisposition && a.UtcBefore.UtcTicks == b.UtcBefore.UtcTicks
+                && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
+        }
+
+        private static bool SameDetails(ImmutableArray<CommandDetail> a, ImmutableArray<CommandDetail> b)
+        {
+            if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                CommandDetail x = a[i];
+                CommandDetail y = b[i];
+                if (!string.Equals(x.Identity, y.Identity) || !string.Equals(x.ParentIdentity, y.ParentIdentity) || !string.Equals(x.Stage, y.Stage)
+                    || x.Observation != y.Observation || !SameTime(x.Observed, y.Observed) || !SameCells(x.Cells, y.Cells)) return false;
+            }
+            return true;
+        }
+
+        private static bool SameCells(ImmutableArray<ComparisonCell> a, ImmutableArray<ComparisonCell> b)
+        {
+            if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                ComparisonCell x = a[i];
+                ComparisonCell y = b[i];
+                if (x.Row != y.Row || !string.Equals(x.Column, y.Column) || !string.Equals(x.ProtectedExpected, y.ProtectedExpected)
+                    || x.Observation != y.Observation || !string.Equals(x.ProtectedObserved, y.ProtectedObserved)
+                    || !string.Equals(x.Matcher, y.Matcher) || x.Matched != y.Matched) return false;
+            }
+            return true;
+        }
+
+        private static bool SameDiagnostics(ImmutableArray<ResultDiagnostic> a, ImmutableArray<ResultDiagnostic> b)
+        {
+            if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                ResultDiagnostic x = a[i];
+                ResultDiagnostic y = b[i];
+                if (!string.Equals(x.Kind, y.Kind) || !string.Equals(x.Message, y.Message) || x.OmittedBytes != y.OmittedBytes || !SameTime(x.Observed, y.Observed)) return false;
+            }
+            return true;
+        }
+
+        private static bool SamePolls(ImmutableArray<ResultPoll> a, ImmutableArray<ResultPoll> b)
+        {
+            if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i].Index != b[i].Index || a[i].Satisfied != b[i].Satisfied || !SameTime(a[i].Observed, b[i].Observed)) return false;
+            }
+            return true;
         }
 
         private static CommandDecision Replace(CommandsView commands, CommandFact replacement)

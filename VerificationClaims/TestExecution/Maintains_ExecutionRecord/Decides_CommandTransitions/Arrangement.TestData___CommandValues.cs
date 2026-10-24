@@ -22,10 +22,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             return new ObservationTime("boot-1", true, tick, tick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.Zero);
         }
 
-        internal static ProtectedCommandMeaning Meaning(CommandIntent intent)
+        internal static ProtectedCommandMeaning Meaning(CommandIntent intent, string authoredId = "line-7", int row = 7, string command = "cmd",
+            string target = Target, string group = "group", string session = Session, string digest = Digest, WaitIntent wait = WaitIntent.NotAWait,
+            string page = "page", string field = null, string rowKey = "", int timeoutSeconds = 10, string timeoutSource = "default")
         {
-            return new ProtectedCommandMeaning("line-7", 7, intent, "cmd", Target, "group", Session, Digest, WaitIntent.NotAWait,
-                "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
+            ImmutableArray<string> fields = field == null ? ImmutableArray<string>.Empty : ImmutableArray.Create(field);
+            return new ProtectedCommandMeaning(authoredId, row, intent, command, target, group, session, digest, wait,
+                page, fields, rowKey, TimeSpan.FromSeconds(timeoutSeconds), timeoutSource);
         }
 
         internal static CommandReference Reference() { return new CommandReference(ExecutionId, AdmissionId, 7); }
@@ -35,10 +38,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             return new OperationBinding(intent, session, target, digest);
         }
 
-        internal static ObjectiveResult Result(ObjectiveResultKind kind)
+        internal static ObjectiveResult Result(ObjectiveResultKind kind, string providerCode = "code", int polls = 0)
         {
-            return new ObjectiveResult(kind, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
-                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(5), TimeSpan.FromSeconds(1), Time(6));
+            ResultPoll[] seen = new ResultPoll[polls];
+            for (int i = 0; i < polls; i++) seen[i] = new ResultPoll(i, i == polls - 1, Time(10 + i));
+            return new ObjectiveResult(kind, true, true, providerCode, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray.Create(seen), null, Time(5), TimeSpan.FromSeconds(1), Time(6));
         }
 
         // [Constraint] continuation and count are deliberately non-default so a decision that rebuilds them is seen.
@@ -50,11 +55,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             return new CommandFact(admission, stage, issuance, result, uncertainty, ContinuationKind.Stop, 3, 4);
         }
 
-        internal static CommandsView View(CommandFact fact, bool recordingClosed = false)
+        internal static CommandsView View(CommandFact fact, bool recordingClosed = false, int bound = 100, long highWater = 7, long revision = 9)
         {
-            return new CommandsView(ExecutionId, 9, ImmutableArray.Create(fact), 7, 100, recordingClosed);
+            return new CommandsView(ExecutionId, revision, ImmutableArray.Create(fact), highWater, bound, recordingClosed);
         }
 
         internal static CutView OpenCut() { return new CutView(false, 0); }
+
+        internal static CutView TerminalCut() { return new CutView(true, 7); }
     }
 }
