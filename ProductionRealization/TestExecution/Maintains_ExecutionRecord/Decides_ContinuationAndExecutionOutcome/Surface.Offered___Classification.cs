@@ -8,6 +8,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   there is no requested-override input: the authored grammar has no such field and the FitSharp boundary
         //   refuses a row carrying one as an unsupported field. An operation contract that later permits one adds the
         //   input here together with that operation's permission.
+        // [Constraint] Accepted false rejects an unsupported intent and wait-intent pair; Classification is then not
+        //   meaningful, so callers read Accepted before Classification.
         ClassificationDecision Classify(ProtectedCommandMeaning meaning);
     }
 }

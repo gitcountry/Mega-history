@@ -1,12 +1,945 @@
-// ◆ Intent only: owed unit cases for Decides_ContinuationAndExecutionOutcome; no Fact exists yet.
+// ◆ Unit cases for classification, soft-failure continuation and terminal election over closed values: results,
+//   normal end, deadline, boundary loss, lost live authority, closure and the one-terminal rule.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Owed pure continuation and ending cases with independent expected answers: supported
-    //   action/verification continuation; threshold N+1; execution deadline Failed; a required lost observation
-    //   distinguished from a mismatch; an existing terminal never replaced; recovery never elects success from missing
-    //   facts.
-    internal sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
+    // [Constraint] Expectations come from the contract Constraints, PRODUCT REQ-019/020/021/023/042/047 and the
+    //   contractor rulings on Q1-Q16 and N1-N3. Terminal and fact identities, revision stamps, CommandCut and the
+    //   Unavailable time shape are asserted as decided; refusal words only where decided. No store, gate, clock or
+    //   ambient service.
+    public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
+        private readonly IClassification classification = new Classification();
+        private readonly IOutcomeRules outcomes = new TerminalElection();
+
+        private static void AssertElected(EndingDecision decision, TerminalOutcome outcome, LifecycleFact basis)
+        {
+            Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+            Assert.Equal(outcome, decision.Proposal.Elected.Outcome);
+            Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal(basis.Identity, decision.Proposal.Elected.Basis.FactId);
+            Assert.Equal(basis.Identity, decision.Proposal.Appended.Identity);
+            Assert.Equal(basis.Kind, decision.Proposal.Appended.Kind);
+        }
+
+        private static void AssertAppendedOnly(EndingDecision decision, LifecycleFact fact)
+        {
+            Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+            Assert.Equal(fact.Identity, decision.Proposal.Appended.Identity);
+            Assert.Equal(fact.Kind, decision.Proposal.Appended.Kind);
+            Assert.Null(decision.Proposal.Elected);
+        }
+
+        [Fact]
+        public void Classify_ReturnsBlocking_ForSessionHardActionAndTimeoutSettingOperations()
+        {
+            CommandIntent[] blocking = { CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.Navigate, CommandIntent.ConfigureViewport, CommandIntent.ActivateTarget, CommandIntent.EnterText, CommandIntent.SelectOption, CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout };
+            foreach (CommandIntent intent in blocking)
+            {
+                ClassificationDecision decision = classification.Classify(OutcomeValues.Meaning(intent));
+
+                Assert.True(decision.Accepted, intent + " is a supported operation");
+                Assert.True(EffectiveClassification.Blocking == decision.Classification, intent + " blocks authored work when it fails");
+            }
+        }
+
+        [Fact]
+        public void Classify_ReturnsContinuationPermitted_ForVerificationsAndVerificationOnlyWaits()
+        {
+            ClassificationDecision property = classification.Classify(OutcomeValues.Meaning(CommandIntent.VerifyProperty));
+            ClassificationDecision collection = classification.Classify(OutcomeValues.Meaning(CommandIntent.VerifyCollection));
+            ClassificationDecision wait = classification.Classify(OutcomeValues.Meaning(CommandIntent.WaitCondition, WaitIntent.Verification));
+
+            Assert.True(property.Accepted && collection.Accepted && wait.Accepted);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, property.Classification);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, collection.Classification);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, wait.Classification);
+        }
+
+        [Fact]
+        public void Classify_ReturnsNeutral_ForAStandaloneWait()
+        {
+            ClassificationDecision decision = classification.Classify(OutcomeValues.Meaning(CommandIntent.WaitCondition, WaitIntent.Neutral));
+
+            Assert.True(decision.Accepted);
+            Assert.Equal(EffectiveClassification.Neutral, decision.Classification);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsFailedNeverInterrupted_ForTheExecutionDeadline()
+        {
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            CommandOutcomeView[] histories =
+            {
+                OutcomeValues.Commands(),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued)),
+            };
+            foreach (CommandOutcomeView history in histories)
+            {
+                EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), history, deadline, GrantPurpose.Live);
+
+                AssertElected(decision, TerminalOutcome.Failed, deadline);
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsSucceeded_WhenNormalEndFindsEveryCommandSucceeded()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView history = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAContinuedSoftFailure()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView history = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1),
+                OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Completed));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAnIssuedCommandWithoutAnEstablishedResult()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView issued = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Issued));
+            CommandOutcomeView uncertain = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), issued, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), uncertain, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsInterrupted_WhenNormalEndFindsOnlyALostRequiredObservation()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView history = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_KeepsFailedPrecedence_WhenALostObservationAccompaniesAnObservedMismatch()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView history = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_CountsAWaitExpiryAsFailure_ExceptForANeutralStandaloneWait()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView neutral = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired));
+            CommandOutcomeView verification = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.WaitExpired, 1));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), neutral, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), verification, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_NeverReplacesAnExistingTerminal_ForNormalEndOrDeadline()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Interrupted);
+            CommandOutcomeView history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
+
+            EndingDecision afterEnd = outcomes.OnLifecycle(OutcomeValues.Ending(existing), history, end, GrantPurpose.Live);
+            EndingDecision afterDeadline = outcomes.OnLifecycle(OutcomeValues.Ending(existing), history, deadline, GrantPurpose.Live);
+
+            AssertAppendedOnly(afterEnd, end);
+            AssertAppendedOnly(afterDeadline, deadline);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsNothing_ForARunnerOrEncoderBoundaryObservation()
+        {
+            BoundaryKind[] boundaries = { BoundaryKind.Runner, BoundaryKind.Encoder };
+            foreach (BoundaryKind boundary in boundaries)
+            {
+                LifecycleFact seen = OutcomeValues.Fact("boundary-" + boundary, LifecycleFactKind.BoundaryObservation, boundary, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown);
+
+                EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), seen, GrantPurpose.Live);
+
+                AssertAppendedOnly(decision, seen);
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_RefusesInvalid_ForACallerSuppliedLiveAuthorityEnded()
+        {
+            LifecycleFact supplied = OutcomeValues.Fact("supplied-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown);
+
+            EndingDecision live = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), supplied, GrantPurpose.Live);
+            EndingDecision recovery = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), supplied, GrantPurpose.Recovery);
+
+            Assert.Equal(EndingDecisionKind.Refused, live.Kind);
+            Assert.Equal(RefusalExplanation.Invalid, live.Refusal);
+            Assert.Null(live.Proposal);
+            Assert.Equal(EndingDecisionKind.Refused, recovery.Kind);
+            Assert.Equal(RefusalExplanation.Invalid, recovery.Refusal);
+            Assert.Null(recovery.Proposal);
+        }
+
+        [Fact]
+        public void OnLifecycle_AnswersNoChange_ForAParticipantAlreadyRecordedByExactIdentity()
+        {
+            DateTimeOffset started = new DateTimeOffset(2026, 10, 24, 11, 0, 0, TimeSpan.Zero);
+            LifecycleFact recorded = OutcomeValues.Fact("participant-1", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "Chrome"));
+            LifecycleFact again = OutcomeValues.Fact("participant-2", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "Chrome"));
+            LifecycleFact reusedPid = OutcomeValues.Fact("participant-3", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started.AddSeconds(5), "Chrome"));
+            EndingView ending = OutcomeValues.Ending(null, recorded);
+
+            EndingDecision duplicate = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), again, GrantPurpose.Live);
+            EndingDecision other = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), reusedPid, GrantPurpose.Live);
+
+            Assert.Equal(EndingDecisionKind.NoChange, duplicate.Kind);
+            Assert.Null(duplicate.Proposal);
+            AssertAppendedOnly(other, reusedPid);
+        }
+
+        [Fact]
+        public void OnLifecycle_AnswersNoChange_ForACleanupEqualInEffectToTheLastRecordedCleanup()
+        {
+            LifecycleFact observedOnce = OutcomeValues.Fact("cleanup-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
+            LifecycleFact failed = OutcomeValues.Fact("cleanup-2", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
+            LifecycleFact observedAgain = OutcomeValues.Fact("cleanup-3", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
+            LifecycleFact failedAgain = OutcomeValues.Fact("cleanup-4", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
+            EndingView ending = OutcomeValues.Ending(null, observedOnce, failed);
+
+            EndingDecision repeatOfLast = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), failedAgain, GrantPurpose.Live);
+            EndingDecision repeatOfEarlier = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), observedAgain, GrantPurpose.Live);
+
+            Assert.Equal(EndingDecisionKind.NoChange, repeatOfLast.Kind);
+            Assert.Null(repeatOfLast.Proposal);
+            AssertAppendedOnly(repeatOfEarlier, observedAgain);
+        }
+
+        [Fact]
+        public void OnLifecycle_AnswersNoChangeForEqualClosureContext_AndConflictWhenScopeTargetOrTimeChanged()
+        {
+            ObservedSession first = new ObservedSession("session-1", 1);
+            ObservationTime began = OutcomeValues.Time(40);
+            LifecycleFact recorded = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: first, closureBegan: began);
+            EndingView ending = OutcomeValues.Ending(null, recorded);
+            LifecycleFact equal = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: new ObservedSession("session-1", 1), closureBegan: OutcomeValues.Time(40));
+            LifecycleFact otherScope = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Execution, target: null, closureBegan: began);
+            LifecycleFact otherOccurrence = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: new ObservedSession("session-1", 2), closureBegan: began);
+            LifecycleFact otherSession = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: new ObservedSession("session-2", 1), closureBegan: began);
+            LifecycleFact otherTime = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: first, closureBegan: OutcomeValues.Time(41));
+            LifecycleFact unavailableTime = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: first, closureBegan: OutcomeValues.UnavailableTime());
+
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), equal, GrantPurpose.Live).Kind);
+            LifecycleFact[] changed = { otherScope, otherOccurrence, otherSession, otherTime, unavailableTime };
+            foreach (LifecycleFact change in changed)
+            {
+                EndingDecision decision = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), change, GrantPurpose.Live);
+
+                Assert.Equal(EndingDecisionKind.Refused, decision.Kind);
+                Assert.Equal(RefusalExplanation.Conflict, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_ElectsInterrupted_NotSucceeded_WhenNothingEstablishesAFailure()
+        {
+            LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
+            CommandOutcomeView[] histories =
+            {
+                OutcomeValues.Commands(),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Issued)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired)),
+                OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
+            };
+            foreach (CommandOutcomeView history in histories)
+            {
+                EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), history, tenure);
+
+                Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+                Assert.Equal(TerminalOutcome.Interrupted, decision.Proposal.Elected.Outcome);
+            }
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_ElectsFailed_WhenCommittedFactsEstablishASupportedFailure()
+        {
+            LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            EndingDecision failedResult = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Failed)), tenure);
+            EndingDecision softFailure = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1)), tenure);
+            EndingDecision verificationExpiry = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.WaitExpired, 1)), tenure);
+            EndingDecision deadlineFact = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(null, deadline), OutcomeValues.Commands(), tenure);
+
+            Assert.Equal(TerminalOutcome.Failed, failedResult.Proposal.Elected.Outcome);
+            Assert.Equal(TerminalOutcome.Failed, softFailure.Proposal.Elected.Outcome);
+            Assert.Equal(TerminalOutcome.Failed, verificationExpiry.Proposal.Elected.Outcome);
+            Assert.Equal(TerminalOutcome.Failed, deadlineFact.Proposal.Elected.Outcome);
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_AppendsTheLiveAuthorityEndedFactAsBasis_WithBothEpochsAndCauseUnknown()
+        {
+            LiveTenureView tenure = OutcomeValues.Tenure(3, 5, GrantPurpose.Recovery);
+
+            EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), OutcomeValues.Commands(), tenure);
+
+            LifecycleFact appended = decision.Proposal.Appended;
+            Assert.Equal(LifecycleFactKind.BoundaryObservation, appended.Kind);
+            Assert.Equal(BoundaryKind.RuntimeHost, appended.Boundary);
+            Assert.Equal(BoundaryObservationKind.LiveAuthorityEnded, appended.Observation);
+            Assert.Equal(ObservedEffect.Unknown, appended.Effect);
+            Assert.Equal(tenure.Established.ClockDomain, appended.Observed.ClockDomain);
+            Assert.Equal(tenure.Established.ReceiptTick, appended.Observed.ReceiptTick);
+            Assert.Equal(3, appended.AuthorityEnd.OriginalEpoch);
+            Assert.Equal(5, appended.AuthorityEnd.SupersedingEpoch);
+            Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal(Disposition.Unavailable, appended.Source.UtcDisposition);
+            Assert.Equal(appended.Identity, decision.Proposal.Elected.Basis.FactId);
+            Assert.Equal("live-authority-ended:3:5", appended.Identity);
+            Assert.Equal(11, appended.Revision);
+            Assert.False(appended.Source.SourceKnown);
+            Assert.Equal("", appended.Source.ClockDomain);
+            Assert.True(appended.Source.Precision.Ticks >= 1);
+            Assert.False(appended.OwnClosureBegan.SourceKnown);
+            Assert.Equal(Disposition.Unavailable, appended.OwnClosureBegan.UtcDisposition);
+            Assert.True(appended.OwnClosureBegan.Precision.Ticks >= 1);
+            Assert.Equal(OwnClosureScope.None, appended.ClosureScope);
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_RefusesUnsupportedLoss_ForAGrantThatIsNotRecoveryOrNotAboveLiveEpoch()
+        {
+            LiveTenureView[] unsupported =
+            {
+                OutcomeValues.Tenure(3, 4, GrantPurpose.Live),
+                OutcomeValues.Tenure(3, 3, GrantPurpose.Recovery),
+                OutcomeValues.Tenure(3, 2, GrantPurpose.Recovery),
+            };
+            foreach (LiveTenureView tenure in unsupported)
+            {
+                EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), OutcomeValues.Commands(), tenure);
+
+                Assert.Equal(EndingDecisionKind.Refused, decision.Kind);
+                Assert.Equal(RefusalExplanation.UnsupportedLoss, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_AnswersNoChangeAndElectsNothing_WhenATerminalExists()
+        {
+            TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Succeeded);
+            LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
+
+            EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(existing), OutcomeValues.Commands(), tenure);
+
+            Assert.Equal(EndingDecisionKind.NoChange, decision.Kind);
+            Assert.Null(decision.Proposal);
+        }
+
+        // [Constraint] Builds the committed history before a command: priorSoftFailures failed verifications (each
+        //   preceded by a success when interleaved) and then this command, still Admitted, at sequence 100.
+        private static CommandOutcomeView History(int priorSoftFailures, bool interleaveSuccess = false)
+        {
+            CommandOutcome[] outcomes = new CommandOutcome[(interleaveSuccess ? 2 * priorSoftFailures : priorSoftFailures) + 1];
+            int at = 0;
+            for (int i = 1; i <= priorSoftFailures; i++)
+            {
+                if (interleaveSuccess)
+                {
+                    at++;
+                    outcomes[at - 1] = OutcomeValues.Command(at, EffectiveClassification.ContinuationPermitted, CommandStage.Completed);
+                }
+                at++;
+                outcomes[at - 1] = OutcomeValues.Command(at, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, i);
+            }
+            outcomes[at] = OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Admitted);
+            return OutcomeValues.Commands(outcomes);
+        }
+
+        private EndingDecision Result(CommandOutcomeView history, EffectiveClassification classification, ObjectiveResultKind kind, int softMaximum, TerminalSnapshot terminal = null)
+        {
+            return outcomes.OnResult(OutcomeValues.Ending(terminal), history, OutcomeValues.Admission(100, classification), OutcomeValues.Result(kind), OutcomeValues.Settings(softMaximum));
+        }
+
+        [Fact]
+        public void OnResult_ContinuesThroughTheFirstFourSoftFailuresAndStopsWithFailedAtTheFifth_ByDefault()
+        {
+            for (int prior = 0; prior < 4; prior++)
+            {
+                EndingDecision allowed = Result(History(prior), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+
+                Assert.True(ContinuationKind.Continue == allowed.Continuation, "soft failure " + (prior + 1) + " of 4 continues");
+                Assert.Null(OutcomeValues.Elected(allowed));
+                Assert.Equal(prior + 1, allowed.SoftFailureCount);
+            }
+
+            EndingDecision fifth = Result(History(4), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+
+            Assert.Equal(ContinuationKind.Stop, fifth.Continuation);
+            Assert.Equal(5, fifth.SoftFailureCount);
+            Assert.Equal(EndingDecisionKind.Proposed, fifth.Kind);
+            Assert.Equal(TerminalOutcome.Failed, fifth.Proposal.Elected.Outcome);
+            Assert.Equal(BasisKind.Command, fifth.Proposal.Elected.Basis.Kind);
+            Assert.Equal("adm-100", fifth.Proposal.Elected.Basis.FactId);
+        }
+
+        [Fact]
+        public void OnResult_StopsAtFailureNPlusOne_ForEveryOverrideFromZeroThroughFour()
+        {
+            for (int maximum = 0; maximum <= 4; maximum++)
+            {
+                EndingDecision beyond = Result(History(maximum), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, maximum);
+
+                Assert.True(ContinuationKind.Stop == beyond.Continuation && OutcomeValues.Elected(beyond) == TerminalOutcome.Failed, "failure " + (maximum + 1) + " stops with maximum " + maximum);
+                if (maximum == 0) continue;
+                EndingDecision atMaximum = Result(History(maximum - 1), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, maximum);
+                Assert.True(ContinuationKind.Continue == atMaximum.Continuation && OutcomeValues.Elected(atMaximum) == null, "failure " + maximum + " of " + maximum + " continues");
+            }
+        }
+
+        [Fact]
+        public void OnResult_StopsImmediatelyWithFailed_ForABlockingFailure()
+        {
+            EndingDecision decision = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4);
+
+            Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+            Assert.Equal(TerminalOutcome.Failed, decision.Proposal.Elected.Outcome);
+            Assert.Equal(BasisKind.Command, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal("adm-100", decision.Proposal.Elected.Basis.FactId);
+        }
+
+        [Fact]
+        public void OnResult_CountsAVerificationOnlyWaitExpiry_AsASoftFailure()
+        {
+            EndingDecision zero = Result(History(0), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.WaitExpired, 0);
+            EndingDecision allowed = Result(History(0), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.WaitExpired, 4);
+
+            Assert.Equal(TerminalOutcome.Failed, zero.Proposal.Elected.Outcome);
+            Assert.Equal(ContinuationKind.Continue, allowed.Continuation);
+            Assert.Null(OutcomeValues.Elected(allowed));
+        }
+
+        [Fact]
+        public void OnResult_DoesNotCountANeutralStandaloneWaitExpiry_AndNeverStopsForIt()
+        {
+            CommandOutcome[] expired = new CommandOutcome[6];
+            for (int i = 0; i < 5; i++) expired[i] = OutcomeValues.Command(i + 1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired);
+            expired[5] = OutcomeValues.Command(100, EffectiveClassification.Neutral, CommandStage.Admitted);
+            CommandOutcomeView history = OutcomeValues.Commands(expired);
+
+            EndingDecision neutralExpiry = Result(history, EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 0);
+            EndingDecision metCondition = Result(history, EffectiveClassification.Neutral, ObjectiveResultKind.Succeeded, 0);
+            EndingDecision firstSoft = Result(history, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 1);
+
+            Assert.Equal(ContinuationKind.Continue, neutralExpiry.Continuation);
+            Assert.Null(OutcomeValues.Elected(neutralExpiry));
+            Assert.Equal(ContinuationKind.Continue, metCondition.Continuation);
+            Assert.Null(OutcomeValues.Elected(metCondition));
+            Assert.Equal(ContinuationKind.Continue, firstSoft.Continuation);
+            Assert.Null(OutcomeValues.Elected(firstSoft));
+        }
+
+        [Fact]
+        public void OnResult_KeepsOneCounterForTheExecution_WhenSuccessesSeparateTheSoftFailures()
+        {
+            EndingDecision fifth = Result(History(4, interleaveSuccess: true), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+            EndingDecision success = Result(History(4, interleaveSuccess: true), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Succeeded, 4);
+
+            Assert.Equal(TerminalOutcome.Failed, fifth.Proposal.Elected.Outcome);
+            Assert.Equal(ContinuationKind.Continue, success.Continuation);
+            Assert.Null(OutcomeValues.Elected(success));
+        }
+
+        [Fact]
+        public void OnResult_ContinuesWithoutElecting_ForASuccessAndForALostRequiredObservation()
+        {
+            EffectiveClassification[] classes = { EffectiveClassification.Blocking, EffectiveClassification.ContinuationPermitted };
+            foreach (EffectiveClassification cls in classes)
+            {
+                EndingDecision success = Result(History(4), cls, ObjectiveResultKind.Succeeded, 0);
+
+                Assert.True(ContinuationKind.Continue == success.Continuation, "a success on " + cls + " continues");
+                Assert.True(OutcomeValues.Elected(success) == null, "a success on " + cls + " elects nothing");
+            }
+
+            EndingDecision lost = Result(History(4), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Unobservable, 0);
+
+            Assert.Equal(ContinuationKind.Continue, lost.Continuation);
+            Assert.Null(OutcomeValues.Elected(lost));
+        }
+
+        [Fact]
+        public void OnResult_NeverReplacesAnExistingTerminal()
+        {
+            TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Interrupted);
+
+            EndingDecision blocking = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4, existing);
+            EndingDecision soft = Result(History(4), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4, existing);
+
+            Assert.Null(OutcomeValues.Elected(blocking));
+            Assert.Equal(ContinuationKind.Stop, blocking.Continuation);
+            Assert.Equal(0, blocking.SoftFailureCount);
+            Assert.Null(OutcomeValues.Elected(soft));
+            Assert.Equal(ContinuationKind.Stop, soft.Continuation);
+            Assert.Equal(5, soft.SoftFailureCount);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsSucceeded_WhenOnlyANeutralStandaloneWaitLostItsObservation()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView alone = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+            CommandOutcomeView withSuccess = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), alone, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), withSuccess, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsInterrupted_WhenAVerificationWaitLostItsObservation_ButNotItsNeutralCounterpart()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView verification = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+            CommandOutcomeView both = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable),
+                OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), verification, end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), both, end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+        }
+
+        [Fact]
+        public void OnLiveAuthorityEnded_AnswersNoChange_ForAnExistingTerminal_WhateverTheGrant()
+        {
+            TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Failed);
+            LiveTenureView[] unsupported =
+            {
+                OutcomeValues.Tenure(3, 4, GrantPurpose.Live),
+                OutcomeValues.Tenure(3, 3, GrantPurpose.Recovery),
+                OutcomeValues.Tenure(3, 2, GrantPurpose.Recovery),
+            };
+            foreach (LiveTenureView tenure in unsupported)
+            {
+                EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(existing), OutcomeValues.Commands(), tenure);
+
+                Assert.Equal(EndingDecisionKind.NoChange, decision.Kind);
+                Assert.Equal(RefusalExplanation.None, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void Classify_Rejects_AnUnsupportedIntentAndWaitIntentPair()
+        {
+            ProtectedCommandMeaning[] unsupported =
+            {
+                OutcomeValues.Meaning(CommandIntent.WaitCondition, WaitIntent.NotAWait),
+                OutcomeValues.Meaning(CommandIntent.Navigate, WaitIntent.Neutral),
+                OutcomeValues.Meaning(CommandIntent.Navigate, WaitIntent.Verification),
+                OutcomeValues.Meaning(CommandIntent.VerifyProperty, WaitIntent.Verification),
+                OutcomeValues.Meaning(CommandIntent.VerifyCollection, WaitIntent.Neutral),
+                OutcomeValues.Meaning(CommandIntent.SetOperationTimeout, WaitIntent.Neutral),
+                OutcomeValues.Meaning((CommandIntent)99, WaitIntent.NotAWait),
+            };
+            foreach (ProtectedCommandMeaning meaning in unsupported)
+            {
+                Assert.False(classification.Classify(meaning).Accepted, meaning.Intent + " with " + meaning.WaitIntent + " is rejected");
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAnAdmittedLineThatNeverFinished()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            CommandOutcomeView history = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
+                OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Admitted));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        [Fact]
+        public void OnLifecycle_ElectsFromARequiredBoundaryLoss_FailedOnlyWhenAnEstablishedFailureExists()
+        {
+            BoundaryKind[] required = { BoundaryKind.RuntimeHost, BoundaryKind.Chrome, BoundaryKind.PageLifecycle };
+            BoundaryObservationKind[] established = { BoundaryObservationKind.Disconnected, BoundaryObservationKind.StopObserved };
+            CommandOutcomeView failure = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
+            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
+            foreach (BoundaryKind boundary in required)
+            {
+                foreach (BoundaryObservationKind observation in established)
+                {
+                    LifecycleFact loss = OutcomeValues.Fact("loss-" + boundary + "-" + observation, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.Unknown);
+
+                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
+                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
+                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), failure, loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+                }
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_RecordsWithoutElecting_AnUnknownOrAmbiguousBoundaryObservationAndAnyBoundaryUnderARecoveryGrant()
+        {
+            BoundaryObservationKind[] notEstablished = { BoundaryObservationKind.None, BoundaryObservationKind.Unknown, BoundaryObservationKind.Ambiguous };
+            foreach (BoundaryObservationKind observation in notEstablished)
+            {
+                LifecycleFact seen = OutcomeValues.Fact("seen-" + observation, LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, observation, ObservedEffect.Unknown);
+
+                AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), seen, GrantPurpose.Live), seen);
+            }
+            LifecycleFact lost = OutcomeValues.Fact("lost-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown);
+
+            AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), lost, GrantPurpose.Recovery), lost);
+        }
+
+        [Fact]
+        public void OnLifecycle_RecordsARequiredBoundaryLossWithoutReElecting_WhenATerminalExists()
+        {
+            LifecycleFact lost = OutcomeValues.Fact("lost-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, ObservedEffect.Unknown);
+
+            EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(OutcomeValues.Terminal(TerminalOutcome.Succeeded)), OutcomeValues.Commands(), lost, GrantPurpose.Live);
+
+            AssertAppendedOnly(decision, lost);
+        }
+
+        [Fact]
+        public void OnLifecycle_RefusesAFreshNormalEndOrDeadline_UnderARecoveryGrant()
+        {
+            LifecycleFact[] invented =
+            {
+                OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd),
+                OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline),
+            };
+            foreach (LifecycleFact fact in invented)
+            {
+                EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), fact, GrantPurpose.Recovery);
+
+                Assert.Equal(EndingDecisionKind.Refused, decision.Kind);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_RefusesConflict_WhenARecordedIdentityCarriesAnyChangedContent()
+        {
+            LifecycleFact recorded = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
+            EndingView ending = OutcomeValues.Ending(null, recorded);
+            LifecycleFact equal = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
+            LifecycleFact otherKind = OutcomeValues.Fact("fact-1", LifecycleFactKind.Intervention, effect: ObservedEffect.Observed);
+            LifecycleFact otherEffect = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
+            LifecycleFact otherTime = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed, observedTick: 70);
+            LifecycleFact otherObservation = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.Unknown, ObservedEffect.Observed);
+
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), equal, GrantPurpose.Live).Kind);
+            LifecycleFact[] changed = { otherKind, otherEffect, otherTime, otherObservation };
+            foreach (LifecycleFact change in changed)
+            {
+                EndingDecision decision = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), change, GrantPurpose.Live);
+
+                Assert.Equal(EndingDecisionKind.Refused, decision.Kind);
+                Assert.Equal(RefusalExplanation.Conflict, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void OnResult_StopsWithFailedWithoutUsingTheCounter_ForANeutralFailedResult()
+        {
+            EndingDecision decision = Result(History(0), EffectiveClassification.Neutral, ObjectiveResultKind.Failed, 4);
+
+            Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+            Assert.Equal(TerminalOutcome.Failed, decision.Proposal.Elected.Outcome);
+            Assert.Equal(BasisKind.Command, decision.Proposal.Elected.Basis.Kind);
+            Assert.Equal(0, decision.SoftFailureCount);
+        }
+
+        [Fact]
+        public void OnResult_DoesNotCountABlockingFailure_AndKeepsTheCumulativeCountOfEarlierSoftFailures()
+        {
+            EndingDecision decision = Result(History(3), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4);
+
+            Assert.Equal(TerminalOutcome.Failed, decision.Proposal.Elected.Outcome);
+            Assert.Equal(3, decision.SoftFailureCount);
+        }
+
+        [Fact]
+        public void OnResult_CountsAnExactRetryOnce_WhenTheCommandIsAlreadyCompletedInTheView()
+        {
+            CommandOutcomeView counted = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1),
+                OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 2));
+
+            EndingDecision firstDecision = Result(History(1), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+            EndingDecision retry = Result(counted, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+
+            Assert.Equal(2, firstDecision.SoftFailureCount);
+            Assert.Equal(2, retry.SoftFailureCount);
+            Assert.Equal(ContinuationKind.Continue, retry.Continuation);
+        }
+
+        [Fact]
+        public void OnResult_RefusesRecordingClosed_ForANewResult_ButNotForAnExactRetry()
+        {
+            CommandOutcomeView fresh = History(0);
+            CommandOutcomeView retried = OutcomeValues.Commands(OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
+
+            EndingDecision refused = outcomes.OnResult(OutcomeValues.EndingClosed(null), fresh, OutcomeValues.Admission(100, EffectiveClassification.ContinuationPermitted), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4));
+            EndingDecision retry = outcomes.OnResult(OutcomeValues.EndingClosed(null), retried, OutcomeValues.Admission(100, EffectiveClassification.ContinuationPermitted), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4));
+
+            Assert.Equal(EndingDecisionKind.Refused, refused.Kind);
+            Assert.Equal(RefusalExplanation.RecordingClosed, refused.Refusal);
+            Assert.NotEqual(EndingDecisionKind.Refused, retry.Kind);
+            Assert.Equal(1, retry.SoftFailureCount);
+        }
+
+        [Fact]
+        public void Election_StampsTheTerminalFromTheEnding_WithTheSuppliedObservationTime()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd, observedTick: 77);
+
+            EndingDecision byLifecycle = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), end, GrantPurpose.Live);
+            EndingDecision byResult = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4);
+
+            TerminalSnapshot lifecycleTerminal = byLifecycle.Proposal.Elected;
+            Assert.Equal("terminal-exec-1", lifecycleTerminal.Identity);
+            Assert.Equal(11, lifecycleTerminal.Revision);
+            Assert.Equal(4, lifecycleTerminal.CommandCut);
+            Assert.Equal(77, lifecycleTerminal.Observed.ReceiptTick);
+            TerminalSnapshot resultTerminal = byResult.Proposal.Elected;
+            Assert.Equal("terminal-exec-1", resultTerminal.Identity);
+            Assert.Equal(11, resultTerminal.Revision);
+            Assert.Equal(4, resultTerminal.CommandCut);
+            Assert.Equal(6, resultTerminal.Observed.ReceiptTick);
+        }
+
+        [Fact]
+        public void OnRecordingClosed_ProposesTheClosureAtTheNextRevision_OnlyAfterTheTerminal()
+        {
+            ObservationTime observed = OutcomeValues.Time(88);
+
+            EndingDecision proposed = outcomes.OnRecordingClosed(OutcomeValues.Ending(OutcomeValues.Terminal(TerminalOutcome.Failed)), observed);
+            EndingDecision beforeTerminal = outcomes.OnRecordingClosed(OutcomeValues.Ending(), observed);
+
+            Assert.Equal(EndingDecisionKind.Proposed, proposed.Kind);
+            Assert.Equal(11, proposed.Proposal.Closure.Revision);
+            Assert.Equal(88, proposed.Proposal.Closure.Observed.ReceiptTick);
+            Assert.Null(proposed.Proposal.Appended);
+            Assert.Null(proposed.Proposal.Elected);
+            Assert.Equal(EndingDecisionKind.Refused, beforeTerminal.Kind);
+            Assert.Equal(RefusalExplanation.Invalid, beforeTerminal.Refusal);
+        }
+
+        [Fact]
+        public void OnRecordingClosed_AnswersNoChange_WhenTheClosureIsAlreadyRecorded()
+        {
+            EndingDecision decision = outcomes.OnRecordingClosed(OutcomeValues.EndingClosed(OutcomeValues.Terminal(TerminalOutcome.Failed)), OutcomeValues.Time(99));
+
+            Assert.Equal(EndingDecisionKind.NoChange, decision.Kind);
+            Assert.Null(decision.Proposal);
+        }
+
+        [Fact]
+        public void Operations_RefuseInvalid_WhenAnInputArrayIsMissing()
+        {
+            EndingView missingEvents = new EndingView("exec-1", 10, 4, default(ImmutableArray<LifecycleFact>), null, null);
+            CommandOutcomeView missingCommands = new CommandOutcomeView(default(ImmutableArray<CommandOutcome>));
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
+
+            EndingDecision[] decisions =
+            {
+                outcomes.OnLifecycle(missingEvents, OutcomeValues.Commands(), end, GrantPurpose.Live),
+                outcomes.OnLifecycle(OutcomeValues.Ending(), missingCommands, end, GrantPurpose.Live),
+                outcomes.OnLiveAuthorityEnded(missingEvents, OutcomeValues.Commands(), tenure),
+                outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), missingCommands, tenure),
+                outcomes.OnResult(OutcomeValues.Ending(), missingCommands, OutcomeValues.Admission(100, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)),
+            };
+            foreach (EndingDecision decision in decisions)
+            {
+                Assert.Equal(EndingDecisionKind.Refused, decision.Kind);
+                Assert.Equal(RefusalExplanation.Invalid, decision.Refusal);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        private static CommandOutcomeView HistoryOf(params ObjectiveResultKind[] priors)
+        {
+            CommandOutcome[] outcomes = new CommandOutcome[priors.Length + 1];
+            for (int i = 0; i < priors.Length; i++)
+            {
+                outcomes[i] = OutcomeValues.Command(i + 1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, priors[i]);
+            }
+            outcomes[priors.Length] = OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Admitted);
+            return OutcomeValues.Commands(outcomes);
+        }
+
+        [Fact]
+        public void OnResult_CountsPriorVerificationWaitExpiriesInTheCumulativeCounter_WithFailuresAndSuccessesInterleaved()
+        {
+            CommandOutcomeView mixed = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Succeeded, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed);
+            CommandOutcomeView expiriesOnly = HistoryOf(ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired);
+
+            EndingDecision fifthFailed = Result(mixed, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
+            EndingDecision fifthExpiry = Result(expiriesOnly, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.WaitExpired, 4);
+            EndingDecision fourthOfFour = Result(HistoryOf(ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired), EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.WaitExpired, 4);
+
+            Assert.Equal(ContinuationKind.Stop, fifthFailed.Continuation);
+            Assert.Equal(TerminalOutcome.Failed, fifthFailed.Proposal.Elected.Outcome);
+            Assert.Equal(5, fifthFailed.SoftFailureCount);
+            Assert.Equal(TerminalOutcome.Failed, fifthExpiry.Proposal.Elected.Outcome);
+            Assert.Equal(5, fifthExpiry.SoftFailureCount);
+            Assert.Equal(ContinuationKind.Continue, fourthOfFour.Continuation);
+            Assert.Equal(4, fourthOfFour.SoftFailureCount);
+        }
+
+        [Fact]
+        public void OnResult_DoesNotAddANeutralWaitExpiryToFourEarlierMixedSoftFailures()
+        {
+            CommandOutcomeView four = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired);
+
+            EndingDecision decision = Result(four, EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 4);
+
+            Assert.Equal(ContinuationKind.Continue, decision.Continuation);
+            Assert.Null(OutcomeValues.Elected(decision));
+            Assert.Equal(4, decision.SoftFailureCount);
+        }
+
+        [Fact]
+        public void OnLifecycle_AppendsLaterFacts_AfterCommandRecordingCloses()
+        {
+            LifecycleFact cleanup = OutcomeValues.Fact("cleanup-9", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
+            LifecycleFact intervention = OutcomeValues.Fact("intervention-9", LifecycleFactKind.Intervention, effect: ObservedEffect.Unknown);
+            LifecycleFact participant = OutcomeValues.Fact("participant-9", LifecycleFactKind.Participant, participant: new ParticipantIdentity(200, new DateTimeOffset(2026, 10, 24, 11, 0, 0, TimeSpan.Zero), "Chrome"));
+            LifecycleFact loss = OutcomeValues.Fact("loss-9", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown);
+            LifecycleFact[] facts = { cleanup, intervention, participant, loss };
+            foreach (LifecycleFact fact in facts)
+            {
+                AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.EndingClosed(OutcomeValues.Terminal(TerminalOutcome.Failed)), OutcomeValues.Commands(), fact, GrantPurpose.Live), fact);
+            }
+            LifecycleFact[] nonElecting = { cleanup, intervention, participant };
+            foreach (LifecycleFact fact in nonElecting)
+            {
+                AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.EndingClosed(null), OutcomeValues.Commands(), fact, GrantPurpose.Live), fact);
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_AnswersNoChange_ForEqualContentAndConflict_WhenAnySingleFieldOfARecordedIdentityDiffers()
+        {
+            Dictionary<string, Action<FactSpec>> changes = new Dictionary<string, Action<FactSpec>>
+            {
+                { "Kind", s => s.Kind = LifecycleFactKind.Cleanup },
+                { "Boundary", s => s.Boundary = BoundaryKind.PageLifecycle },
+                { "Observation", s => s.Observation = BoundaryObservationKind.Ambiguous },
+                { "Effect", s => s.Effect = ObservedEffect.Failed },
+                { "Delivery", s => s.Delivery = TerminalDeliveryStanding.Delivered },
+                { "ParticipantId", s => s.ParticipantId = "participant-2" },
+                { "Participant missing", s => s.HasParticipant = false },
+                { "Participant pid", s => s.Pid = 101 },
+                { "Participant start time", s => s.Started = s.Started.AddSeconds(1) },
+                { "Participant role", s => s.Role = "BrowserMember" },
+                { "Command missing", s => s.HasCommand = false },
+                { "Command execution", s => s.CommandExecution = "exec-2" },
+                { "Command admission", s => s.CommandAdmission = "adm-2" },
+                { "Command sequence", s => s.CommandSequence = 2 },
+                { "Observed time", s => s.ObservedTick = 70 },
+                { "Source time", s => { s.SourceKnown = true; s.SourceTick = 5; } },
+                { "OwnClosureBegan time", s => { s.ClosureBeganKnown = true; s.ClosureBeganTick = 5; } },
+                { "ClosureScope", s => s.Scope = OwnClosureScope.Execution },
+                { "ClosureTarget missing", s => s.HasTarget = false },
+                { "ClosureTarget id", s => s.TargetId = "session-2" },
+                { "ClosureTarget occurrence", s => s.TargetOccurrence = 2 },
+                { "AuthorityEnd missing", s => s.HasEnd = false },
+                { "AuthorityEnd original epoch", s => s.OriginalEpoch = 4 },
+                { "AuthorityEnd superseding epoch", s => s.SupersedingEpoch = 6 },
+            };
+            EndingView ending = OutcomeValues.Ending(null, new FactSpec().Build());
+
+            FactSpec stamped = new FactSpec();
+            stamped.Revision = 99;
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), new FactSpec().Build(), GrantPurpose.Live).Kind);
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), stamped.Build(), GrantPurpose.Live).Kind);
+            foreach (KeyValuePair<string, Action<FactSpec>> change in changes)
+            {
+                FactSpec changed = new FactSpec();
+                change.Value(changed);
+
+                EndingDecision decision = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), changed.Build(), GrantPurpose.Live);
+
+                Assert.True(EndingDecisionKind.Refused == decision.Kind && RefusalExplanation.Conflict == decision.Refusal, change.Key + " differs, so the same Identity is a Conflict");
+            }
+        }
+
+        [Fact]
+        public void OnLifecycle_RecordsAParticipantOfTheSameProcessWithAnotherRole_UnderAnotherIdentity()
+        {
+            DateTimeOffset started = new DateTimeOffset(2026, 10, 24, 11, 0, 0, TimeSpan.Zero);
+            LifecycleFact recorded = OutcomeValues.Fact("participant-1", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "Chrome"));
+            LifecycleFact otherRole = OutcomeValues.Fact("participant-2", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "BrowserMember"));
+
+            AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(null, recorded), OutcomeValues.Commands(), otherRole, GrantPurpose.Live), otherRole);
+        }
+
+        [Fact]
+        public void OnLifecycle_AnswersNoChange_ForAnExactRetryOfARecordedNormalEndOrDeadline_UnderARecoveryGrant()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            EndingView ending = OutcomeValues.Ending(OutcomeValues.Terminal(TerminalOutcome.Failed), end, deadline);
+
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd), GrantPurpose.Recovery).Kind);
+            Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline), GrantPurpose.Recovery).Kind);
+        }
+
+        [Fact]
+        public void NeutralFailedCommand_CountsAsAnObservedFailure_AtNormalEndAndAtRecovery()
+        {
+            CommandOutcomeView history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Failed));
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+            Assert.Equal(TerminalOutcome.Failed, outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), history, OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery)).Proposal.Elected.Outcome);
+        }
     }
 }
