@@ -35,6 +35,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         public void Append_ThenRead_ListsEntriesOnceInOrdinalKeyOrder_AfterRestart()
         {
             CatalogStore store = NewStore();
+            bool[] entryWrittenBeforeRelease = new bool[1];
+            _tail.OnDispose = () => entryWrittenBeforeRelease[0] = _root.Files().Any(f => f.EndsWith("\\0key.entry", StringComparison.Ordinal));
             // [Constraint] ordinal order: '0' < '_' < 'a' by code unit; culture order would put '_' first.
             foreach (string key in new[] { "b-key", "_key", "a-key", "0key" }) Assert.Equal(CatalogWriteStatus.Committed, Append(store, Item(key, "run-" + key)));
             CatalogRead read = List(NewStore(), null, 10, 1 << 20);
@@ -48,6 +50,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(4, _root.Files().Length);
             Assert.Equal(0, _tail.Held);
             Assert.Equal(4, _tail.Disposals);
+            Assert.True(entryWrittenBeforeRelease[0], "the tail was given back before the entry was written");
+            Assert.Equal("0key", _tail.LastPresented.Binding.ExecutionId);
         }
 
         [Fact]
@@ -63,8 +67,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Single(_root.Files());
         }
 
-        // [Constraint] item and byte bounds stop a listing early with ReachedEnd false; the first entry is always
-        //   listed, so a small byte budget still progresses; afterKey resumes strictly after the last key.
+        // [Constraint] item and byte bounds stop a listing early, ReachedEnd false, never reading more than maxBytes
+        //   of entry bytes; afterKey resumes strictly after the last key.
         [Fact]
         public void Read_StopsAtItemAndByteBounds_AndResumesAfterKey()
         {
@@ -76,9 +80,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             CatalogRead rest = List(store, "k2", 2, 1 << 20);
             Assert.Equal(new[] { "k3" }, rest.Entries.Select(e => e.Key).ToArray());
             Assert.True(rest.ReachedEnd);
-            CatalogRead tight = List(store, null, 10, 1);
-            Assert.Equal(new[] { "k1" }, tight.Entries.Select(e => e.Key).ToArray());
-            Assert.False(tight.ReachedEnd);
+            long entryBytes = new FileInfo(_root.Files().OrderBy(f => f, StringComparer.Ordinal).First()).Length;
+            CatalogRead exact = List(store, null, 10, entryBytes);
+            Assert.Equal(new[] { "k1" }, exact.Entries.Select(e => e.Key).ToArray());
+            Assert.False(exact.ReachedEnd);
+            CatalogRead below = List(store, null, 10, entryBytes - 1);
+            Assert.Empty(below.Entries);
+            Assert.False(below.ReachedEnd);
         }
 
         // [Constraint] a key whose file cannot be read or exceeds the entry bound is reported with that outcome and no
@@ -109,6 +117,77 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_root.Files());
         }
 
+        // [Constraint] absence is never inferred from an error: a root that does not exist, or a drive that is not
+        //   mapped, answers Unavailable on read and on append, and append never creates the missing root.
+        [Fact]
+        public void ReadAndAppend_AnswerUnavailable_WhenRootIsMissingOrUnreachable()
+        {
+            string missing = Path.Combine(_root.Path, "no-such-root");
+            var unreachableRoots = new System.Collections.Generic.List<string> { missing };
+            string unmapped = UnmappedDriveRoot();
+            if (unmapped != null) unreachableRoots.Add(unmapped);
+            foreach (string path in unreachableRoots)
+            {
+                var root = new StorageRoot(path);
+                var store = new CatalogStore(root, _tail, _clock);
+                Assert.Equal(CatalogListingStatus.Unavailable, store.Read(root, null, 10, 1 << 20, Cut(), CancellationToken.None).Status);
+                var item = new CatalogItem(new ExecutionBinding(root, "k1", "act-k1"), null);
+                Assert.Equal(CatalogWriteStatus.Unavailable, store.Append(ActivationSpecimen.Grant(item.Binding, 3), item, Cut(), CancellationToken.None).Status);
+            }
+            Assert.False(Directory.Exists(missing));
+            Assert.Equal(0, _tail.Held);
+            Assert.NotNull(unmapped);
+        }
+
+        // [Constraint] a damaged existing entry is neither conflicting reuse nor repaired: appending the equal item
+        //   answers Unavailable and the file keeps its damaged bytes.
+        [Fact]
+        public void Append_AnswersUnavailable_AndKeepsBytes_WhenExistingEntryIsCorrupt()
+        {
+            CatalogStore store = NewStore();
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, Item("k1", "run")));
+            string file = _root.Files().Single();
+            byte[] good = File.ReadAllBytes(file);
+            byte[] torn = new byte[good.Length - 3];
+            Array.Copy(good, torn, torn.Length);
+            File.WriteAllBytes(file, torn);
+            Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item("k1", "run")));
+            Assert.Equal(torn, File.ReadAllBytes(file));
+            File.WriteAllBytes(file, new byte[0]);
+            Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item("k1", "run")));
+            Assert.Empty(File.ReadAllBytes(file));
+        }
+
+        // [Constraint] every field round-trips exactly: null references, and null versus empty text in each.
+        [Fact]
+        public void Append_ThenRead_KeepsEveryEntryFieldExactly_IncludingNullVersusEmpty()
+        {
+            CatalogStore store = NewStore();
+            var withReferences = new CatalogItem(new ExecutionBinding(_root.Root, "k1", "act-k1"), new ExternalReferences(null, "", "attempt"));
+            var withoutReferences = new CatalogItem(new ExecutionBinding(_root.Root, "k2", ""), null);
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, withReferences));
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, withoutReferences));
+            CatalogRead read = List(NewStore(), null, 10, 1 << 20);
+            CatalogItem first = CatalogEntryFormat.Decode(read.Entries[0].Bytes, _root.Root, "k1");
+            Assert.Equal(_root.Path, first.Binding.Root.Identity);
+            Assert.Equal("k1", first.Binding.ExecutionId);
+            Assert.Equal("act-k1", first.Binding.ActivationId);
+            Assert.Null(first.ExternalReferences.Run);
+            Assert.Equal("", first.ExternalReferences.Test);
+            Assert.Equal("attempt", first.ExternalReferences.Attempt);
+            CatalogItem second = CatalogEntryFormat.Decode(read.Entries[1].Bytes, _root.Root, "k2");
+            Assert.Equal("", second.Binding.ActivationId);
+            Assert.Null(second.ExternalReferences);
+        }
+
+        private static string UnmappedDriveRoot()
+        {
+            var used = new System.Collections.Generic.HashSet<char>();
+            foreach (string drive in Directory.GetLogicalDrives()) used.Add(char.ToUpperInvariant(drive[0]));
+            for (char letter = 'Z'; letter >= 'D'; letter--) if (!used.Contains(letter)) return letter + ":\\mega-root";
+            return null;
+        }
+
         [Fact]
         public void Append_WritesNothing_WhenTailRefusedOrBindingUnlikeGrant()
         {
@@ -131,7 +210,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         public void Append_RefusesNonCanonicalKeys_BeforeAdmission_AndAcceptsCanonicalAtLengthBound()
         {
             CatalogStore store = NewStore();
-            string[] refused = { "Upper-key", new string('a', 97), ".lead", "trail.", "con", "nul.x", "com1", "lpt9.y", "sp ace", "slash\\x" };
+            string[] refused = { "Upper-key", new string('a', 97), ".lead", "trail.", "con", "nul.x", "com1", "com0", "lpt0", "lpt9.y", "sp ace", "slash\\x" };
             foreach (string key in refused) Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item(key, "run")));
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());

@@ -20,13 +20,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         // [Constraint] every file under the root, so a test finds what the store created without naming its layout.
         internal string[] Files() { return Directory.GetFiles(Path, "*", SearchOption.AllDirectories); }
 
-        internal string OnlyFile()
-        {
-            string[] files = Files();
-            if (files.Length != 1) throw new InvalidOperationException("expected exactly one file under the owned root, found " + files.Length + ": " + string.Join(", ", files));
-            return files[0];
-        }
-
         // [Constraint] deletes only this root; a failure is thrown so the run reports the incomplete cleanup.
         public void Dispose()
         {

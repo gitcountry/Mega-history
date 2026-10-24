@@ -19,6 +19,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal int Disposals { get { return Volatile.Read(ref _disposals); } }
         internal int Begun { get { lock (_sync) return _presented.Count; } }
         internal WriterGrant LastPresented { get { lock (_sync) return _presented.Count == 0 ? null : _presented[_presented.Count - 1]; } }
+        // [Constraint] runs as each admitted tail is given back, before it counts as released: a case observes there
+        //   what the native work had already done.
+        internal System.Action OnDispose { get; set; }
 
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)
         {
@@ -37,6 +40,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             internal Tail(ScriptedWriteTail owner) { _owner = owner; }
             public void Dispose()
             {
+                _owner.OnDispose?.Invoke();
                 Interlocked.Increment(ref _owner._disposals);
                 if (Interlocked.Exchange(ref _disposed, 1) == 0) Interlocked.Decrement(ref _owner._held);
             }

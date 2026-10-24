@@ -15,8 +15,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     //   startup; an entry whose history reads definitively Absent has no frozen activation yet: its startup may still
     //   freeze, or never will; readers cannot tell which (ActivationAbsent, unresolved), and only ReadSettlement's
     //   observed exit of the exact original host makes it final.
-    // [Constraint] Activate order: refuse an invalid request (Refused(Invalid): no invocation id, no grant, or a grant
-    //   whose binding is not BindInvocation of the invocation); read the history; a frozen activation answers at once
+    // [Constraint] Activate order: refuse an invalid request (Refused(Invalid): no invocation id, no grant, a grant
+    //   that is not Live, since recovery never activates a new execution, or a grant whose binding is not
+    //   BindInvocation of the invocation); read the history; a frozen activation answers at once
     //   (exact retry under its LiveEpoch: Existing; exact under another epoch: Refused(OriginalTenureEnded); otherwise
     //   Refused(Conflict)) and writes nothing. Otherwise append the entry; only Committed or Existing continues, so an
     //   entry that cannot be written is never acknowledged. Then freeze with LiveEpoch = the grant's epoch: Committed
@@ -28,19 +29,21 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private readonly IExecutionRead _history;
         private readonly ICatalogStore _catalog;
         private readonly TimeProvider _time;
+        private readonly IChangingPause _pause;
 
-        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, TimeProvider time)
+        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time)
         {
             _root = root;
             _commit = commit;
             _history = history;
             _catalog = catalog;
             _time = time;
+            _pause = pause;
         }
 
         public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation)
         {
-            if (request == null || string.IsNullOrEmpty(request.InvocationId) || request.Grant == null) return Refused(null, RefusalExplanation.Invalid);
+            if (request == null || string.IsNullOrEmpty(request.InvocationId) || request.Grant == null || request.Grant.Purpose != GrantPurpose.Live) return Refused(null, RefusalExplanation.Invalid);
             ExecutionBinding binding = ActivationIdentity.Bind(_root, request.InvocationId);
             if (!SameBinding(request.Grant.Binding, binding)) return Refused(null, RefusalExplanation.Invalid);
             CutEnd before = End(request.Cut, cancellation);
@@ -92,7 +95,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         public ExecutionBinding BindInvocation(string invocationId) { return ActivationIdentity.Bind(_root, invocationId); }
 
         // [Constraint] reads only the history (IExecutionRead), never the catalog: a catalog fault cannot hide a frozen
-        //   activation. Changing is re-read until the cut; the frozen section never changes, so the first settled read
+        //   activation. A Changing read is repeated after one IChangingPause interval, elapsed time checked first each
+        //   time, until the cut, which answers Expired; the frozen section never changes, so the first settled read
         //   answers.
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation)
         {
@@ -105,7 +109,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                 ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Binding, 0, "", request.Cut), cancellation);
                 switch (read.Status)
                 {
-                    case ReadExecutionStatus.Changing: continue;
+                    case ReadExecutionStatus.Changing: _pause.Pause(request.Cut, cancellation); continue;
                     case ReadExecutionStatus.Found:
                         ActivationSnapshot activation = read.Snapshot.Activation;
                         if (activation == null) return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.Corrupt);
@@ -121,11 +125,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
         }
 
-        // [Constraint] a request for another root, with non-positive limits, or with a continuation bound to other
-        //   root, selector or limits is Refused before anything is listed.
+        // [Constraint] Refused before anything is listed: another root, a non-positive MaxItems, a MaxBytes below
+        //   CatalogEntryFormat.MaxEntryBytes (the minimum budget, so every stored entry fits a page and each page
+        //   progresses), or a continuation bound to another root, selector or limits.
         public EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation)
         {
-            if (request == null || request.Root == null || _root == null || !string.Equals(request.Root.Identity, _root.Identity) || request.MaxItems <= 0 || request.MaxBytes <= 0 || !CatalogPaging.ContinuationMatches(request))
+            if (request == null || request.Root == null || _root == null || !string.Equals(request.Root.Identity, _root.Identity) || request.MaxItems <= 0 || request.MaxBytes < CatalogEntryFormat.MaxEntryBytes || !CatalogPaging.ContinuationMatches(request))
                 return new EnumerateResult(EnumerateStatus.Refused, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
             CutEnd before = End(request.Cut, cancellation);
             if (before != CutEnd.None)

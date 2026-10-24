@@ -20,12 +20,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ScriptedCatalogStore _catalog;
         private readonly ScriptedHistory _history;
         private readonly ActivationCatalog _subject;
+        private readonly ScriptedPause _pause = new ScriptedPause();
 
         public InvocationDiscoveryUnitTest()
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock);
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
@@ -116,7 +117,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         }
 
         [Fact]
-        public void EnumerateExecutions_RefusesContinuationBoundToOtherSelectorLimitsOrRoot_BeforeListing()
+        public void EnumerateExecutions_RefusesRequestOrContinuationBoundToOtherRootSelectorOrLimits_BeforeListing()
         {
             _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(false, Entry("k1")));
             EnumerateResult first = _subject.EnumerateExecutions(First(1), CancellationToken.None);
@@ -125,6 +126,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("k9", null), 1, c.MaxBytes, c, Cut()), CancellationToken.None).Status);
             Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(new StorageRoot("C:\\other-root"), null, 1, c.MaxBytes, null, Cut()), CancellationToken.None).Status);
             Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, null, 0, c.MaxBytes, null, Cut()), CancellationToken.None).Status);
+            var foreignContinuation = new CatalogContinuation(new StorageRoot("C:\\other-root"), c.Selector, c.AfterKey, c.MaxItems, c.MaxBytes, c.FromStart, c.CleanSoFar);
+            Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, null, 1, c.MaxBytes, foreignContinuation, Cut()), CancellationToken.None).Status);
+            Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, null, 1, c.MaxBytes + 1, c, Cut()), CancellationToken.None).Status);
             Assert.Single(_catalog.ListedAfter);
         }
 
@@ -164,10 +168,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(ReadActivationStatus.Absent, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
         }
 
-        // [Constraint] Changing is re-read within the cut: settled reads answer, and a read still Changing when the
-        //   controlled clock passes the cut answers Expired.
+        // [Constraint] Changing is re-read only after one pause each time: settled reads answer, and when the pauses
+        //   carry the controlled clock past the cut the answer is Expired with no read after the lapse.
         [Fact]
-        public void ReadActivation_RepeatsChangingRead_UntilSettledOrCut()
+        public void ReadActivation_PausesBetweenChangingReads_UntilSettledOrCut()
         {
             ActivationSnapshot frozen = Activation("digest-1");
             _history.Reads.Enqueue(ScriptedHistory.Status(ReadExecutionStatus.Changing, RefusalExplanation.None));
@@ -175,13 +179,40 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             _history.Reads.Enqueue(ScriptedHistory.Found(frozen));
             Assert.Equal(ReadActivationStatus.Found, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
             Assert.Equal(3, _calls.Count);
+            Assert.Equal(2, _pause.Pauses);
 
             _calls.Clear();
             MonotonicCut cut = Cut();
             for (int i = 0; i < 4; i++) _history.Reads.Enqueue(ScriptedHistory.Status(ReadExecutionStatus.Changing, RefusalExplanation.None));
-            _history.OnRead = () => _clock.Advance(TimeSpan.FromSeconds(11));
+            _pause.OnPause = () => _clock.Advance(TimeSpan.FromSeconds(11));
             Assert.Equal(ReadActivationStatus.Expired, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", cut), CancellationToken.None).Status);
             Assert.Equal(3, _calls.Count);
+            Assert.Equal(5, _pause.Pauses);
+        }
+
+        // [Constraint] MaxBytes below one maximal entry is refused before listing; exactly one maximal entry is a valid
+        //   budget.
+        [Fact]
+        public void EnumerateExecutions_RefusesBudgetBelowOneMaximalEntry_AndAcceptsExactlyOne()
+        {
+            Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, null, 5, CatalogEntryFormat.MaxEntryBytes - 1, null, Cut()), CancellationToken.None).Status);
+            Assert.Empty(_catalog.ListedAfter);
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true, Entry("k1")));
+            EnumerateResult page = _subject.EnumerateExecutions(new EnumerateRequest(Root, null, 5, CatalogEntryFormat.MaxEntryBytes, null, Cut()), CancellationToken.None);
+            Assert.Equal(EnumerateStatus.Page, page.Status);
+            Assert.Single(page.Items);
+        }
+
+        // [Constraint] the entry digest alone: same length, root and key, one payload byte changed.
+        [Fact]
+        public void EnumerateExecutions_DisclosesEntryWhosePayloadByteChanged_AsDamaged()
+        {
+            byte[] bytes = (byte[])Entry("k1").Bytes.Clone();
+            bytes[bytes.Length - 1] ^= 0x01;
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true, new CatalogEntryObservation("k1", CatalogEntryOutcome.Read, bytes)));
+            EnumerateResult page = _subject.EnumerateExecutions(First(10), CancellationToken.None);
+            Assert.Equal(EnumerateStatus.Partial, page.Status);
+            Assert.Equal(new[] { "k1" }, page.DamagedKeys);
         }
     }
 }

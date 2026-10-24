@@ -25,28 +25,48 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, new ScriptedPause(), _clock);
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private WriterGrant Grant(string invocationId, long epoch) { return ActivationSpecimen.Grant(_subject.BindInvocation(invocationId), epoch); }
 
         // [Constraint] U04 fresh invocation: the required catalog entry cannot be written, so there is no Accepted or
-        //   Existing acknowledgement and no freeze is attempted, whatever the entry write answered.
+        //   Existing acknowledgement and no freeze is attempted; each entry-write failure answers its own status.
         [Fact]
         public void Activate_NeverAcknowledgesNewActivation_WhenRequiredCatalogEntryWriteFails()
         {
-            var failures = new[] { CatalogWriteStatus.Unavailable, CatalogWriteStatus.EndedUnestablished, CatalogWriteStatus.Closed, CatalogWriteStatus.Conflict, CatalogWriteStatus.Expired };
-            foreach (CatalogWriteStatus failure in failures)
+            var failures = new[]
+            {
+                Tuple.Create(CatalogWriteStatus.Unavailable, ActivateStatus.Unavailable, RefusalExplanation.None),
+                Tuple.Create(CatalogWriteStatus.EndedUnestablished, ActivateStatus.Uncertain, RefusalExplanation.None),
+                Tuple.Create(CatalogWriteStatus.Closed, ActivateStatus.StaleAuthority, RefusalExplanation.None),
+                Tuple.Create(CatalogWriteStatus.Conflict, ActivateStatus.Refused, RefusalExplanation.Conflict),
+                Tuple.Create(CatalogWriteStatus.Expired, ActivateStatus.Expired, RefusalExplanation.None),
+            };
+            foreach (var failure in failures)
             {
                 _calls.Clear();
-                _catalog.AppendAnswer = failure;
+                _catalog.AppendAnswer = failure.Item1;
                 ActivateResult result = _subject.Activate(ActivationSpecimen.Request(Grant("inv-1", 3), "inv-1", Cut()), CancellationToken.None);
-                Assert.NotEqual(ActivateStatus.Accepted, result.Status);
-                Assert.NotEqual(ActivateStatus.Existing, result.Status);
+                Assert.Equal(failure.Item2, result.Status);
+                Assert.Equal(failure.Item3, result.Refusal);
                 Assert.Null(result.Activation);
                 Assert.Equal(new[] { "history.read", "catalog.append" }, _calls);
             }
+        }
+
+        // [Constraint] recovery never activates a new execution: a Recovery grant of the right binding is
+        //   Refused(Invalid) before anything is read or written.
+        [Fact]
+        public void Activate_RefusesInvalid_AndTouchesNothing_WhenGrantIsRecovery()
+        {
+            ExecutionBinding binding = _subject.BindInvocation("inv-1");
+            var recovery = new WriterGrant(binding, "holder-1", 3, "fence-3", GrantPurpose.Recovery);
+            ActivateResult result = _subject.Activate(ActivationSpecimen.Request(recovery, "inv-1", Cut()), CancellationToken.None);
+            Assert.Equal(ActivateStatus.Refused, result.Status);
+            Assert.Equal(RefusalExplanation.Invalid, result.Refusal);
+            Assert.Empty(_calls);
         }
 
         // [Constraint] the entry is written under the request's own grant before the freeze, and the freeze carries the
