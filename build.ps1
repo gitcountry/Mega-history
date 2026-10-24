@@ -187,8 +187,8 @@ foreach ($e in $entries.Values) {
 }
 
 # Outputs (SDK route, round 97): each project writes its own bin and obj folder, and no two compilations share an output file. A file
-# in a test project's folder that carries a producer's output file name is a copy of what that test runs: it must be byte-identical to
-# the producer's fresh output. The longest generated path stays inside the Windows MAX_PATH budget (no long-path OS policy is assumed).
+# in any project's folder that carries another producer's output file name is a copy of what that project runs or passes on: it must be
+# byte-identical to the producer's fresh output. The longest generated path stays inside the Windows MAX_PATH budget (no long-path OS policy is assumed).
 $outputOwner = @{}
 foreach ($e in $entries.Values) {
   $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($e.Output)).ToLowerInvariant()
@@ -198,7 +198,6 @@ $producerFile = @{}
 foreach ($e in $entries.Values) { $producerFile[[IO.Path]::GetFileName($e.Output).ToLowerInvariant()] = $e }
 $copiesChecked = 0
 foreach ($e in $entries.Values) {
-  if (-not $e.Project.StartsWith($vcFull, 'OrdinalIgnoreCase')) { continue }
   foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($e.Output)) -File -Filter '*.dll')) {
     $producer = $producerFile[$f.Name.ToLowerInvariant()]
     if (-not $producer -or [IO.Path]::GetFullPath($producer.Output) -eq $f.FullName) { continue }
@@ -315,6 +314,6 @@ Write-Output ("BUILD SCOPE: {0} {1}" -f $summary.Scope,$summary.SelectedProject)
 foreach ($i in $inventory) { Write-Output ("OK   {0} [{1}] ({2} files, {3} references)" -f $i.Assembly, $i.Role, @($i.Sources).Count, @($i.References).Count) }
 Write-Output ("{0} projects, {1} assemblies ({2}); {3} authored and {4} test sources each compiled once, {5} test-data specimen(s) never; {6} assembly edges; {7} box edges (production only)" -f $summary.Projects, $summary.Assemblies, ($roles -join ', '), $summary.AuthoredSources, $testSources.Count, $specimens.Count, $summary.AssemblyEdges, $summary.BoxEdges)
 Write-Output ("facts: {0} test methods, link facts {1}; {2} unit construction edges, {3} received foreign-box Contracts over {4} designed box edges; {5} PairTest(s) validated; {6} owed bodies ({7}); nothing executed" -f $testMethods.Count, ($strengths -join ', '), $edgeArray.Count, $received.Count, $designed.Count, $pairArray.Count, $owed.Count, ($owedByKind -join ', '))
-Write-Output ("route: SDK {0}; one output folder per project; {1} test-folder copies identical to their producers; longest generated path {2} characters" -f $resolved, $copiesChecked, $longestPath.Length)
+Write-Output ("route: SDK {0}; one output folder per project; {1} output-folder copies identical to their producers; longest generated path {2} characters" -f $resolved, $copiesChecked, $longestPath.Length)
 if ($fail.Count) { foreach ($f in $fail) { Write-Output "FAIL $f" }; exit 1 }
 Write-Output 'PASS clean build, guard supplied to and not skipped in every compilation with all its rules, membership exact, graphs acyclic'
