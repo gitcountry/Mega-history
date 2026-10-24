@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 
         internal static ObservationTime UnavailableTime()
         {
-            return new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.Zero);
+            return new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
         internal static ProtectedCommandMeaning Meaning(CommandIntent intent, WaitIntent wait = WaitIntent.NotAWait)
@@ -44,6 +44,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             return new EndingView(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, null);
         }
 
+        internal static EndingView EndingClosed(TerminalSnapshot terminal, params LifecycleFact[] events)
+        {
+            return new EndingView(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, new CommandRecordingClosure(9, Time(9)));
+        }
+
         internal static TerminalSnapshot Terminal(TerminalOutcome outcome)
         {
             return new TerminalSnapshot("terminal-existing", outcome, 4, 9, Time(3), new TerminalBasis(BasisKind.Lifecycle, "earlier"));
@@ -52,10 +57,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None,
             BoundaryObservationKind observation = BoundaryObservationKind.None, ObservedEffect effect = ObservedEffect.None,
             ParticipantIdentity participant = null, OwnClosureScope scope = OwnClosureScope.None, ObservedSession target = null,
-            ObservationTime closureBegan = null)
+            ObservationTime closureBegan = null, long observedTick = 7)
         {
             return new LifecycleFact(identity, kind, boundary, observation, effect, TerminalDeliveryStanding.None,
-                participant == null ? null : "participant", participant, null, Time(7), UnavailableTime(), closureBegan ?? UnavailableTime(),
+                participant == null ? null : "participant", participant, null, Time(observedTick), UnavailableTime(), closureBegan ?? UnavailableTime(),
                 scope, target, null, 0);
         }
 
