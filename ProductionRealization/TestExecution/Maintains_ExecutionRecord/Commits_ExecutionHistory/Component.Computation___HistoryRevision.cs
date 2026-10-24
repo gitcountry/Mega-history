@@ -2,6 +2,7 @@
 //   revision; decides nothing.
 using System;
 using System.Collections.Immutable;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions;
 using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome;
 
@@ -88,34 +89,46 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return found;
         }
 
-        // [Constraint] the next record with fact replacing the committed fact of its sequence, or appended after the
-        //   others in sequence order, at revision.
-        internal static HistoryRecord WithCommand(HistoryRecord record, CommandFact fact, long highWater, long revision)
+        // [Constraint] the one fold of a delta onto the prior record, used by the writer to build its next record and
+        //   by every reader to rebuild a committed revision: the activation from revision 1; the command replacing the
+        //   committed fact of its sequence or appended after the others; the high water never lowered; the event
+        //   appended; the terminal and the closure only where none is committed. record is null only before revision 1.
+        internal static HistoryRecord Apply(HistoryRecord record, ExecutionBinding binding, long revision, HistoryDelta delta)
         {
-            ImmutableArray<CommandFact> commands = Present(record.Commands);
-            int at = -1;
-            for (int i = 0; i < commands.Length; i++) if (commands[i].Admission.Reference.Sequence == fact.Admission.Reference.Sequence) at = i;
-            CommandFact[] next = new CommandFact[at < 0 ? commands.Length + 1 : commands.Length];
-            for (int i = 0; i < commands.Length; i++) next[i] = commands[i];
-            next[at < 0 ? commands.Length : at] = fact;
-            return new HistoryRecord(record.Binding, revision, record.Activation, ImmutableArray.Create(next), Math.Max(record.CommandHighWater, highWater), record.Events, record.Terminal, record.RecordingClosure);
-        }
-
-        // [Constraint] the next record with an ending proposal's parts, each already stamped or null: the appended fact
-        //   after the committed ones, the elected terminal only where none is committed, the closure likewise.
-        internal static HistoryRecord WithEnding(HistoryRecord record, LifecycleFact appended, TerminalSnapshot elected, CommandRecordingClosure closure, long revision)
-        {
-            ImmutableArray<LifecycleFact> events = PresentEvents(record.Events);
-            if (appended != null)
+            ActivationSnapshot activation = record == null ? delta.Activation : record.Activation;
+            ImmutableArray<CommandFact> commands = record == null ? ImmutableArray.Create<CommandFact>() : Present(record.Commands);
+            if (delta.Command != null)
+            {
+                int at = -1;
+                for (int i = 0; i < commands.Length; i++) if (commands[i].Admission.Reference.Sequence == delta.Command.Admission.Reference.Sequence) at = i;
+                CommandFact[] next = new CommandFact[at < 0 ? commands.Length + 1 : commands.Length];
+                for (int i = 0; i < commands.Length; i++) next[i] = commands[i];
+                next[at < 0 ? commands.Length : at] = delta.Command;
+                commands = ImmutableArray.Create(next);
+            }
+            ImmutableArray<LifecycleFact> events = record == null ? ImmutableArray.Create<LifecycleFact>() : PresentEvents(record.Events);
+            if (delta.Appended != null)
             {
                 LifecycleFact[] next = new LifecycleFact[events.Length + 1];
                 for (int i = 0; i < events.Length; i++) next[i] = events[i];
-                next[events.Length] = appended;
+                next[events.Length] = delta.Appended;
                 events = ImmutableArray.Create(next);
             }
-            TerminalSnapshot terminal = record.Terminal ?? elected;
-            CommandRecordingClosure recorded = record.RecordingClosure ?? closure;
-            return new HistoryRecord(record.Binding, revision, record.Activation, Present(record.Commands), record.CommandHighWater, events, terminal, recorded);
+            long highWater = Math.Max(record == null ? 0 : record.CommandHighWater, delta.HighWater);
+            TerminalSnapshot terminal = record == null || record.Terminal == null ? delta.Terminal : record.Terminal;
+            CommandRecordingClosure closure = record == null || record.RecordingClosure == null ? delta.Closure : record.RecordingClosure;
+            return new HistoryRecord(binding, revision, activation, commands, highWater, events, terminal, closure);
+        }
+
+        // [Constraint] the delta of an ending decision taken on record, each part stamped with revision: the appended
+        //   fact, the elected terminal only where none is committed, the closure only where none is; command and high
+        //   water as given.
+        internal static HistoryDelta EndingDelta(HistoryRecord record, EndingProposal proposal, CommandFact command, long highWater, long revision)
+        {
+            LifecycleFact appended = proposal == null || proposal.Appended == null ? null : Stamp(proposal.Appended, revision);
+            TerminalSnapshot elected = proposal == null || proposal.Elected == null || record.Terminal != null ? null : Stamp(proposal.Elected, revision);
+            CommandRecordingClosure closure = proposal == null || proposal.Closure == null || record.RecordingClosure != null ? null : Stamp(proposal.Closure, revision);
+            return new HistoryDelta(null, command, highWater, appended, elected, closure);
         }
 
         private static ImmutableArray<CommandFact> Present(ImmutableArray<CommandFact> commands)

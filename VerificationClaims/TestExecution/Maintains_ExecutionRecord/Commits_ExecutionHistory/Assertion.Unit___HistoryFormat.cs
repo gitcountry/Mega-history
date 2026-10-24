@@ -1,4 +1,5 @@
-// ◆ Unit cases for HistoryFormat: lossless codec, frame validation and digests; pure, no store or clock.
+// ◆ Unit cases for HistoryFormat: lossless chunked revisions folded back, chain and head validation, size measure and
+//   digests; pure, no store or clock.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -12,121 +13,138 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private static readonly ExecutionBinding Binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
 
         [Fact]
-        public void Decode_ReturnsEveryFieldUnchanged_WhenFullRecordEncoded()
+        public void Fold_RebuildsEveryFieldUnchanged_FromChainedRevisions()
         {
-            HistoryRecord record = HistorySpecimen.Full(Binding, long.MaxValue - 1);
-            HistoryDecoding decoded = HistoryFormat.Decode(HistoryFormat.Encode(record), Binding);
-            Assert.Equal(HistoryFrameStatus.Valid, decoded.Status);
-            Assert.Equal(long.MaxValue - 1, decoded.Revision);
-            AssertSameFields(HistoryFieldView.Of(record), HistoryFieldView.Of(decoded.Record));
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, HistorySpecimen.FullDeltas(Binding), out head);
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(7, fold.Revision);
+            Assert.Equal(head.TailDigest, fold.TailDigest);
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, 7)), HistoryFieldView.Of(fold.Record));
         }
 
-        // [Constraint] closure scope None/Session/Execution, the exact session occurrence and an unknown closure time
-        //   are kept per fact; nothing is inferred for the fact that has none.
+        // [Constraint] folding in two parts from the intermediate revision and digest gives the same record.
         [Fact]
-        public void Decode_KeepsClosureScopeTargetAndUnknownTime_PerLifecycleFact()
+        public void Fold_ContinuesFromAnIntermediateRevision()
         {
-            HistoryRecord decoded = HistoryFormat.Decode(HistoryFormat.Encode(HistorySpecimen.Full(Binding, 3)), Binding).Record;
-            Assert.Equal(Mega.TestExecution.Maintains_ExecutionRecord.OwnClosureScope.None, decoded.Events[0].ClosureScope);
-            Assert.Null(decoded.Events[0].ClosureTarget);
-            Assert.Null(decoded.Events[0].OwnClosureBegan);
-            Assert.Null(decoded.Events[0].Source);
-            Assert.Equal(Mega.TestExecution.Maintains_ExecutionRecord.OwnClosureScope.Session, decoded.Events[1].ClosureScope);
-            Assert.Equal("session-1", decoded.Events[1].ClosureTarget.SessionId);
-            Assert.Equal(3, decoded.Events[1].ClosureTarget.Occurrence);
-            Assert.Equal(Mega.TestExecution.Maintains_ExecutionRecord.OwnClosureScope.Execution, decoded.Events[2].ClosureScope);
-            Assert.Null(decoded.Events[2].ClosureTarget);
-            Assert.Null(decoded.Events[3]);
+            HistoryDelta[] deltas = HistorySpecimen.FullDeltas(Binding);
+            HistoryHead firstHead;
+            byte[] first = HistorySpecimen.Chain(Binding, new[] { deltas[0], deltas[1], deltas[2] }, out firstHead);
+            HistoryHead fullHead;
+            byte[] all = HistorySpecimen.Chain(Binding, deltas, out fullHead);
+            HistoryFold partial = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, first, Binding);
+            byte[] rest = new byte[all.Length - first.Length];
+            Array.Copy(all, first.Length, rest, 0, rest.Length);
+            HistoryFold continued = HistoryFormat.Fold(partial.Record, partial.Revision, partial.TailDigest, rest, Binding);
+            Assert.Equal(HistoryFrameStatus.Valid, continued.Status);
+            Assert.Equal(fullHead.TailDigest, continued.TailDigest);
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, 7)), HistoryFieldView.Of(continued.Record));
+        }
+
+        // [Constraint] a revision whose body exceeds one chunk spans several chunks and folds back whole.
+        [Fact]
+        public void EncodeRevision_SpansChunks_WhenBodyExceedsOneChunk()
+        {
+            var large = HistorySpecimen.FactDelta(new string('x', HistoryFormat.ChunkPayloadMax), 2);
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), large }, out head);
+            Assert.True(log.Length > 2 * HistoryFormat.ChunkPayloadMax);
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(HistoryFormat.ChunkPayloadMax, fold.Record.Events[0].Identity.Length);
         }
 
         [Fact]
-        public void Decode_KeepsNullsAndMissingArraysDistinct_WhenSparseRecordEncoded()
+        public void MeasureRevision_EqualsTheEncodedBodySize()
         {
-            HistoryRecord record = HistorySpecimen.Sparse(Binding, 1);
-            HistoryRecord decoded = HistoryFormat.Decode(HistoryFormat.Encode(record), Binding).Record;
-            Assert.True(decoded.Commands.IsDefault);
-            Assert.False(decoded.Events.IsDefault);
-            Assert.Empty(decoded.Events);
-            Assert.Null(decoded.Activation);
-            AssertSameFields(HistoryFieldView.Of(record), HistoryFieldView.Of(decoded));
-        }
-
-        [Fact]
-        public void Inspect_AnswersCorrupt_WhenAnyByteChangesOrFrameIsTruncated()
-        {
-            byte[] frame = HistoryFormat.Encode(HistorySpecimen.Full(Binding, 9));
-            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Inspect(frame, Binding).Status);
-            for (int i = 0; i < frame.Length; i += 97)
+            HistoryDelta[] deltas = HistorySpecimen.FullDeltas(Binding);
+            for (int i = 0; i < deltas.Length; i++)
             {
-                byte[] changed = (byte[])frame.Clone();
+                byte[] chunks = HistoryFormat.EncodeRevision(Binding, i + 1, deltas[i], HistoryFormat.GenesisDigest);
+                long measured = HistoryFormat.MeasureRevision(Binding, deltas[i]);
+                int frames = (int)Math.Max(1, (measured + HistoryFormat.ChunkPayloadMax - 1) / HistoryFormat.ChunkPayloadMax);
+                Assert.Equal(chunks.Length - (long)frames * HistoryFormat.ChunkHeaderBytes, measured);
+            }
+        }
+
+        // [Constraint] a changed byte, a missing tail, a wrong predecessor or a revision gap is refused; nothing of it
+        //   is folded.
+        [Fact]
+        public void Fold_AnswersCorrupt_ForChangedBytesTruncationBrokenChainOrGap()
+        {
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, HistorySpecimen.FullDeltas(Binding), out head);
+            for (int i = 0; i < log.Length; i += 61)
+            {
+                byte[] changed = (byte[])log.Clone();
                 changed[i] ^= 0x5A;
-                HistoryFrameStatus status = HistoryFormat.Decode(changed, Binding).Status;
-                Assert.True(status == HistoryFrameStatus.Corrupt || status == HistoryFrameStatus.Incompatible, "byte " + i + " answered " + status);
+                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, changed, Binding);
+                Assert.True(fold.Status != HistoryFrameStatus.Valid, "byte " + i + " was accepted");
+                Assert.Null(fold.Record);
             }
-            foreach (int length in new[] { 0, 1, frame.Length / 2, frame.Length - 1 })
+            byte[] torn = new byte[log.Length - 1];
+            Array.Copy(log, torn, torn.Length);
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, torn, Binding).Status);
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, new string('1', 64), log, Binding).Status);
+            byte[] second = HistoryFormat.EncodeRevision(Binding, 2, HistorySpecimen.FactDelta("f", 2), HistoryFormat.GenesisDigest);
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, second, Binding).Status);
+        }
+
+        // [Constraint] revision 1 must carry the activation and no later revision may.
+        [Fact]
+        public void Fold_AnswersCorrupt_WhenActivationIsMissingAtRevisionOneOrRepeatedLater()
+        {
+            HistoryHead head;
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.FactDelta("f", 1) }, out head), Binding).Status);
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), HistorySpecimen.ActivationDelta(Binding, "n") }, out head), Binding).Status);
+        }
+
+        [Fact]
+        public void Fold_AnswersForeign_WhenRevisionsBelongToAnotherBinding()
+        {
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m") }, out head);
+            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, new ExecutionBinding(Binding.Root, "exec-1", "act-other")).Status);
+        }
+
+        [Fact]
+        public void InspectChunks_AcceptsExactlyOneChainedRevision()
+        {
+            byte[] chunks = HistoryFormat.EncodeRevision(Binding, 3, HistorySpecimen.FactDelta("f", 3), new string('a', 64));
+            Assert.True(HistoryFormat.InspectChunks(chunks, 3, new string('a', 64)).Valid);
+            Assert.False(HistoryFormat.InspectChunks(chunks, 4, new string('a', 64)).Valid);
+            Assert.False(HistoryFormat.InspectChunks(chunks, 3, new string('b', 64)).Valid);
+            byte[] torn = new byte[chunks.Length - 1];
+            Array.Copy(chunks, torn, torn.Length);
+            Assert.False(HistoryFormat.InspectChunks(torn, 3, new string('a', 64)).Valid);
+        }
+
+        [Fact]
+        public void Head_RoundTrips_AndRefusesDamageAnotherBindingOrAnInconsistentGenesis()
+        {
+            var head = new HistoryHead(5, 12345, new string('c', 64));
+            byte[] bytes = HistoryFormat.EncodeHead(Binding, head);
+            HeadDecoding decoded = HistoryFormat.DecodeHead(bytes, Binding);
+            Assert.Equal(HistoryFrameStatus.Valid, decoded.Status);
+            Assert.True(HistoryFormat.SameHead(head, decoded.Head));
+            for (int i = 0; i < bytes.Length; i++)
             {
-                byte[] torn = new byte[length];
-                Array.Copy(frame, torn, length);
-                Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Inspect(torn, Binding).Status);
-                Assert.Null(HistoryFormat.Decode(torn, Binding).Record);
+                byte[] changed = (byte[])bytes.Clone();
+                changed[i] ^= 0x01;
+                Assert.NotEqual(HistoryFrameStatus.Valid, HistoryFormat.DecodeHead(changed, Binding).Status);
             }
-            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Inspect(null, Binding).Status);
+            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.DecodeHead(bytes, new ExecutionBinding(Binding.Root, "exec-2", "act-exec-1")).Status);
+            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.DecodeHead(HistoryFormat.EncodeHead(Binding, new HistoryHead(0, 0, HistoryFormat.GenesisDigest)), Binding).Status);
+            Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.DecodeHead(HistoryFormat.EncodeHead(Binding, new HistoryHead(0, 10, HistoryFormat.GenesisDigest)), Binding).Status);
         }
 
         [Fact]
-        public void Inspect_AnswersForeign_WhenAnyBindingFieldDiffers()
+        public void Digest_IsStableForEqualBytes_AndMatchesTheEmptyInputAnchor()
         {
-            byte[] frame = HistoryFormat.Encode(HistorySpecimen.Plain(Binding, 4, "m"));
-            Assert.Equal(4, HistoryFormat.Inspect(frame, Binding).Revision);
-            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Inspect(frame, new ExecutionBinding(new StorageRoot("C:\\other-root"), "exec-1", "act-exec-1")).Status);
-            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Inspect(frame, new ExecutionBinding(Binding.Root, "exec-2", "act-exec-1")).Status);
-            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Inspect(frame, new ExecutionBinding(Binding.Root, "exec-1", "act-other")).Status);
-            Assert.Null(HistoryFormat.Decode(frame, new ExecutionBinding(Binding.Root, "exec-1", "act-other")).Record);
-        }
-
-        // [Constraint] format-private: the version field's position is this codec's own layout (bytes 8-11, little
-        //   endian), named here only to show a whole frame of another version is Incompatible rather than Corrupt.
-        [Fact]
-        public void Inspect_AnswersIncompatible_WhenFrameDeclaresAnotherVersion()
-        {
-            byte[] frame = HistoryFormat.Encode(HistorySpecimen.Plain(Binding, 1, "m"));
-            Assert.Equal(HistoryFormat.Version, BitConverter.ToInt32(frame, 8));
-            Array.Copy(BitConverter.GetBytes(HistoryFormat.Version + 1), 0, frame, 8, 4);
-            Assert.Equal(HistoryFrameStatus.Incompatible, HistoryFormat.Inspect(frame, Binding).Status);
-        }
-
-        [Fact]
-        public void Digest_IsStableForEqualBytes_AndDiffersForAnyOtherFrame()
-        {
-            byte[] first = HistoryFormat.Encode(HistorySpecimen.Plain(Binding, 1, "m"));
-            byte[] same = HistoryFormat.Encode(HistorySpecimen.Plain(Binding, 1, "m"));
-            byte[] other = HistoryFormat.Encode(HistorySpecimen.Plain(Binding, 1, "n"));
-            Assert.Equal(HistoryFormat.Digest(first), HistoryFormat.Digest(same));
-            Assert.NotEqual(HistoryFormat.Digest(first), HistoryFormat.Digest(other));
-            Assert.Matches("^[0-9a-f]{64}$", HistoryFormat.Digest(first));
-            // [Constraint] independent anchor: SHA-256 of the empty input.
+            Assert.Equal(HistoryFormat.Digest(new byte[] { 1, 2 }), HistoryFormat.Digest(new byte[] { 1, 2 }));
+            Assert.NotEqual(HistoryFormat.Digest(new byte[] { 1, 2 }), HistoryFormat.Digest(new byte[] { 1, 3 }));
             Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", HistoryFormat.Digest(new byte[0]));
-        }
-
-        // [Constraint] the bound is inclusive: a frame of exactly MaxRecordBytes decodes whole; a byte more is Oversize
-        //   and is never decoded or truncated.
-        [Fact]
-        public void Inspect_AcceptsFrameAtBound_AndAnswersOversizeJustOver()
-        {
-            HistoryRecord largest = HistorySpecimen.OfFrameSize(Binding, 1, HistoryFormat.MaxRecordBytes);
-            byte[] atBound = HistoryFormat.Encode(largest);
-            Assert.Equal(HistoryFormat.MaxRecordBytes, atBound.Length);
-            HistoryDecoding whole = HistoryFormat.Decode(atBound, Binding);
-            Assert.Equal(HistoryFrameStatus.Valid, whole.Status);
-            Assert.Equal(largest.Activation.InvocationId, whole.Record.Activation.InvocationId);
-            byte[] over = HistoryFormat.Encode(HistorySpecimen.OfFrameSize(Binding, 1, HistoryFormat.MaxRecordBytes + 2));
-            Assert.Equal(HistoryFrameStatus.Oversize, HistoryFormat.Inspect(over, Binding).Status);
-            HistoryDecoding refused = HistoryFormat.Decode(over, Binding);
-            Assert.Equal(HistoryFrameStatus.Oversize, refused.Status);
-            Assert.Null(refused.Record);
-            byte[] justOver = new byte[HistoryFormat.MaxRecordBytes + 1];
-            Array.Copy(atBound, justOver, atBound.Length);
-            Assert.Equal(HistoryFrameStatus.Oversize, HistoryFormat.Inspect(justOver, Binding).Status);
         }
 
         internal static void AssertSameFields(List<string> expected, List<string> actual)

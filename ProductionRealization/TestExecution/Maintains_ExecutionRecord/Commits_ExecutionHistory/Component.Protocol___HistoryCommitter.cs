@@ -1,7 +1,6 @@
 // ◆ The single serialized writer of the history record; calls pure rules, commits their proposals, commits fresh effect
 //   issuance for the asking consumer, settles its own uncertain commits.
 using System;
-using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -22,37 +21,50 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //   or Unavailable, nothing written. Build LiveTenureView from the activation's LiveEpoch and the presented grant's
     //   epoch and purpose (speculative: not yet admitted) and request.Observed; IOutcomeRules.OnLiveAuthorityEnded.
     //   NoChange: ExistingTerminal, the already stored terminal, no new authority claim. Refused: Refused, nothing
-    //   written. Proposed: encode and IHistoryStore.Replace with that same grant; only the store Adapter validates it,
-    //   through BeginTail inside Replace. Committed: Elected. Stale or Closed: StaleAuthority, nothing committed,
-    //   nothing elected. EndedUnestablished: Uncertain until a later read-back settles it; a settled read-back that
-    //   shows the proposal answers Elected on the retry. A presented grant that is forged, copied or relabelled
-    //   therefore never commits and is never answered Elected.
+    //   written. Proposed: commit with that same grant; only the store Adapter validates it, through BeginTail inside
+    //   Commit. Committed: Elected. Stale or Closed: StaleAuthority, nothing committed, nothing elected.
+    //   EndedUnestablished: Uncertain until a later read-back settles it; a settled read-back that shows the proposal
+    //   answers Elected on the retry. A presented grant that is forged, copied or relabelled therefore never commits
+    //   and is never answered Elected.
+    // [Constraint] one commit is one logical revision: the delta of one decision, published by the store at one head.
+    //   The writer's own head and folded record (HistoryHeads) are used only while the durable head still equals it,
+    //   under the same grant; every reader traverses the durable committed region and never the writer's memory.
     internal sealed class HistoryCommitter : IExecutionHistoryRecord, IEffectAuthorization, IExecutionRecoveryRecord, IExecutionRead, IActivationCommit
     {
+        // [Constraint] the byte budget of one committed-region page while folding; a revision larger than it is read
+        //   whole on its own.
+        private const long TraversalPageBytes = 1024 * 1024;
+
         private readonly ICommandRules _commands;
         private readonly IClassification _classification;
         private readonly IOutcomeRules _outcome;
         private readonly IHistoryStore _store;
         private readonly TimeProvider _time;
+        private readonly long _maxCommitBytes;
         private readonly HistoryGate _gate;
         private readonly UnsettledCommits _unsettled = new UnsettledCommits();
+        private readonly HistoryHeads _heads = new HistoryHeads();
 
-        internal HistoryCommitter(ICommandRules commands, IClassification classification, IOutcomeRules outcome, IHistoryStore store, TimeProvider time)
+        // [Constraint] maxCommitBytes is the admitted body size of one revision (see HistoryStore); a larger delta is
+        //   refused before anything is encoded or submitted.
+        internal HistoryCommitter(ICommandRules commands, IClassification classification, IOutcomeRules outcome, IHistoryStore store, TimeProvider time, long maxCommitBytes)
         {
             _commands = commands;
             _classification = classification;
             _outcome = outcome;
             _store = store;
             _time = time;
+            _maxCommitBytes = maxCommitBytes;
             _gate = new HistoryGate(time);
         }
-        // [Constraint] Protocol, each mutating operation: enter the execution's gate within the cut; read the committed
-        //   record (the read settles an own unestablished commit); build the rule views from it; call the rule; on
-        //   Proposed stamp the committing revision, encode the next record and replace with the presented grant (only
-        //   the store's BeginTail validates it); exit the gate. NoChange answers the existing fact; if the read settled
-        //   this process's own commit of exactly that fact, it answers as the first commit would have. A commit that is
-        //   unestablished or returned after the cut answers Uncertain. No record (no frozen activation) is
-        //   Refused(Invalid).
+
+        // [Constraint] Protocol, each mutating operation: enter the execution's gate within the cut; read the published
+        //   head and the committed record (that read settles an own unestablished commit); build the rule views from
+        //   it; call the rule; on Proposed stamp the committing revision and commit the decision's delta with the
+        //   presented grant (only the store's BeginTail validates it); exit the gate. NoChange answers the existing
+        //   fact; if the read settled this process's own commit of exactly that fact, it answers as the first commit
+        //   would have. A commit that is unestablished or published after the cut answers Uncertain. No record (no
+        //   frozen activation) is Refused(Invalid).
         public AdmitResult AdmitCommand(AdmitRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Meaning == null) return new AdmitResult(AdmitStatus.Refused, null, RefusalExplanation.Invalid);
@@ -61,7 +73,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new AdmitResult(Admit(failure), null, RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new AdmitResult(Admit(loaded.Failure), null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
                 ClassificationDecision classification = _classification.Classify(request.Meaning);
@@ -72,7 +84,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 long revision = record.Revision + 1;
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
-                Common step = Commit(request.Grant, binding, HistoryRevision.WithCommand(record, fact, decision.Proposal.NewHighWater, revision), request.Cut, cancellation);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
                 return step == Common.Committed ? new AdmitResult(AdmitStatus.Accepted, fact.Admission, RefusalExplanation.None) : new AdmitResult(Admit(step), null, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -90,7 +103,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new IssueResult(Issue(failure), null, null, RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new IssueResult(Issue(loaded.Failure), null, null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
                 CommandDecision decision = _commands.Issue(HistoryRevision.Commands(record), HistoryRevision.Cut(record), request.Command, request.AttemptId, request.Reason, request.Justification, request.Actual);
@@ -105,7 +118,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 long revision = record.Revision + 1;
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
-                Common step = Commit(request.Grant, binding, HistoryRevision.WithCommand(record, fact, decision.Proposal.NewHighWater, revision), request.Cut, cancellation);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
                 return step == Common.Committed ? new IssueResult(IssueStatus.FreshIssued, fact.Issuance, null, RefusalExplanation.None) : new IssueResult(Issue(step), null, null, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -123,7 +137,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new ResultAnswer(Result(failure), null, RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new ResultAnswer(Result(loaded.Failure), null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
                 CommandDecision decision = _commands.Complete(HistoryRevision.Commands(record), request.Command, request.AttemptId, request.Result);
@@ -139,8 +153,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (ending.Kind == EndingDecisionKind.Refused) return new ResultAnswer(ResultStatus.Refused, null, ending.Refusal);
                 long revision = record.Revision + 1;
                 CommandFact fact = HistoryRevision.Stamp(proposed, previous, revision, true, ending.Continuation, ending.SoftFailureCount);
-                HistoryRecord next = Ended(HistoryRevision.WithCommand(record, fact, decision.Proposal.NewHighWater, revision), ending, revision);
-                Common step = Commit(request.Grant, binding, next, request.Cut, cancellation);
+                HistoryDelta delta = HistoryRevision.EndingDelta(record, ending.Kind == EndingDecisionKind.Proposed ? ending.Proposal : null, fact, decision.Proposal.NewHighWater, revision);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next);
                 return step == Common.Committed ? new ResultAnswer(ResultStatus.Accepted, Receipt(fact, next.Terminal, revision), RefusalExplanation.None) : new ResultAnswer(Result(step), null, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -156,7 +171,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new UncertaintyAnswer(Result(failure), null, RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new UncertaintyAnswer(Result(loaded.Failure), null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
                 CommandDecision decision = _commands.MarkUncertain(HistoryRevision.Commands(record), request.Command, request.AttemptId, request.Kind);
@@ -165,7 +180,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 long revision = record.Revision + 1;
                 CommandFact proposed = decision.Proposal.Replacement;
                 CommandFact fact = HistoryRevision.Stamp(proposed, HistoryRevision.Find(record, proposed.Admission.Reference), revision, false, proposed.Continuation, proposed.SoftFailureCount);
-                Common step = Commit(request.Grant, binding, HistoryRevision.WithCommand(record, fact, decision.Proposal.NewHighWater, revision), request.Cut, cancellation);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, new HistoryDelta(null, fact, decision.Proposal.NewHighWater, null, null, null), request.Cut, cancellation, out next);
                 return step == Common.Committed ? new UncertaintyAnswer(ResultStatus.Accepted, fact, RefusalExplanation.None) : new UncertaintyAnswer(Result(step), null, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -194,15 +210,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new CloseRecordingAnswer(Close(failure), null);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new CloseRecordingAnswer(Close(loaded.Failure), null);
                 HistoryRecord record = loaded.Record;
                 EndingDecision ending = _outcome.OnRecordingClosed(HistoryRevision.Ending(record), request.Observed);
                 if (ending.Kind == EndingDecisionKind.NoChange) return new CloseRecordingAnswer(record.RecordingClosure == null ? CloseRecordingStatus.Refused : CloseRecordingStatus.Closed, record.RecordingClosure);
                 if (ending.Kind != EndingDecisionKind.Proposed) return new CloseRecordingAnswer(CloseRecordingStatus.Refused, null);
                 long revision = record.Revision + 1;
-                HistoryRecord next = Ended(record, ending, revision);
-                Common step = Commit(request.Grant, binding, next, request.Cut, cancellation);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next);
                 return step == Common.Committed ? new CloseRecordingAnswer(CloseRecordingStatus.Closed, next.RecordingClosure) : new CloseRecordingAnswer(Close(step), null);
             }
             finally { _gate.Exit(binding); }
@@ -217,19 +233,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return new BoundaryLossAnswer(Loss(failure), null, RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, grant, request.Cut, cancellation);
                 if (loaded.Record == null && loaded.Failure == Common.Refused && loaded.Refusal == RefusalExplanation.Invalid) return new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, RefusalExplanation.UnsupportedLoss);
                 if (loaded.Record == null) return new BoundaryLossAnswer(Loss(loaded.Failure), null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
-                if (record.Activation == null) return new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, RefusalExplanation.UnsupportedLoss);
                 var tenure = new LiveTenureView(record.Activation.LiveEpoch, grant.Epoch, grant.Purpose, request.Observed);
                 EndingDecision ending = _outcome.OnLiveAuthorityEnded(HistoryRevision.Ending(record), HistoryRevision.Outcomes(record), tenure);
                 if (ending.Kind == EndingDecisionKind.NoChange)
                     return new BoundaryLossAnswer(record.Terminal != null && Own(loaded, record.Terminal.Revision) ? BoundaryLossStatus.Elected : BoundaryLossStatus.ExistingTerminal, record.Terminal, RefusalExplanation.None);
                 if (ending.Kind != EndingDecisionKind.Proposed) return new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, ending.Refusal);
                 long revision = record.Revision + 1;
-                HistoryRecord next = Ended(record, ending, revision);
-                Common step = Commit(grant, binding, next, request.Cut, cancellation);
+                HistoryRecord next;
+                Common step = Commit(grant, binding, loaded, HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision), request.Cut, cancellation, out next);
                 return step == Common.Committed ? new BoundaryLossAnswer(BoundaryLossStatus.Elected, next.Terminal, RefusalExplanation.None) : new BoundaryLossAnswer(Loss(step), null, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
@@ -245,6 +260,84 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return RecordFact(request, true, cancellation);
         }
 
+        // [Constraint] no gate: a read never waits behind a write. While this process's commit of the record still
+        //   acts the answer is Changing; otherwise one published head is captured and its whole committed region is
+        //   validated and folded, so a concurrent publication yields that head's settled revision. ExpectedRevision
+        //   (0: none) and ExpectedTerminalIdentity (empty: none) are pins: a record older than the pinned revision,
+        //   missing, or without the pinned terminal is Unavailable(ExpectedRecordMissing), never an invented or older
+        //   answer. The writer's memory is never used.
+        public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
+        {
+            if (request == null || request.Binding == null || request.ExpectedRevision < 0) return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.Invalid);
+            CutEnd before = End(request.Cut, cancellation);
+            if (before != CutEnd.None) return ReadAnswer(before == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            if (_gate.Acting(request.Binding)) return ReadAnswer(ReadExecutionStatus.Changing, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            Loaded loaded = Durable(request.Binding, request.Cut, cancellation);
+            bool pinned = request.ExpectedRevision > 0 || !string.IsNullOrEmpty(request.ExpectedTerminalIdentity);
+            if (loaded.Record == null)
+            {
+                if (loaded.Failure == Common.Refused && loaded.Refusal == RefusalExplanation.Invalid)
+                    return pinned ? ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None) : ReadAnswer(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
+                if (loaded.Failure == Common.Refused) return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, loaded.Refusal);
+                if (loaded.Failure == Common.Expired) return ReadAnswer(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
+                if (loaded.Failure == Common.Cancelled) return ReadAnswer(ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None);
+                return ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.Storage, RefusalExplanation.None);
+            }
+            HistoryRecord record = loaded.Record;
+            bool terminalPinned = !string.IsNullOrEmpty(request.ExpectedTerminalIdentity);
+            if (record.Revision < request.ExpectedRevision || terminalPinned && (record.Terminal == null || !string.Equals(record.Terminal.Identity, request.ExpectedTerminalIdentity)))
+                return ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
+            return ReadAnswer(ReadExecutionStatus.Found, new ExecutionSnapshot(record.Activation, record.Revision, record.Commands, record.Events, record.Terminal, record.RecordingClosure), ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
+        // [Constraint] Protocol: under the gate, read the published head and the committed record (that read settles an
+        //   own uncertain commit). A frozen activation is answered Existing when its MeaningDigest equals the presented
+        //   one, else Conflict, both with the stored activation; the catalog decides what an existing activation means.
+        //   No head, or head(0): commit revision 1 holding only the presented activation, stamped with that revision
+        //   (the store publishes head(0) first where none exists). A commit whose publication is unestablished, or
+        //   which was published after the cut lapsed, answers Uncertain (PRODUCT invariant 7: a late commit is never
+        //   reported as success); the retry that reads back exactly that head answers Committed. A grant for another
+        //   binding answers StaleAuthority; an unreadable record answers Unavailable and nothing is written.
+        public ActivationCommitAnswer Freeze(ActivationFreeze freeze, CancellationToken cancellation)
+        {
+            if (freeze == null || freeze.Activation == null || freeze.Activation.Binding == null || freeze.Grant == null) throw new ArgumentNullException(nameof(freeze));
+            ActivationSnapshot presented = freeze.Activation;
+            ExecutionBinding binding = presented.Binding;
+            if (!SameBinding(freeze.Grant.Binding, binding)) return new ActivationCommitAnswer(ActivationCommitStatus.StaleAuthority, null);
+            Common failure;
+            if (!Hold(binding, freeze.Cut, cancellation, out failure)) return new ActivationCommitAnswer(failure == Common.Cancelled ? ActivationCommitStatus.Cancelled : ActivationCommitStatus.Expired, null);
+            try
+            {
+                Loaded loaded = Load(binding, freeze.Grant, freeze.Cut, cancellation);
+                if (loaded.Record != null)
+                {
+                    ActivationSnapshot existing = loaded.Record.Activation;
+                    bool same = string.Equals(existing.MeaningDigest, presented.MeaningDigest);
+                    // [Constraint] the read-back of this process's own unestablished freeze settles it as committed.
+                    if (same && Own(loaded, existing.Revision)) return new ActivationCommitAnswer(ActivationCommitStatus.Committed, existing);
+                    return new ActivationCommitAnswer(same ? ActivationCommitStatus.Existing : ActivationCommitStatus.Conflict, existing);
+                }
+                if (!(loaded.Failure == Common.Refused && loaded.Refusal == RefusalExplanation.Invalid))
+                    return new ActivationCommitAnswer(loaded.Failure == Common.Expired ? ActivationCommitStatus.Expired : loaded.Failure == Common.Cancelled ? ActivationCommitStatus.Cancelled : ActivationCommitStatus.Unavailable, null);
+                var stamped = new ActivationSnapshot(binding, presented.InvocationId, presented.ExternalReferences, presented.Settings, presented.Policy, presented.Deadline, presented.Activated, 1, presented.MeaningDigest, presented.LiveEpoch);
+                HistoryRecord next;
+                Common step = Commit(freeze.Grant, binding, loaded, new HistoryDelta(stamped, null, 0, null, null, null), freeze.Cut, cancellation, out next);
+                switch (step)
+                {
+                    case Common.Committed: return new ActivationCommitAnswer(ActivationCommitStatus.Committed, stamped);
+                    case Common.Uncertain: return new ActivationCommitAnswer(ActivationCommitStatus.Uncertain, null);
+                    case Common.StaleAuthority: return new ActivationCommitAnswer(ActivationCommitStatus.StaleAuthority, null);
+                    case Common.Expired: return new ActivationCommitAnswer(ActivationCommitStatus.Expired, null);
+                    case Common.Cancelled: return new ActivationCommitAnswer(ActivationCommitStatus.Cancelled, null);
+                    default: return new ActivationCommitAnswer(ActivationCommitStatus.Unavailable, null);
+                }
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
         private LifecycleAnswer RecordFact(LifecycleRequest request, bool recovered, CancellationToken cancellation)
         {
             ExecutionBinding binding = request.Grant.Binding;
@@ -252,10 +345,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!Hold(binding, request.Cut, cancellation, out failure)) return Lifecycle(Life(failure), RefusalExplanation.None);
             try
             {
-                Loaded loaded = Load(binding, request.Cut, cancellation);
+                Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return Lifecycle(Life(loaded.Failure), loaded.Refusal);
                 HistoryRecord record = loaded.Record;
-                if (recovered && (record.Activation == null || request.Grant.Epoch <= record.Activation.LiveEpoch || record.Terminal == null)) return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
+                if (recovered && (request.Grant.Epoch <= record.Activation.LiveEpoch || record.Terminal == null)) return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
                 EndingDecision ending = _outcome.OnLifecycle(HistoryRevision.Ending(record), HistoryRevision.Outcomes(record), request.Fact, request.Grant.Purpose);
                 if (ending.Kind == EndingDecisionKind.NoChange)
                 {
@@ -266,24 +359,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 }
                 if (ending.Kind != EndingDecisionKind.Proposed) return Lifecycle(LifecycleStatus.Refused, ending.Refusal);
                 long revision = record.Revision + 1;
-                HistoryRecord next = Ended(record, ending, revision);
-                Common step = Commit(request.Grant, binding, next, request.Cut, cancellation);
+                HistoryDelta delta = HistoryRevision.EndingDelta(record, ending.Proposal, null, 0, revision);
+                HistoryRecord next;
+                Common step = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation, out next);
                 if (step != Common.Committed) return Lifecycle(Life(step), RefusalExplanation.None);
-                LifecycleFact appended = ending.Proposal.Appended == null ? null : next.Events[next.Events.Length - 1];
-                return new LifecycleAnswer(record.Terminal != null ? LifecycleStatus.AppendedAfterTerminal : LifecycleStatus.Accepted, appended, next.Terminal, revision, RefusalExplanation.None);
+                return new LifecycleAnswer(record.Terminal != null ? LifecycleStatus.AppendedAfterTerminal : LifecycleStatus.Accepted, delta.Appended, next.Terminal, revision, RefusalExplanation.None);
             }
             finally { _gate.Exit(binding); }
-        }
-
-        private static HistoryRecord Ended(HistoryRecord record, EndingDecision ending, long revision)
-        {
-            if (ending.Kind != EndingDecisionKind.Proposed || ending.Proposal == null) return record.Revision == revision ? record : new HistoryRecord(record.Binding, revision, record.Activation, record.Commands, record.CommandHighWater, record.Events, record.Terminal, record.RecordingClosure);
-            EndingProposal proposal = ending.Proposal;
-            return HistoryRevision.WithEnding(record,
-                proposal.Appended == null ? null : HistoryRevision.Stamp(proposal.Appended, revision),
-                proposal.Elected == null ? null : HistoryRevision.Stamp(proposal.Elected, revision),
-                proposal.Closure == null ? null : HistoryRevision.Stamp(proposal.Closure, revision),
-                revision);
         }
 
         private static CommandReceipt Receipt(CommandFact fact, TerminalSnapshot terminal, long revision)
@@ -293,138 +375,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         private static LifecycleAnswer Lifecycle(LifecycleStatus status, RefusalExplanation refusal) { return new LifecycleAnswer(status, null, null, 0, refusal); }
-        // [Constraint] no gate: a read never waits behind a write. While this process's replacement of the record still
-        //   acts the answer is Changing; otherwise the store's one whole frame is decoded, so a concurrent replacement
-        //   yields the old or the new revision. ExpectedRevision (0: none) and ExpectedTerminalIdentity (empty: none)
-        //   are pins: a record older than the pinned revision, missing, or without the pinned terminal is
-        //   Unavailable(ExpectedRecordMissing), never an invented or older answer.
-        public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
-        {
-            if (request == null || request.Binding == null || request.ExpectedRevision < 0) return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.Invalid);
-            CutEnd before = End(request.Cut, cancellation);
-            if (before != CutEnd.None) return ReadAnswer(before == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None);
-            if (_gate.Acting(request.Binding)) return ReadAnswer(ReadExecutionStatus.Changing, null, ReadUnavailableReason.None, RefusalExplanation.None);
-            StoredHistory stored = _store.Read(request.Binding, request.Cut, cancellation);
-            bool pinned = request.ExpectedRevision > 0 || !string.IsNullOrEmpty(request.ExpectedTerminalIdentity);
-            switch (stored.Status)
-            {
-                case StoredHistoryStatus.Found: break;
-                case StoredHistoryStatus.Absent:
-                    return pinned ? ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None) : ReadAnswer(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
-                case StoredHistoryStatus.Corrupt: return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.Corrupt);
-                case StoredHistoryStatus.Incompatible: return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.IncompatibleFormat);
-                case StoredHistoryStatus.Foreign: return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, RefusalExplanation.Foreign);
-                case StoredHistoryStatus.Expired:
-                    return ReadAnswer(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
-                default:
-                    if (cancellation.IsCancellationRequested) return ReadAnswer(ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None);
-                    return ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.Storage, RefusalExplanation.None);
-            }
-            HistoryDecoding decoded = HistoryFormat.Decode(stored.Content, request.Binding);
-            if (decoded.Status != HistoryFrameStatus.Valid) return ReadAnswer(ReadExecutionStatus.Refused, null, ReadUnavailableReason.None, decoded.Status == HistoryFrameStatus.Foreign ? RefusalExplanation.Foreign : decoded.Status == HistoryFrameStatus.Incompatible ? RefusalExplanation.IncompatibleFormat : RefusalExplanation.Corrupt);
-            HistoryRecord record = decoded.Record;
-            bool terminalPinned = !string.IsNullOrEmpty(request.ExpectedTerminalIdentity);
-            if (record.Revision < request.ExpectedRevision || terminalPinned && (record.Terminal == null || !string.Equals(record.Terminal.Identity, request.ExpectedTerminalIdentity)))
-                return ReadAnswer(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
-            return ReadAnswer(ReadExecutionStatus.Found, new ExecutionSnapshot(record.Activation, record.Revision, record.Commands, record.Events, record.Terminal, record.RecordingClosure), ReadUnavailableReason.None, RefusalExplanation.None);
-        }
-
-        // [Constraint] Protocol: under the gate, read the committed record (that read settles an own uncertain
-        //   commit). A frozen activation is answered Existing when its MeaningDigest equals the presented one, else
-        //   Conflict, both with the stored activation; the catalog decides what an existing activation means.
-        //   Absent: commit revision 1 holding only the presented activation, stamped with that revision, expecting no
-        //   record. A commit whose outcome is unestablished, or which returned after the cut lapsed, answers
-        //   Uncertain (PRODUCT invariant 7: a late commit is never reported as success); the retry that reads back
-        //   exactly that frame answers Committed. A grant for another binding answers StaleAuthority; an unreadable
-        //   record answers Unavailable and nothing is written.
-        public ActivationCommitAnswer Freeze(ActivationFreeze freeze, CancellationToken cancellation)
-        {
-            if (freeze == null || freeze.Activation == null || freeze.Activation.Binding == null || freeze.Grant == null) throw new ArgumentNullException(nameof(freeze));
-            ActivationSnapshot presented = freeze.Activation;
-            ExecutionBinding binding = presented.Binding;
-            if (!SameBinding(freeze.Grant.Binding, binding)) return new ActivationCommitAnswer(ActivationCommitStatus.StaleAuthority, null);
-            CutEnd before = End(freeze.Cut, cancellation);
-            if (before != CutEnd.None) return new ActivationCommitAnswer(before == CutEnd.Expired ? ActivationCommitStatus.Expired : ActivationCommitStatus.Cancelled, null);
-            if (!_gate.Enter(binding, freeze.Cut, cancellation))
-                return new ActivationCommitAnswer(End(freeze.Cut, cancellation) == CutEnd.Withdrawn ? ActivationCommitStatus.Cancelled : ActivationCommitStatus.Expired, null);
-            try
-            {
-                UnsettledCommit unsettled = _unsettled.Take(binding);
-                StoredHistory stored = _store.Read(binding, freeze.Cut, cancellation);
-                if (stored.Status == StoredHistoryStatus.Found) return FrozenAnswer(stored.Content, binding, presented, unsettled, freeze.Cut, cancellation);
-                if (stored.Status != StoredHistoryStatus.Absent) return new ActivationCommitAnswer(StorageStatus(stored.Status, freeze.Cut, cancellation), null);
-                ActivationSnapshot stamped = new ActivationSnapshot(binding, presented.InvocationId, presented.ExternalReferences, presented.Settings, presented.Policy, presented.Deadline, presented.Activated, 1, presented.MeaningDigest, presented.LiveEpoch);
-                HistoryRecord record = new HistoryRecord(binding, 1, stamped, ImmutableArray.Create<CommandFact>(), 0, ImmutableArray.Create<LifecycleFact>(), null, null);
-                byte[] content = HistoryFormat.Encode(record);
-                if (content.Length > HistoryFormat.MaxRecordBytes) return new ActivationCommitAnswer(ActivationCommitStatus.Unavailable, null);
-                HistoryCommit commit = Replace(freeze.Grant, binding, 0, content, freeze.Cut, cancellation);
-                switch (commit.Status)
-                {
-                    case HistoryCommitStatus.Committed:
-                        if (End(freeze.Cut, cancellation) == CutEnd.Expired)
-                        {
-                            _unsettled.Remember(binding, new UnsettledCommit(1, HistoryFormat.Digest(content)));
-                            return new ActivationCommitAnswer(ActivationCommitStatus.Uncertain, null);
-                        }
-                        return new ActivationCommitAnswer(ActivationCommitStatus.Committed, stamped);
-                    case HistoryCommitStatus.EndedUnestablished:
-                        _unsettled.Remember(binding, new UnsettledCommit(1, HistoryFormat.Digest(content)));
-                        return new ActivationCommitAnswer(ActivationCommitStatus.Uncertain, null);
-                    case HistoryCommitStatus.Conflict:
-                        StoredHistory reread = _store.Read(binding, freeze.Cut, cancellation);
-                        if (reread.Status == StoredHistoryStatus.Found) return FrozenAnswer(reread.Content, binding, presented, null, freeze.Cut, cancellation);
-                        return new ActivationCommitAnswer(StorageStatus(reread.Status, freeze.Cut, cancellation), null);
-                    case HistoryCommitStatus.Stale:
-                    case HistoryCommitStatus.Closed:
-                        return new ActivationCommitAnswer(ActivationCommitStatus.StaleAuthority, null);
-                    case HistoryCommitStatus.Expired:
-                        return new ActivationCommitAnswer(ActivationCommitStatus.Expired, null);
-                    case HistoryCommitStatus.NotSubmitted:
-                        return new ActivationCommitAnswer(cancellation.IsCancellationRequested ? ActivationCommitStatus.Cancelled : ActivationCommitStatus.Unavailable, null);
-                    default:
-                        return new ActivationCommitAnswer(ActivationCommitStatus.Unavailable, null);
-                }
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
-
-        private ActivationCommitAnswer FrozenAnswer(byte[] content, ExecutionBinding binding, ActivationSnapshot presented, UnsettledCommit unsettled, MonotonicCut cut, CancellationToken cancellation)
-        {
-            HistoryDecoding decoded = HistoryFormat.Decode(content, binding);
-            if (decoded.Status != HistoryFrameStatus.Valid || decoded.Record.Activation == null) return new ActivationCommitAnswer(ActivationCommitStatus.Unavailable, null);
-            ActivationSnapshot existing = decoded.Record.Activation;
-            bool same = string.Equals(existing.MeaningDigest, presented.MeaningDigest);
-            // [Constraint] the read-back of exactly this process's unestablished freeze settles it as committed.
-            if (same && unsettled != null && unsettled.Revision == decoded.Revision && string.Equals(unsettled.Digest, HistoryFormat.Digest(content)))
-                return new ActivationCommitAnswer(ActivationCommitStatus.Committed, existing);
-            return new ActivationCommitAnswer(same ? ActivationCommitStatus.Existing : ActivationCommitStatus.Conflict, existing);
-        }
-
-        // [Constraint] the gate's Acting mark spans exactly the store replacement, so a reader answers Changing only
-        //   while that native work can still act.
-        private HistoryCommit Replace(WriterGrant grant, ExecutionBinding binding, long expectedRevision, byte[] content, MonotonicCut cut, CancellationToken cancellation)
-        {
-            _gate.MarkActing(binding, true);
-            try { return _store.Replace(grant, binding, expectedRevision, content, cut, cancellation); }
-            finally { _gate.MarkActing(binding, false); }
-        }
-
-        private ActivationCommitStatus StorageStatus(StoredHistoryStatus status, MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (status == StoredHistoryStatus.Expired) return ActivationCommitStatus.Expired;
-            if (cancellation.IsCancellationRequested && End(cut, cancellation) == CutEnd.Withdrawn) return ActivationCommitStatus.Cancelled;
-            return ActivationCommitStatus.Unavailable;
-        }
 
         private enum Common { Committed, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
-        // [Constraint] Record is the committed record, or null with Failure/Refusal saying why: Absent is
-        //   Refused(Invalid), an unreadable record its typed refusal, storage faults Unavailable.
+        // [Constraint] Record is the committed record at Head, or null with Failure/Refusal saying why: no head or
+        //   head(0) is Refused(Invalid) with Head the published head(0) or null; an unreadable record a typed refusal;
+        //   storage faults Unavailable.
         private sealed class Loaded
         {
+            internal HistoryHead Head;
             internal HistoryRecord Record;
             internal bool SettledOwn;
             internal Common Failure;
@@ -440,58 +399,128 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return false;
         }
 
-        private Loaded Load(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] the writer's load: settle an own unestablished commit against the published head, then use the
+        //   writer's own folded record only when it was made under this exact grant at exactly this head; otherwise
+        //   traverse and fold the committed region and remember it for this grant.
+        private Loaded Load(ExecutionBinding binding, WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
         {
             UnsettledCommit unsettled = _unsettled.Take(binding);
-            StoredHistory stored = _store.Read(binding, cut, cancellation);
+            Loaded loaded = ReadHead(binding, cut, cancellation);
+            if (loaded.Head == null) { _heads.Forget(binding); return loaded; }
+            loaded.SettledOwn = unsettled != null && unsettled.Revision == loaded.Head.Revision && string.Equals(unsettled.Digest, loaded.Head.TailDigest);
+            if (loaded.Head.Revision == 0) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Invalid; return loaded; }
+            HistoryRecord known = _heads.Find(binding, grant, loaded.Head);
+            if (known != null) { loaded.Record = known; return loaded; }
+            Traverse(binding, cut, cancellation, loaded);
+            if (loaded.Record != null) _heads.Remember(binding, grant, loaded.Head, loaded.Record);
+            else _heads.Forget(binding);
+            return loaded;
+        }
+
+        // [Constraint] the reader's load: one captured head and the fold of its whole committed region, never memory.
+        private Loaded Durable(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Loaded loaded = ReadHead(binding, cut, cancellation);
+            if (loaded.Head == null) return loaded;
+            if (loaded.Head.Revision == 0) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Invalid; return loaded; }
+            Traverse(binding, cut, cancellation, loaded);
+            return loaded;
+        }
+
+        private Loaded ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            HistoryHeadRead read = _store.ReadHead(binding, cut, cancellation);
             var loaded = new Loaded { Failure = Common.Unavailable, Refusal = RefusalExplanation.None };
-            switch (stored.Status)
+            switch (read.Status)
             {
-                case StoredHistoryStatus.Found:
-                    HistoryDecoding decoded = HistoryFormat.Decode(stored.Content, binding);
-                    if (decoded.Status == HistoryFrameStatus.Valid)
-                    {
-                        loaded.Record = decoded.Record;
-                        loaded.SettledOwn = unsettled != null && unsettled.Revision == decoded.Revision && string.Equals(unsettled.Digest, HistoryFormat.Digest(stored.Content));
-                        return loaded;
-                    }
-                    loaded.Failure = Common.Refused;
-                    loaded.Refusal = decoded.Status == HistoryFrameStatus.Foreign ? RefusalExplanation.Foreign : decoded.Status == HistoryFrameStatus.Incompatible ? RefusalExplanation.IncompatibleFormat : RefusalExplanation.Corrupt;
-                    return loaded;
-                case StoredHistoryStatus.Absent: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Invalid; return loaded;
-                case StoredHistoryStatus.Corrupt: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Corrupt; return loaded;
-                case StoredHistoryStatus.Incompatible: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.IncompatibleFormat; return loaded;
-                case StoredHistoryStatus.Foreign: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Foreign; return loaded;
-                case StoredHistoryStatus.Expired: loaded.Failure = Common.Expired; return loaded;
-                default:
-                    loaded.Failure = cancellation.IsCancellationRequested && End(cut, cancellation) == CutEnd.Withdrawn ? Common.Cancelled : Common.Unavailable;
-                    return loaded;
+                case HistoryHeadStatus.Found: loaded.Head = read.Head; return loaded;
+                case HistoryHeadStatus.Absent: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Invalid; return loaded;
+                case HistoryHeadStatus.Corrupt: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Corrupt; return loaded;
+                case HistoryHeadStatus.Incompatible: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.IncompatibleFormat; return loaded;
+                case HistoryHeadStatus.Foreign: loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Foreign; return loaded;
+                case HistoryHeadStatus.Expired: loaded.Failure = Common.Expired; return loaded;
+                default: loaded.Failure = Withdrawn(cut, cancellation) ? Common.Cancelled : Common.Unavailable; return loaded;
             }
         }
 
-        // [Constraint] one replacement of the whole next record at expected revision next.Revision - 1 with the
-        //   presented grant. A late or unestablished commit is remembered (revision, frame digest) and answered
-        //   Uncertain; a Conflict is Uncertain too and the next gated read decides.
-        private Common Commit(WriterGrant grant, ExecutionBinding binding, HistoryRecord next, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] folds the committed region of loaded.Head page by page; the fold must end exactly at the head's
+        //   revision and tail digest, else Corrupt. On failure Record stays null and Failure says why.
+        private void Traverse(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, Loaded loaded)
         {
-            byte[] content = HistoryFormat.Encode(next);
-            if (content.Length > HistoryFormat.MaxRecordBytes) return Common.Unavailable;
-            HistoryCommit commit = Replace(grant, binding, next.Revision - 1, content, cut, cancellation);
+            HistoryHead head = loaded.Head;
+            HistoryRecord record = null;
+            long revision = 0;
+            string digest = HistoryFormat.GenesisDigest;
+            long offset = 0;
+            while (offset < head.EndOffset)
+            {
+                HistoryChunks page = _store.ReadChunks(binding, head, offset, TraversalPageBytes, cut, cancellation);
+                if (page.Status != HistoryChunksStatus.Found)
+                {
+                    if (page.Status == HistoryChunksStatus.Corrupt) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Corrupt; }
+                    else loaded.Failure = page.Status == HistoryChunksStatus.Expired ? Common.Expired : Withdrawn(cut, cancellation) ? Common.Cancelled : Common.Unavailable;
+                    return;
+                }
+                if (page.NextOffset <= offset) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Corrupt; return; }
+                HistoryFold fold = HistoryFormat.Fold(record, revision, digest, page.Content, binding);
+                if (fold.Status != HistoryFrameStatus.Valid)
+                {
+                    loaded.Failure = Common.Refused;
+                    loaded.Refusal = fold.Status == HistoryFrameStatus.Foreign ? RefusalExplanation.Foreign : fold.Status == HistoryFrameStatus.Incompatible ? RefusalExplanation.IncompatibleFormat : RefusalExplanation.Corrupt;
+                    return;
+                }
+                record = fold.Record;
+                revision = fold.Revision;
+                digest = fold.TailDigest;
+                offset = page.NextOffset;
+            }
+            if (record == null || revision != head.Revision || !string.Equals(digest, head.TailDigest)) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Corrupt; return; }
+            loaded.Record = record;
+        }
+
+        // [Constraint] one logical revision: the delta's size is admitted before anything is encoded, then its chunks
+        //   are committed at the loaded head (none: genesis) with the presented grant. A publication after the cut, or
+        //   one left unestablished, is remembered (revision, tail digest) and answered Uncertain; NotPublished answers
+        //   from the cut and the caller's withdrawal. The writer's memory follows only a known publication and is
+        //   dropped on conflict, damage or unknown publication.
+        private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryRecord next)
+        {
+            long revision = loaded.Record == null ? 1 : loaded.Record.Revision + 1;
+            next = null;
+            if (HistoryFormat.MeasureRevision(binding, delta) > _maxCommitBytes) return Common.Unavailable;
+            HistoryHead expected = loaded.Head;
+            string previous = expected == null ? HistoryFormat.GenesisDigest : expected.TailDigest;
+            byte[] chunks = HistoryFormat.EncodeRevision(binding, revision, delta, previous);
+            next = HistoryRevision.Apply(loaded.Record, binding, revision, delta);
+            HistoryCommit commit;
+            _gate.MarkActing(binding, true);
+            try { commit = _store.Commit(grant, binding, expected, chunks, cut, cancellation); }
+            finally { _gate.MarkActing(binding, false); }
             switch (commit.Status)
             {
                 case HistoryCommitStatus.Committed:
-                    if (End(cut, cancellation) != CutEnd.Expired) return Common.Committed;
-                    _unsettled.Remember(binding, new UnsettledCommit(next.Revision, HistoryFormat.Digest(content)));
+                    _heads.Remember(binding, grant, commit.Head, next);
+                    if (End(cut, cancellation) == CutEnd.None) return Common.Committed;
+                    _unsettled.Remember(binding, new UnsettledCommit(commit.Head.Revision, commit.Head.TailDigest));
                     return Common.Uncertain;
                 case HistoryCommitStatus.EndedUnestablished:
-                    _unsettled.Remember(binding, new UnsettledCommit(next.Revision, HistoryFormat.Digest(content)));
+                    _heads.Forget(binding);
+                    _unsettled.Remember(binding, new UnsettledCommit(revision, HistoryFormat.InspectChunks(chunks, revision, previous).TailDigest));
                     return Common.Uncertain;
-                case HistoryCommitStatus.Conflict: return Common.Uncertain;
+                case HistoryCommitStatus.Conflict:
+                    _heads.Forget(binding);
+                    return Common.Uncertain;
+                case HistoryCommitStatus.Corrupt:
+                    _heads.Forget(binding);
+                    return Common.Unavailable;
                 case HistoryCommitStatus.Stale:
-                case HistoryCommitStatus.Closed: return Common.StaleAuthority;
-                case HistoryCommitStatus.Expired: return Common.Expired;
-                case HistoryCommitStatus.NotSubmitted: return cancellation.IsCancellationRequested ? Common.Cancelled : Common.Unavailable;
-                default: return Common.Unavailable;
+                case HistoryCommitStatus.Closed:
+                    return Common.StaleAuthority;
+                case HistoryCommitStatus.NotPublished:
+                    CutEnd end = End(cut, cancellation);
+                    return end == CutEnd.Expired ? Common.Expired : end == CutEnd.Withdrawn ? Common.Cancelled : Common.Unavailable;
+                default:
+                    return Withdrawn(cut, cancellation) ? Common.Cancelled : Common.Unavailable;
             }
         }
 
@@ -500,6 +529,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private static bool Own(Loaded loaded, long factRevision)
         {
             return loaded.SettledOwn && loaded.Record != null && factRevision == loaded.Record.Revision;
+        }
+
+        private bool Withdrawn(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cancellation.IsCancellationRequested && End(cut, cancellation) == CutEnd.Withdrawn;
         }
 
         private static AdmitStatus Admit(Common c)

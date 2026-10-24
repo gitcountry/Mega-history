@@ -1,5 +1,5 @@
-// ◆ Real-file unit cases for HistoryStore on an owned root: lossless round trip and restart, conditional replacement,
-//   torn and interrupted writes, tail lifetime and the native tail under an oplock stall. Logical time is controlled.
+// ◆ Real-file unit cases for HistoryStore on an owned root: chunked commits published by the head, restart reads,
+//   unpublished and damaged bytes, genesis states, absence pairs, the failed-rename re-read and native stalls.
 using System;
 using System.IO;
 using System.Threading;
@@ -12,12 +12,16 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] the store's files are found by listing the owned root, never by a private name; only the record
-    //   bytes' corruption (truncation, a changed byte) is applied to the one discovered file. The write tail is a
-    //   scripted admission (the real authority join is M1). Fixture watchdogs bound waits; they never stand in for the
-    //   cut, which only the controlled clock moves.
+    // [Constraint] the history folder's file names (log, head, head.tmp) are this unit's private layout, named only
+    //   here, in the unit's own cases, to place damage and crash leftovers; they change with the format. The write
+    //   tail is a scripted admission (the real authority join is M1). Fixture watchdogs bound waits; only the
+    //   controlled clock moves the cut. Commits are bounded by an explicit test value.
+    // [Constraint] restart states that recover automatically: a head temporary file without a head (crash before
+    //   head(0) was published) and head(0) without a log. Refused and preserved, never repaired: a log without a head,
+    //   a log shorter than the published end, and damaged committed chunks.
     public sealed class HistoryStoreUnitTest : IDisposable
     {
+        private const long TestCommitBytes = 1024 * 1024;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
         private readonly OwnedHistoryRoot _root = new OwnedHistoryRoot();
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
@@ -25,230 +29,303 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         public void Dispose() { _root.Dispose(); }
 
-        private HistoryStore NewStore() { return new HistoryStore(_root.Root, _tail, _clock); }
-        private MonotonicCut Cut(double seconds) { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
+        private HistoryStore NewStore(long bound = TestCommitBytes) { return new HistoryStore(_root.Root, _tail, _clock, bound); }
+        private MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
         private ExecutionBinding Binding(string id) { return HistorySpecimen.Binding(_root.Path, id); }
+        private string Folder(ExecutionBinding binding) { return Path.Combine(_root.Path, binding.ExecutionId, "history"); }
+        private string LogPath(ExecutionBinding binding) { return Path.Combine(Folder(binding), "log"); }
+        private string HeadPath(ExecutionBinding binding) { return Path.Combine(Folder(binding), "head"); }
 
-        private HistoryCommitStatus Commit(HistoryStore store, ExecutionBinding binding, HistoryRecord record)
+        private HistoryCommit Commit(HistoryStore store, ExecutionBinding binding, HistoryHead expected, HistoryDelta delta, MonotonicCut? cut = null)
         {
-            return store.Replace(HistorySpecimen.Grant(binding, 3), binding, record.Revision - 1, HistoryFormat.Encode(record), Cut(30), CancellationToken.None).Status;
+            long revision = expected == null ? 1 : expected.Revision + 1;
+            byte[] chunks = HistoryFormat.EncodeRevision(binding, revision, delta, expected == null ? HistoryFormat.GenesisDigest : expected.TailDigest);
+            return store.Commit(HistorySpecimen.Grant(binding, 3), binding, expected, chunks, cut ?? Cut(), CancellationToken.None);
+        }
+
+        private HistoryHead CommitAll(HistoryStore store, ExecutionBinding binding, params HistoryDelta[] deltas)
+        {
+            HistoryHead head = null;
+            foreach (HistoryDelta delta in deltas)
+            {
+                HistoryCommit commit = Commit(store, binding, head, delta);
+                Assert.Equal(HistoryCommitStatus.Committed, commit.Status);
+                head = commit.Head;
+            }
+            return head;
+        }
+
+        private HistoryFold ReadAll(HistoryStore store, ExecutionBinding binding, HistoryHead head)
+        {
+            HistoryRecord record = null;
+            long revision = 0;
+            string digest = HistoryFormat.GenesisDigest;
+            long offset = 0;
+            while (offset < head.EndOffset)
+            {
+                HistoryChunks page = store.ReadChunks(binding, head, offset, 1 << 20, Cut(), CancellationToken.None);
+                if (page.Status != HistoryChunksStatus.Found) return new HistoryFold(HistoryFrameStatus.Corrupt, null, 0, null);
+                HistoryFold fold = HistoryFormat.Fold(record, revision, digest, page.Content, binding);
+                if (fold.Status != HistoryFrameStatus.Valid) return fold;
+                record = fold.Record;
+                revision = fold.Revision;
+                digest = fold.TailDigest;
+                offset = page.NextOffset;
+            }
+            return new HistoryFold(HistoryFrameStatus.Valid, record, revision, digest);
         }
 
         [Fact]
-        public void Replace_ThenRead_ReturnsEveryFieldUnchanged_AfterRestart()
+        public void Commit_ThenRestartRead_FoldsEveryFieldUnchanged()
         {
             ExecutionBinding binding = Binding("exec-round-trip");
-            HistoryRecord first = HistorySpecimen.Full(binding, 1);
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(NewStore(), binding, first));
-            HistoryRecord second = HistorySpecimen.Full(binding, 2);
-            HistoryStore writer = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(writer, binding, second));
-
-            StoredHistory stored = NewStore().Read(binding, Cut(30), CancellationToken.None);
-            Assert.Equal(StoredHistoryStatus.Found, stored.Status);
-            HistoryDecoding decoded = HistoryFormat.Decode(stored.Content, binding);
-            Assert.Equal(2, decoded.Revision);
-            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(second), HistoryFieldView.Of(decoded.Record));
-            // [Constraint] owned cleanup: one record file remains and no admitted tail is still held.
-            _root.OnlyFile();
+            HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.FullDeltas(binding));
+            HistoryStore fresh = NewStore();
+            HistoryHeadRead read = fresh.ReadHead(binding, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryHeadStatus.Found, read.Status);
+            Assert.True(HistoryFormat.SameHead(head, read.Head));
+            HistoryFold fold = ReadAll(fresh, binding, read.Head);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, 7)), HistoryFieldView.Of(fold.Record));
+            Assert.Equal(new[] { "head", "log" }, Array.ConvertAll(Directory.GetFiles(Folder(binding)), Path.GetFileName).OrderBy());
+            Assert.Equal(head.EndOffset, new FileInfo(LogPath(binding)).Length);
             Assert.Equal(0, _tail.Held);
-            Assert.Equal(2, _tail.Disposals);
-            Assert.Same(binding, _tail.LastPresented.Binding);
+            Assert.Equal(7, _tail.Disposals);
         }
 
         [Fact]
-        public void Read_AnswersAbsent_WhenNothingWasCommitted()
+        public void ReadChunks_ReturnsWholeRevisionsOnly_AndResumesAtNextOffset()
         {
-            Assert.Equal(StoredHistoryStatus.Absent, NewStore().Read(Binding("exec-none"), Cut(30), CancellationToken.None).Status);
-            Assert.Empty(_root.Files());
+            ExecutionBinding binding = Binding("exec-pages");
+            HistoryStore store = NewStore();
+            HistoryHead first = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            HistoryHead head = Commit(store, binding, first, HistorySpecimen.FactDelta("f2", 2)).Head;
+            head = Commit(store, binding, head, HistorySpecimen.FactDelta("f3", 3)).Head;
+            HistoryChunks page = store.ReadChunks(binding, head, 0, first.EndOffset, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryChunksStatus.Found, page.Status);
+            Assert.Equal(first.EndOffset, page.Content.Length);
+            Assert.Equal(first.EndOffset, page.NextOffset);
+            HistoryChunks rest = store.ReadChunks(binding, head, page.NextOffset, 1 << 20, Cut(), CancellationToken.None);
+            Assert.Equal(head.EndOffset, rest.NextOffset);
+            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, page.Content, binding).Status);
         }
 
         [Fact]
-        public void Replace_AnswersConflict_AndKeepsRecord_WhenExpectedRevisionIsNotCurrent()
+        public void Commit_AnswersConflict_AndChangesNothing_WhenExpectedIsNotThePublishedHead()
         {
             ExecutionBinding binding = Binding("exec-conflict");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "first")));
-            byte[] before = File.ReadAllBytes(_root.OnlyFile());
-            Assert.Equal(HistoryCommitStatus.Conflict, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "again")));
-            Assert.Equal(HistoryCommitStatus.Conflict, store.Replace(HistorySpecimen.Grant(binding, 3), binding, 2, HistoryFormat.Encode(HistorySpecimen.Plain(binding, 3, "ahead")), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(before, File.ReadAllBytes(_root.OnlyFile()));
-            Assert.Equal(0, _tail.Held);
+            HistoryHead head = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            byte[] published = File.ReadAllBytes(HeadPath(binding));
+            Assert.Equal(HistoryCommitStatus.Conflict, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "n")).Status);
+            Assert.Equal(HistoryCommitStatus.Conflict, Commit(store, binding, new HistoryHead(head.Revision, head.EndOffset, new string('e', 64)), HistorySpecimen.FactDelta("f", 2)).Status);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+            Assert.Equal(published, File.ReadAllBytes(HeadPath(binding)));
         }
 
         [Fact]
-        public void Replace_SubmitsNothing_WhenContentIsNotTheNextRevisionOfTheBinding()
+        public void Commit_SubmitsNothing_ForInadmissibleRequests_AndRefusesOversizeBeforeAdmission()
         {
             ExecutionBinding binding = Binding("exec-shape");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Replace(HistorySpecimen.Grant(binding, 3), binding, 0, HistoryFormat.Encode(HistorySpecimen.Plain(binding, 2, "skip")), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Replace(HistorySpecimen.Grant(binding, 3), binding, 0, HistoryFormat.Encode(HistorySpecimen.Plain(Binding("exec-other"), 1, "x")), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Replace(HistorySpecimen.Grant(Binding("exec-other"), 3), binding, 0, HistoryFormat.Encode(HistorySpecimen.Plain(binding, 1, "x")), Cut(30), CancellationToken.None).Status);
+            byte[] misChained = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), new string('a', 64));
+            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(binding, 3), binding, null, misChained, Cut(), CancellationToken.None).Status);
+            byte[] good = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
+            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(Binding("exec-other"), 3), binding, null, good, Cut(), CancellationToken.None).Status);
+            ExecutionBinding upper = HistorySpecimen.Binding(_root.Path, "Exec-Upper");
+            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(upper, 3), upper, null, good, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryHeadStatus.Foreign, store.ReadHead(upper, Cut(), CancellationToken.None).Status);
+            HistoryStore tight = NewStore(512);
+            Assert.Equal(HistoryCommitStatus.Oversize, Commit(tight, binding, null, HistorySpecimen.FactDelta(new string('x', 2000), 1)).Status);
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());
         }
 
+        // [Constraint] bytes past the published end are not history: reads ignore and keep them; only the next admitted
+        //   commit retires them before appending.
         [Fact]
-        public void Read_AnswersForeign_WhenBindingIsOutsideRootOrAnotherActivation()
+        public void UnpublishedBytesPastTheHead_AreIgnoredByReads_AndRetiredOnlyByTheNextCommit()
         {
-            ExecutionBinding binding = Binding("exec-foreign");
+            ExecutionBinding binding = Binding("exec-unpublished");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "m")));
-            Assert.Equal(StoredHistoryStatus.Foreign, store.Read(new ExecutionBinding(binding.Root, binding.ExecutionId, "act-other"), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(StoredHistoryStatus.Foreign, store.Read(new ExecutionBinding(new StorageRoot(_root.Path + "-elsewhere"), binding.ExecutionId, binding.ActivationId), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(StoredHistoryStatus.Foreign, store.Read(new ExecutionBinding(binding.Root, "..", binding.ActivationId), Cut(30), CancellationToken.None).Status);
-            Assert.Equal(StoredHistoryStatus.Found, store.Read(binding, Cut(30), CancellationToken.None).Status);
+            HistoryHead head = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            using (var log = new FileStream(LogPath(binding), FileMode.Append)) log.Write(new byte[100], 0, 100);
+            Assert.True(HistoryFormat.SameHead(head, store.ReadHead(binding, Cut(), CancellationToken.None).Head));
+            Assert.Equal(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, head).Status);
+            Assert.Equal(head.EndOffset + 100, new FileInfo(LogPath(binding)).Length);
+            HistoryCommit next = Commit(store, binding, head, HistorySpecimen.FactDelta("f", 2));
+            Assert.Equal(HistoryCommitStatus.Committed, next.Status);
+            Assert.Equal(next.Head.EndOffset, new FileInfo(LogPath(binding)).Length);
+            Assert.Equal(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, next.Head).Status);
         }
 
-        // [Constraint] torn frame: the discovered record is cut short or a byte changes. The store reports Corrupt and
-        //   never repairs or overwrites it, even for a replacement that expects the last good revision.
+        // [Constraint] a damaged committed final chunk is Corrupt for readers, never truncated or rewritten; a log
+        //   shorter than the published end is refused by the commit with nothing changed, never extended.
         [Fact]
-        public void Read_AnswersCorrupt_AndReplaceNeverRepairs_WhenRecordIsTorn()
+        public void DamagedOrLostCommittedBytes_AreCorrupt_AndNeverRepaired()
         {
-            ExecutionBinding binding = Binding("exec-torn");
+            ExecutionBinding binding = Binding("exec-damage");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Full(binding, 1)));
-            string record = _root.OnlyFile();
-            byte[] good = File.ReadAllBytes(record);
-            byte[] torn = new byte[good.Length / 2];
-            Array.Copy(good, torn, torn.Length);
-            File.WriteAllBytes(record, torn);
-            Assert.Equal(StoredHistoryStatus.Corrupt, store.Read(binding, Cut(30), CancellationToken.None).Status);
-            Assert.Equal(HistoryCommitStatus.Conflict, Commit(store, binding, HistorySpecimen.Full(binding, 2)));
-            Assert.Equal(torn, File.ReadAllBytes(record));
-            byte[] flipped = (byte[])good.Clone();
-            flipped[flipped.Length - 3] ^= 0x01;
-            File.WriteAllBytes(record, flipped);
-            Assert.Equal(StoredHistoryStatus.Corrupt, NewStore().Read(binding, Cut(30), CancellationToken.None).Status);
-            Assert.Equal(record, _root.OnlyFile());
-        }
+            HistoryHead head = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"), HistorySpecimen.FactDelta("f2", 2));
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            log[log.Length - 5] ^= 0x10;
+            File.WriteAllBytes(LogPath(binding), log);
+            Assert.NotEqual(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, head).Status);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
 
-        // [Constraint] interrupted write: a reader in another handle holds the record without sharing Delete, so the
-        //   rename over it is refused after the new frame was written and flushed. The old revision stays readable and
-        //   the store leaves no file of its own behind.
-        [Fact]
-        public void Replace_KeepsOldRevisionAndNoLeftover_WhenRenameIsRefused()
-        {
-            ExecutionBinding binding = Binding("exec-interrupted");
-            HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "old")));
-            string record = _root.OnlyFile();
-            HistoryCommitStatus status;
-            using (new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                status = Commit(store, binding, HistorySpecimen.Plain(binding, 2, "new"));
-            }
-            Assert.Equal(HistoryCommitStatus.Unavailable, status);
+            byte[] shorter = new byte[log.Length - 10];
+            Array.Copy(log, shorter, shorter.Length);
+            File.WriteAllBytes(LogPath(binding), shorter);
+            Assert.Equal(HistoryChunksStatus.Corrupt, store.ReadChunks(binding, head, 0, 1 << 20, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.Corrupt, Commit(store, binding, head, HistorySpecimen.FactDelta("f3", 3)).Status);
+            Assert.Equal(shorter, File.ReadAllBytes(LogPath(binding)));
             Assert.Equal(0, _tail.Held);
-            StoredHistory stored = NewStore().Read(binding, Cut(30), CancellationToken.None);
-            Assert.Equal(StoredHistoryStatus.Found, stored.Status);
-            Assert.Equal("old", HistoryFormat.Decode(stored.Content, binding).Record.Activation.MeaningDigest);
-            Assert.Equal(record, _root.OnlyFile());
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Plain(binding, 2, "new")));
         }
 
-        // [Constraint] the frame bound is inclusive on both paths: a record of exactly the bound is written and read
-        //   whole; a larger frame is refused before admission, and a larger record file is reported Oversize unread.
+        // [Constraint] genesis: a head temporary file left before head(0) was published is not history (Absent, and the
+        //   next commit starts over); head(0) without a log is Absent to readers and committed on; a log without a head
+        //   is Corrupt, refused and kept.
         [Fact]
-        public void ReplaceAndRead_AcceptFrameAtBound_AndRefuseOversizeExplicitly()
+        public void GenesisCrashStates_RecoverOrAreRefused_NeverBecomingAnOlderExecution()
         {
-            ExecutionBinding binding = Binding("exec-bound");
             HistoryStore store = NewStore();
-            byte[] over = HistoryFormat.Encode(HistorySpecimen.OfFrameSize(binding, 1, HistoryFormat.MaxRecordBytes + 2));
-            Assert.Equal(HistoryCommitStatus.Oversize, store.Replace(HistorySpecimen.Grant(binding, 3), binding, 0, over, Cut(30), CancellationToken.None).Status);
-            Assert.Equal(0, _tail.Begun);
-            Assert.Empty(_root.Files());
+            ExecutionBinding temporaryOnly = Binding("exec-temp-only");
+            Directory.CreateDirectory(Folder(temporaryOnly));
+            File.WriteAllBytes(Path.Combine(Folder(temporaryOnly), "head.tmp"), new byte[] { 1, 2, 3 });
+            Assert.Equal(HistoryHeadStatus.Absent, store.ReadHead(temporaryOnly, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, temporaryOnly, null, HistorySpecimen.ActivationDelta(temporaryOnly, "m")).Status);
 
-            HistoryRecord largest = HistorySpecimen.OfFrameSize(binding, 1, HistoryFormat.MaxRecordBytes);
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, largest));
-            StoredHistory stored = NewStore().Read(binding, Cut(30), CancellationToken.None);
-            Assert.Equal(StoredHistoryStatus.Found, stored.Status);
-            Assert.Equal(HistoryFormat.MaxRecordBytes, stored.Content.Length);
+            ExecutionBinding genesisOnly = Binding("exec-genesis-only");
+            Directory.CreateDirectory(Folder(genesisOnly));
+            var genesis = new HistoryHead(0, 0, HistoryFormat.GenesisDigest);
+            File.WriteAllBytes(HeadPath(genesisOnly), HistoryFormat.EncodeHead(genesisOnly, genesis));
+            HistoryHeadRead zero = store.ReadHead(genesisOnly, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryHeadStatus.Found, zero.Status);
+            Assert.Equal(0, zero.Head.Revision);
+            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, genesisOnly, zero.Head, HistorySpecimen.ActivationDelta(genesisOnly, "m")).Status);
 
-            string record = _root.OnlyFile();
-            using (var file = new FileStream(record, FileMode.Open, FileAccess.Write)) { file.SetLength(HistoryFormat.MaxRecordBytes + 1L); }
-            Assert.Equal(StoredHistoryStatus.Oversize, NewStore().Read(binding, Cut(30), CancellationToken.None).Status);
-            Assert.Equal(HistoryCommitStatus.Conflict, Commit(store, binding, HistorySpecimen.Plain(binding, 2, "m")));
-            Assert.Equal(HistoryFormat.MaxRecordBytes + 1L, new FileInfo(record).Length);
+            ExecutionBinding logOnly = Binding("exec-log-only");
+            Directory.CreateDirectory(Folder(logOnly));
+            HistoryHead orphan;
+            byte[] committed = HistorySpecimen.Chain(logOnly, new[] { HistorySpecimen.ActivationDelta(logOnly, "m") }, out orphan);
+            File.WriteAllBytes(LogPath(logOnly), committed);
+            Assert.Equal(HistoryHeadStatus.Corrupt, store.ReadHead(logOnly, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.Corrupt, Commit(store, logOnly, null, HistorySpecimen.ActivationDelta(logOnly, "n")).Status);
+            Assert.Equal(committed, File.ReadAllBytes(LogPath(logOnly)));
+            Assert.False(File.Exists(HeadPath(logOnly)));
         }
 
+        // [Constraint] absence pair: an execution never written under a reachable root is Absent; under a root that is
+        //   missing the answer is Unavailable, and a commit never creates that root.
         [Fact]
-        public void Replace_WritesNothing_WhenTailIsStaleOrClosed()
+        public void ReadHead_AnswersAbsentUnderReachableRoot_AndUnavailableUnderMissingRoot()
         {
-            ExecutionBinding binding = Binding("exec-refused");
-            HistoryStore store = NewStore();
-            _tail.Answer = BeginTailStatus.Stale;
-            Assert.Equal(HistoryCommitStatus.Stale, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "m")));
-            _tail.Answer = BeginTailStatus.Closed;
-            Assert.Equal(HistoryCommitStatus.Closed, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "m")));
-            Assert.Equal(2, _tail.Begun);
-            Assert.Empty(_root.Files());
+            Assert.Equal(HistoryHeadStatus.Absent, NewStore().ReadHead(Binding("exec-never"), Cut(), CancellationToken.None).Status);
+            string missing = Path.Combine(_root.Path, "no-such-root");
+            var root = new StorageRoot(missing);
+            var store = new HistoryStore(root, _tail, _clock, TestCommitBytes);
+            var binding = new ExecutionBinding(root, "exec-1", "act-exec-1");
+            Assert.Equal(HistoryHeadStatus.Unavailable, store.ReadHead(binding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.Unavailable, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "m")).Status);
+            Assert.False(Directory.Exists(missing));
         }
 
         [Fact]
-        public void Replace_AnswersExpiredBeforeAnyNativeWork_WhenCutAlreadyLapsed()
+        public void Commit_PublishesNothing_AndBeginsNoTail_WhenCutAlreadyLapsed()
         {
             ExecutionBinding binding = Binding("exec-lapsed");
             MonotonicCut cut = Cut(1);
             _clock.Advance(TimeSpan.FromSeconds(2));
-            Assert.Equal(HistoryCommitStatus.Expired, NewStore().Replace(HistorySpecimen.Grant(binding, 3), binding, 0, HistoryFormat.Encode(HistorySpecimen.Plain(binding, 1, "m")), cut, CancellationToken.None).Status);
-            Assert.Equal(StoredHistoryStatus.Expired, NewStore().Read(binding, cut, CancellationToken.None).Status);
+            Assert.Equal(HistoryCommitStatus.NotPublished, Commit(NewStore(), binding, null, HistorySpecimen.ActivationDelta(binding, "m"), cut).Status);
+            Assert.Equal(HistoryHeadStatus.Expired, NewStore().ReadHead(binding, cut, CancellationToken.None).Status);
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] A32: the read is held inside its native open by an unacknowledged oplock break while the cut
-        //   lapses; it returns only after the break ends, answering Expired, and another execution's store work
-        //   progresses meanwhile on the same store instance.
+        // [Constraint] a refused rename is decided by re-reading the published head: still the prior head, so
+        //   NotPublished, with the head unchanged; the unpublished chunks are retired by the next commit.
         [Fact]
-        public void Read_ReturnsOnlyAfterStalledOpenReturns_AnsweringExpired_WhileOtherExecutionProgresses()
+        public void FailedRename_IsDecidedByReReadingTheHead_NotByTemporaryFiles()
+        {
+            ExecutionBinding binding = Binding("exec-rename");
+            HistoryStore store = NewStore();
+            HistoryHead head = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            byte[] published = File.ReadAllBytes(HeadPath(binding));
+            HistoryCommit refused;
+            using (new FileStream(HeadPath(binding), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                refused = Commit(store, binding, head, HistorySpecimen.FactDelta("f", 2));
+            }
+            Assert.Equal(HistoryCommitStatus.NotPublished, refused.Status);
+            Assert.Equal(published, File.ReadAllBytes(HeadPath(binding)));
+            Assert.True(new FileInfo(LogPath(binding)).Length > head.EndOffset);
+            Assert.True(HistoryFormat.SameHead(head, store.ReadHead(binding, Cut(), CancellationToken.None).Head));
+            HistoryCommit retry = Commit(store, binding, head, HistorySpecimen.FactDelta("f", 2));
+            Assert.Equal(HistoryCommitStatus.Committed, retry.Status);
+            Assert.Equal(retry.Head.EndOffset, new FileInfo(LogPath(binding)).Length);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        // [Constraint] A32: a read held in its native open by an unacknowledged oplock break returns only after the
+        //   break ends, answering Expired, while another execution progresses on the same store.
+        [Fact]
+        public void ReadHead_ReturnsOnlyAfterStalledOpenReturns_AnsweringExpired_WhileOtherExecutionProgresses()
         {
             ExecutionBinding stalled = Binding("exec-stalled");
             ExecutionBinding other = Binding("exec-progress");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, stalled, HistorySpecimen.Plain(stalled, 1, "m")));
-            using (HistoryFileOplock oplock = HistoryFileOplock.Hold(_root.OnlyFile()))
+            CommitAll(store, stalled, HistorySpecimen.ActivationDelta(stalled, "m"));
+            using (HistoryFileOplock oplock = HistoryFileOplock.Hold(HeadPath(stalled)))
             {
                 MonotonicCut cut = Cut(5);
-                Task<StoredHistory> read = Task.Run(() => store.Read(stalled, cut, CancellationToken.None));
+                Task<HistoryHeadRead> read = Task.Run(() => store.ReadHead(stalled, cut, CancellationToken.None));
                 Assert.True(oplock.BreakStarted(Watchdog), "the store's open never reached the held file");
                 _clock.Advance(TimeSpan.FromSeconds(10));
-                Assert.Equal(HistoryCommitStatus.Committed, Commit(store, other, HistorySpecimen.Plain(other, 1, "o")));
-                Assert.Equal(StoredHistoryStatus.Found, store.Read(other, Cut(5), CancellationToken.None).Status);
+                CommitAll(store, other, HistorySpecimen.ActivationDelta(other, "o"));
+                Assert.Equal(HistoryHeadStatus.Found, store.ReadHead(other, Cut(), CancellationToken.None).Status);
                 Assert.False(read.IsCompleted, "the stalled read returned before its native open did");
                 oplock.Release();
                 Assert.True(read.Wait(Watchdog), "the read did not return after the break ended");
-                Assert.Equal(StoredHistoryStatus.Expired, read.Result.Status);
+                Assert.Equal(HistoryHeadStatus.Expired, read.Result.Status);
             }
-            Assert.Equal(StoredHistoryStatus.Found, store.Read(stalled, Cut(5), CancellationToken.None).Status);
         }
 
-        // [Constraint] the admitted tail is held for the whole stalled native operation and given back only after it
-        //   returned; a replacement that completes after the cut lapsed is still reported Committed, its truth.
+        // [Constraint] the admitted tail is held through a stalled native call; then the lapsed cut stops the
+        //   commit before any further native submission: NotPublished, head unchanged, tail given back.
         [Fact]
-        public void Replace_HoldsTailUntilStalledNativeWorkReturns_ThenAnswersCommitted()
+        public void Commit_HoldsTailThroughStalledNativeCall_ThenStopsUnpublishedAtTheLapsedCut()
         {
-            ExecutionBinding binding = Binding("exec-stalled-write");
+            ExecutionBinding binding = Binding("exec-stalled-commit");
             HistoryStore store = NewStore();
-            Assert.Equal(HistoryCommitStatus.Committed, Commit(store, binding, HistorySpecimen.Plain(binding, 1, "old")));
-            Task<HistoryCommit> replace;
-            using (HistoryFileOplock oplock = HistoryFileOplock.Hold(_root.OnlyFile()))
+            HistoryHead head = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
+            long logLength = new FileInfo(LogPath(binding)).Length;
+            Task<HistoryCommit> commit;
+            using (HistoryFileOplock oplock = HistoryFileOplock.Hold(HeadPath(binding)))
             {
                 MonotonicCut cut = Cut(5);
-                byte[] content = HistoryFormat.Encode(HistorySpecimen.Plain(binding, 2, "new"));
-                replace = Task.Run(() => store.Replace(HistorySpecimen.Grant(binding, 3), binding, 1, content, cut, CancellationToken.None));
+                commit = Task.Run(() => Commit(store, binding, head, HistorySpecimen.FactDelta("f", 2), cut));
                 Assert.True(oplock.BreakStarted(Watchdog), "the store's open never reached the held file");
                 _clock.Advance(TimeSpan.FromSeconds(10));
                 Assert.Equal(1, _tail.Held);
-                Assert.False(replace.IsCompleted, "the stalled replacement returned before its native work did");
+                Assert.False(commit.IsCompleted);
                 oplock.Release();
-                Assert.True(replace.Wait(Watchdog), "the replacement did not return after the break ended");
+                Assert.True(commit.Wait(Watchdog));
             }
-            Assert.Equal(HistoryCommitStatus.Committed, replace.Result.Status);
+            Assert.Equal(HistoryCommitStatus.NotPublished, commit.Result.Status);
             Assert.Equal(0, _tail.Held);
-            StoredHistory stored = store.Read(binding, Cut(5), CancellationToken.None);
-            Assert.Equal("new", HistoryFormat.Decode(stored.Content, binding).Record.Activation.MeaningDigest);
-            _root.OnlyFile();
+            Assert.True(HistoryFormat.SameHead(head, store.ReadHead(binding, Cut(), CancellationToken.None).Head));
+            Assert.Equal(logLength, new FileInfo(LogPath(binding)).Length);
+        }
+    }
+
+    internal static class OrderedNames
+    {
+        internal static string[] OrderBy(this string[] names)
+        {
+            string[] sorted = (string[])names.Clone();
+            Array.Sort(sorted, StringComparer.Ordinal);
+            return sorted;
         }
     }
 }

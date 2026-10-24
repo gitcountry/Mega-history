@@ -68,45 +68,55 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             var events = ImmutableArray.Create(
                 Fact("fact-none", OwnClosureScope.None, null, null, 9001, null),
                 Fact("fact-session", OwnClosureScope.Session, new ObservedSession("session-1", 3), Time(9), 9002, new ParticipantIdentity(-9003, new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromMinutes(-150)).AddTicks(9004), "BrowserMember")),
-                Fact("fact-execution", OwnClosureScope.Execution, null, Time(10), long.MaxValue - 12, null),
-                null);
+                Fact("fact-execution", OwnClosureScope.Execution, null, Time(10), long.MaxValue - 12, null));
             var terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Interrupted, long.MaxValue - 13, long.MaxValue - 14, Time(11), new TerminalBasis(BasisKind.Lifecycle, "fact-session"));
-            return new HistoryRecord(binding, revision, activation, ImmutableArray.Create(full, sparse, null), long.MaxValue - 15, events, terminal, new CommandRecordingClosure(long.MaxValue - 16, Time(12)));
+            return new HistoryRecord(binding, revision, activation, ImmutableArray.Create(full, sparse), long.MaxValue - 15, events, terminal, new CommandRecordingClosure(long.MaxValue - 16, Time(12)));
         }
 
         // [Constraint] nulls and missing arrays wherever the shapes allow them.
-        internal static HistoryRecord Sparse(ExecutionBinding binding, long revision)
+        // [Constraint] the deltas that build Full(binding, 7) revision by revision: the activation, each command, each
+        //   lifecycle fact (the last with the terminal), then the closure.
+        internal static HistoryDelta[] FullDeltas(ExecutionBinding binding)
         {
-            return new HistoryRecord(binding, revision, null, default(ImmutableArray<CommandFact>), 0, ImmutableArray<LifecycleFact>.Empty, null, null);
-        }
-
-        // [Constraint] a minimal valid record of the given revision holding a plain activation.
-        internal static HistoryRecord Plain(ExecutionBinding binding, long revision, string meaningDigest)
-        {
-            return new HistoryRecord(binding, revision, Activation(binding, meaningDigest, 7), ImmutableArray<CommandFact>.Empty, 0, ImmutableArray<LifecycleFact>.Empty, null, null);
-        }
-
-        // [Constraint] a valid record whose encoded frame is exactly frameBytes long, sized by measuring the codec's
-        //   output: each added code unit of the invocation id adds two bytes, and a present or absent deadline fixes
-        //   the parity. It claims nothing about the layout beyond that measured growth.
-        internal static HistoryRecord OfFrameSize(ExecutionBinding binding, long revision, int frameBytes)
-        {
-            foreach (bool deadline in new[] { true, false })
+            HistoryRecord full = Full(binding, 7);
+            return new[]
             {
-                int baseline = HistoryFormat.Encode(Sized(binding, revision, 0, deadline)).Length;
-                int gap = frameBytes - baseline;
-                if (gap < 0 || gap % 2 != 0) continue;
-                HistoryRecord record = Sized(binding, revision, gap / 2, deadline);
-                if (HistoryFormat.Encode(record).Length == frameBytes) return record;
-            }
-            throw new InvalidOperationException("no specimen of exactly " + frameBytes + " frame bytes");
+                new HistoryDelta(full.Activation, null, 0, null, null, null),
+                new HistoryDelta(null, full.Commands[0], full.CommandHighWater, null, null, null),
+                new HistoryDelta(null, full.Commands[1], 0, null, null, null),
+                new HistoryDelta(null, null, 0, full.Events[0], null, null),
+                new HistoryDelta(null, null, 0, full.Events[1], null, null),
+                new HistoryDelta(null, null, 0, full.Events[2], full.Terminal, null),
+                new HistoryDelta(null, null, 0, null, null, full.RecordingClosure),
+            };
         }
 
-        private static HistoryRecord Sized(ExecutionBinding binding, long revision, int extraUnits, bool deadline)
+        // [Constraint] the chunk frames of revisions 1..n of the given deltas, chained from genesis, and the head they
+        //   end at.
+        internal static byte[] Chain(ExecutionBinding binding, HistoryDelta[] deltas, out HistoryHead head)
         {
-            ActivationSnapshot plain = Activation(binding, "sized", 7);
-            var activation = new ActivationSnapshot(binding, new string('i', extraUnits), plain.ExternalReferences, plain.Settings, plain.Policy, deadline ? plain.Deadline : null, plain.Activated, revision, plain.MeaningDigest, plain.LiveEpoch);
-            return new HistoryRecord(binding, revision, activation, ImmutableArray<CommandFact>.Empty, 0, ImmutableArray<LifecycleFact>.Empty, null, null);
+            var log = new System.IO.MemoryStream();
+            string previous = HistoryFormat.GenesisDigest;
+            for (int i = 0; i < deltas.Length; i++)
+            {
+                byte[] chunks = HistoryFormat.EncodeRevision(binding, i + 1, deltas[i], previous);
+                previous = HistoryFormat.InspectChunks(chunks, i + 1, previous).TailDigest;
+                log.Write(chunks, 0, chunks.Length);
+            }
+            head = new HistoryHead(deltas.Length, log.Length, previous);
+            return log.ToArray();
+        }
+
+        internal static HistoryDelta ActivationDelta(ExecutionBinding binding, string meaningDigest)
+        {
+            ActivationSnapshot plain = Activation(binding, meaningDigest, 7);
+            return new HistoryDelta(new ActivationSnapshot(binding, plain.InvocationId, plain.ExternalReferences, plain.Settings, plain.Policy, plain.Deadline, plain.Activated, 1, meaningDigest, 7), null, 0, null, null, null);
+        }
+
+        // [Constraint] a lifecycle fact delta whose identity text has the given length, to size a revision exactly.
+        internal static HistoryDelta FactDelta(string identity, long revision)
+        {
+            return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, revision), null, null);
         }
 
         private static LifecycleFact Fact(string identity, OwnClosureScope scope, ObservedSession target, ObservationTime closureBegan, long revision, ParticipantIdentity participant)
