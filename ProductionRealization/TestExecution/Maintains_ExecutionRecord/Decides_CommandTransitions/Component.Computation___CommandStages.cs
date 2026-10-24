@@ -5,7 +5,9 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
     // [Constraint] an established Completed or Uncertain fact answers NoChange before the recording-closed check, so an
-    //   exact retry after closure still finds its fact (ICommandRules, CloseCommandRecording).
+    //   exact retry after closure still finds its fact (ICommandRules, CloseCommandRecording). A repeat attempt on an
+    //   Issued command is Proposed only with reason ConclusiveBeforeEffect or ProvenIdempotent and a recorded
+    //   justification (REQ-021).
     internal sealed class CommandStages : ICommandRules
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
@@ -17,7 +19,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         public CommandDecision Issue(CommandsView commands, CutView cut, CommandReference command, string attemptId, EffectReason reason, string justification, OperationBinding actual)
         {
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(RefusalExplanation.Invalid);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (string.IsNullOrEmpty(attemptId) || !NeedsEffect(fact.Admission.Meaning.Intent)) return Refuse(RefusalExplanation.Invalid);
@@ -25,7 +27,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (fact.Stage == CommandStage.Issued)
             {
                 if (string.Equals(fact.Issuance.AttemptId, attemptId)) return Existing(fact);
-                if (string.IsNullOrEmpty(justification)) return Refuse(RefusalExplanation.Invalid);
+                bool justified = (reason == EffectReason.ConclusiveBeforeEffect || reason == EffectReason.ProvenIdempotent) && !string.IsNullOrEmpty(justification);
+                if (!justified) return Refuse(RefusalExplanation.Invalid);
             }
             EffectIssuance issuance = new EffectIssuance(attemptId, reason, justification, commands.Revision + 1);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
@@ -34,7 +37,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
         {
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(RefusalExplanation.Invalid);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (result == null) return Refuse(RefusalExplanation.Invalid);
@@ -49,14 +52,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind)
         {
             CommandFact fact = Find(commands, command);
-            if (fact == null) return Refuse(RefusalExplanation.Invalid);
+            if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain) return Existing(fact);
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (kind == UncertaintyKind.None || fact.Stage != CommandStage.Issued || !string.Equals(fact.Issuance.AttemptId, attemptId)) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        // [Constraint] owed: sequence, admission identity, cut, bound and retry by meaning are not yet decided.
         private static CommandDecision AdmitFresh(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started) { throw new NotImplementedException(); }
 
         private static CommandFact Find(CommandsView commands, CommandReference command)

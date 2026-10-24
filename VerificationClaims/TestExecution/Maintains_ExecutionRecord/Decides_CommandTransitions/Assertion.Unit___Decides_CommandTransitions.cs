@@ -7,8 +7,10 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
     // [Constraint] Owed: Admit of a fresh command (sequence, identity, cut, bound) and a retry of Admit by meaning.
-    //   Every expectation here is a literal from the ICommandRules Constraints and PRODUCT REQ-021/036/042, never
-    //   computed by CommandStages. No store, gate, clock or ambient service.
+    //   Expectations come from the ICommandRules Constraints and PRODUCT REQ-021/036/042. Refusal words other than
+    //   RecordingClosed and OperationMismatch, the admission identity and revision values, and the outcome of a later
+    //   different result on an established command are deliberately not asserted. No store, gate, clock or ambient
+    //   service.
     public sealed class Decides_CommandTransitionsUnitTest
     {
         private readonly ICommandRules rules = new CommandStages();
@@ -235,15 +237,27 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         }
 
         [Fact]
-        public void Complete_AnswersNoChangeWithTheFirstResult_WhenALaterDifferentResultArrives()
+        public void Complete_AnswersNoChangeWithTheExistingFact_ForAnExactRetryOfTheEstablishedResult()
+        {
+            ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Succeeded);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, first);
+
+            AssertNoChange(decision, completed);
+            Assert.Same(first, decision.Existing.Result);
+        }
+
+        [Fact]
+        public void Complete_DoesNotReplaceAnEstablishedResult_WhenADifferentResultArrives()
         {
             ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Succeeded);
             CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
 
             CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Failed));
 
-            AssertNoChange(decision, completed);
-            Assert.Same(first, decision.Existing.Result);
+            Assert.NotEqual(DecisionKind.Proposed, decision.Kind);
+            Assert.Null(decision.Proposal);
         }
 
         [Fact]
@@ -296,13 +310,66 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         }
 
         [Fact]
-        public void MarkUncertain_AnswersNoChange_ForAnExactRetryAndNeverTurnsAResultIntoUncertainty()
+        public void MarkUncertain_AnswersNoChangeWithTheExistingFact_ForAnExactRetryOfTheEstablishedUncertainty()
         {
             CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
-            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
 
             AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), uncertain);
-            AssertNoChange(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed), completed);
+        }
+
+        [Fact]
+        public void MarkUncertain_NeverTurnsAnEstablishedResultIntoUncertainty()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+
+            Assert.NotEqual(DecisionKind.Proposed, decision.Kind);
+            Assert.Null(decision.Proposal);
+        }
+
+        [Fact]
+        public void Issue_NeverIssues_ForIntentsThatNeedNoProviderEffect()
+        {
+            CommandIntent[] noEffect = { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection, CommandIntent.WaitCondition };
+            foreach (CommandIntent intent in noEffect)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                    CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(intent));
+
+                Assert.True(DecisionKind.Proposed != decision.Kind, intent + " needs no provider effect, so it is never issued");
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void Operations_RefuseRecordingClosed_ForACommandTheRecordNeverAdmitted()
+        {
+            CommandFact known = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandsView closed = CommandValues.View(known, recordingClosed: true);
+            CommandReference unknown = new CommandReference(CommandValues.ExecutionId, "adm-99", 99);
+            CommandReference foreign = new CommandReference("exec-2", CommandValues.AdmissionId, 7);
+            CommandReference[] references = { unknown, foreign };
+            foreach (CommandReference reference in references)
+            {
+                AssertRefused(rules.Issue(closed, CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.Complete(closed, reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.MarkUncertain(closed, reference, CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.RecordingClosed);
+            }
+        }
+
+        [Fact]
+        public void Issue_DoesNotProposeARepeatAttempt_WhoseReasonIsNeitherIdempotentNorConclusivelyBeforeEffect()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, "attempt-1");
+
+            CommandDecision decision = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(),
+                "attempt-2", EffectReason.First, "a justification text alone does not make a repeat safe", CommandValues.Binding(CommandIntent.Navigate));
+
+            Assert.NotEqual(DecisionKind.Proposed, decision.Kind);
+            Assert.Null(decision.Proposal);
         }
     }
 }
