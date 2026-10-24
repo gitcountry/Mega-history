@@ -7,18 +7,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Precondition: LifecycleSettings are the activation's frozen, validated settings (SoftFailureMaximum
-    //   0 through 4); an invalid value is not interpreted. A missing (default) Events or Commands array is
-    //   Refused(Invalid).
     internal sealed class TerminalElection : IOutcomeRules
     {
-        // [Constraint] REQ-020/023: a Blocking failure, or a Neutral Failed result, stops at once and elects Failed
-        //   (basis: that command) without using the counter. A ContinuationPermitted Failed or WaitExpired result is
-        //   the next soft failure of one execution-wide cumulative counter, never reset: it continues up to
-        //   SoftFailureMaximum and failure N+1 stops and elects Failed. A Neutral wait expiry, a success and an
-        //   Unobservable result continue uncounted. A terminal already elected is never replaced and the answer is
-        //   Stop, but a newly accepted counted result still counts; a command already Completed in the view is
-        //   counted once, so an exact retry never counts twice. Recording closure refuses a new result.
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)
         {
             if (commands.Commands.IsDefault) return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
@@ -38,12 +28,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return Settled(ContinuationKind.Continue, count);
         }
 
-        // [Constraint] order: a caller-supplied LiveAuthorityEnded is refused; a fact with a recorded Identity is
-        //   NoChange when its content is equal and a Conflict when it differs; a Participant already recorded by
-        //   exact process or a Cleanup equal in effect to the last Cleanup is NoChange. A fact after the terminal
-        //   appends and leaves the winner. Only NormalEnd, Deadline and an established loss (Disconnected,
-        //   StopObserved) of a required boundary elect, and only under a Live grant: a Recovery grant cannot record
-        //   a NormalEnd or Deadline, and its boundary facts append without election.
         public EndingDecision OnLifecycle(EndingView ending, CommandOutcomeView commands, LifecycleFact fact, GrantPurpose purpose)
         {
             if (ending.Events.IsDefault || commands.Commands.IsDefault) return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
@@ -60,8 +44,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return Elect(ending, fact, HasSupportedFailure(ending, commands) ? TerminalOutcome.Failed : TerminalOutcome.Interrupted);
         }
 
-        // [Constraint] an existing closure is NoChange; closing needs the terminal (Invalid before it) and proposes the
-        //   closure at the next revision with the supplied observation.
         public EndingDecision OnRecordingClosed(EndingView ending, ObservationTime observed)
         {
             if (ending.RecordingClosure != null) return Unchanged(ending);
@@ -105,10 +87,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return count;
         }
 
-        // [Constraint] REQ-042, NormalEnd: Failed when any line is unfinished (Admitted, Issued or Uncertain: it stays
-        //   Unknown and is never replayed) or a completed command failed (a wait expiry counts unless the wait is
-        //   Neutral); else Interrupted when a required observation was lost (Unobservable), which a Neutral
-        //   standalone wait cannot cause; else Succeeded.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
             bool unobservable = false;
@@ -141,8 +119,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return false;
         }
 
-        // [Constraint] Runner and Encoder observations gain no outcome authority (REQ-019, REQ-047); Unknown and
-        //   Ambiguous observations never establish a loss.
         private static bool IsRequiredBoundary(BoundaryKind boundary)
         {
             return boundary == BoundaryKind.RuntimeHost || boundary == BoundaryKind.Chrome || boundary == BoundaryKind.PageLifecycle;
@@ -153,8 +129,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return observation == BoundaryObservationKind.Disconnected || observation == BoundaryObservationKind.StopObserved;
         }
 
-        // [Constraint] a Participant is recorded once per exact process identity; a Cleanup equal in effect to the last
-        //   recorded Cleanup is not recorded again.
         private static bool IsRecorded(EndingView ending, LifecycleFact fact)
         {
             for (int i = ending.Events.Length - 1; i >= 0; i--)
@@ -176,9 +150,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         private const int EqualContent = 1;
         private const int ChangedContent = 2;
 
-        // [Constraint] a fact whose Identity is already recorded is an existing fact only when every field but the
-        //   writer-stamped Revision is equal; any other difference (kind, observation, time, closure context) is a
-        //   conflict, never an existing fact.
         private static int SameIdentityContent(EndingView ending, LifecycleFact fact)
         {
             for (int i = 0; i < ending.Events.Length; i++)
