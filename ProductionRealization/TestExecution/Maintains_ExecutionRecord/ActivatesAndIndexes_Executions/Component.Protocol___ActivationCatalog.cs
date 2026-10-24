@@ -1,7 +1,9 @@
 // ◆ Decides activation retries and conflicts, freezes through the history committer, indexes the catalog entry, reads
 //   the frozen activation and pages discovery.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 
@@ -13,12 +15,147 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     //   startup; an entry whose history reads definitively Absent has no frozen activation yet: its startup may still
     //   freeze, or never will; readers cannot tell which (ActivationAbsent, unresolved), and only ReadSettlement's
     //   observed exit of the exact original host makes it final.
+    // [Constraint] Activate order: refuse an invalid request (Refused(Invalid): no invocation id, no grant, or a grant
+    //   whose binding is not BindInvocation of the invocation); read the history; a frozen activation answers at once
+    //   (exact retry under its LiveEpoch: Existing; exact under another epoch: Refused(OriginalTenureEnded); otherwise
+    //   Refused(Conflict)) and writes nothing. Otherwise append the entry; only Committed or Existing continues, so an
+    //   entry that cannot be written is never acknowledged. Then freeze with LiveEpoch = the grant's epoch: Committed
+    //   answers Accepted; the committer's Existing goes through the same tenure rule; Uncertain stays Uncertain.
     internal sealed class ActivationCatalog : IExecutionActivation, IInvocationRead
     {
-        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, TimeProvider time) { throw new NotImplementedException(); }
-        public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ExecutionBinding BindInvocation(string invocationId) { throw new NotImplementedException(); }
-        public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        private readonly StorageRoot _root;
+        private readonly IActivationCommit _commit;
+        private readonly IExecutionRead _history;
+        private readonly ICatalogStore _catalog;
+        private readonly TimeProvider _time;
+
+        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, TimeProvider time)
+        {
+            _root = root;
+            _commit = commit;
+            _history = history;
+            _catalog = catalog;
+            _time = time;
+        }
+
+        public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation)
+        {
+            if (request == null || string.IsNullOrEmpty(request.InvocationId) || request.Grant == null) return Refused(null, RefusalExplanation.Invalid);
+            ExecutionBinding binding = ActivationIdentity.Bind(_root, request.InvocationId);
+            if (!SameBinding(request.Grant.Binding, binding)) return Refused(null, RefusalExplanation.Invalid);
+            CutEnd before = End(request.Cut, cancellation);
+            if (before != CutEnd.None) return Answer(before == CutEnd.Expired ? ActivateStatus.Expired : ActivateStatus.Cancelled, null);
+
+            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, "", request.Cut), cancellation);
+            switch (read.Status)
+            {
+                case ReadExecutionStatus.Found:
+                    return Decided(read.Snapshot.Activation, request);
+                case ReadExecutionStatus.Absent:
+                case ReadExecutionStatus.Changing:
+                    break;
+                case ReadExecutionStatus.Refused: return Refused(null, read.Refusal);
+                case ReadExecutionStatus.Expired: return Answer(ActivateStatus.Expired, null);
+                case ReadExecutionStatus.Cancelled: return Answer(ActivateStatus.Cancelled, null);
+                default: return Answer(ActivateStatus.Unavailable, null);
+            }
+
+            CatalogWrite indexed = _catalog.Append(request.Grant, new CatalogItem(binding, request.ExternalReferences), request.Cut, cancellation);
+            switch (indexed.Status)
+            {
+                case CatalogWriteStatus.Committed:
+                case CatalogWriteStatus.Existing:
+                    break;
+                case CatalogWriteStatus.Conflict: return Refused(null, RefusalExplanation.Conflict);
+                case CatalogWriteStatus.EndedUnestablished: return Answer(ActivateStatus.Uncertain, null);
+                case CatalogWriteStatus.Closed: return Answer(ActivateStatus.StaleAuthority, null);
+                case CatalogWriteStatus.Expired: return Answer(ActivateStatus.Expired, null);
+                default: return Answer(cancellation.IsCancellationRequested ? ActivateStatus.Cancelled : ActivateStatus.Unavailable, null);
+            }
+
+            var snapshot = new ActivationSnapshot(binding, request.InvocationId, request.ExternalReferences, request.Settings, request.Policy, request.Deadline, request.Observed, 0, ActivationIdentity.MeaningDigest(request), request.Grant.Epoch);
+            ActivationCommitAnswer frozen = _commit.Freeze(new ActivationFreeze(request.Grant, snapshot, request.Cut), cancellation);
+            switch (frozen.Status)
+            {
+                case ActivationCommitStatus.Committed: return Answer(ActivateStatus.Accepted, frozen.Existing);
+                case ActivationCommitStatus.Existing:
+                case ActivationCommitStatus.Conflict:
+                    return Decided(frozen.Existing, request);
+                case ActivationCommitStatus.Uncertain: return Answer(ActivateStatus.Uncertain, null);
+                case ActivationCommitStatus.StaleAuthority: return Answer(ActivateStatus.StaleAuthority, null);
+                case ActivationCommitStatus.Expired: return Answer(ActivateStatus.Expired, null);
+                case ActivationCommitStatus.Cancelled: return Answer(ActivateStatus.Cancelled, null);
+                default: return Answer(ActivateStatus.Unavailable, null);
+            }
+        }
+
+        public ExecutionBinding BindInvocation(string invocationId) { return ActivationIdentity.Bind(_root, invocationId); }
+
+        // [Constraint] reads only the history (IExecutionRead), never the catalog: a catalog fault cannot hide a frozen
+        //   activation. Changing is re-read until the cut; the frozen section never changes, so the first settled read
+        //   answers.
+        public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation)
+        {
+            if (request == null || request.Binding == null) return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.Invalid);
+            while (true)
+            {
+                CutEnd end = End(request.Cut, cancellation);
+                if (end == CutEnd.Expired) return new ReadActivationResult(ReadActivationStatus.Expired, null, RefusalExplanation.None);
+                if (end == CutEnd.Withdrawn) return new ReadActivationResult(ReadActivationStatus.Cancelled, null, RefusalExplanation.None);
+                ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Binding, 0, "", request.Cut), cancellation);
+                switch (read.Status)
+                {
+                    case ReadExecutionStatus.Changing: continue;
+                    case ReadExecutionStatus.Found:
+                        ActivationSnapshot activation = read.Snapshot.Activation;
+                        if (activation == null) return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.Corrupt);
+                        if (!string.IsNullOrEmpty(request.AssertedDigest) && !string.Equals(request.AssertedDigest, activation.MeaningDigest))
+                            return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.DigestMismatch);
+                        return new ReadActivationResult(ReadActivationStatus.Found, activation, RefusalExplanation.None);
+                    case ReadExecutionStatus.Absent: return new ReadActivationResult(ReadActivationStatus.Absent, null, RefusalExplanation.None);
+                    case ReadExecutionStatus.Refused: return new ReadActivationResult(ReadActivationStatus.Refused, null, read.Refusal);
+                    case ReadExecutionStatus.Expired: return new ReadActivationResult(ReadActivationStatus.Expired, null, RefusalExplanation.None);
+                    case ReadExecutionStatus.Cancelled: return new ReadActivationResult(ReadActivationStatus.Cancelled, null, RefusalExplanation.None);
+                    default: return new ReadActivationResult(ReadActivationStatus.Unavailable, null, RefusalExplanation.None);
+                }
+            }
+        }
+
+        // [Constraint] a request for another root, with non-positive limits, or with a continuation bound to other
+        //   root, selector or limits is Refused before anything is listed.
+        public EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation)
+        {
+            if (request == null || request.Root == null || _root == null || !string.Equals(request.Root.Identity, _root.Identity) || request.MaxItems <= 0 || request.MaxBytes <= 0 || !CatalogPaging.ContinuationMatches(request))
+                return new EnumerateResult(EnumerateStatus.Refused, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+            CutEnd before = End(request.Cut, cancellation);
+            if (before != CutEnd.None)
+                return new EnumerateResult(before == CutEnd.Expired ? EnumerateStatus.Expired : EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+            CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey, request.MaxItems, request.MaxBytes, request.Cut, cancellation);
+            if (read.Status == CatalogListingStatus.Unavailable && cancellation.IsCancellationRequested)
+                return new EnumerateResult(EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+            return CatalogPaging.Page(request, read);
+        }
+
+        private static ActivateResult Decided(ActivationSnapshot existing, ActivateRequest request)
+        {
+            if (existing == null) return Answer(ActivateStatus.Unavailable, null);
+            if (!ActivationIdentity.IsExactRetry(existing, request)) return Refused(existing, RefusalExplanation.Conflict);
+            if (!ActivationIdentity.IsOriginalTenure(existing, request.Grant)) return Refused(existing, RefusalExplanation.OriginalTenureEnded);
+            return Answer(ActivateStatus.Existing, existing);
+        }
+
+        private static ActivateResult Answer(ActivateStatus status, ActivationSnapshot activation) { return new ActivateResult(status, activation, RefusalExplanation.None); }
+        private static ActivateResult Refused(ActivationSnapshot activation, RefusalExplanation refusal) { return new ActivateResult(ActivateStatus.Refused, activation, refusal); }
+
+        private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
+        {
+            if (first == null || second == null || first.Root == null || second.Root == null) return false;
+            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.ActivationId, second.ActivationId);
+        }
     }
 }

@@ -1,15 +1,237 @@
 // ◆ Index entry files; holds a tail across one append operation.
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
+    // [Constraint] one file per accepted binding under the root's catalog folder, named by its key. An append writes
+    //   and flushes a sibling temporary file and renames it into place without replacing, so an entry once present is
+    //   never rewritten: an equal entry is Existing, a different one Conflict. Listing considers only entry names, so a
+    //   crash-left temporary file is neither listed nor damage; it is overwritten by the next append of that key.
+    // [Constraint] Append answers Closed for a refused write tail, Stale or Closed alike: either way this grant may not
+    //   write. A binding unlike the grant's, outside this root or with an unsafe key submits nothing (Unavailable).
     internal sealed class CatalogStore : ICatalogStore
     {
-        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time) { throw new NotImplementedException(); }
-        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public CatalogWrite Append(WriterGrant grant, CatalogItem item, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        private const string EntrySuffix = ".entry";
+        private const int MoveWriteThrough = 0x8;
+        private const int MaxKeyLength = 96;
+
+        private readonly StorageRoot _root;
+        private readonly IExecutionWriteTail _writeTail;
+        private readonly TimeProvider _time;
+
+        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time) { _root = root; _writeTail = writeTail; _time = time; }
+
+        // [Constraint] the first listed entry is read whatever its size within MaxEntryBytes, so every page makes
+        //   progress; later entries stop the page when they would exceed the remaining byte budget. Classified after
+        //   the native work returned: a lapsed cut answers Expired whatever was listed.
+        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) == CutEnd.Expired) return Listing(CatalogListingStatus.Expired);
+            if (End(cut, cancellation) == CutEnd.Withdrawn) return Listing(CatalogListingStatus.Unavailable);
+            string folder = Folder(root);
+            if (folder == null || maxItems <= 0 || maxBytes <= 0) return Listing(CatalogListingStatus.Unavailable);
+            string[] keys;
+            try
+            {
+                if (!Directory.Exists(folder)) return After(cut, cancellation, Listing(CatalogListingStatus.IndexAbsent));
+                string[] files = Directory.GetFiles(folder, "*" + EntrySuffix);
+                var names = new List<string>();
+                foreach (string file in files)
+                {
+                    string name = Path.GetFileName(file);
+                    if (!name.EndsWith(EntrySuffix, StringComparison.Ordinal)) continue;
+                    string key = name.Substring(0, name.Length - EntrySuffix.Length);
+                    if (afterKey != null && string.CompareOrdinal(key, afterKey) <= 0) continue;
+                    names.Add(key);
+                }
+                names.Sort(StringComparer.Ordinal);
+                keys = names.ToArray();
+            }
+            catch (IOException) { return Listing(CatalogListingStatus.Unavailable); }
+            catch (UnauthorizedAccessException) { return Listing(CatalogListingStatus.Unavailable); }
+            var observed = new List<CatalogEntryObservation>();
+            long budget = maxBytes;
+            int index = 0;
+            for (; index < keys.Length && observed.Count < maxItems; index++)
+            {
+                string path = Path.Combine(folder, keys[index] + EntrySuffix);
+                long length;
+                try { length = new FileInfo(path).Length; }
+                catch (IOException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
+                catch (UnauthorizedAccessException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
+                if (length > CatalogEntryFormat.MaxEntryBytes) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Oversize, null)); continue; }
+                if (observed.Count > 0 && length > budget) break;
+                byte[] bytes = ReadEntry(path);
+                observed.Add(bytes == null ? new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null) : new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Read, bytes));
+                budget -= length;
+            }
+            return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Length));
+        }
+
+        public CatalogWrite Append(WriterGrant grant, CatalogItem item, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd before = End(cut, cancellation);
+            if (before == CutEnd.Expired) return new CatalogWrite(CatalogWriteStatus.Expired);
+            if (before == CutEnd.Withdrawn) return new CatalogWrite(CatalogWriteStatus.Unavailable);
+            if (grant == null || item == null || item.Binding == null || !SameBinding(grant.Binding, item.Binding)) return new CatalogWrite(CatalogWriteStatus.Unavailable);
+            string folder = Folder(item.Binding.Root);
+            string key = CatalogEntryFormat.KeyOf(item.Binding);
+            if (folder == null || !PlainSegment(key)) return new CatalogWrite(CatalogWriteStatus.Unavailable);
+            byte[] content = CatalogEntryFormat.Encode(item);
+            if (content.Length > CatalogEntryFormat.MaxEntryBytes) return new CatalogWrite(CatalogWriteStatus.Unavailable);
+            IWriteTail tail;
+            if (_writeTail.BeginTail(new BeginTailRequest(grant), out tail) != BeginTailStatus.Admitted) return new CatalogWrite(CatalogWriteStatus.Closed);
+            try
+            {
+                return new CatalogWrite(AppendFile(folder, key, content));
+            }
+            finally
+            {
+                // [Constraint] AppendFile returns only after its native calls returned.
+                tail.Dispose();
+            }
+        }
+
+        private static CatalogWriteStatus AppendFile(string folder, string key, byte[] content)
+        {
+            string path = Path.Combine(folder, key + EntrySuffix);
+            try { Directory.CreateDirectory(folder); }
+            catch (IOException) { return CatalogWriteStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { return CatalogWriteStatus.Unavailable; }
+            CatalogWriteStatus present = Compare(path, content);
+            if (present != CatalogWriteStatus.Committed) return present;
+            string temporary = path + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(content, 0, content.Length);
+                    stream.Flush(true);
+                }
+            }
+            catch (IOException) { TryDelete(temporary); return CatalogWriteStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { TryDelete(temporary); return CatalogWriteStatus.Unavailable; }
+            if (MoveFileExW(temporary, path, MoveWriteThrough)) return CatalogWriteStatus.Committed;
+            if (File.Exists(temporary))
+            {
+                TryDelete(temporary);
+                // [Constraint] a rename refused because an entry appeared meanwhile is judged by that entry.
+                CatalogWriteStatus raced = Compare(path, content);
+                return raced == CatalogWriteStatus.Committed ? CatalogWriteStatus.Unavailable : raced;
+            }
+            return CatalogWriteStatus.EndedUnestablished;
+        }
+
+        // [Constraint] Committed here means no entry is present yet; Existing equal bytes; Conflict different bytes.
+        private static CatalogWriteStatus Compare(string path, byte[] content)
+        {
+            if (!File.Exists(path)) return CatalogWriteStatus.Committed;
+            byte[] existing = ReadEntry(path);
+            if (existing == null) return CatalogWriteStatus.Unavailable;
+            if (existing.Length != content.Length) return CatalogWriteStatus.Conflict;
+            for (int i = 0; i < existing.Length; i++) if (existing[i] != content[i]) return CatalogWriteStatus.Conflict;
+            return CatalogWriteStatus.Existing;
+        }
+
+        private static byte[] ReadEntry(string path)
+        {
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                {
+                    if (stream.Length > CatalogEntryFormat.MaxEntryBytes) return null;
+                    byte[] bytes = new byte[stream.Length];
+                    int filled = 0;
+                    while (filled < bytes.Length)
+                    {
+                        int read = stream.Read(bytes, filled, bytes.Length - filled);
+                        if (read == 0) return null;
+                        filled += read;
+                    }
+                    return bytes;
+                }
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { File.Delete(path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private CatalogRead After(MonotonicCut cut, CancellationToken cancellation, CatalogRead read)
+        {
+            CutEnd after = End(cut, cancellation);
+            if (after == CutEnd.Expired) return Listing(CatalogListingStatus.Expired);
+            if (after == CutEnd.Withdrawn) return Listing(CatalogListingStatus.Unavailable);
+            return read;
+        }
+
+        private static CatalogRead Listing(CatalogListingStatus status)
+        {
+            return new CatalogRead(status, ImmutableArray<CatalogEntryObservation>.Empty, false);
+        }
+
+        private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        // [Constraint] null unless the root is this store's; a drive-relative root ("D:") is that volume's root. The
+        //   folder name starts with '.', which the canonical execution-id grammar refuses, so no execution owns it.
+        private string Folder(StorageRoot root)
+        {
+            if (root == null || _root == null || !string.Equals(root.Identity, _root.Identity)) return null;
+            string path = _root.Identity;
+            if (string.IsNullOrEmpty(path)) return null;
+            if (path.Length == 2 && path[1] == ':') path += "\\";
+            bool volume = path.Length >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+            bool share = path.StartsWith("\\\\", StringComparison.Ordinal);
+            if (!volume && !share) return null;
+            return Path.Combine(path, ".catalog");
+        }
+
+        // [Constraint] the canonical execution id the single-writer authority also accepts, already folded: 1-96 of
+        //   [a-z0-9._-], no leading or trailing '.', and no reserved device name before its first '.'. A non-canonical
+        //   key is refused, never folded, so every owner resolves one name; Bind's 64 lowercase hex characters fit it.
+        private static bool PlainSegment(string key)
+        {
+            if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key[0] == '.' || key[key.Length - 1] == '.') return false;
+            int stem = key.IndexOf('.');
+            if (ReservedDevice(stem < 0 ? key : key.Substring(0, stem))) return false;
+            for (int i = 0; i < key.Length; i++)
+            {
+                char c = key[i];
+                bool plain = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.';
+                if (!plain) return false;
+            }
+            return true;
+        }
+
+        private static bool ReservedDevice(string stem)
+        {
+            if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul") return true;
+            return stem.Length == 4 && (stem.StartsWith("com", StringComparison.Ordinal) || stem.StartsWith("lpt", StringComparison.Ordinal)) && stem[3] >= '1' && stem[3] <= '9';
+        }
+
+        private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
+        {
+            if (first == null || second == null || first.Root == null || second.Root == null) return false;
+            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.ActivationId, second.ActivationId);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool MoveFileExW(string existingFileName, string newFileName, int flags);
     }
 }

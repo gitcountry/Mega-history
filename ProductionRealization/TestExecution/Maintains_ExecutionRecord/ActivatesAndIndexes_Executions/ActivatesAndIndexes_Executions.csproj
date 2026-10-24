@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\Commits_ExecutionHistory\Commits_ExecutionHistory.csproj" />
     <ProjectReference Include="..\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>
