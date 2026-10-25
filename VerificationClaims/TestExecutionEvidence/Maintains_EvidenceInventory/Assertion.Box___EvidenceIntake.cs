@@ -280,19 +280,23 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             string head = Path.Combine(_box.Folder, "head");
             MonotonicCut holding = _box.Cut(60);
             MonotonicCut waiting = _box.Cut(5);
-            using (FileOpenOplock oplock = FileOpenOplock.Open(head))
+            Task<GapAnswer> holder = null;
+            Task<GapAnswer> waiter = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(head);
+            try
             {
-                Task<GapAnswer> holder = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                holder = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the holding write never reached the head");
-                Task<GapAnswer> waiter = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-2"), waiting), CancellationToken.None), TaskCreationOptions.LongRunning);
+                waiter = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-2"), waiting), CancellationToken.None), TaskCreationOptions.LongRunning);
                 _box.Clock.Advance(TimeSpan.FromSeconds(10));
                 Assert.True(waiter.Wait(Watchdog));
                 Assert.Equal(AcceptStatus.Expired, waiter.Result.Status);
                 Assert.False(holder.IsCompleted);
-                oplock.Close();
-                Assert.True(holder.Wait(Watchdog));
-                Assert.Equal(AcceptStatus.Accepted, holder.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, holder, waiter); }
+            Assert.Equal(AcceptStatus.Accepted, holder.Result.Status);
             Assert.Equal(begun + 1, _box.Tail.Begun);
             Assert.Single(Read(offer).Gaps);
         }
@@ -513,23 +517,25 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             EvidenceInventoryOffer offer = Registered();
             MonotonicCut holding = _box.Cut(60);
-            Task<EvidenceAnswer> reading;
-            bool readReturned;
-            bool finished;
-            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log")))
+            Task<GapAnswer> writer = null;
+            Task<EvidenceAnswer> reading = null;
+            bool readReturned = false;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
+            try
             {
-                Task<GapAnswer> writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
                 reading = Task.Factory.StartNew(() => offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
                 readReturned = reading.Wait(Watchdog);
-                oplock.Close();
-                finished = writer.Wait(Watchdog);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, writer, reading); }
             EvidenceAnswer after = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
 
             Assert.True(readReturned, "the read waited on the write instead of answering");
             Assert.Equal(EvidenceReadStatus.Changing, reading.Result.Status);
-            Assert.True(finished);
+            Assert.Equal(AcceptStatus.Accepted, writer.Result.Status);
             Assert.Equal(EvidenceReadStatus.Found, after.Status);
             Assert.Single(after.Snapshot.Gaps);
         }
@@ -687,18 +693,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             int qualified = _box.Qualification.Calls;
             var withdrawn = new CancellationTokenSource();
             MonotonicCut holding = _box.Cut(60);
-            AcceptAnswer answer;
-            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "head")))
+            Task<AcceptAnswer> retry = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "head"));
+            try
             {
-                Task<AcceptAnswer> retry = Task.Factory.StartNew(() => offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: holding), withdrawn.Token), TaskCreationOptions.LongRunning);
+                retry = Task.Factory.StartNew(() => offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: holding), withdrawn.Token), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the retry never reached the record");
                 withdrawn.Cancel();
-                oplock.Close();
-                Assert.True(retry.Wait(Watchdog));
-                answer = retry.Result;
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, retry); }
 
-            Assert.Equal(AcceptStatus.Cancelled, answer.Status);
+            Assert.Equal(AcceptStatus.Cancelled, retry.Result.Status);
             Assert.Equal(qualified, _box.Qualification.Calls);
         }
 
@@ -842,6 +849,114 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(ProducerStatus.Expired, lapsed.Status);
             Assert.Equal(ProducerStatus.Existing, timely.Status);
+        }
+
+        [Fact]
+        public void AHeldArrangement_EndsItsStartedWrite_AndKeepsAnInjectedFailure_WhileAnIndependentBoxProgresses()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            var injected = new InvalidOperationException("injected setup failure");
+            Task<GapAnswer> held = null;
+            GapAnswer independent = null;
+            Exception thrown = null;
+
+            try
+            {
+                Exception primary = null;
+                FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "head"));
+                try
+                {
+                    held = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut(60)), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the head");
+                    using (var other = new MaintainsEvidenceInventorySetup())
+                    {
+                        EvidenceInventoryOffer otherOffer = other.Compose();
+                        Assert.Equal(ProducerStatus.Registered, otherOffer.Intake.RegisterProducer(new RegisterProducerRequest(other.Grant, other.Producer(), other.Cut()), CancellationToken.None).Status);
+                        independent = otherOffer.Intake.RecordGap(new GapRequest(other.Grant, other.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-9"), other.Cut()), CancellationToken.None);
+                    }
+                    throw injected;
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { HeldRelease.End(oplock, Watchdog, primary, held); }
+            }
+            catch (Exception e) { thrown = e; }
+
+            Assert.Same(injected, thrown);
+            Assert.True(held.IsCompleted);
+            Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
+            Assert.Equal(AcceptStatus.Accepted, independent.Status);
+        }
+
+        [Fact]
+        public void AHeldArrangement_ReportsIncompleteCleanupBesideTheInjectedFailure_WhenItsActivityOutlivesTheBound()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            var injected = new InvalidOperationException("injected assertion failure");
+            Task<GapAnswer> held = null;
+            Exception thrown = null;
+            bool stillHeldAfterTheBound = false;
+
+            FileOpenOplock logHold = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
+            Exception outer = null;
+            try
+            {
+                try
+                {
+                    Exception primary = null;
+                    FileOpenOplock headHold = FileOpenOplock.Open(Path.Combine(_box.Folder, "head"));
+                    try
+                    {
+                        held = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut(60)), CancellationToken.None), TaskCreationOptions.LongRunning);
+                        Assert.True(headHold.WaitBreak(Watchdog), "the write never reached the head");
+                        throw injected;
+                    }
+                    catch (Exception e) { primary = e; throw; }
+                    finally { HeldRelease.End(headHold, TimeSpan.FromMilliseconds(300), primary, held); }
+                }
+                catch (Exception e) { thrown = e; }
+                Assert.True(logHold.WaitBreak(Watchdog), "the released write never reached the log");
+                stillHeldAfterTheBound = !held.IsCompleted;
+            }
+            catch (Exception e) { outer = e; throw; }
+            finally { HeldRelease.End(logHold, Watchdog, outer, held); }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            Assert.Same(injected, reported.InnerExceptions[0]);
+            Assert.Contains(reported.InnerExceptions, e => e.Message.StartsWith("cleanup incomplete", StringComparison.Ordinal));
+            Assert.True(stillHeldAfterTheBound);
+            Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
+        }
+
+        [Fact]
+        public void AHeldArrangement_ReportsAFaultOfItsStartedActivity_EvenWhenTheCaseItselfDidNotFail()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            var fault = new InvalidOperationException("injected activity fault");
+            Task<GapAnswer> held = null;
+            Exception thrown = null;
+
+            try
+            {
+                Exception primary = null;
+                FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "head"));
+                try
+                {
+                    held = Task.Factory.StartNew<GapAnswer>(() =>
+                    {
+                        offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut(60)), CancellationToken.None);
+                        throw fault;
+                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the head");
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { HeldRelease.End(oplock, Watchdog, primary, held); }
+            }
+            catch (Exception e) { thrown = e; }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            var observed = Assert.IsType<AggregateException>(Assert.Single(reported.InnerExceptions));
+            Assert.Same(fault, Assert.Single(observed.InnerExceptions));
+            Assert.True(held.IsFaulted);
         }
     }
 }

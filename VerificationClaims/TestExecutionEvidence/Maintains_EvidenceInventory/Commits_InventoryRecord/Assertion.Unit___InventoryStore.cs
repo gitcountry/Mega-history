@@ -512,17 +512,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] log = File.ReadAllBytes(LogPath(binding));
             InventoryStore store = NewStore();
             MonotonicCut cut = Cut(5);
-            using (FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(binding)))
+            Task<InventoryCommit> commit = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(binding));
+            try
             {
-                Task<InventoryCommit> commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the commit's head read never reached the file");
                 Assert.Equal(1, _tail.Held);
                 _clock.Advance(TimeSpan.FromSeconds(10));
                 Assert.False(commit.IsCompleted);
-                oplock.Close();
-                Assert.True(commit.Wait(Watchdog));
-                Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, commit); }
+            Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
             Assert.Equal(0, _tail.Held);
             Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
             Assert.True(InventoryFormat.SameHead(head, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head));
@@ -536,15 +539,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] log = File.ReadAllBytes(LogPath(binding));
             InventoryStore store = NewStore();
             MonotonicCut cut = Cut(5);
-            using (FileOpenOplock oplock = FileOpenOplock.Open(LogPath(binding)))
+            Task<InventoryCommit> commit = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(LogPath(binding));
+            try
             {
-                Task<InventoryCommit> commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the commit's log open never reached the file");
                 _clock.Advance(TimeSpan.FromSeconds(10));
-                oplock.Close();
-                Assert.True(commit.Wait(Watchdog));
-                Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, commit); }
+            Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
             Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
             Assert.Equal(0, _tail.Held);
         }
@@ -557,18 +563,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             CommitAll(NewStore(), stalled, 1);
             InventoryStore store = NewStore();
             MonotonicCut cut = Cut(5);
-            using (FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(stalled)))
+            Task<InventoryHeadRead> read = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(stalled));
+            try
             {
-                Task<InventoryHeadRead> read = Task.Factory.StartNew(() => store.ReadHead(stalled, cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                read = Task.Factory.StartNew(() => store.ReadHead(stalled, cut, CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the head read never reached the file");
                 InventoryHead progressed = CommitAll(store, other, 2);
                 Assert.Equal(2, progressed.Revision);
                 _clock.Advance(TimeSpan.FromSeconds(10));
                 Assert.False(read.IsCompleted);
-                oplock.Close();
-                Assert.True(read.Wait(Watchdog));
-                Assert.Equal(InventoryHeadStatus.Expired, read.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, read); }
+            Assert.Equal(InventoryHeadStatus.Expired, read.Result.Status);
             Assert.Equal(InventoryHeadStatus.Found, store.ReadHead(stalled, Cut(), CancellationToken.None).Status);
         }
 

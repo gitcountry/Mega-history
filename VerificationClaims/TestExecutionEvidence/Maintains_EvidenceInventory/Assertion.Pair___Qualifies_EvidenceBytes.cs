@@ -215,17 +215,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Register(otherInventory, otherGrant);
             MonotonicCut stalledCut = _setup.Cut(60);
 
-            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_setup.Folder(stalled), "head")))
+            Task<AcceptAnswer> held = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_setup.Folder(stalled), "head"));
+            try
             {
-                Task<AcceptAnswer> held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
+                held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the stalled execution's write never reached its head");
                 AcceptAnswer progressed = otherInventory.Intake.AcceptCandidate(Candidate(otherGrant, CapturedImages.Jpeg(320, 200, 150), "frame-1"), CancellationToken.None);
                 Assert.Equal(AcceptStatus.Accepted, progressed.Status);
                 Assert.False(held.IsCompleted);
-                oplock.Close();
-                Assert.True(held.Wait(Watchdog));
-                Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, held); }
+            Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
             Assert.Single(Read(stalledInventory, stalled).Items);
             Assert.Single(Read(otherInventory, other).Items);
         }
