@@ -42,7 +42,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   - a permanently refused owed result: no NormalEnd and no other terminal; End and AwaitRelease report
     //     LineFactRefused; physical retirement still reaches Retired. Twin: a refused Participant fact keeps the
     //     terminal and holds only release;
-    //   - runner loss while Admitting: the stops start from the latch; the deadline elects later. Twin: no loss.
+    //   - runner loss while Admitting: the stops start from the latch; the deadline elects later. Twin: no loss;
+    //   - attribution: a loss the returned line's own EndedByLoss named is recorded at the next Execute entry or End
+    //     with Command = that line, while another loss read at the same point (an auxiliary exit, another
+    //     session's) has Command null; PageClosed maps to PageLifecycle / StopObserved. Twin: no loss;
+    //   - a loss received with nothing outstanding is recorded at the next Execute entry with Command null, and the
+    //     next line's answer naming it rewrites nothing; a loss the deadline course reads while the line runs has
+    //     Command null. Twin: a loss named by the line before it is recorded carries Command.
     internal sealed class Conducts_ExecutionLifecycleUnitTest
     {
     }

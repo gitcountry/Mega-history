@@ -20,6 +20,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   closing boundary at its frozen endpoint, each resent with identical values; None once all are durable, Owed
     //   while one is not, Refused for a permanent refusal that is kept and reported while the values after it are
     //   still sent. Twin: nothing owed answers None without a call.
+    // [Constraint] Owed result mapping by the answer's own EndedByLoss, each with its twin:
+    //   - an issued line answering unknown with EndedByLoss n records uncertainty ProviderLost, and without one
+    //     CompletionUnobserved; an establish line whose Open or Navigate a loss ended records ProviderLost (twin: a
+    //     Failed answer records Failed);
+    //   - a read-only verification with EndedByLoss n records Unobservable, and without one no result;
+    //   - a Neutral wait ended by a loss records no result, never WaitExpired or Unobservable (twin: a completed
+    //     expiry records WaitExpired);
+    //   - AttributedCommand(n) answers that line's reference once it returned, and null for another sequence, for 0
+    //     and while it is in progress (twin: an auxiliary exit with EndedByLoss 0 leaves it null).
     internal sealed class Executes_AuthoredLinesUnitTest
     {
     }
