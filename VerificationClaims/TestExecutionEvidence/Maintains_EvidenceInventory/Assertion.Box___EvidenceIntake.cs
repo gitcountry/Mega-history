@@ -236,6 +236,23 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
+        public void AcceptCandidate_CommitsNoItem_WhenItsPayloadCannotBeWritten_ThoughTheRecordStillCould()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            long log = _box.LogLength;
+            File.WriteAllBytes(Path.Combine(_box.Folder, "payloads"), new byte[] { 1 });
+
+            AcceptAnswer blocked = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            GapAnswer recordStillWritable = offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Unavailable, blocked.Status);
+            Assert.Null(blocked.Item);
+            Assert.Equal(AcceptStatus.Accepted, recordStillWritable.Status);
+            Assert.True(_box.LogLength > log);
+            Assert.Empty(Read(offer).Items);
+        }
+
+        [Fact]
         public void AcceptCandidate_AnswersUncertain_WhenItsCommitPublishesAfterTheCut_AndTheRetryReadsItAsExisting()
         {
             EvidenceInventoryOffer offer = Registered();
