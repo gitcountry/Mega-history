@@ -107,7 +107,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     // [Constraint] TimescaleHz is the container's reported media timescale (units per second), read from the file,
     //   never assumed. EncodeTimeline compares Samples with the submitted timeline quantized to that timescale; the
     //   rounding the real Media Foundation MP4 sink applies is the provider observation stated at
-    //   EncodeTimeline.Compare, rechecked by the encoder's real-sink unit case on every run.
+    //   EncodeTimeline.Compare with its scope, rechecked by this unit's real-sink case on each test run.
     internal sealed class DecodeBackOutcome
     {
         internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; }

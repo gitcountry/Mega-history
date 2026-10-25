@@ -84,9 +84,44 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
         }
 
+        internal static JobWindow Window(string id, long from, long to, ImmutableArray<EvidenceGap> missing, params JobFrame[] frames)
+        {
+            return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), missing);
+        }
+
+        // [Constraint] One missing-footage extent of a window: known (both ends SourceKnown) or unestablished.
+        internal static EvidenceGap Missing(string gapId, long from, long to, bool known)
+        {
+            var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            var start = new ObservationTime(Domain, known, from, from, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            var end = new ObservationTime(Domain, known, to, to, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            return new EvidenceGap(gapId, obligation, EvidenceRequirement.Required, GapKind.CaptureMissing, "window", start, end, "test extent");
+        }
+
         internal EncodeJob Job(string jobId, params JobWindow[] windows)
         {
-            return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), Video(), Locator(jobId));
+            return Job(jobId, Video(), windows);
+        }
+
+        internal EncodeJob Job(string jobId, VideoSpecification video, params JobWindow[] windows)
+        {
+            return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), video, Locator(jobId));
+        }
+
+        // [Constraint] The product profile's video (PRODUCT "Video": 960 x 600, 4 fps, 700000 bit/s).
+        internal static VideoSpecification ProductVideo() { return new VideoSpecification(960, 600, 4, 700000, 100663296, 64, 64000000, 4); }
+
+        // [Constraint] Gap-only windows of the given durations (100 ns), each its own window with a 777-unit pause.
+        internal static JobWindow[] Durations(params long[] durations)
+        {
+            var windows = new JobWindow[durations.Length];
+            long at = 1000000;
+            for (int i = 0; i < durations.Length; i++)
+            {
+                windows[i] = Window("w" + i, at, at + durations[i]);
+                at += durations[i] + 777;
+            }
+            return windows;
         }
 
         internal static ObservationTime Point(long tick)

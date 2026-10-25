@@ -1,5 +1,5 @@
-// ◆ EncodeTimeline.Represented on literal windows: clipping, ReceiptTick order, held frames, explicit gaps, duplicate
-//   windows and refused inputs. Compare stays owed until the real sink's timescale rounding is observed.
+// ◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, duplicate
+//   windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -99,16 +99,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] Compare's literal rows: durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667 (floored cumulative starts).
+        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667 (each duration rounded half up);
+        //   the 30 fps row (observed) tells this rule apart from flooring the cumulative start (17499).
         [Fact]
-        public void Compare_TheObservedFlooredCumulativeQuantization_Matches_AnyOtherTimingDiffers()
+        public void Compare_TheObservedHalfUpDurationRounding_Matches_AnyOtherTimingDiffers()
         {
             ImmutableArray<TimelineInterval> represented = Intervals(2500000, 3333333, 3333334, 1666667);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 1333), S(3666, 667))));
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 1334), S(3667, 666))));
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 667), S(3000, 1333))));
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1334), S(2334, 1333), S(3667, 666))));
-            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(10000000, 333333), Decoded(DecodeBackStatus.Decoded, 2, 90000, S(0, 90000), S(90000, 2999))));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 3333333, 1000), Decoded(DecodeBackStatus.Decoded, 3, 30000, S(0, 7500), S(7500, 10000), S(17500, 3))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 3333333, 1000), Decoded(DecodeBackStatus.Decoded, 3, 30000, S(0, 7500), S(7500, 9999), S(17499, 3))));
         }
 
         [Fact]

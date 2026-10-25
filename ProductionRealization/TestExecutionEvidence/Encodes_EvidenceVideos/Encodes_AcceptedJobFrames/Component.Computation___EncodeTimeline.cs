@@ -66,36 +66,41 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         // [Constraint] the represented intervals quantized to the decoded container's TimescaleHz with the rounding the
         //   real sink is observed to apply (the rule below), then compared sample by sample; equal count and total with
         //   different interior timing is TimingDiffers. No tolerance or grid is invented here.
-        // [Constraint] The observed sink rule (MediaFoundationEncoderUnitTest.Sink_QuantizesCumulativeStartsDown):
-        //   sample i presents at floor(c_i x TimescaleHz / 10^7), where c_i is the sum of the represented durations
-        //   before it in 100 ns units, and lasts until the next such point (the last until the floored total). Decoded
-        //   samples are compared in order on both presentation and duration. ExcessSamples answers an ExcessSamples
-        //   decode; a missing timeline, a decode that is not Decoded, a non-positive timescale, or a sample or decoded
-        //   frame count unequal to the intervals answers CountDiffers; any differing sample answers TimingDiffers.
+        // [Constraint] The observed sink rule (MediaFoundationEncoderUnitTest.Sink_RoundsEachSampleDurationHalfUp):
+        //   each sample lasts round-half-up(d_i x TimescaleHz / 10^7), d_i its represented duration in 100 ns units,
+        //   and presents at the sum of the earlier samples' rounded durations. Observation scope: this host's software
+        //   H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200), timescale 1000 per
+        //   frame per second at 1, 4, 10 and 30 fps, 320x200 and 960x600, intervals from below one timescale unit to
+        //   1.2 s. Known exception: at 1 fps several consecutive sub-unit intervals were observed to carry their
+        //   remainder into the next sample (334 where this rule gives 333), so such a correct encode answers
+        //   TimingDiffers; other hosts, encoders and rates are unobserved. A disagreement can only make the verdict
+        //   TimingDiffers or CountDiffers, never a false Matches.
+        //   Decoded samples are compared in order on both presentation and duration. ExcessSamples answers an
+        //   ExcessSamples decode; a missing timeline, a decode that is not Decoded, a non-positive timescale, or a
+        //   sample or decoded frame count unequal to the intervals answers CountDiffers; any differing sample answers
+        //   TimingDiffers.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;
             if (represented.IsDefault || decoded == null || decoded.Status != DecodeBackStatus.Decoded || decoded.Samples.IsDefault || decoded.TimescaleHz <= 0) return TimelineVerdict.CountDiffers;
             if (decoded.Samples.Length != represented.Length || decoded.DecodedFrames != represented.Length) return TimelineVerdict.CountDiffers;
-            long cumulative = 0;
             long point = 0;
             for (int i = 0; i < represented.Length; i++)
             {
                 TimelineInterval interval = represented[i];
                 DecodedSample sample = decoded.Samples[i];
                 if (interval == null || sample == null || interval.End <= interval.Start) return TimelineVerdict.CountDiffers;
-                cumulative += interval.End - interval.Start;
-                long next = Scaled(cumulative, decoded.TimescaleHz);
-                if (sample.Presentation != point || sample.Duration != next - point) return TimelineVerdict.TimingDiffers;
-                point = next;
+                long duration = Rounded(interval.End - interval.Start, decoded.TimescaleHz);
+                if (sample.Presentation != point || sample.Duration != duration) return TimelineVerdict.TimingDiffers;
+                point += duration;
             }
             return TimelineVerdict.Matches;
         }
 
-        // [Constraint] floor(units x timescale / 10^7) for non-negative units, without intermediate overflow.
-        private static long Scaled(long units, long timescale)
+        // [Constraint] round-half-up(units x timescale / 10^7) for positive units, without intermediate overflow.
+        private static long Rounded(long units, long timescale)
         {
-            return units / ObservedDuration.UnitsPerSecond * timescale + units % ObservedDuration.UnitsPerSecond * timescale / ObservedDuration.UnitsPerSecond;
+            return units / ObservedDuration.UnitsPerSecond * timescale + (units % ObservedDuration.UnitsPerSecond * timescale + ObservedDuration.UnitsPerSecond / 2) / ObservedDuration.UnitsPerSecond;
         }
 
         private static bool InDomain(string domain, ObservationTime time)

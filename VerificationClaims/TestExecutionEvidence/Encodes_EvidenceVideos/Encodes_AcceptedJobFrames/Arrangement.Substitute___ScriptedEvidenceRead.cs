@@ -33,6 +33,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal int ChunkBytes { get; set; } = 1 << 20;
 
+        // [Constraint] Runs inside each read before its answer (on the encoder's owner thread), until set to null.
+        internal Action OnRead { get; set; }
+
         internal void Store(string itemId, byte[] bytes)
         {
             lock (_gate) _bytes[itemId] = bytes;
@@ -81,6 +84,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _requests.Add(request);
                 hold = request.Item != null && request.Item.ItemId == _held;
             }
+            Action onRead = OnRead;
+            if (onRead != null) onRead();
             if (hold)
             {
                 _holding.Set();

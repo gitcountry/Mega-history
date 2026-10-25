@@ -10,6 +10,7 @@ using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
@@ -29,32 +30,78 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Dispose();
         }
 
-        // [Constraint] The provider observation EncodeTimeline.Compare relies on: at 4 fps the sink's media timescale
-        //   is 4000 and each sample presents at the floored cumulative start (1/4000 s), lasting to the next floored
-        //   start.
+        // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
+        //   sink: series A (0.025 s to 1.23 s intervals) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30
+        //   fps, 320x200 and the 960x600 product size. The timescale is 1000 per fps; each sample lasts its own
+        //   duration rounded half up. The 1 fps series B row is the recorded exception (334 where the rule gives 333), which
+        //   Compare answers TimingDiffers on a correct encode.
         [Fact]
-        public void Sink_QuantizesCumulativeStartsDownToTheContainerTimescale()
+        public void Sink_RoundsEachSampleDurationHalfUpToTheContainerTimescale()
         {
-            long[] durations = { 2500000, 3333333, 3333334, 1666667, 10000000, 12345678, 4999999, 250000 };
-            var windows = new JobWindow[durations.Length];
-            long at = 1000000;
-            for (int i = 0; i < durations.Length; i++)
-            {
-                windows[i] = EncoderScratchSetup.Window("w" + i, at, at + durations[i]);
-                at += durations[i] + 777;
-            }
-            EncodeJob job = _setup.Job("timing", windows);
+            long[] a = { 2500000, 3333333, 3333334, 1666667, 10000000, 12345678, 4999999, 250000 };
+            long[] b = { 2500000, 1000, 2499, 2500, 2501, 3333333, 1, 2500000 };
+            Observe("a-4", Video(320, 200, 4), a, 4000, new long[] { 0, 1000, 2333, 3666, 4333, 8333, 13271, 15271 }, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 }, TimelineVerdict.Matches);
+            Observe("a-4-product", EncoderScratchSetup.ProductVideo(), a, 4000, new long[] { 0, 1000, 2333, 3666, 4333, 8333, 13271, 15271 }, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 }, TimelineVerdict.Matches);
+            Observe("b-4-product", EncoderScratchSetup.ProductVideo(), b, 4000, new long[] { 0, 1000, 1000, 1001, 1002, 1003, 2336, 2336 }, new long[] { 1000, 0, 1, 1, 1, 1333, 0, 1000 }, TimelineVerdict.Matches);
+            Observe("a-10", Video(320, 200, 10), a, 10000, new long[] { 0, 2500, 5833, 9166, 10833, 20833, 33179, 38179 }, new long[] { 2500, 3333, 3333, 1667, 10000, 12346, 5000, 250 }, TimelineVerdict.Matches);
+            Observe("b-30", Video(320, 200, 30), b, 30000, new long[] { 0, 7500, 7503, 7510, 7518, 7526, 17526, 17526 }, new long[] { 7500, 3, 7, 8, 8, 10000, 0, 7500 }, TimelineVerdict.Matches);
+            Observe("b-1", Video(320, 200, 1), b, 1000, new long[] { 0, 250, 250, 250, 250, 250, 584, 584 }, new long[] { 250, 0, 0, 0, 0, 334, 0, 250 }, TimelineVerdict.TimingDiffers);
+        }
+
+        private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] presentation, long[] duration, TimelineVerdict verdict)
+        {
+            EncodeJob job = _setup.Job("sink-" + name, video, EncoderScratchSetup.Durations(durations));
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
             DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, durations.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
-            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
-            Assert.Equal(8, decoded.DecodedFrames);
-            Assert.Equal(4000, decoded.TimescaleHz);
-            long[] presentation = { 0, 1000, 2333, 3666, 4333, 8333, 13271, 15271 };
-            long[] duration = { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 };
-            Assert.Equal(presentation, decoded.Samples.Select(s => s.Presentation).ToArray());
-            Assert.Equal(duration, decoded.Samples.Select(s => s.Duration).ToArray());
-            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded));
+            Assert.True(decoded.Status == DecodeBackStatus.Decoded, name + ": " + decoded.Status);
+            Assert.True(durations.Length == decoded.DecodedFrames, name + ": decoded " + decoded.DecodedFrames);
+            Assert.True(timescale == decoded.TimescaleHz, name + ": timescale " + decoded.TimescaleHz);
+            Assert.True(presentation.SequenceEqual(decoded.Samples.Select(s => s.Presentation)), name + ": presentations " + string.Join(",", decoded.Samples.Select(s => s.Presentation)));
+            Assert.True(duration.SequenceEqual(decoded.Samples.Select(s => s.Duration)), name + ": durations " + string.Join(",", decoded.Samples.Select(s => s.Duration)));
+            Assert.True(verdict == EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded), name + ": verdict");
             AssertBinding(job.ScratchLocator, decoded.Binding);
+        }
+
+        private static VideoSpecification Video(int width, int height, int fps) { return new VideoSpecification(width, height, fps, 300000, 50000000, 64, 64000000, 4); }
+
+        // [Constraint] Decoded-image oracle at 320x240 (unpadded NV12) on white frames. Regions and thresholds sit
+        //   midway between white (Y 235, U = V = 128) and each drawn colour: red band (V near 212) in chroma row 2,
+        //   below the 4-pixel border; blue band (U near 194) in chroma row 117; amber border (U near 40) in chroma
+        //   columns 0-1 away from the bands; the striped card (Y 57-77, neutral chroma) in the centre. Expected rows
+        //   are literal: sample 0 is the plain-frame twin with no disclosure.
+        [Fact]
+        public void Disclosures_GapCardHeldBorderMissingAndWindowBands_AreVisibleOnTheDecodedSamples()
+        {
+            const int Width = 320, Height = 240;
+            EvidenceReference white = _setup.Image("white", Width, Height, Color.White);
+            var known = ImmutableArray.Create(EncoderScratchSetup.Missing("known", 12000000, 15000000, true));
+            var unestablished = ImmutableArray.Create(EncoderScratchSetup.Missing("unestablished", 40000000, 60000000, false));
+            JobWindow first = EncoderScratchSetup.Window("w1", 0, 30000000, known, EncoderScratchSetup.Frame(white, 0, false), EncoderScratchSetup.Frame(white, 10000000, false), EncoderScratchSetup.Frame(white, 20000000, true));
+            JobWindow second = EncoderScratchSetup.Window("w2", 40000000, 60000000, unestablished, EncoderScratchSetup.Frame(white, 50000000, false));
+            JobWindow third = EncoderScratchSetup.Window("w3", 70000000, 80000000, default(ImmutableArray<EvidenceGap>), EncoderScratchSetup.Frame(white, 70000000, false));
+            JobWindow fourth = EncoderScratchSetup.Window("w4", 90000000, 100000000, ImmutableArray<EvidenceGap>.Empty);
+            EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth);
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+
+            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 8);
+            Assert.Equal(7, frames.Count);
+            bool[] card = { false, false, false, true, false, false, true };
+            bool[] held = { false, false, true, false, false, false, false };
+            bool[] red = { false, true, false, true, true, true, false };
+            bool[] blue = { false, false, false, true, false, true, true };
+            for (int i = 0; i < frames.Count; i++)
+            {
+                byte[] f = frames[i];
+                double centre = DecodedPlanesSetup.Luma(f, Width, 120, 200, 100, 140);
+                double border = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 0, 2, 20, 100);
+                double top = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 2, 3);
+                double bottom = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 10, 150, 117, 118);
+                string seen = "sample " + i + ": centreY=" + centre + " borderU=" + border + " topV=" + top + " bottomU=" + bottom;
+                Assert.True(card[i] == centre < 150, seen + " (card)");
+                Assert.True(held[i] == border < 90, seen + " (held)");
+                Assert.True(red[i] == top > 170, seen + " (missing)");
+                Assert.True(blue[i] == bottom > 160, seen + " (window)");
+            }
         }
 
         [Fact]
@@ -110,6 +157,57 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string outside = Path.Combine(_setup.Root, "outside.mp4");
             File.Copy(job.ScratchLocator, outside);
             Assert.Equal(DecodeBackStatus.Unavailable, _setup.Encoder.DecodeBack(outside, 3, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void DecodeBack_TheLiveSessionsOwnFile_IsBusy_AndTheExpectedCountIsBoundedNotTrusted()
+        {
+            EncodeJob finished = _setup.Job("finished", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(finished).Status);
+            EncodeJob live = _setup.Job("live", EncoderScratchSetup.Window("a", 0, 5000000));
+            IEncodeSession session;
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(live, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(DecodeBackStatus.Unavailable, _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome bounded = _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue - 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, bounded.Status);
+            Assert.Equal(2, bounded.DecodedFrames);
+            Assert.Equal(2, bounded.Samples.Length);
+            Assert.Equal(EncodeStatus.Abandoned, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(DecodeBackStatus.Undecodable, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
+        // [Constraint] Controlled time: the read itself moves the clock past the caller's cut, so the slice body has
+        //   run (its read happened) when the caller decides; that late reply is Unfinished, never Expired.
+        [Fact]
+        public void LateReply_AfterTheBodyRan_IsUnfinishedNeverExpired_AndTheSameSessionContinues()
+        {
+            var clock = new ManualClock();
+            var encoder = new MediaFoundationEncoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, clock);
+            try
+            {
+                EvidenceReference white = _setup.Image("white", 320, 200, Color.White);
+                EncodeJob job = _setup.Job("late", EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(white, 0, false)));
+                IEncodeSession session;
+                Assert.Equal(EncodeStatus.Started, encoder.Begin(job, new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None, out session));
+                int reads = _setup.Evidence.Requests().Length;
+                _setup.Evidence.OnRead = () => clock.Advance(TimeSpan.FromHours(1));
+                EncodeSlice late = session.EncodeFor(TimeSpan.FromSeconds(5), new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
+                Assert.Equal(EncodeStatus.Unfinished, late.Status);
+                Assert.Equal(0, late.FramesWritten);
+                Assert.True(_setup.Evidence.Requests().Length > reads, "the body's read happened before the late reply");
+                _setup.Evidence.OnRead = null;
+                EncodeSlice next = session.EncodeFor(TimeSpan.FromSeconds(5), new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
+                Assert.Equal(EncodeStatus.Started, next.Status);
+                Assert.True(next.AllFramesWritten);
+                Assert.Equal(EncodeStatus.Finalized, session.Finalize(new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None).Status);
+            }
+            finally
+            {
+                _setup.Evidence.OnRead = null;
+                EncoderRetirement retired = encoder.Retire(new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
+                Assert.Equal(EncoderRetirementStatus.Retired, retired.Status);
+            }
         }
 
         [Fact]
@@ -192,7 +290,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         [Fact]
-        public void HeldNativeCall_CallerCutLapses_IsUnfinished_OthersAreBusy_ThenTheSameJobResumesItsLateCompletion()
+        public void HeldNativeCall_CallerCutLapses_IsUnfinished_OthersAreBusy_ThenTheSameJobResumesTheSession()
         {
             EvidenceReference held = _setup.Image("held", 320, 200, Color.Orange);
             EvidenceReference other = _setup.Image("other", 320, 200, Color.Purple);
