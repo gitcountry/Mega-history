@@ -222,13 +222,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 finally
                 {
                     test.Host.Exited = true;
-                    var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-                    while (second.Retire(test.EndedCut(), CancellationToken.None) != RuntimeLaunchRetireAnswer.Retired)
-                    {
-                        test.Clock.Advance(TimeSpan.FromSeconds(2));
-                        if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("second launch did not join");
-                        Thread.Sleep(1);
-                    }
+                    test.JoinRetirement(second);
                 }
             }
         }
@@ -304,6 +298,42 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Clock.AllowCallback.Set();
                 LaunchCase.Until(() => test.Clock.Joined == 1, "actual held callback join");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+            }
+        }
+
+        [Fact]
+        public void Retire_CompletedResourcesStillRespectExpiredAndWithdrawnCalls_ThenValidRetryRetires()
+        {
+            using (var test = new LaunchCase())
+            using (var cancellation = new CancellationTokenSource())
+            {
+                test.Host.Exited = true;
+                Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
+                LaunchCase.Until(() => test.Clock.Joined == 1, "completed resource healthy twin");
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
+                cancellation.Cancel();
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.Cut(), cancellation.Token));
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                Assert.Equal(1, test.Host.ReleaseCalls);
+                Assert.Equal(1, test.Clock.Joined);
+            }
+        }
+
+        [Fact]
+        public void Retire_FinalAnswerLosesToElapsedTimeAfterActualJoin_ThenValidRetryRetires()
+        {
+            using (var test = new LaunchCase())
+            {
+                test.Host.Exited = true;
+                Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
+                LaunchCase.Until(() => test.Clock.Joined == 1, "completed resource before final reading");
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                var cut = test.Cut();
+                test.Clock.LapseAfterNextRead = true;
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(cut, CancellationToken.None));
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                Assert.Equal(1, test.Clock.Joined);
             }
         }
 

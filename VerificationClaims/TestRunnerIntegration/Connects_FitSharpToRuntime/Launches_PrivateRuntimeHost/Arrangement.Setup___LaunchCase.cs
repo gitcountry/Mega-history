@@ -53,6 +53,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Thread.Sleep(1);
             }
         }
+        internal void JoinRetirement(IRuntimeLaunch subject)
+        {
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                RuntimeLaunchRetireAnswer answer = RuntimeLaunchRetireAnswer.Owed;
+                ExceptionDispatchInfo fault = null;
+                var caller = new Thread(() =>
+                {
+                    try
+                    {
+                        while (!withdrawal.IsCancellationRequested)
+                        {
+                            answer = subject.Retire(Cut(), withdrawal.Token);
+                            if (answer == RuntimeLaunchRetireAnswer.Retired) return;
+                        }
+                    }
+                    catch (Exception error) { fault = ExceptionDispatchInfo.Capture(error); }
+                }) { IsBackground = true };
+                caller.Start();
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                while (!caller.Join(TimeSpan.FromMilliseconds(1)))
+                {
+                    Clock.Advance(TimeSpan.FromMilliseconds(100));
+                    if (DateTime.UtcNow >= deadline) { withdrawal.Cancel(); break; }
+                }
+                if (!caller.Join(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("owned retirement caller did not join");
+                if (fault != null) fault.Throw();
+                if (answer != RuntimeLaunchRetireAnswer.Retired)
+                    throw new InvalidOperationException("launch arrangement retained an unfinished activity");
+            }
+        }
         public void Dispose()
         {
             Host.AllowLaunch.Set();
@@ -65,13 +96,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             foreach (StartCall call in _callers) call.Join();
             if (_delivery != null && !_delivery.Join(TimeSpan.FromSeconds(10)))
                 throw new InvalidOperationException("owned callback delivery did not join");
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-            while (Subject.Retire(EndedCut(), CancellationToken.None) != RuntimeLaunchRetireAnswer.Retired)
-            {
-                Clock.Advance(TimeSpan.FromSeconds(2));
-                if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("launch arrangement retained an unfinished activity");
-                Thread.Sleep(1);
-            }
+            JoinRetirement(Subject);
             if (Clock.ActiveTimers != 0) throw new InvalidOperationException("launch arrangement retained an undisposed timer");
             foreach (StartCall call in _callers) call.Dispose();
             Host.Dispose();
@@ -123,6 +148,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal readonly ManualResetEventSlim AllowCallback = new ManualResetEventSlim(true);
         internal bool ThrowCreate;
         internal bool ThrowTimestampOnce;
+        internal bool LapseAfterNextRead;
         internal bool ThrowChangeOnce;
         internal bool ThrowDisposeOnce;
         internal bool HoldDispose;
@@ -141,7 +167,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             lock (_gate)
             {
                 if (ThrowTimestampOnce) { ThrowTimestampOnce = false; throw new InvalidOperationException("controlled clock fault"); }
-                return _ticks;
+                long timestamp = _ticks;
+                if (LapseAfterNextRead) { LapseAfterNextRead = false; _ticks += TimeSpan.FromSeconds(11).Ticks; }
+                return timestamp;
             }
         }
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)

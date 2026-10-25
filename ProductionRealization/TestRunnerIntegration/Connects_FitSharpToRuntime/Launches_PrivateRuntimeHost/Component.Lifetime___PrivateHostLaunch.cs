@@ -153,8 +153,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 lock (_gate)
                 {
                     cleanup = _cleanup;
-                    if (!_pending && (cleanup == null || _ended)) break;
                     if (end != CutEnd.None) return RuntimeLaunchRetireAnswer.Owed;
+                    if (!_pending && (cleanup == null || _ended)) break;
                     Monitor.Wait(_gate, PollWithin(cut.Remaining(elapsed)));
                 }
             }
@@ -166,7 +166,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 if (cut.End(elapsed, cancellation.IsCancellationRequested) != CutEnd.None) return RuntimeLaunchRetireAnswer.Owed;
                 activity.Join(PollWithin(cut.Remaining(elapsed)));
             }
-            return RuntimeLaunchRetireAnswer.Retired;
+            return Ended(cut, cancellation) == CutEnd.None
+                ? RuntimeLaunchRetireAnswer.Retired : RuntimeLaunchRetireAnswer.Owed;
         }
 
         private void Cleanup()
