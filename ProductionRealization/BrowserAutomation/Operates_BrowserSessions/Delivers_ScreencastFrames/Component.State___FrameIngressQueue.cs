@@ -13,8 +13,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     // [Constraint] fixed two JPEG slots plus three fixed-size summaries: Provider Ordinary, Ingress Ordinary and
     //   Ingress Cutoff. UnorderedCutoff contributes only to Cutoff, never widens an earlier Full/Oversize loss
     //   envelope. Provider Apply IngressAnswer's classification/order. Degradation merges even when the JPEG queue is
-    //   full and consumes no JPEG slot. Full/Oversize carry the represented sample point (FrameOffer.Source), not old
-    //   image provenance; countless reports stay unknown. No loss record is emitted/recounted out of FIFO order: only
+    //   full and consumes no JPEG slot. Full/Oversize/Invalid samples carry the represented sample point
+    //   (FrameOffer.Source), not old image provenance; countless reports stay unknown. No loss record is
+    //   emitted/recounted out of FIFO order: only
     //   the immutable final summaries travel in RetireFrames. Discarded also counts intentional closed offers and is
     //   NOT a loss count. A foreign execution/pre-bind offer is counted refusal only, never attributed to this run's
     //   coverage. Bind once for one execution. Each accepted JPEG gets the next admission Sequence. BeginClosing
@@ -143,10 +144,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         internal int SubscriptionsActing { get { lock (_gate) return _subscriptions; } }
 
         // [Constraint] false, latching nothing, when the queue is bound and `binding` is another; an unbound queue
-        //   latches for any binding. The first latch holds. At that latch the frames still queued are judged against
-        //   the cutoff by the ingress rule (IngressAnswer step 2): strictly after are removed as intentional trailing,
-        //   unordered are removed as Ingress Cutoff facts, ordered before are retained for delivery. A frame the
-        //   delivery activity already took is not recalled.
+        //   latches for any binding. The first latch holds. It judges only later arrivals (IngressAnswer step 3):
+        //   frames already Accepted stay queued, keep their Sequence inside the published mark and drain to the sink.
         internal bool BeginClosing(ExecutionBinding binding, ObservationTime cutoff)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -157,15 +156,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 if (_closing) return true;
                 _closing = true;
                 _cutoff = cutoff;
-                for (int i = _frames.Count - 1; i >= 0; i--)
-                {
-                    FrameEvent frame = _frames[i].Frame;
-                    ObservationTime represented = Represented(frame.Source);
-                    OccurrenceOrder order = Order(represented, cutoff);
-                    if (order == OccurrenceOrder.Before) continue;
-                    if (order == OccurrenceOrder.Unordered) _cutoffLoss.AddSample(FrameLossReason.UnorderedCutoff, represented);
-                    _frames.RemoveAt(i);
-                }
                 return true;
             }
         }
@@ -184,8 +174,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal int CallbacksActing { get { lock (_gate) return _callbacks; } }
 
-        // [Constraint] IngressAnswer's order, decided under the gate; before Activate a bound queue counts as never
-        //   started. A JPEG with a missing or empty image or a non-positive dimension is outside the bounds (Oversize).
+        // [Constraint] IngressAnswer's order, decided under the gate.
         internal IngressAnswer TryEnqueue(FrameEvent frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
@@ -193,6 +182,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             {
                 if (_binding == null || !_active || !SameExecution(_binding.ExecutionId, frame.ExecutionId)) return Discard(IngressAnswer.NotStarted);
                 if (_closed) return Discard(IngressAnswer.Closed);
+                if (frame.Kind != FrameEventKind.Frame && frame.Kind != FrameEventKind.HeldFrame && frame.Kind != FrameEventKind.Degradation) return Discard(IngressAnswer.Invalid);
                 bool degradation = frame.Kind == FrameEventKind.Degradation;
                 ObservationTime represented = degradation ? null : Represented(frame.Source);
                 if (_closing)
@@ -213,7 +203,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     _provider.AddReport(frame.Loss, frame.Source, frame.DegradationStage);
                     return IngressAnswer.Accepted;
                 }
-                if (OutsideBounds(frame, _bounds))
+                if (Malformed(frame))
+                {
+                    _ingress.AddSample(FrameLossReason.None, represented);
+                    return Discard(IngressAnswer.Invalid);
+                }
+                if (BeyondBounds(frame, _bounds))
                 {
                     _ingress.AddSample(FrameLossReason.Oversize, represented);
                     return Discard(IngressAnswer.Oversize);
@@ -280,11 +275,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return string.Equals(bound, other, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool OutsideBounds(FrameEvent frame, FrameBounds bounds)
+        private static bool Malformed(FrameEvent frame)
         {
-            ImmutableArray<byte> jpeg = frame.Jpeg;
-            if (jpeg.IsDefault || jpeg.Length == 0 || jpeg.Length > bounds.MaxBytes) return true;
-            return frame.Width <= 0 || frame.Height <= 0 || frame.Width > bounds.MaxWidth || frame.Height > bounds.MaxHeight;
+            return frame.Jpeg.IsDefault || frame.Jpeg.Length == 0 || frame.Width <= 0 || frame.Height <= 0;
+        }
+
+        private static bool BeyondBounds(FrameEvent frame, FrameBounds bounds)
+        {
+            return frame.Jpeg.Length > bounds.MaxBytes || frame.Width > bounds.MaxWidth || frame.Height > bounds.MaxHeight;
         }
 
         // [Constraint] FrameOffer.Source's sample point: the receipt tick as a known source in the same domain and

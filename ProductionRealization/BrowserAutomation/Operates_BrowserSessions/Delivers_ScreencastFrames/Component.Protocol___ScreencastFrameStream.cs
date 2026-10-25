@@ -12,7 +12,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   loss reports without a JPEG slot and notifies delivery only for accepted frames; no sink call/blocking work on
     //   the callback. Start binds once and starts one delivery; another binding or any start after closing is refused.
     //   RetireFrames latches CaptureCutoff, closes subscription admission and marks retirement requested, retaining
-    //   eligible in-flight pre-cutoff frames, then returns at once: it never waits for a reservation, callback or
+    //   every already admitted frame for delivery, then returns at once: it never waits for a reservation, callback or
     //   delivery. Owed(Callbacks) while any provider subscription/setup or ingress callback remains. At actual provider
     //   quiescence, reached by the last EndSubscription itself (or found by a RetireFrames call), the stream closes the
     //   queue fully and requests the delivery stop (IFrameDelivery.Stop, nonblocking), so progress needs no further
@@ -26,11 +26,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Then delivery
     //   Start: only Started activates ingress, so when retirement stopped delivery first (SessionClosed) nothing was
     //   or will be admitted. Between Bind and activation Read already answers Active and ingress answers NotStarted.
-    // [Constraint] Precondition: RetireFrames names a well-formed binding and, once the stream is bound, that binding
-    //   (FrameIngressQueue.Bind's comparison); another throws ArgumentException and latches nothing. A never-bound
-    //   stream retires for any well-formed binding, so retirement before StartFrames answers Retired.
-    // [Constraint] Delivered on every answer is the delivery activity's returned offers so far (ReadDelivered before
-    //   the seal, Stop after): a lower bound that never decreases while Owed, final only on Retired.
+    // [Constraint] RetireFrames' binding precondition has its home at IFrameStreamControl.RetireFrames; it is
+    //   checked atomically inside FrameIngressQueue.BeginClosing, so a refused request mutates nothing.
+    // [Constraint] Delivered on every answer is the delivery activity's completed sink-offer attempts so far, a
+    //   throwing offer included (ReadDelivered before the seal, Stop after): never decreasing while Owed, final on
+    //   Retired; it is neither storage success nor coverage, and reading it neither requests a stop nor proves a join.
     internal sealed class ScreencastFrameStream : IFrameStreamControl, IFrameIngress, IFrameSubscription
     {
         private readonly FrameIngressQueue _queue;

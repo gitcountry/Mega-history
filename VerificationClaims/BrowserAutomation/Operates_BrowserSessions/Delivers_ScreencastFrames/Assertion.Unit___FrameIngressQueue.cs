@@ -44,8 +44,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, taken.Sequence);
         }
 
-        // [Constraint] two JPEG slots in FIFO order with consecutive Sequences; out-of-bounds (bytes, width, missing
-        //   image) answers Oversize before Full; both are Ingress Ordinary losses whose envelope is the represented
+        // [Constraint] two JPEG slots in FIFO order with consecutive Sequences; beyond the bounds (bytes, width)
+        //   answers Oversize and a missing image Invalid, both before Full; all are Ingress Ordinary losses (Invalid
+        //   adds no reason flag) whose envelope is the represented
         //   sample point (receipt 200..500), not the old held image time (10), with no image UTC carried over.
         [Fact]
         public void TryEnqueue_KeepsTwoInFifo_AndRecordsFullAndOversizeAtTheSamplePoint()
@@ -58,7 +59,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Full, _queue.TryEnqueue(FrameSamples.Held(300, 10)));
             Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 200, 5, 65, 100, 100)));
             Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 400, 5, 10, 641, 100)));
-            Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 500, 5, -1, 100, 100)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 500, 5, -1, 100, 100)));
 
             QueuedFrame first, second, none;
             Assert.True(_queue.TryTake(out first));
@@ -153,28 +154,65 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|5|False|5|1|5|False|500/500|1800/1800|1900/1900|3030/3030|0", FrameSamples.Describe(loss));
         }
 
-        // [Constraint] the first latch judges frames still queued: unordered (1001) is removed as a Cutoff fact,
-        //   trailing (3000) is removed with no loss, and a later latch (5000) changes nothing; the next admission keeps
-        //   its own Sequence.
+        // [Constraint] a past-dated latch (1000) keeps every already admitted frame, unordered (1001) and trailing
+        //   (3000) alike, queued in Sequence inside the published mark, with no Cutoff fact; it judges only later
+        //   arrivals (500 admitted, 2000 Closed, 1002 Closed as a Cutoff fact), and a later latch (5000) changes
+        //   nothing.
         [Fact]
-        public void BeginClosing_RemovesQueuedTrailingAndUnorderedFrames_AndKeepsTheFirstCutoff()
+        public void BeginClosing_KeepsEveryAdmittedFrameAndTheMark_AndJudgesOnlyLaterArrivals()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(1001)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(3000)));
+            long published = _queue.AdmittedFor(FrameSamples.Binding());
+            Assert.Equal(2, published);
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
-            QueuedFrame taken;
-            Assert.False(_queue.TryTake(out taken));
+            Assert.Equal(published, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Empty(_queue.Losses());
+            QueuedFrame first, second;
+            Assert.True(_queue.TryTake(out first));
+            Assert.True(_queue.TryTake(out second));
+            Assert.True(first.Sequence == 1 && first.Frame.Source.ReceiptTick == 1001, "the unordered admitted frame");
+            Assert.True(second.Sequence == 2 && second.Frame.Source.ReceiptTick == 3000, "the trailing admitted frame");
 
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(500)));
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(5000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(2000)));
-            Assert.True(_queue.TryTake(out taken));
-            Assert.Equal(3, taken.Sequence);
+            Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(1002)));
+            QueuedFrame third;
+            Assert.True(_queue.TryTake(out third));
+            Assert.Equal(3, third.Sequence);
             Assert.Equal(3, _queue.AdmittedFor(FrameSamples.Binding()));
 
             FrameLoss loss = Assert.Single(_queue.Losses());
-            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1001/1001|1001/1001|1001/1001|1001/1001|0", FrameSamples.Describe(loss));
+            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0", FrameSamples.Describe(loss));
+        }
+
+        // [Constraint] a malformed sample (missing or empty image, nonpositive dimension) is Invalid only after the
+        //   NotStarted precedence and before Full, as one Ingress Ordinary loss at its represented point or with
+        //   unknown extent, adding no reason flag; an unknown event kind is an Invalid refusal with no loss; once
+        //   closing, a trailing malformed sample is Closed, and after sealing every offer is Closed.
+        [Fact]
+        public void TryEnqueue_RefusesMalformedSamplesAndUnknownKindsAsInvalid_AfterNotStartedPrecedence()
+        {
+            Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 90, null, -1, 100, 100)));
+            Bind();
+            Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame("execution-2", FrameEventKind.Frame, 95, null, -1, 100, 100)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, (FrameEventKind)7, 99, null, 10, 100, 100)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 100, null, 0, 100, 100)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.HeldFrame, 110, 40, 10, 100, 0)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, (ObservationTime)null, -1, 100, 100)));
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            FrameLoss loss = Assert.Single(_queue.Losses());
+            Assert.Equal("Ingress|Ordinary|0|3|True|3|0|2|False|100/100|110/110|100/100|110/110|0", FrameSamples.Describe(loss));
+
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
+            Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 2000, null, -1, 100, 100)));
+            Assert.True(_queue.Close());
+            Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 500, null, -1, 100, 100)));
+            Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, (FrameEventKind)7, 500, null, 10, 100, 100)));
+            Assert.Equal("Ingress|Ordinary|0|3|True|3|0|2|False|100/100|110/110|100/100|110/110|0;", FrameSamples.Describe(_queue.Losses()));
+            Assert.Equal(9, _queue.Discarded);
         }
 
         // [Constraint] Close seals only with closing latched, zero reservations and zero ingress callbacks: neither a
@@ -287,15 +325,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, taken.Sequence);
         }
 
-        // [Constraint] exactly at the bounds (64 bytes, 640 x 480) is admitted; one row beyond (height 481) and a zero
-        //   width are Oversize Ingress Ordinary losses at their sample points (200, 300).
+        // [Constraint] exactly at the bounds (64 bytes, 640 x 480) is admitted; one row beyond (height 481) is Oversize
+        //   and a zero width Invalid, both Ingress Ordinary losses at their sample points (200, 300).
         [Fact]
         public void TryEnqueue_AdmitsExactlyAtTheBounds_AndRefusesBeyondThem()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 100, null, 64, 640, 480)));
             Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 200, null, 10, 640, 481)));
-            Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 300, null, 10, 0, 100)));
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 300, null, 10, 0, 100)));
             QueuedFrame taken;
             Assert.True(_queue.TryTake(out taken));
             Assert.True(taken.Sequence == 1 && taken.Frame.Jpeg.Length == 64 && taken.Frame.Width == 640 && taken.Frame.Height == 480, "the at-bound frame");

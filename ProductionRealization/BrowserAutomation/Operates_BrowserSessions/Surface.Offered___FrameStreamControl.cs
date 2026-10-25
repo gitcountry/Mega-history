@@ -21,12 +21,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   cutoff (the first latched holds), refuses new subscriptions and marks retirement requested, then returns at
         //   once with current standing; it never waits for a provider reservation, callback, delivery or sink call, and
         //   no cut or token can skip or cancel it. Progress belongs to the stream's own owners: when the last provider
-        //   reservation ends, the stream closes its queue and requests the delivery activity's stop, which drains the
-        //   frames admitted before the cutoff and ends itself. A later call answers Retired with the final typed loss
+        //   reservation ends, the stream closes its queue and requests the delivery activity's stop, which drains every
+        //   frame admitted before that close and ends itself. A later call answers Retired with the final typed loss
         //   summaries once delivery is joined, otherwise Owed with the stage (Callbacks or Delivery). Capture requests
         //   it at its early source stop, possibly before RetireBrowser and before any terminal, and re-reads it later;
-        //   no frame after the cutoff is delivered, and a stream whose provider RetireBrowser already ended reaches
-        //   Retired from that actual end, not a failure.
+        //   a stream whose provider RetireBrowser already ended reaches Retired from that actual end, not a failure.
+        //   Cutoff scope: after the latch, ingress refuses newly arriving trailing or unordered samples, while every
+        //   Sequence admitted before it still drains to the sink, so a sample after a past-dated cutoff may be
+        //   delivered and the published mark is never lowered. The consumer's snapshot/window membership excludes
+        //   trailing frames by its frozen cutoff/end and the represented sample point (an owed consumer/Pair proof).
+        //   No sink call follows an actual Retired and no footage is invented.
+        // [Constraint] Precondition: once the stream is bound, the request names that execution binding (ExecutionId
+        //   ignoring ASCII letter case, Root identity and ActivationId exact); another is refused with an
+        //   ArgumentException before anything is latched, stopped or changed. A never-bound stream retires for any
+        //   well-formed binding, with its real state and mark.
         FrameRetireAnswer RetireFrames(RetireFramesRequest request);
     }
 

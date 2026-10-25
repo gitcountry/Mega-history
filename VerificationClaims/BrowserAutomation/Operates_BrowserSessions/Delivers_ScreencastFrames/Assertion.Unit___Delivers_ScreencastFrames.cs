@@ -104,10 +104,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         // [Constraint] with the sink held inside an offer: RetireFrames returns at once as Owed(Delivery) once the
-        //   last reservation ended; the frame sampled before the cutoff behind it is still delivered, the one sampled
-        //   strictly after it (3000) is never offered and is no loss, and Retired follows the sink's return.
+        //   last reservation ended. Every sequence admitted before the past-dated latch, the one sampled after the
+        //   cutoff (3000) included, drains once inside the mark already published (3), which never shrinks; no loss
+        //   is invented, and Retired follows the sink's return. Trailing exclusion is the consumer's window membership.
         [Fact]
-        public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDeliversNoFrameAfterTheCutoff()
+        public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDrainsEveryAdmittedSequenceOfThePublishedMark()
         {
             Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
             Assert.True(Reserve());
@@ -118,6 +119,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
                 Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(600)));
                 Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(3000)));
+                Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
                 EndReservation();
                 Task<FrameRetireAnswer> retiring = Task.Run(() => _control.RetireFrames(FrameSamples.Retire(1000)));
                 Assert.True(retiring.Wait(WaitBound), "RetireFrames waited for a held sink call");
@@ -129,8 +131,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
 
             FrameRetireAnswer retired = RetireUntilRetired(1000);
-            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 2, retired.Status + " delivered " + retired.Delivered);
-            Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 3, retired.Status + " delivered " + retired.Delivered);
+            Assert.Equal(new long[] { 1, 2, 3 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.False(retired.Losses.IsDefault);
             Assert.Empty(retired.Losses);
             Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
