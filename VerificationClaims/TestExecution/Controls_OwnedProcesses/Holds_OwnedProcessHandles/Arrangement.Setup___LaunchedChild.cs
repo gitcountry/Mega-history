@@ -121,7 +121,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         // [Constraint] kill: Create a worker, await its publication, Terminate it with Kill and Release the pin.
         //   independent: LaunchIndependent a worker, await its publication, then end at once with the worker running.
         //   lapsed: Create and LaunchIndependent under a cut already lapsed, and both under a live cut already
-        //   withdrawn; nothing may start.
+        //   withdrawn; then Create with an overlay whose cut lapses, or whose caller withdraws, on the check right
+        //   before the environment read; nothing may start.
         //   malformed: Create with a missing environment or argument list, malformed or duplicate entries, and owned
         //   pipes, each under a live cut; nothing may start.
         //   hidden: set the =Q: marker in this launcher's own environment, Create one hidden-entry probe with an
@@ -184,6 +185,20 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     lines.Add("withdrawn=" + withdrawn.Status + " process=" + (withdrawn.Process == null ? "none" : "present"));
                     IndependentLaunchResult independentWithdrawn = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), live), withdrawal.Token);
                     lines.Add("independentWithdrawn=" + independentWithdrawn.Disposition + " " + independentWithdrawn.Creation);
+                }
+                var stepping = new SteppingClock();
+                var steppingHost = new NativeProcessHost(stepping);
+                NativeLaunchSpec overlay = Overlay(ImmutableArray.Create("worker", workerRoot), new EnvironmentEntry("MEGA_B1_ADDED", "added"));
+                var beforeRead = new MonotonicCut(stepping.GetTimestamp(), TimeSpan.FromHours(1));
+                stepping.LapseAt(stepping.Reads + 2);
+                NativeLaunchOutcome readLapsed = steppingHost.Create(overlay, beforeRead, CancellationToken.None);
+                lines.Add("readLapsed=" + readLapsed.Status + " process=" + (readLapsed.Process == null ? "none" : "present"));
+                using (var readWithdrawal = new CancellationTokenSource())
+                {
+                    var liveRead = new MonotonicCut(stepping.GetTimestamp(), TimeSpan.FromHours(1));
+                    stepping.WithdrawAt(stepping.Reads + 2, readWithdrawal);
+                    NativeLaunchOutcome readWithdrawn = steppingHost.Create(overlay, liveRead, readWithdrawal.Token);
+                    lines.Add("readWithdrawn=" + readWithdrawn.Status + " process=" + (readWithdrawn.Process == null ? "none" : "present"));
                 }
             }
             else if (action == "hidden")

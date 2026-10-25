@@ -18,8 +18,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Native admission (CONVENTIONS): each native submission starts only after the caller's original cut
     //   and token pass a check, elapsed first; once either has ended nothing further is submitted. Closing a handle
     //   this host acquired is owned cleanup and runs whatever the cut. The checks, in order:
-    //   - Create: on entry (covering the read of this process's environment block an overlay needs), before
-    //     CreateProcess, then before the start-time read of the created process (the thread handle closes regardless);
+    //   - Create: on entry, before the read of this process's environment block (only with an overlay, after its pure
+    //     validation), before CreateProcess, then before the start-time read of the created process (the thread handle
+    //     closes regardless);
     //   - Pin: the open, then the start-time read through that handle;
     //   - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
     //   - ObserveExit: the zero-timeout poll, then the exit-code read.
@@ -48,8 +49,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint WaitFailed = 0xFFFFFFFF;
         private const uint LongestWait = 0xFFFFFFFE;
         private const int ErrorInvalidHandle = 6;
-        private const int ErrorNotEnoughMemory = 8;
         private const int ErrorNotSupported = 50;
+        // [Constraint] Failed with this Win32Error is this host's own failure: a native call failed and Windows set no
+        //   error code, so no OS cause is claimed. Zero is never an observed Win32 failure code.
+        private const int NoEstablishedCode = 0;
         private const int ErrorInvalidParameter = 87;
 
         private readonly TimeProvider _time;
@@ -64,10 +67,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             NativeLaunchOutcome stopped = NotSubmitted(Ended(cut, cancellation));
             if (stopped != null) return stopped;
             if (spec.Stdio != StdioInheritance.Disabled) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorNotSupported);
-            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
-            string environment;
-            int unusable = EnvironmentBlock(spec.Environment, out environment);
-            if (unusable != 0) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, unusable);
+            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment)) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
+            string environment = null;
+            if (!spec.Environment.IsEmpty)
+            {
+                stopped = NotSubmitted(Ended(cut, cancellation));
+                if (stopped != null) return stopped;
+                EnvironmentSnapshot inherited = ReadEnvironment();
+                if (!inherited.Read) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, inherited.HasCode ? inherited.Code : NoEstablishedCode);
+                environment = Overlaid(inherited.Entries, spec.Environment);
+            }
             StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
             if (commandLine == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
             var startup = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)) };
@@ -278,44 +287,54 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             line.Append('"');
         }
 
-        // [Constraint] The port's environment rule: ERROR_INVALID_PARAMETER for a default array, a malformed entry or a
-        //   case-insensitive duplicate; 0 with null for "the parent's environment unchanged"; otherwise 0 with the
-        //   whole block: every entry of this process's raw environment block, hidden ones (names starting with '=',
-        //   such as the per-drive =X: directories, which the managed API omits) included, with the explicit entries
-        //   added or replacing, sorted by name without regard to case, each NAME=value and NUL-terminated, the block
-        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error, or ERROR_NOT_ENOUGH_MEMORY
-        //   when Windows sets none, so the overlay is never silently dropped and nothing is created.
-        private static int EnvironmentBlock(ImmutableArray<EnvironmentEntry> entries, out string block)
+        // [Constraint] The port's environment rule, pure: a default array, a missing or malformed entry, or two names
+        //   equal ignoring case are invalid. An empty array means the parent's environment unchanged, with no read.
+        private static bool ValidEnvironment(ImmutableArray<EnvironmentEntry> entries)
         {
-            block = null;
-            if (entries.IsDefault) return ErrorInvalidParameter;
-            if (entries.IsEmpty) return 0;
+            if (entries.IsDefault) return false;
             var explicitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (EnvironmentEntry entry in entries)
             {
-                if (entry == null || string.IsNullOrEmpty(entry.Name) || entry.Value == null || entry.Name.IndexOf('=') >= 0 || entry.Name.IndexOf('\0') >= 0 || entry.Value.IndexOf('\0') >= 0) return ErrorInvalidParameter;
-                if (!explicitNames.Add(entry.Name)) return ErrorInvalidParameter;
+                if (entry == null || string.IsNullOrEmpty(entry.Name) || entry.Value == null || entry.Name.IndexOf('=') >= 0 || entry.Name.IndexOf('\0') >= 0 || entry.Value.IndexOf('\0') >= 0) return false;
+                if (!explicitNames.Add(entry.Name)) return false;
             }
-            var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            IntPtr inherited = GetEnvironmentStrings();
-            if (inherited == IntPtr.Zero)
+            return true;
+        }
+
+        // [Constraint] One native read of this process's raw environment block, every entry included, hidden ones too
+        //   (names starting with '=', such as the per-drive =X: directories, which the managed API omits). A failed
+        //   read carries the Win32 error only when Windows set one; otherwise HasCode is false and no cause is claimed.
+        private static EnvironmentSnapshot ReadEnvironment()
+        {
+            IntPtr block = GetEnvironmentStrings();
+            if (block == IntPtr.Zero)
             {
-                int unread = Marshal.GetLastWin32Error();
-                return unread != 0 ? unread : ErrorNotEnoughMemory;
+                int code = Marshal.GetLastWin32Error();
+                return new EnvironmentSnapshot(false, code != 0, code, null);
             }
+            var entries = new List<KeyValuePair<string, string>>();
             try
             {
                 int offset = 0;
                 while (true)
                 {
-                    string variable = Marshal.PtrToStringUni(inherited + offset);
+                    string variable = Marshal.PtrToStringUni(block + offset);
                     if (string.IsNullOrEmpty(variable)) break;
                     offset += (variable.Length + 1) * 2;
                     int separator = variable.IndexOf('=', 1);
-                    if (separator > 0) merged[variable.Substring(0, separator)] = variable.Substring(separator + 1);
+                    if (separator > 0) entries.Add(new KeyValuePair<string, string>(variable.Substring(0, separator), variable.Substring(separator + 1)));
                 }
             }
-            finally { FreeEnvironmentStrings(inherited); }
+            finally { FreeEnvironmentStrings(block); }
+            return new EnvironmentSnapshot(true, false, 0, entries);
+        }
+
+        // [Constraint] The inherited entries with the explicit ones added or replacing by case-insensitive name, sorted
+        //   by name without regard to case, each NAME=value and NUL-terminated, the block ending in one more NUL.
+        private static string Overlaid(List<KeyValuePair<string, string>> inherited, ImmutableArray<EnvironmentEntry> entries)
+        {
+            var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> variable in inherited) merged[variable.Key] = variable.Value;
             foreach (EnvironmentEntry entry in entries)
             {
                 merged.Remove(entry.Name);
@@ -324,8 +343,24 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             var text = new StringBuilder();
             foreach (KeyValuePair<string, string> variable in merged) text.Append(variable.Key).Append('=').Append(variable.Value).Append('\0');
             text.Append('\0');
-            block = text.ToString();
-            return 0;
+            return text.ToString();
+        }
+
+        // [Constraint] The read's result: Read with its entries, or not Read with an error code only when one was set.
+        private struct EnvironmentSnapshot
+        {
+            internal EnvironmentSnapshot(bool read, bool hasCode, int code, List<KeyValuePair<string, string>> entries)
+            {
+                Read = read;
+                HasCode = hasCode;
+                Code = code;
+                Entries = entries;
+            }
+
+            internal bool Read { get; }
+            internal bool HasCode { get; }
+            internal int Code { get; }
+            internal List<KeyValuePair<string, string>> Entries { get; }
         }
 
         [StructLayout(LayoutKind.Sequential)]
