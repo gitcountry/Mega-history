@@ -509,5 +509,26 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
         }
+
+        [Fact]
+        public void Fold_ReadsTheSameExecutionUnderAnyAsciiCaseOfItsId_EvenFramesWrittenUnderEach_ButNotAnotherActivationCase()
+        {
+            List<byte[]> frames = Frames(Binding, InventorySpecimen.Sequence());
+            ExecutionBinding alias = InventorySpecimen.Binding(Root, "EXEC-1");
+            ExecutionBinding activationCase = InventorySpecimen.Binding(Root, "exec-1", "ACT-1");
+            InventoryDelta[] sequence = InventorySpecimen.Sequence();
+            byte[] first = InventoryFormat.EncodeFrame(Binding, 1, sequence[0], InventoryFormat.GenesisDigest);
+            byte[] second = InventoryFormat.EncodeFrame(alias, 2, sequence[1], InventoryFormat.FrameDigest(first));
+            var mixed = new List<byte[]> { first, second };
+
+            InventoryFold underAlias = InventoryFormat.Fold(null, Genesis, Join(frames), HeadOf(frames), alias);
+            InventoryFold mixedFrames = InventoryFormat.Fold(null, Genesis, Join(mixed), HeadOf(mixed), Binding);
+            InventoryFold otherActivation = InventoryFormat.Fold(null, Genesis, Join(frames), HeadOf(frames), activationCase);
+
+            Assert.Equal(InventoryFrameStatus.Valid, underAlias.Status);
+            Assert.Equal(InventoryFieldView.Of(FoldAll(frames).Record), InventoryFieldView.Of(underAlias.Record));
+            Assert.Equal(InventoryFrameStatus.Valid, mixedFrames.Status);
+            Assert.Equal(InventoryFrameStatus.Foreign, otherActivation.Status);
+        }
     }
 }

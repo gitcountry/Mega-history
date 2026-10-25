@@ -611,7 +611,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Producers.Length; i++)
             {
                 ProducerRef p = record.Producers[i].Producer;
-                if (string.Equals(p.ExecutionId, producer.ExecutionId) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
+                if (string.Equals(p.ExecutionId, producer.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
             }
             return null;
         }
@@ -640,7 +640,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Items.Length; i++)
             {
                 EvidenceReference e = record.Items[i].Item;
-                if (string.Equals(e.ExecutionId, wanted.ExecutionId) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
+                if (string.Equals(e.ExecutionId, wanted.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
                     && string.Equals(e.Generation, wanted.Generation) && e.Length == wanted.Length && string.Equals(e.Sha256, wanted.Sha256)) return record.Items[i];
             }
             return null;

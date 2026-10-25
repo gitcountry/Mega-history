@@ -85,7 +85,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < values.Length; i++)
             {
                 ProducerRef q = values[i].Producer;
-                if (string.Equals(q.ExecutionId, p.ExecutionId) && string.Equals(q.ProducerId, p.ProducerId) && q.Source == p.Source && q.Generation == p.Generation) return i;
+                if (string.Equals(q.ExecutionId, p.ExecutionId, System.StringComparison.OrdinalIgnoreCase) && string.Equals(q.ProducerId, p.ProducerId) && q.Source == p.Source && q.Generation == p.Generation) return i;
             }
             return -1;
         }
