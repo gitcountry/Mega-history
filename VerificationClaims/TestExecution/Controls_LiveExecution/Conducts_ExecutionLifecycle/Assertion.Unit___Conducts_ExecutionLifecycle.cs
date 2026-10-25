@@ -12,6 +12,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //     StopCaptureSources, Intervene, RetireBrowser and owned-process Retire without the slot and before any
     //     wait, in that order; the store call stays Owed until it returns, then owed progress settles. Twin: no
     //     acting call, the same requests, then the ending course in one attempt;
+    //   - held collaborators: with a sample read and its hand-off, a provider frame callback, an old store call (A32)
+    //     and the attempt slot each held and not released, End's receipt and the deadline course each still issue
+    //     StopCaptureSources (answering Owed at once), Intervene's and RetireBrowser's closure and stop requests,
+    //     none waiting on a held item; the caller's cut lapsing or its cancellation skips or cancels none of them;
+    //     after release each owner's own lifetime finishes, a late admitted completion is kept and a later attempt
+    //     reads Stopped and Retired. Twin: nothing held, the same requests, joined at once;
     //   - End received before the lapse with ReadBoundary Unavailable and history slow: Ending at the receipt, the
     //     timer retired, End Owed with TerminalOwed; recovery records the losses received before the receipt, then the
     //     frozen NormalEnd (Observed = the receipt) and never a Deadline. Twin: readable and fast, NormalEnd at once;

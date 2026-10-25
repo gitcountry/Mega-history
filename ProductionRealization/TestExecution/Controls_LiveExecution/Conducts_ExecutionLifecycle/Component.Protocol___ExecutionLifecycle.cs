@@ -180,15 +180,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   Close admission (class L in RunStanding: TryReceiveEnd, D1's TryEnterEnding, the loss election's
     //   TryEnterEnding, or the runner-loss latch). 2 Request every source and browser stop, storage-free and without
     //   the lifecycle attempt slot, before any wait: ICaptureControl.StopCaptureSources(binding, the frozen cutoff: the
-    //   normal end's receipt, the lapse, the election's or the latch's observation; this call's own cut), then
-    //   IBrowserEffects.Intervene for an outstanding operation, then IBrowserSessions.RetireBrowser, then
-    //   Controls_OwnedProcesses Retire; the last two are the first calls that may wait, each within its own cut. 3
-    //   Drain: an authored line still in progress, admitted boundary calls, an acting store call (A32) and every native
-    //   tail are joined by their owners and stay Owed until actually joined; later attempts re-drive the step-2 calls,
-    //   which are idempotent. 4 Settle and finalise the known facts under the slot (the ending course). 5 Release only
-    //   when its durable and physical obligations are established. A store call still holding the slot never delays
-    //   step 2, which takes neither the slot nor storage; on its return the slot holder schedules owed progress
-    //   (Ending). Step 2 never waits for a line in progress, whose provider stop it may need.
+    //   normal end's receipt, the lapse, the election's or the latch's observation), a nonblocking request and status
+    //   with no cut or token that only calls the nonblocking ISeriesControl.Stop and IFrameStreamControl.RetireFrames;
+    //   then IBrowserEffects.Intervene for an outstanding operation, which makes its closure and stop request first
+    //   and returns with its observation, never waiting for a provider callback; then IBrowserSessions.RetireBrowser,
+    //   which makes its closure and stop requests before it waits, then Controls_OwnedProcesses Retire; the last two
+    //   are the first calls that may wait, only to observe joins, each within its own cut. No step-2 call takes the
+    //   slot, storage or a source's gate across a collaborator, so a sample read or its hand-off, a provider callback,
+    //   an old store call (A32) or the slot, each held elsewhere, delays none of these requests, and step 2 never
+    //   waits for a line in progress, whose provider stop it may need; on a store call's return the slot holder
+    //   schedules owed progress (Ending). Closing admission and issuing the requests are not physical completion: a
+    //   late completion of admitted work (an acting tick's sample, a frame before the cutoff, an opened protection's
+    //   end, an A32 store answer) is kept, and the caller's lapse or cancellation never skips or cancels the requested
+    //   cleanup, which each owner's own lifetime carries on. 3 Drain: an authored line still in progress, admitted
+    //   boundary calls, an acting store call (A32) and every native tail are joined by their owners and stay Owed
+    //   until actually joined, read from their status; later attempts re-drive the step-2 calls, which are
+    //   idempotent. 4 Settle and finalise the known facts under the slot (the ending course). 5 Release only when its
+    //   durable and physical obligations are established.
     // [Constraint] Protocol: Normal end. End's first act, with neither slot nor storage, is RunStanding.TryReceiveEnd,
     //   which reads the receipt timestamp and compares it, elapsed first, with the original execution cut inside its
     //   class-L gate, the gate D1 also takes, so whoever holds the gate first also holds the earlier reading. Held:
@@ -223,7 +231,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   5 RecordLifecycle(TerminalDelivery: Delivered on AwaitRelease; Undeliverable on an observed runner exit or
     //   channel loss)
     //   6 CloseCommandRecording, once the authored line in progress (if any) has returned   7 OfferLiveHandoff, passing
-    //   TemporaryFramesRemoved from step 2's answer (Retired with no deferred file and no temporary operation acting)
+    //   TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred file and no temporary
+    //   operation acting)
     //   8 Release, once ExecutionDeadline.Retire has answered Retired: the release step of Owed progress
     //   9 Kick (non-blocking): Enqueued or Busy is reported, never awaited. Busy means this host's one launch attempt
     //   is still acting; the handoff bound at step 7 stays durably owed for that worker's census or a later trigger.
