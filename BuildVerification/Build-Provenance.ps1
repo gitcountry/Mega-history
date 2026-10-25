@@ -66,6 +66,8 @@ function Test-MegaCompileFacts([string]$Out) {
 # Admission follows the SDK's selected restore target and resolved items, not the cache directory or assembly name.
 # The shared compile-only reference profile remains hash-pinned at its defining shared targets; ordinary package
 # references instead require an explicit evaluated pin and the actual restored compile/runtime asset provenance.
+# Package bytes are recorded at compilation and rechecked here for build consistency; that is not authenticity or proof
+# of a third-party package's effects. Dependency adoption, runtime loading and shipping remain owed by their owners.
 function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=$null) {
   $lines=Get-Content -LiteralPath $Manifest
   $values={param($key) @($lines | Where-Object {$_.StartsWith($key+'=')} | ForEach-Object {$_.Substring($key.Length+1)})}
@@ -100,7 +102,18 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   $doc=Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json
   if($doc.project.restore.projectPath -ne $project -or $doc.project.restore.projectUniqueName -ne $project -or $doc.project.restore.projectStyle -ne 'PackageReference'){throw "$project has a mismatched restore project"}
   if([IO.Path]::GetFullPath($doc.project.restore.outputPath).TrimEnd('\') -ne [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($assets))){throw "$project has a mismatched restore output"}
-  if([IO.Path]::GetFullPath($doc.project.restore.packagesPath).TrimEnd('\') -ne [IO.Path]::GetFullPath($packageRoot).TrimEnd('\')){throw "$project has a mismatched package root"}
+  # The same single-folder policy the shared targets enforced before restore, rechecked from the bound assets against the
+  # global package folder derived from the user profile, not from the restore's own settings.
+  $globalPackages=[IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget\packages')).TrimEnd('\')
+  $isGlobal={param($path) try{[IO.Path]::GetFullPath($path).TrimEnd('\') -eq $globalPackages}catch{$false}}
+  $folders=@($doc.packageFolders.PSObject.Properties | ForEach-Object {$_.Name})
+  if($folders.Count -ne 1 -or -not(& $isGlobal $folders[0])){throw "$project restored package folders other than the single global folder: $($folders -join '; ')"}
+  $sources=@($doc.project.restore.sources.PSObject.Properties | ForEach-Object {$_.Name})
+  if($sources.Count -ne 1 -or -not(& $isGlobal $sources[0])){throw "$project restored from sources other than the single global folder: $($sources -join '; ')"}
+  $fallback=$doc.project.restore.PSObject.Properties['fallbackFolders']
+  if($null -ne $fallback -and @($fallback.Value | Where-Object {$_}).Count){throw "$project restored with fallback folders: $(@($fallback.Value) -join '; ')"}
+  if($doc.project.restore.restoreAuditProperties.enableAudit -ne 'false'){throw "$project restored with audit enabled"}
+  if(-not(& $isGlobal $doc.project.restore.packagesPath) -or -not(& $isGlobal $packageRoot)){throw "$project has a package root other than the single global folder: $($doc.project.restore.packagesPath) / $packageRoot"}
   $restoredFramework=$doc.project.frameworks.PSObject.Properties[$framework]
   $restoreFramework=$doc.project.restore.frameworks.PSObject.Properties[$framework]
   if($null -eq $restoredFramework -or $null -eq $restoreFramework -or $restoredFramework.Value.targetAlias -ne $framework){throw "$project has a mismatched restore framework"}
@@ -187,12 +200,12 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
     $selectedAsset=$null -ne $assetsOfKind -and $null -ne $assetsOfKind.Value.PSObject.Properties[$relative]
     if(-not $selectedAsset -or $relative -cnotin @($library.Record.files)){throw "wrong $kind asset for $id : $relative"}
     $full=[IO.Path]::GetFullPath($path)
-    $matches=@($doc.packageFolders.PSObject.Properties | ForEach-Object {
+    $located=@($doc.packageFolders.PSObject.Properties | ForEach-Object {
       $folder=[IO.Path]::GetFullPath($_.Name)
       $candidate=[IO.Path]::GetFullPath((Join-Path (Join-Path $folder $library.Record.path) $relative))
       if($candidate.StartsWith($folder.TrimEnd('\')+'\','OrdinalIgnoreCase') -and $candidate -eq $full){$candidate}
     })
-    if($matches.Count -ne 1){throw "package item has a foreign or wrong asset path: $full"}
+    if($located.Count -ne 1){throw "package item has a foreign or wrong asset path: $full"}
     & $bound $full
   }
   foreach($reference in @(& $values 'packagecompile')) {

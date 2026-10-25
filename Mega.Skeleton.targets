@@ -55,6 +55,7 @@
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
     <!-- One output folder per project (round 97): no two projects write the same file. A folder receives copies of the assemblies its project runs (ProjectReference block below). -->
     <OutputPath>$(MegaOut)bin\$(MSBuildProjectName)\</OutputPath>
+    <!-- Restore reads only the single existing global package folder: no other source, fallback folder or audit (MegaRestorePolicy). -->
     <RestoreSources>$(USERPROFILE)\.nuget\packages</RestoreSources>
     <RestorePackagesPath>$(USERPROFILE)\.nuget\packages</RestorePackagesPath>
     <NuGetAudit>false</NuGetAudit>
@@ -128,11 +129,14 @@
 
   <!-- Runtime closure: every project copies what it references (the standard Private=true) into its own output folder. A referenced
        project's own references arrive beside it the same way, so an assembly that runs, a test above all, finds the closure its
-       ProjectReferences actually reach, a box composition's unit assemblies included, without any list. Compile access is untouched:
-       DisableTransitiveProjectReferences stays on and the compiler is given only the declared references; a transitive assembly
-       copied beside the output is runtime presence, never a compile reference (boundary guard MEGA002 still refuses a test project
-       that declares a unit). build.ps1 requires every copy of a producer's output, in any project's folder, to be byte-identical to that
-       producer's fresh output. A production folder is a build-route closure of Mega assemblies only; package loading and packaging stay owed. -->
+       ProjectReferences actually reach, a box composition's unit assemblies included, without any list. First-party compile access
+       stays direct-only: DisableTransitiveProjectReferences stays on and the compiler is given only the declared projects' outputs; a
+       transitive Mega assembly copied beside the output is runtime presence, never a compile reference (boundary guard MEGA002 still
+       refuses a test project that declares a unit). Packages are different: NuGet's normal transitive compile assets of a declared
+       package or project root reach the compiler, and build.ps1 admits them only from the selected restore graph. build.ps1 requires
+       every copy of a producer's output, in any project's folder, to be byte-identical to that producer's fresh output. A production
+       folder holds Mega assemblies and the normal runtime copies of declared PackageReferences (the shared baseline is compile-only);
+       dependency adoption, runtime loading and shipping packaging stay owed. -->
   <ItemDefinitionGroup>
     <ProjectReference>
       <Private>true</Private>
@@ -140,6 +144,28 @@
   </ItemDefinitionGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Restore policy, judged before NuGet can fetch. NuGet.targets' Restore depends on _GenerateRestoreGraph, which runs
+       _GetRestoreSettings in every project of the restore closure and records its effective _OutputSources, _OutputPackagesPath and
+       _OutputFallbackFolders (property defaults, NuGet.Config, Additional*/override inputs) on that project's ProjectSpec entry. This
+       target runs after that graph exists and before RestoreTask receives it, so each spec, a closure project not importing this file
+       included, must name only the existing global package folder (derived from the user profile, not from these settings), no
+       fallback folder and no audit. Static-graph restore skips that seam and is refused. This constrains supported restore
+       configuration, not arbitrary MSBuild code; build.ps1 rechecks the bound assets file afterward. -->
+  <Target Name="MegaRestorePolicy" BeforeTargets="Restore">
+    <PropertyGroup>
+      <_MegaGlobalPackages>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.nuget', 'packages'))))</_MegaGlobalPackages>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MegaRestoreSpec Include="@(_RestoreGraphEntry)" Condition="'%(_RestoreGraphEntry.Type)' == 'ProjectSpec'" />
+      <_MegaRestoreRefused Include="@(_MegaRestoreSpec)" Condition="'%(_MegaRestoreSpec.ProjectStyle)' != 'PackageReference' or '$([MSBuild]::EnsureTrailingSlash(`%(_MegaRestoreSpec.Sources)`))' != '$(_MegaGlobalPackages)' or '$([MSBuild]::EnsureTrailingSlash(`%(_MegaRestoreSpec.PackagesPath)`))' != '$(_MegaGlobalPackages)' or '%(_MegaRestoreSpec.FallbackFolders)' != '' or '%(_MegaRestoreSpec.NuGetAudit)' != 'false'" />
+    </ItemGroup>
+    <Error Condition="'$(RestoreUseStaticGraphEvaluation)' == 'true'" Text="$(MSBuildProjectName): static-graph restore bypasses the judged restore settings; refused before NuGet restore." />
+    <Error Condition="!Exists('$(_MegaGlobalPackages)')" Text="$(MSBuildProjectName): the global package folder $(_MegaGlobalPackages) does not exist; refused before NuGet restore." />
+    <Error Condition="'@(_MegaRestoreSpec)' == ''" Text="$(MSBuildProjectName): no restore project spec to judge; refused before NuGet restore." />
+    <Error Condition="'@(_MegaRestoreRefused)' != ''" Text="Restore settings other than the single global package folder $(_MegaGlobalPackages); refused before NuGet restore: @(_MegaRestoreRefused->'%(ProjectUniqueName) style=%(ProjectStyle) sources=%(Sources) packagesPath=%(PackagesPath) fallbackFolders=%(FallbackFolders) audit=%(NuGetAudit)', '; ')" />
+    <Message Importance="normal" Text="MegaRestorePolicy: @(_MegaRestoreSpec->Count()) restore specs use only $(_MegaGlobalPackages)." />
+  </Target>
 
   <!-- Fail closed: no skeleton project compiles unless the guard is supplied and will run. It runs after the host's own
        _ComputeSkipAnalyzers, so it reads the evaluated _SkipAnalyzers that Csc receives (RunAnalyzers, RunAnalyzersDuringBuild).
