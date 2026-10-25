@@ -152,8 +152,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
             else if (action == "independent")
             {
-                var processes = new OwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System, Executable);
-                IndependentLaunchResult launched = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), cut), CancellationToken.None);
+                var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System, Executable);
+                IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), cut), CancellationToken.None);
+                lines.Add("acquisitions=" + composed.RetireAcquisitions(cut, CancellationToken.None));
                 lines.Add("disposition=" + launched.Disposition);
                 lines.Add("creation=" + launched.Creation);
                 if (launched.Process != null)
@@ -174,7 +175,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 clock.Advance(TimeSpan.FromSeconds(2));
                 NativeLaunchOutcome expired = host.Create(WorkerSpec(workerRoot), lapsed, CancellationToken.None);
                 lines.Add("lapsed=" + expired.Status + " process=" + (expired.Process == null ? "none" : "present"));
-                var processes = new OwnedProcesses(host, clock, Executable);
+                BoundedOwnedProcesses processes = new ComposedOwnedProcesses(host, clock, Executable).Processes;
                 IndependentLaunchResult independent = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), lapsed), CancellationToken.None);
                 lines.Add("independent=" + independent.Disposition + " " + independent.Creation);
                 using (var withdrawal = new CancellationTokenSource())

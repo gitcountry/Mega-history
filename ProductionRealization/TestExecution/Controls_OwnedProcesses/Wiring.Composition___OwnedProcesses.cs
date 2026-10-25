@@ -16,22 +16,24 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public string IndependentImage { get; }
     }
 
-    // [Constraint] one owned-process unit offered three ways: Control to its controllers, Read to samplers that must
-    //   not control it, and Independent only to the shared-worker kick (Runs_RuntimeCommands passes it nowhere else).
+    // [Constraint] one owned-process unit offered four ways: Control to its controllers, Read to samplers that must
+    //   not control it, Independent only to the shared-worker kick (Runs_RuntimeCommands passes it nowhere else), and
+    //   Retirement only to the process root that composed the box, for its process exit.
     public sealed class OwnedProcessesOffer
     {
-        public OwnedProcessesOffer(IOwnedProcessControl control, IOwnedProcessRead read, IIndependentLaunch independent) { Control = control; Read = read; Independent = independent; }
+        public OwnedProcessesOffer(IOwnedProcessControl control, IOwnedProcessRead read, IIndependentLaunch independent, IOwnedProcessesRetirement retirement) { Control = control; Read = read; Independent = independent; Retirement = retirement; }
         public IOwnedProcessControl Control { get; }
         public IOwnedProcessRead Read { get; }
         public IIndependentLaunch Independent { get; }
+        public IOwnedProcessesRetirement Retirement { get; }
     }
 
     public static class OwnedProcessesBox
     {
         public static OwnedProcessesOffer Create(OwnedProcessesOptions options)
         {
-            Holds_OwnedProcessHandles.UnitFactory.Create(options.Time, options.IndependentImage, out IOwnedProcessControl control, out IOwnedProcessRead read, out IIndependentLaunch independent);
-            return new OwnedProcessesOffer(control, read, independent);
+            Holds_OwnedProcessHandles.UnitFactory.Create(options.Time, options.IndependentImage, out IOwnedProcessControl control, out IOwnedProcessRead read, out IIndependentLaunch independent, out IOwnedProcessesRetirement retirement);
+            return new OwnedProcessesOffer(control, read, independent, retirement);
         }
     }
 }

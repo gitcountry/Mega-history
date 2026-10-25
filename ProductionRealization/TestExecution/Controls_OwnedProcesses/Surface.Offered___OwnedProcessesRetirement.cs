@@ -1,0 +1,22 @@
+// ◆ Retirement of this box's native acquisition activity, offered only to the process root that composed the box.
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+
+namespace Mega.TestExecution.Controls_OwnedProcesses
+{
+    public interface IOwnedProcessesRetirement
+    {
+        // [Constraint] RetireAcquisitions [REQ-034]: from the first call no new acquisition is admitted (Launch,
+        //   Register and LaunchIndependent answer Refused with AcquisitionClosed, nothing submitted), and a caller
+        //   still waiting for an earlier acquisition is answered at once with a bounded snapshot (Unknown, or
+        //   Unavailable for a registration); its late result is settled by this box, never admitted, and an earlier
+        //   acquisition not yet submitted when the call closes admission is never submitted. Retired only once
+        //   no acquisition acts and the box's acquisition activity has ended and been joined, or never started: the
+        //   physical quiescence of this box's Create and Pin calls and of each late result's settlement (an unpublished
+        //   cleanup, a never-owned release, an independent creation's temporary pin release). Owed while one still
+        //   acts when the caller's cut lapses or it withdraws. A result already delivered to its caller is that
+        //   caller's, covered by the caller's own retirement. It never waits for or ends a launched process: scope
+        //   members stay with Retire(scope). Repeated calls are safe; Owed becomes Retired only after the real join.
+        AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation);
+    }
+}

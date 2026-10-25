@@ -492,9 +492,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SystemRoot=" + systemRoot, "MEGA_B1_ADDED", "TEMP=" + temp }, File.ReadAllLines(Path.Combine(root.Path, "plain.txt")));
         }
 
-        // [Constraint] The worker launched from inside the Job outlives its launcher: the launcher ended (exit 0) while
-        //   the worker was the Job's one live member, with exactly the identity LaunchIndependent answered. The Job
-        //   then retired it; that forced cleanup is this arrangement's containment, not the product's termination.
+        // [Constraint] The worker launched from inside the Job outlives its launcher: the launcher joined its
+        //   acquisition activity (Retired) and ended (exit 0) while the worker was the Job's one live member, with
+        //   exactly the identity LaunchIndependent answered. The Job then retired it; that forced cleanup is this
+        //   arrangement's containment, not the product's termination.
         [Fact]
         public void LaunchIndependent_WorkerOutlivesItsLauncher_AndTheOwnedJobContainsIt()
         {
@@ -504,6 +505,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
             Assert.Equal("Launched", report["disposition"]);
+            Assert.Equal("Retired", report["acquisitions"]);
             Assert.Equal("Created", report["creation"]);
             Assert.Equal("none", report["scope"]);
             Assert.Equal(report["pid"] + " " + report["start"], report["published"]);
@@ -519,14 +521,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(job.CleanupConfirmed, job.Describe());
         }
 
+        // [Constraint] The real healthy independent launch through the slot; the root's acquisition retirement then
+        //   joins the slot's activity and leaves the worker running.
         [Fact]
         public void LaunchIndependent_Launched_ReleasesItsOnlyPin_AndTheWorkerRunsOnUnowned()
         {
             ChildRoot worker = Root("worker-");
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new OwnedProcesses(recorder, TimeProvider.System, LaunchedChild.Executable);
+            var composed = new ComposedOwnedProcesses(recorder, TimeProvider.System, LaunchedChild.Executable);
 
-            IndependentLaunchResult launched = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", worker.Path), SystemCut()), CancellationToken.None);
+            IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", worker.Path), SystemCut()), CancellationToken.None);
 
             Assert.Equal(IndependentLaunchDisposition.Launched, launched.Disposition);
             Assert.Equal(IndependentCreation.Created, launched.Creation);
@@ -534,7 +538,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Null(launched.Process.Scope);
             AssertOnlyPinReleased(recorder, launched);
             Process running = Watch(launched.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
             Assert.False(running.HasExited);
+            Assert.Equal(0, recorder.Terminations);
             int published;
             DateTimeOffset publishedStart;
             Assert.True(ChildRoot.ReadPublished(worker.Path, Watchdog, out published, out publishedStart), "the worker published nothing");
@@ -545,18 +551,52 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, running.ExitCode);
         }
 
-        // [Constraint] The step after the real Create stands for the cut lapsing, or the caller withdrawing, while the
-        //   creation returned: the answer reports the created worker with Expired or Cancelled, never a late Launched;
-        //   its temporary pin is released, nothing terminates it, and it ends only through its own release.
+        // [Constraint] The step after the real Create stands for the cut lapsing, or the caller withdrawing, before the
+        //   creation was delivered: the answer is a bounded snapshot (Expired or Cancelled, Creation Unknown, no
+        //   Process), the slot alone releases the temporary pin, nothing terminates the worker, the root's acquisition
+        //   retirement joins that tail, and the worker ends only through its own release.
         [Fact]
-        public void LaunchIndependent_CreatedAfterTheCutOrWithdrawal_IsReportedCreated_AndTheWorkerIsNeverKilled()
+        public void LaunchIndependent_CreationReadyAfterTheCutOrWithdrawal_AnswersASnapshot_AndTheSlotReleasesOnlyItsPin()
         {
             var clock = new UndeliveredTimerClock();
             ChildRoot first = Root("worker-");
             var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), () => clock.Advance(TimeSpan.FromSeconds(2)));
+            var lapsingBox = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
 
-            IndependentLaunchResult expired = new OwnedProcesses(lapsing, clock, LaunchedChild.Executable).LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
+            IndependentLaunchResult expired = lapsingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
+
+            AssertSnapshot(expired, IndependentLaunchDisposition.Expired);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, lapsingBox.Quiesce());
+            AssertEndsOnlyByItsRelease(first, Watch(OnlyPinReleased(lapsing)));
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot second = Root("worker-");
+                var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), () => withdrawal.Cancel());
+                var withdrawingBox = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable);
+
+                IndependentLaunchResult cancelled = withdrawingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
+
+                AssertSnapshot(cancelled, IndependentLaunchDisposition.Cancelled);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, withdrawingBox.Quiesce());
+                AssertEndsOnlyByItsRelease(second, Watch(OnlyPinReleased(withdrawing)));
+            }
+        }
+
+        // [Constraint] The step after the real Release of a delivered creation's temporary pin stands for the cut
+        //   lapsing, or the caller withdrawing, before the answer: the creation was delivered, so the answer reports
+        //   the created worker with Expired or Cancelled, never a late Launched; nothing terminates it, and it ends
+        //   only through its own release.
+        [Fact]
+        public void LaunchIndependent_DeliveredCreation_LapseOrWithdrawalDuringItsPinRelease_IsReportedCreated_AndNeverKilled()
+        {
+            var clock = new UndeliveredTimerClock();
+            ChildRoot first = Root("worker-");
+            var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), null, () => clock.Advance(TimeSpan.FromSeconds(2)));
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+
+            IndependentLaunchResult expired = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
 
             Assert.Equal(IndependentLaunchDisposition.Expired, expired.Disposition);
             Assert.Equal(IndependentCreation.Created, expired.Creation);
@@ -566,9 +606,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             using (var withdrawal = new CancellationTokenSource())
             {
                 ChildRoot second = Root("worker-");
-                var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), () => withdrawal.Cancel());
+                var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null, () => withdrawal.Cancel());
 
-                IndependentLaunchResult cancelled = new OwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable).LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
+                IndependentLaunchResult cancelled = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
 
                 Assert.Equal(IndependentLaunchDisposition.Cancelled, cancelled.Disposition);
                 Assert.Equal(IndependentCreation.Created, cancelled.Creation);
@@ -583,13 +623,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             ChildRoot worker = Root("worker-");
             ImmutableArray<string> arguments = ImmutableArray.Create("worker", worker.Path);
             var unconfiguredHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            IndependentLaunchResult unconfigured = new OwnedProcesses(unconfiguredHost, TimeProvider.System).LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            IndependentLaunchResult unconfigured = new ComposedOwnedProcesses(unconfiguredHost, TimeProvider.System).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
             AssertNotCreated(unconfigured, IndependentLaunchDisposition.Refused, OwnedRefusal.InvalidImage, 0);
             Assert.Empty(unconfiguredHost.Created);
 
             var clock = new UndeliveredTimerClock();
             var stoppedHost = new RecordingProcessHost(new NativeProcessHost(clock), null);
-            var configured = new OwnedProcesses(stoppedHost, clock, LaunchedChild.Executable);
+            BoundedOwnedProcesses configured = new ComposedOwnedProcesses(stoppedHost, clock, LaunchedChild.Executable).Processes;
             IndependentLaunchResult invalid = configured.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", (string)null), Live(clock)), CancellationToken.None);
             AssertNotCreated(invalid, IndependentLaunchDisposition.Refused, OwnedRefusal.Invalid, 0);
             var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
@@ -605,7 +645,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             ChildRoot missing = Root("missing-");
             var failingHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            IndependentLaunchResult failed = new OwnedProcesses(failingHost, TimeProvider.System, Path.Combine(missing.Path, "absent.exe")).LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            IndependentLaunchResult failed = new ComposedOwnedProcesses(failingHost, TimeProvider.System, Path.Combine(missing.Path, "absent.exe")).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
             AssertNotCreated(failed, IndependentLaunchDisposition.Failed, OwnedRefusal.None, 2);
             Assert.Single(failingHost.Created);
             Assert.Equal(NativeLaunchStatus.Failed, failingHost.Created[0].Status);
@@ -673,6 +713,28 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, host.Terminations);
             Assert.Equal(capability.Pid, launched.Process.Pid);
             Assert.Equal(capability.StartTime, launched.Process.StartTime);
+        }
+
+        // [Constraint] The one created capability's identity, its pin released exactly once and nothing terminated.
+        private static ProcessRef OnlyPinReleased(RecordingProcessHost host)
+        {
+            Assert.Single(host.Created);
+            PinnedProcess capability = host.Created[0].Process;
+            Assert.NotNull(capability);
+            Assert.Single(host.Released);
+            Assert.Same(capability, host.Released[0]);
+            Assert.True(capability.Handle.IsClosed);
+            Assert.Equal(0, host.Terminations);
+            return new ProcessRef(capability.Pid, capability.StartTime.Value, null);
+        }
+
+        private static void AssertSnapshot(IndependentLaunchResult result, IndependentLaunchDisposition disposition)
+        {
+            Assert.Equal(disposition, result.Disposition);
+            Assert.Equal(IndependentCreation.Unknown, result.Creation);
+            Assert.Null(result.Process);
+            Assert.Equal(OwnedRefusal.None, result.Refusal);
+            Assert.Equal(0, result.Win32Error);
         }
 
         private void AssertEndsOnlyByItsRelease(ChildRoot root, Process worker)

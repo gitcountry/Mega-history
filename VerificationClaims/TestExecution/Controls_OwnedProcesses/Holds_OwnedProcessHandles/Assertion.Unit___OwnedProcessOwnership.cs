@@ -14,6 +14,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
     public sealed class OwnedProcessOwnershipUnitTest
     {
+        // [Constraint] The slot's cleanup of a late creation throws: the caller already has its Expired snapshot, the
+        //   process stays retained and governed by its scope, and the slot keeps serving the box.
         [Fact]
         public void Launch_CleanupExceptionKeepsTheCreatedProcessGoverned_AndRetirementCanRetry()
         {
@@ -26,15 +28,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             };
             o.Host.OnTerminate = (process, cut, token) => { throw new InvalidOperationException("cleanup failed"); };
 
-            Assert.Throws<InvalidOperationException>(() => o.LaunchNow());
+            LaunchResult late = o.LaunchNow();
+            o.Host.OnCreate = null;
+            LaunchResult next = o.LaunchWhenIdle();
 
+            Assert.Equal(LaunchStatus.Expired, late.Status);
+            Assert.Null(late.Process);
+            Assert.Equal(LaunchStatus.Launched, next.Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
             RetireOwnedResult owed = o.Retire();
             Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
-            Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), owed.StillOwned.Single()));
+            Assert.Equal(2, owed.StillOwned.Length);
+            Assert.Contains(owed.StillOwned, held => ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), held));
             o.Host.OnTerminate = null;
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
-            Assert.Same(created, o.Host.Released.Single());
+            Assert.Equal(1, o.Host.Count("Release", created.Pid));
+            Assert.Equal(1, o.Host.Count("Release", next.Process.Pid));
         }
 
         [Fact]
@@ -226,6 +236,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Same(unidentified, o.Host.Released.Single());
         }
 
+        // [Constraint] Both end while Create acts: the snapshot is Expired, elapsed first, and the slot keeps the
+        //   cleanup duty of the unidentified process.
         [Fact]
         public void Launch_CreatedWithoutIdentity_AfterTheCutAndCancellation_IsExpired_AndKeepsItsCleanupDuty()
         {
@@ -246,6 +258,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                 Assert.Equal(LaunchStatus.Expired, expired.Status);
                 Assert.Null(expired.Process);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
                 ScriptedProcessHost.Call cleanup = o.Host.Calls.Single(call => call.Name == "Terminate");
                 Assert.NotEqual(requested, cleanup.Cut);
                 Assert.False(cleanup.Token.CanBeCanceled);
@@ -347,37 +360,36 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] The follow-up retirement runs under its own fresh, unexpired cut: no further time advance, so it
-        //   observes Owed.
+        // [Constraint] A delivered known process refused by its scope's closure takes this call's cleanup, and the cut
+        //   lapses inside it: Expired, decided after that cleanup, with the retained reference. The follow-up
+        //   retirement runs under its own fresh, unexpired cut: no further time advance, so it observes Owed.
         [Fact]
         public void Launch_KnownUnpublishedProcess_CutLapsesDuringCleanup_AnswersExpired_AndStaysRetainedAndListed()
         {
             var o = new ControlledOwnedProcesses();
-            using (var withdrawal = new CancellationTokenSource())
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) =>
             {
-                PinnedProcess created = o.Host.NewProcess();
-                o.Host.OnCreate = (spec, cut, token) =>
-                {
-                    withdrawal.Cancel();
-                    return ScriptedProcessHost.Created(created);
-                };
-                o.Host.OnTerminate = (process, cut, token) =>
-                {
-                    o.Lapse();
-                    return ScriptedProcessHost.StillRunning();
-                };
+                o.Retire();
+                return ScriptedProcessHost.Created(created);
+            };
+            o.Host.OnTerminate = (process, cut, token) =>
+            {
+                o.Lapse();
+                return ScriptedProcessHost.StillRunning();
+            };
 
-                LaunchResult expired = o.Processes.Launch(o.Launch(o.Cut()), withdrawal.Token);
+            LaunchResult expired = o.Processes.Launch(o.Launch(o.Cut()), CancellationToken.None);
 
-                Assert.Equal(LaunchStatus.Expired, expired.Status);
-                ProcessRef retained = ControlledOwnedProcesses.Reference(created, o.Scope);
-                Assert.True(ControlledOwnedProcesses.Same(retained, expired.Process));
-                o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
-                RetireOwnedResult owed = o.Retire();
-                Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
-                Assert.True(ControlledOwnedProcesses.Same(retained, owed.StillOwned.Single()));
-                Assert.Empty(o.Host.Released);
-            }
+            Assert.Equal(LaunchStatus.Expired, expired.Status);
+            Assert.Equal(OwnedRefusal.None, expired.Refusal);
+            ProcessRef retained = ControlledOwnedProcesses.Reference(created, o.Scope);
+            Assert.True(ControlledOwnedProcesses.Same(retained, expired.Process));
+            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
+            RetireOwnedResult owed = o.Retire();
+            Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
+            Assert.True(ControlledOwnedProcesses.Same(retained, owed.StillOwned.Single()));
+            Assert.Empty(o.Host.Released);
         }
 
         // [Constraint] Final answers for a never-owned pin: the cut lapses or the caller withdraws while that pin is

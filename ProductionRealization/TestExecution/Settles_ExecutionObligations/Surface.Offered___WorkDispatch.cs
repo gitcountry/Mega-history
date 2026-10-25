@@ -29,8 +29,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public interface IKickRetirement
     {
         // [Constraint] RetireKick [REQ-034]: Close kick admission, then answer Retired once this owner's admitted
-        //   launch attempt has returned (its pin already released inside the process owner), otherwise Owed within the
-        //   caller's cut and token. It never waits for the launched worker, its census or any video. The answer carries
+        //   launch attempt has returned, otherwise Owed within the caller's cut and token. An attempt that returned at
+        //   its cut or on withdrawal while creation still acted may leave a tail in the process owner (a late
+        //   creation's temporary pin); that tail is the owned-process box's, joined by the root's acquisition
+        //   retirement, never here. It never waits for the launched worker, its census or any video. The answer carries
         //   the bounded attempt observations for the entry's log, effect and disposition kept apart; it never infers
         //   dispatch or settlement from them.
         KickRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
