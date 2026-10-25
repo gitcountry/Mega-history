@@ -52,6 +52,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         { Status = status; Process = process; Win32Error = win32Error; Refusal = refusal; }
         public LaunchStatus Status { get; }
         public ProcessRef Process { get; }
+        // [Constraint] With Failed, the Win32 error of the failed creation, or 0 when no error code was established (a
+        //   failure of unknown cause, never ERROR_SUCCESS); 0 with every other status.
         public int Win32Error { get; }
         public OwnedRefusal Refusal { get; }
     }
