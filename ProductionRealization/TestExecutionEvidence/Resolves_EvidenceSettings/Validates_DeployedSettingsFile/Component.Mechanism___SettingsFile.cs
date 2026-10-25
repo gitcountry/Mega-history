@@ -7,20 +7,22 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
     // [Constraint] the location must be a fully qualified path, else Unavailable. The file is opened sharing read
-    //   access only, so nothing can change it while it is read and the bytes are one whole version: an in-place
-    //   replacement whose writer holds the file makes the open fail (TornReplacement), and a rename-based replacement
-    //   yields the old or the new file whole. A missing file in an existing directory is Absent; a missing directory
-    //   or any other failed query is Unavailable, never Absent. The length from the open handle is compared with
-    //   CeilingBytes before any buffer exists. Every native step (the open, each read step, the final end-of-file
-    //   read) is admitted against the original cut and cancellation, elapsed first; once either has ended nothing
-    //   further is submitted, the handle is closed and the answer is Expired, or Unavailable when withdrawn.
+    //   access only, so nothing can change it while it is read and the bytes are one whole version; an atomic
+    //   rename-based replacement yields the old or the new file whole, and a holder whose access conflicts makes
+    //   the open fail (Unavailable: a sharing conflict alone proves no replacement). A missing file in an existing
+    //   directory is Absent; a missing directory or any other failed query is Unavailable, never Absent. The
+    //   length from the open handle is compared with CeilingBytes before any buffer exists: over it is Unavailable,
+    //   nothing read. Bytes that end before or continue past that length are TornReplacement. Every native step
+    //   (the open, each read step, the final end-of-file read) is admitted against the original cut and
+    //   cancellation, elapsed first; once either has ended nothing further is submitted, the handle is closed and
+    //   the answer is Expired, or Unavailable when withdrawn. A storage call already admitted may return late
+    //   (A32); the caller's final answer stays elapsed-first.
     internal sealed class SettingsFile : ISettingsFile
     {
-        // [Constraint] the largest settings file read; a complete file is a few kilobytes.
+        // [Constraint] the v1 read support limit for one settings snapshot (64 KiB); a complete file is a few
+        //   kilobytes. It bounds the reader's allocation, not any evidence bound.
         internal const int CeilingBytes = 64 * 1024;
         internal const int StepBytes = 16 * 1024;
-        private const int SharingViolation = unchecked((int)0x80070020);
-        private const int LockViolation = unchecked((int)0x80070021);
 
         private readonly string _location;
         private readonly TimeProvider _time;
@@ -45,10 +47,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             {
                 return Answer(SettingsReadStatus.Absent);
             }
-            catch (IOException e) when (e.HResult == SharingViolation || e.HResult == LockViolation)
-            {
-                return Answer(SettingsReadStatus.TornReplacement);
-            }
             catch (Exception e) when (Unreadable(e))
             {
                 return Answer(SettingsReadStatus.Unavailable);
@@ -69,7 +67,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         private SettingsSnapshot Whole(FileStream stream, MonotonicCut cut, CancellationToken cancellation)
         {
             long length = stream.Length;
-            if (length > CeilingBytes) return Answer(SettingsReadStatus.OverBound);
+            if (length > CeilingBytes) return Answer(SettingsReadStatus.Unavailable);
             byte[] bytes = new byte[length];
             int at = 0;
             while (at < bytes.Length)

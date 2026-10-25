@@ -38,12 +38,17 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int FrameHeight { get; }
         public int JpegQuality { get; }
         public long MaxJpegBytes { get; }
+        // [Constraint] the video lead-in before an operation starts (REQ-027, REQ-045): exactly ten seconds in v1.
         public TimeSpan LeadIn { get; }
+        // [Constraint] the active-operation part of protection, excluding LeadIn: at least the 90-second maximum
+        //   authored polling budget. A protected span is LeadIn plus an active part of at most this, so a 10-second
+        //   lead-in and a 90-second active part protect 100 seconds.
         public TimeSpan ActiveProtectionMaximum { get; }
         public int MaxFramesPerWindow { get; }
         public int MaxWindows { get; }
         public int MaxExecutionFrames { get; }
         public long EvidenceByteBound { get; }
+        // [Constraint] zero is a deliberate choice of no additional reserve, not an omitted setting.
         public long RequiredReserveBytes { get; }
         public TimeSpan SampleCadence { get; }
         // [Constraint] the most still, gap and sample-batch records capture may hold owed at once (REQ-007, REQ-045);

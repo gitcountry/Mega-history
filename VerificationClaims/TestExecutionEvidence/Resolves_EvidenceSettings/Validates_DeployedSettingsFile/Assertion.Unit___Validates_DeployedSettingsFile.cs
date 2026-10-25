@@ -34,15 +34,14 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         // [Constraint] each non-read outcome keeps its own typed answer with no digest and no terms: no deployed file
-        //   is NoConfiguredCoverage, a replacement in progress or a failed query is Unavailable, an over-ceiling file
-        //   is Invalid(Malformed), a read that ran out of time is Expired.
+        //   is NoConfiguredCoverage, a replacement in progress or a failed query is Unavailable, a read that ran out of
+        //   time is Expired.
         [Fact]
         public void ResolvePolicy_ClassifiesEveryNonReadOutcome_WithoutTermsOrDigest()
         {
             AssertAnswer(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Absent)));
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.TornReplacement)));
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Unavailable)));
-            AssertAnswer(PolicyResolutionStatus.Invalid, InvalidSettingsReason.Malformed, Resolve(Snapshot(SettingsReadStatus.OverBound)));
             AssertAnswer(PolicyResolutionStatus.Expired, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Expired)));
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(new SettingsSnapshot(SettingsReadStatus.Read, null)));
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(null));
@@ -53,7 +52,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         [Fact]
         public void ResolvePolicy_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
-            foreach (SettingsReadStatus status in new[] { SettingsReadStatus.Absent, SettingsReadStatus.OverBound, SettingsReadStatus.Unavailable })
+            foreach (SettingsReadStatus status in new[] { SettingsReadStatus.Absent, SettingsReadStatus.TornReplacement, SettingsReadStatus.Unavailable })
             {
                 var clock = new UndeliveredTimerClock();
                 var file = new ScriptedSettingsFile(Snapshot(status)) { AfterRead = () => clock.Advance(Bound) };
@@ -83,11 +82,33 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
+        // [Constraint] a null request or a null or empty RequiredSchema is a caller defect, refused before any read.
         [Fact]
-        public void ResolvePolicy_RefusesANullRequest_AsACallerDefect()
+        public void ResolvePolicy_RefusesCallerDefects_BeforeReading()
         {
             var clock = new UndeliveredTimerClock();
-            Assert.Throws<ArgumentNullException>(() => new SettingsResolution(new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent)), clock).ResolvePolicy(null, CancellationToken.None));
+            var file = new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent));
+            var resolution = new SettingsResolution(file, clock);
+            Assert.Throws<ArgumentNullException>(() => resolution.ResolvePolicy(null, CancellationToken.None));
+            Assert.Throws<ArgumentException>(() => resolution.ResolvePolicy(new PolicyResolutionRequest(null, new MonotonicCut(0, Bound)), CancellationToken.None));
+            Assert.Throws<ArgumentException>(() => resolution.ResolvePolicy(new PolicyResolutionRequest("", new MonotonicCut(0, Bound)), CancellationToken.None));
+            Assert.Equal(0, file.Reads);
+        }
+
+        // [Constraint] read bytes go to the grammar unchanged: the answer is the grammar's, with the digest of exactly
+        //   those bytes, and a lapse exactly after that read is still Expired with no terms or digest.
+        [Fact]
+        public void ResolvePolicy_AnswersTheGrammarForReadBytes_AndExpiredAfterALapse()
+        {
+            var clock = new UndeliveredTimerClock();
+            byte[] bytes = SettingsSpecimen.Lf(SettingsSpecimen.Typical);
+            PolicyResolutionResult resolved = new SettingsResolution(new ScriptedSettingsFile(new SettingsSnapshot(SettingsReadStatus.Read, bytes)), clock).ResolvePolicy(Request(clock), CancellationToken.None);
+            Assert.Equal(PolicyResolutionStatus.Resolved, resolved.Status);
+            Assert.Equal(SettingsSpecimen.TypicalLfDigest, resolved.Digest);
+            Assert.NotNull(resolved.Terms);
+            var lapsing = new UndeliveredTimerClock();
+            var file = new ScriptedSettingsFile(new SettingsSnapshot(SettingsReadStatus.Read, bytes)) { AfterRead = () => lapsing.Advance(Bound) };
+            AssertAnswer(PolicyResolutionStatus.Expired, InvalidSettingsReason.None, new SettingsResolution(file, lapsing).ResolvePolicy(Request(lapsing), CancellationToken.None));
         }
 
         private static PolicyResolutionResult Resolve(SettingsSnapshot snapshot)
@@ -103,7 +124,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 
         private static PolicyResolutionRequest Request(TimeProvider clock)
         {
-            return new PolicyResolutionRequest("1", ImmutableArray<string>.Empty, new MonotonicCut(clock.GetTimestamp(), Bound));
+            return new PolicyResolutionRequest(EvidenceSettingsSchema.Current, new MonotonicCut(clock.GetTimestamp(), Bound));
         }
 
         private static void AssertAnswer(PolicyResolutionStatus status, InvalidSettingsReason reason, PolicyResolutionResult result)

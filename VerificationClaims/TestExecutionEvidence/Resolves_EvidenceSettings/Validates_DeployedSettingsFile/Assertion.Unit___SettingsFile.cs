@@ -64,10 +64,10 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        // [Constraint] a writer holding the file (an in-place replacement in progress) is TornReplacement with no
-        //   bytes; a reader that shares read access does not stop the read.
+        // [Constraint] a writer holding the file is Unavailable with no bytes (a sharing conflict alone proves no
+        //   replacement); a reader that shares read access does not stop the read.
         [Fact]
-        public void Read_AnswersTornReplacement_WhileAWriterHoldsTheFile_AndReadsBesideAReader()
+        public void Read_AnswersUnavailable_WhileAWriterHoldsTheFile_AndReadsBesideAReader()
         {
             using (var root = new OwnedSettingsRoot())
             {
@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                 {
                     SettingsSnapshot held = new SettingsFile(file, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None);
-                    Assert.Equal(SettingsReadStatus.TornReplacement, held.Status);
+                    Assert.Equal(SettingsReadStatus.Unavailable, held.Status);
                     Assert.Null(held.Bytes);
                 }
                 using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
@@ -130,17 +130,17 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        // [Constraint] a file one byte over CeilingBytes is OverBound after the admission reading alone, with no
-        //   bytes; a file of exactly CeilingBytes is read.
+        // [Constraint] a file one byte over CeilingBytes is Unavailable after the admission reading alone, with no
+        //   bytes (it cannot be read whole); a file of exactly CeilingBytes is read.
         [Fact]
-        public void Read_AnswersOverBound_BeforeAnyReadStep_OnlyAboveTheCeiling()
+        public void Read_AnswersUnavailable_BeforeAnyReadStep_OnlyAboveTheCeiling()
         {
             using (var root = new OwnedSettingsRoot())
             {
                 string over = root.Write("over.settings", Pattern(SettingsFile.CeilingBytes + 1));
                 var clock = new CountingClock(CountingClock.Never);
                 SettingsSnapshot refused = new SettingsFile(over, clock).Read(Cut, CancellationToken.None);
-                Assert.Equal(SettingsReadStatus.OverBound, refused.Status);
+                Assert.Equal(SettingsReadStatus.Unavailable, refused.Status);
                 Assert.Null(refused.Bytes);
                 Assert.Equal(1, clock.Readings);
                 AssertClosed(over);
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         // [Constraint] admission precedes the open: with the cut lapsed at the first reading the answer is Expired even
-        //   while an exclusive holder would make the open answer TornReplacement, which the unlapsed twin shows.
+        //   while an exclusive holder would make the open answer Unavailable, which the unlapsed twin shows.
         [Fact]
         public void Read_AnswersExpired_WithoutOpening_WhenTheCutHasLapsed()
         {
@@ -160,7 +160,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
                     Assert.Equal(SettingsReadStatus.Expired, new SettingsFile(file, new CountingClock(0)).Read(Cut, CancellationToken.None).Status);
-                    Assert.Equal(SettingsReadStatus.TornReplacement, new SettingsFile(file, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Status);
+                    Assert.Equal(SettingsReadStatus.Unavailable, new SettingsFile(file, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Status);
                 }
                 Assert.Equal(SettingsReadStatus.Expired, new SettingsFile(root.File("missing.settings"), new CountingClock(0)).Read(Cut, CancellationToken.None).Status);
             }
@@ -259,12 +259,12 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     [Collection(SettingsAllocationCollection.Name)]
     public sealed class SettingsFileAllocationUnitTest
     {
-        // [Constraint] a sparse file declaring 1.5 GiB is OverBound after the admission reading alone, and the read
+        // [Constraint] a sparse file declaring 1.5 GiB is Unavailable after the admission reading alone, and the read
         //   allocates less than 1 MiB: no buffer for the declared length, nor a capped first part of it, exists before
         //   the comparison. A warm-up read of the same path keeps one-time costs out of the measurement. Allocation
         //   monitoring is a diagnostic of this test host's domain and changes nothing the reader does.
         [Fact]
-        public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
+        public void Read_AnswersUnavailable_ForALargeFile_WithoutAllocatingItsLength()
         {
             AppDomain.MonitoringIsEnabled = true;
             using (var root = new OwnedSettingsRoot())
@@ -272,11 +272,11 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 string file = root.WriteSparse("declared.settings", 1536L << 20);
                 var clock = new CountingClock(CountingClock.Never);
                 var reader = new SettingsFile(file, clock);
-                Assert.Equal(SettingsReadStatus.OverBound, reader.Read(SettingsFileUnitTest.Cut, CancellationToken.None).Status);
+                Assert.Equal(SettingsReadStatus.Unavailable, reader.Read(SettingsFileUnitTest.Cut, CancellationToken.None).Status);
                 long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
                 SettingsSnapshot read = reader.Read(SettingsFileUnitTest.Cut, CancellationToken.None);
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
-                Assert.Equal(SettingsReadStatus.OverBound, read.Status);
+                Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
                 Assert.Equal(2, clock.Readings);
                 Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
