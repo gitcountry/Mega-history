@@ -56,6 +56,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(CommandSemantics.IsWellFormed(Line(CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), "1000")));
             Assert.False(CommandSemantics.IsWellFormed(Line(CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), "", ImmutableArray.Create("x"))));
             Assert.False(CommandSemantics.IsWellFormed(Line(CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "10000")));
+            Assert.False(CommandSemantics.IsWellFormed(Line(CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", ImmutableArray.Create("x"))));
         }
 
         [Fact]

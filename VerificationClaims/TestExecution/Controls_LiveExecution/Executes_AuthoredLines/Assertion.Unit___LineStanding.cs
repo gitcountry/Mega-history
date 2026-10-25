@@ -88,16 +88,32 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         public void ExecutionKey_FoldsOnlyAsciiLetters()
         {
             var standing = new LineStanding();
-            standing.SetTimeout("exec-é", TimeSpan.FromSeconds(3));
+            standing.SetTimeout("exec-\u00e9", TimeSpan.FromSeconds(3));
             string source;
 
-            TimeSpan other = standing.Timeout("exec-É", out source);
+            TimeSpan other = standing.Timeout("exec-\u00c9", out source);
 
             Assert.Equal(TimeSpan.FromSeconds(10), other);
             Assert.Equal("default", source);
         }
 
-        // [Constraint] Only the end of exactly the current session (same id and occurrence) clears it.
+        // [Constraint] The fold covers the whole ASCII range 'A' to 'Z', both ends included: an id spelled with them
+        //   in upper case is the same execution.
+        [Fact]
+        public void ExecutionKey_FoldsEveryAsciiLetter_AThroughZ()
+        {
+            var standing = new LineStanding();
+            standing.SetTimeout("run-az", TimeSpan.FromSeconds(3));
+            string source;
+
+            TimeSpan same = standing.Timeout("RUN-AZ", out source);
+
+            Assert.Equal(TimeSpan.FromSeconds(3), same);
+            Assert.Equal("set", source);
+        }
+
+        // [Constraint] Only the end of exactly the current session (same id and occurrence) clears it; twins: the same
+        //   id with another occurrence, and another id with the same occurrence, leave it.
         [Fact]
         public void SessionEnded_ClearsOnlyExactlyTheCurrentSession()
         {
@@ -108,10 +124,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             standing.SessionEnded("exec-1", new SessionRef("exec-1", "s-1", 2));
             bool afterOther = standing.TryCurrentSession("exec-1", out current);
+            standing.SessionEnded("exec-1", new SessionRef("exec-1", "s-2", 1));
+            bool afterOtherId = standing.TryCurrentSession("exec-1", out current);
             standing.SessionEnded("exec-1", new SessionRef("exec-1", "s-1", 1));
             bool afterExact = standing.TryCurrentSession("exec-1", out current);
 
             Assert.True(afterOther);
+            Assert.True(afterOtherId);
             Assert.False(afterExact);
             Assert.Null(current);
         }

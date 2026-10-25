@@ -75,10 +75,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   Neutral or Verification, every other intent NotAWait. OperationTimeout is a SetOperationTimeout line's
     //   requested setting, normalized by FR from its milliseconds field (whole milliseconds, not negative), and null
     //   for every other intent; it is that line's one consumed value, so that line carries an empty ProtectedValue and
-    //   no ExpectedValues, and its protected meaning digests the setting itself. For every other line ProtectedValue and
-    //   ExpectedValues are the values the operation consumes, in that order. A line that breaks any of these is refused
-    //   before admission and never resolved from Command; a well-formed setting outside the product range is not
-    //   malformed (Executes_AuthoredLines admits and fails it).
+    //   no ExpectedValues, and its protected meaning digests the setting itself. For every other line ProtectedValue
+    //   and ExpectedValues are the values the operation consumes, in that order. A line that breaks any of these is
+    //   refused before admission and never resolved from Command; a well-formed setting outside the product range is
+    //   not malformed (Executes_AuthoredLines admits and fails it).
     public sealed class AuthoredLine
     {
         public AuthoredLine(string authoredId, int row, string command, CommandIntent intent, WaitIntent waitIntent, TimeSpan? operationTimeout, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey)
