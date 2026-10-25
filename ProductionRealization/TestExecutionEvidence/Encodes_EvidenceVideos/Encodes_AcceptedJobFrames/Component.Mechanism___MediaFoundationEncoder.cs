@@ -733,8 +733,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
 
             // [Workaround] The sink writer's inserted RGB32-to-NV12 video processor re-times variable-duration samples
-            //   (Sink_QuantizesCumulativeStartsDown fails with RGB32 input); NV12 is produced here (BT.601 studio
-            //   range) so nothing sits between the submitted samples and the H.264 encoder.
+            //   (retained C4 evidence enc-532b878/controls/ctl-enc-5: with RGB32 input the real-sink case decoded
+            //   ExcessSamples, uniform durations); NV12 is produced here (BT.601 studio range) so nothing sits between
+            //   the submitted samples and the H.264 encoder.
             private static void ToNv12(byte[] pixels, byte[] planes, int width, int height)
             {
                 int chroma = width * height;

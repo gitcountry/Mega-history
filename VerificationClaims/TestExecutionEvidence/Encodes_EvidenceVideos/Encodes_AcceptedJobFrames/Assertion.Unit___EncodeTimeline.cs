@@ -79,6 +79,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 F(2, "c", 0, 1800, 2500, false), G(3, "d", 2500, 2600), G(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
         }
 
+        // [Constraint] A later window nested inside an earlier one adds no gap, and the next gap is measured from the
+        //   latest end of all earlier windows, so no requested time is disclosed again as unrequested.
+        [Fact]
+        public void Represented_NestedEarlierWindow_TheNextGapIsMeasuredFromTheLatestEarlierEnd()
+        {
+            JobWindow a = Window("a", 0, 1000, Frame(0, false));
+            JobWindow b = Window("b", 100, 200, Frame(100, false));
+            JobWindow c = Window("c", 1100, 1500);
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c)),
+                F(0, "a", 0, 0, 1000, false), F(1, "b", 0, 100, 200, false), B(2, "c", 1000, 1100), G(2, "c", 1100, 1500));
+        }
+
         [Fact]
         public void Represented_EqualLastFrameTimes_WithDifferentWindowEnds_GiveDifferentFinalDurations()
         {
@@ -116,11 +128,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(none);
         }
 
-        // [Constraint] Compare's literal rows: durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667 (each duration rounded half up);
-        //   the 30 fps row (observed) tells this rule apart from flooring the cumulative start (17499).
+        // [Constraint] Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
+        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667. The 30 fps row is a row of
+        //   the observed rule (its per-sample values come from the real 30 fps table; this order was not encoded).
+        //   The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
+        //   per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
         [Fact]
-        public void Compare_TheObservedHalfUpDurationRounding_Matches_AnyOtherTimingDiffers()
+        public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()
         {
             ImmutableArray<TimelineInterval> represented = Intervals(2500000, 3333333, 3333334, 1666667);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 1333), S(3666, 667))));
@@ -129,6 +143,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1334), S(2334, 1333), S(3667, 666))));
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 3333333, 1000), Decoded(DecodeBackStatus.Decoded, 3, 30000, S(0, 7500), S(7500, 10000), S(17500, 3))));
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 3333333, 1000), Decoded(DecodeBackStatus.Decoded, 3, 30000, S(0, 7500), S(7500, 9999), S(17499, 3))));
+
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, SinkObservationsTestData.ProductTinyObserved)));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Quarter), Recorded(4000, SinkObservationsTestData.ProductQuarterObserved)));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Jitter()), Recorded(4000, SinkObservationsTestData.ProductJitterObserved)));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Quarter), Recorded(1000, SinkObservationsTestData.Fps1QuarterObserved)));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 2, 2, 2, 1000, 3, 3, 3, 1000 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
+        }
+
+        // [Constraint] A decoded outcome whose samples last the given durations and present at their running sum.
+        private static DecodeBackOutcome Recorded(long timescale, long[] durations)
+        {
+            var samples = new DecodedSample[durations.Length];
+            long at = 0;
+            for (int i = 0; i < durations.Length; i++)
+            {
+                samples[i] = new DecodedSample(at, durations[i]);
+                at += durations[i];
+            }
+            return Decoded(DecodeBackStatus.Decoded, durations.Length, timescale, samples);
         }
 
         [Fact]

@@ -19,6 +19,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //   encoder, MPEG-4 sink, source reader) and GDI+ through the actual encoder; only the payload read is scripted.
     //   Held reads are the deterministic stand-in for a native call that outlives its caller's cut; the call itself is
     //   the encoder's real owner-thread call. Expected timing values are the literal observation, never recomputed.
+    //   Not exercised (no deterministic stall exists for them): a caller cut that lapses while the native Open or
+    //   DoFinalize itself acts, and its same-key resumption; only held payload reads stand in for a stalled call.
     public sealed class MediaFoundationEncoderUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -31,34 +33,46 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
-        //   sink: series A (0.025 s to 1.23 s intervals) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30
-        //   fps, 320x200 and the 960x600 product size. The timescale is 1000 per fps; each sample lasts its own
-        //   duration rounded half up. The 1 fps series B row is the recorded exception (334 where the rule gives
-        //   333), which Compare answers TimingDiffers on a correct encode. Evidence of this host only.
+        //   sink. Series A (0.025 s to 1.23 s) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30 fps;
+        //   the discriminating product-profile series (4 fps 960x600) from SinkObservationsTestData: Tiny (1.5 and 2.5
+        //   unit intervals, which separate per-sample rounding from cumulative flooring), Quarter (a drift of exactly
+        //   minus one, then beyond it) and Jitter (300 product-like durations whose rounding error accumulates past one
+        //   unit); and Jitter at 30 and 1 fps. The timescale is 1000 per fps; every table matches the rule stated at
+        //   Compare. Evidence of this host only.
         [Fact]
-        public void Sink_RoundsEachSampleDurationHalfUpToTheContainerTimescale()
+        public void Sink_RoundsEachDurationHalfUp_AndCorrectsTheRunningDriftBeyondOneUnit()
         {
             long[] a = { 2500000, 3333333, 3333334, 1666667, 10000000, 12345678, 4999999, 250000 };
             long[] b = { 2500000, 1000, 2499, 2500, 2501, 3333333, 1, 2500000 };
-            Observe("a-4", Video(320, 200, 4), a, 4000, new long[] { 0, 1000, 2333, 3666, 4333, 8333, 13271, 15271 }, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 }, TimelineVerdict.Matches);
-            Observe("a-4-product", EncoderScratchSetup.ProductVideo(), a, 4000, new long[] { 0, 1000, 2333, 3666, 4333, 8333, 13271, 15271 }, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 }, TimelineVerdict.Matches);
-            Observe("b-4-product", EncoderScratchSetup.ProductVideo(), b, 4000, new long[] { 0, 1000, 1000, 1001, 1002, 1003, 2336, 2336 }, new long[] { 1000, 0, 1, 1, 1, 1333, 0, 1000 }, TimelineVerdict.Matches);
-            Observe("a-10", Video(320, 200, 10), a, 10000, new long[] { 0, 2500, 5833, 9166, 10833, 20833, 33179, 38179 }, new long[] { 2500, 3333, 3333, 1667, 10000, 12346, 5000, 250 }, TimelineVerdict.Matches);
-            Observe("b-30", Video(320, 200, 30), b, 30000, new long[] { 0, 7500, 7503, 7510, 7518, 7526, 17526, 17526 }, new long[] { 7500, 3, 7, 8, 8, 10000, 0, 7500 }, TimelineVerdict.Matches);
-            Observe("b-1", Video(320, 200, 1), b, 1000, new long[] { 0, 250, 250, 250, 250, 250, 584, 584 }, new long[] { 250, 0, 0, 0, 0, 334, 0, 250 }, TimelineVerdict.TimingDiffers);
+            Observe("a-4", Video(320, 200, 4), a, 4000, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 });
+            Observe("a-4-product", EncoderScratchSetup.ProductVideo(), a, 4000, new long[] { 1000, 1333, 1333, 667, 4000, 4938, 2000, 100 });
+            Observe("b-4-product", EncoderScratchSetup.ProductVideo(), b, 4000, new long[] { 1000, 0, 1, 1, 1, 1333, 0, 1000 });
+            Observe("a-10", Video(320, 200, 10), a, 10000, new long[] { 2500, 3333, 3333, 1667, 10000, 12346, 5000, 250 });
+            Observe("b-30", Video(320, 200, 30), b, 30000, new long[] { 7500, 3, 7, 8, 8, 10000, 0, 7500 });
+            Observe("b-1", Video(320, 200, 1), b, 1000, new long[] { 250, 0, 0, 0, 0, 334, 0, 250 });
+            Observe("tiny-4-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.Tiny, 4000, SinkObservationsTestData.ProductTinyObserved);
+            Observe("quarter-4-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.Quarter, 4000, SinkObservationsTestData.ProductQuarterObserved);
+            Observe("jitter-4-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.Jitter(), 4000, SinkObservationsTestData.ProductJitterObserved);
+            Observe("jitter-30", Video(320, 200, 30), SinkObservationsTestData.Jitter(), 30000, SinkObservationsTestData.Fps30JitterObserved);
+            Observe("quarter-1", Video(320, 200, 1), SinkObservationsTestData.Quarter, 1000, SinkObservationsTestData.Fps1QuarterObserved);
+            Observe("jitter-1", Video(320, 200, 1), SinkObservationsTestData.Jitter(), 1000, SinkObservationsTestData.Fps1JitterObserved);
         }
 
-        private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] presentation, long[] duration, TimelineVerdict verdict)
+        // [Constraint] Presentations are the running sum of the literal durations (the container's decode times),
+        //   checked against the decoded samples as well as the durations themselves.
+        private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] duration)
         {
+            var presentation = new long[duration.Length];
+            for (int i = 1; i < duration.Length; i++) presentation[i] = presentation[i - 1] + duration[i - 1];
             EncodeJob job = _setup.Job("sink-" + name, video, EncoderScratchSetup.Durations(durations));
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
             DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, durations.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.True(decoded.Status == DecodeBackStatus.Decoded, name + ": " + decoded.Status);
             Assert.True(durations.Length == decoded.DecodedFrames, name + ": decoded " + decoded.DecodedFrames);
             Assert.True(timescale == decoded.TimescaleHz, name + ": timescale " + decoded.TimescaleHz);
-            Assert.True(presentation.SequenceEqual(decoded.Samples.Select(s => s.Presentation)), name + ": presentations " + string.Join(",", decoded.Samples.Select(s => s.Presentation)));
             Assert.True(duration.SequenceEqual(decoded.Samples.Select(s => s.Duration)), name + ": durations " + string.Join(",", decoded.Samples.Select(s => s.Duration)));
-            Assert.True(verdict == EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded), name + ": verdict");
+            Assert.True(presentation.SequenceEqual(decoded.Samples.Select(s => s.Presentation)), name + ": presentations " + string.Join(",", decoded.Samples.Select(s => s.Presentation)));
+            Assert.True(TimelineVerdict.Matches == EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded), name + ": verdict");
             AssertBinding(job.ScratchLocator, decoded.Binding);
         }
 
@@ -214,6 +228,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             var clock = new ManualClock();
             var encoder = new MediaFoundationEncoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, clock);
+            EncoderRetirement retired;
             try
             {
                 EvidenceReference white = _setup.Image("white", 320, 200, Color.White);
@@ -235,9 +250,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             finally
             {
                 _setup.Evidence.OnRead = null;
-                EncoderRetirement retired = encoder.Retire(new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
-                Assert.Equal(EncoderRetirementStatus.Retired, retired.Status);
+                retired = encoder.Retire(new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
             }
+            Assert.Equal(EncoderRetirementStatus.Retired, retired.Status);
         }
 
         // [Constraint] The bounds are the job's frozen CaptureTerms: one frame exactly at MaxJpegBytes and at

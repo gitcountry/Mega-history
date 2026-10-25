@@ -5,8 +5,9 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Frame: an accepted frame of the window is shown. Gap: a part of the window that no accepted
-    //   frame represents (a lead-in gap or an empty window). Between: the established positive elapsed time from one
-    //   window's To to the next window's From, which no window requested; it is neither footage nor missing footage.
+    //   frame represents (a lead-in gap or an empty window). Between: the established positive elapsed time from the
+    //   latest To of all earlier windows to a later window's From, which no earlier window requested; it is neither
+    //   footage nor missing footage.
     internal enum TimelineSegment { Frame, Gap, Between }
 
     // [Constraint] one represented interval in persisted monotonic units, Start..End. Window is the index of its
