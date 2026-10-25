@@ -371,7 +371,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             size += r == null ? 1 : 1 + MText(r.Run) + MText(r.Test) + MText(r.Attempt);
             size += a.Settings == null ? 1 : 1 + 8 + 1 + 4 + 1;
             size += MPolicy(a.Policy);
-            size += a.Deadline == null ? 1 : 1 + 8 + MText(a.Deadline.BootDomain) + 8;
+            size += a.Deadline == null ? 1 : 1 + 8 + MText(a.Deadline.ClockDomain) + 8;
             return size + MTime(a.Activated) + 8 + MText(a.MeaningDigest) + 8;
         }
 
@@ -595,7 +595,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (value.Deadline != null)
             {
                 w.Write(value.Deadline.ArmedMonotonicTick);
-                WriteText(w, value.Deadline.BootDomain);
+                WriteText(w, value.Deadline.ClockDomain);
                 WriteSpan(w, value.Deadline.Duration);
             }
             WriteTime(w, value.Activated);
