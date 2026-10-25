@@ -315,6 +315,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         [Fact]
+        public void Finalized_ResolvesTheCommitRevisionBeforeDigesting()
+        {
+            SourceManifest proposal = SealSpecimen.Manifest(digest: null, inventoryRevision: 0);
+
+            SourceManifest atSeven = InventoryFormat.Finalized(proposal, 7);
+            SourceManifest atEight = InventoryFormat.Finalized(proposal, 8);
+
+            Assert.Equal(7, atSeven.InventoryRevision);
+            Assert.Equal(InventoryFormat.ManifestDigestOf(atSeven), atSeven.ManifestDigest);
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(proposal), atSeven.ManifestDigest);
+            Assert.NotEqual(atSeven.ManifestDigest, atEight.ManifestDigest);
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Manifest(digest: atSeven.ManifestDigest, inventoryRevision: 7)), SealFieldView.Of(atSeven));
+        }
+
+        [Fact]
         public void Apply_KeepsTheSealedManifestUnchangedThroughALaterCleanupRevision()
         {
             InventoryFold folded = FoldAll(Frames(Binding, SealSequence(SealSpecimen.Manifest())));

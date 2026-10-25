@@ -363,5 +363,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Empty(withRequired.Gaps);
             Assert.Equal(Completeness.Complete, withOptional.Completeness);
         }
+
+        [Fact]
+        public void Triggers_LeaveOutASupportedFailureOrLifecycleLossOfAClassTheTermsDoNotName()
+        {
+            FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, TriggerClass.BlockingFailure));
+            ObligationHistoryView history = History(
+                ImmutableArray.Create(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Continue), Fact(2, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking)),
+                ImmutableArray.Create(Event("deadline", LifecycleFactKind.Deadline)));
+
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, history, View());
+
+            Assert.Equal(new[] { "adm-2" }, triggers.Select(t => t.Source.SourceId));
+        }
     }
 }
