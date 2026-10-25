@@ -139,7 +139,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, TimeSpan reconciliationBudget, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; ReconciliationBudget = reconciliationBudget; Kicked = kicked; }
         public StorageRoot Root { get; }
         public ExecutionBinding Kicked { get; }
+        // [Constraint] how long a clean worker waits before its final census; zero or more (a negative bound is
+        //   refused).
         public TimeSpan IdleBound { get; }
+        // [Constraint] one slice of polling for Run while holding Waiter; positive and finite (zero, negative or
+        //   unbounded is refused, so the Waiter course can never retake without a wait).
         public TimeSpan WaiterBound { get; }
         // [Constraint] the required positive finite budget of one reconciliation attempt, from the shared-worker
         //   Entry's typed deployment configuration (no default). One cut is stamped from it at each attempt's start and
@@ -155,6 +159,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public DispatchSummary(DispatchExit exit, int reconciled, int stillPending) { Exit = exit; Reconciled = reconciled; StillPending = stillPending; }
         public DispatchExit Exit { get; }
         public int Reconciled { get; }
+        // [Constraint] bindings for which ownership or work remains: the latest answer still kept the worker, a
+        //   retained route (ReleaseOwed) is still known in this process (also from an earlier call), or the attempt
+        //   threw. Never Settled and never Cleanup Observed; cleanup owed alone is not counted (the next census
+        //   selects it).
         public int StillPending { get; }
     }
 }

@@ -1,5 +1,5 @@
-// ◆ Unit cases for the shared worker's dispatch loop over controlled catalog, inventory, publication, recovery and lock
-//   neighbours and a clock whose waits the case releases: lock order, census, re-drive and every exit.
+// ◆ Unit cases for the shared worker's dispatch loop over controlled catalog, inventory, publication, recovery and
+//   lock neighbours and a clock whose waits the case releases: lock order, census, re-drive and every exit.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -49,6 +49,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         private static ExecutionBinding Binding(string executionId) { return new ExecutionBinding(Root, executionId, "activation-1"); }
 
+        private static ExecutionBinding Binding(StorageRoot root, string executionId, string activationId) { return new ExecutionBinding(root, executionId, activationId); }
+
         private static RunDispatchRequest Request(TimeSpan budget, TimeSpan waiterBound, ExecutionBinding kicked) { return new RunDispatchRequest(Root, Idle, waiterBound, budget, kicked); }
 
         private static ReconcileAnswer Answer(ReconcileStatus status, params ReconcilePending[] pending) { return new ReconcileAnswer(status, ImmutableArray.Create(pending), null); }
@@ -74,9 +76,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         // [Constraint] runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
         //   unless the observer answers false (then the wait stays armed); bounded by a real-time watchdog.
-        private DispatchSummary Drive(RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait)
+        private DispatchSummary Drive(RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait) { return Drive(Loop(), request, token, onWait); }
+
+        private DispatchSummary Drive(DispatchLoop loop, RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait)
         {
-            DispatchLoop loop = Loop();
             Task<DispatchSummary> run = Task.Run(() => loop.RunDispatch(request, token));
             Stopwatch watchdog = Stopwatch.StartNew();
             while (!run.Wait(5))
@@ -177,17 +180,83 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
-        // [Constraint] a binding whose answer carries ReleaseOwed is reconciled again even when the census lists
-        //   nothing, with a backoff between passes, until its answer no longer carries it; only then the idle exit.
+        // [Constraint] a binding whose answer carries ReleaseOwed is reconciled again on each pass while the worker is
+        //   alive for other reasons (here another execution's product work), even though the census never selects it,
+        //   until its answer no longer carries it; that retained duty itself never brings the backoff.
         [Fact]
-        public void RunDispatch_ReDrivesRetainedOwnership_EvenWhenTheCensusIsClean()
+        public void RunDispatch_ReDrivesRetainedOwnership_OnEachPassWhileTheWorkerIsAlive()
         {
-            int calls = 0;
-            _recovery.OnReconcile = r => ++calls <= 2 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+            _state["exec-a"] = "owed";
+            int kicked = 0, owed = 0;
+            _recovery.OnReconcile = r =>
+            {
+                if (r.Binding.ExecutionId == "exec-k") return ++kicked <= 2 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+                if (++owed == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+                _state["exec-a"] = "done";
+                return Answer(ReconcileStatus.Settled);
+            };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.Equal(DispatchExit.Idle, summary.Exit);
-            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k" }, Reconciled());
-            Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 0, summary.Exit + " " + summary.StillPending);
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
+        }
+
+        // [Constraint] a release that never confirms does not keep the worker: with nothing else to do it is re-driven
+        //   once in the pass, then the run takes the ordinary idle course (IdleBound, a clean census) and exits Idle,
+        //   closing Run last and disclosing the retained duty in StillPending.
+        [Fact]
+        public void RunDispatch_ExitsIdle_DisclosingAReleaseThatNeverConfirms()
+        {
+            _recovery.OnReconcile = r => Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+            DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 1 && summary.Reconciled == 2, summary.Exit + " " + summary.StillPending + " " + summary.Reconciled);
+            Assert.Equal(new[] { "exec-k", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { Idle }, _clock.Waits.ToArray());
+            Assert.Equal("Close Run", _journal.Entries.Last());
+        }
+
+        // [Constraint] a known retained route survives a throwing retry while another binding progresses: the kicked
+        //   binding answers ReleaseOwed, its re-drive throws during the first pass (route kept, though its product work
+        //   is now refused), and it is serviced again on the next pass, whose answer without ReleaseOwed (actual
+        //   retirement) clears it: the run ends Idle with nothing pending.
+        [Fact]
+        public void RunDispatch_KeepsARetainedRouteAcrossAThrowingRetry_UntilRetirementClearsIt()
+        {
+            _state["exec-a"] = "owed";
+            int kicked = 0, owed = 0;
+            _recovery.OnReconcile = r =>
+            {
+                if (r.Binding.ExecutionId == "exec-k")
+                {
+                    if (++kicked == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+                    if (kicked == 2) throw new InvalidOperationException("retry fault");
+                    return Answer(ReconcileStatus.Settled);
+                }
+                if (++owed == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+                _state["exec-a"] = "done";
+                return Answer(ReconcileStatus.Settled);
+            };
+            DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 0, summary.Exit + " " + summary.StillPending);
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, Reconciled());
+        }
+
+        // [Constraint] a retained route outlives the RunDispatch call that learned it: a second call on the same loop
+        //   (same process) services it in its first pass even with a clean census and no kick, counts it while it stays
+        //   retained, and clears it once an answer establishes the ownership gone.
+        [Fact]
+        public void RunDispatch_ServicesAnEarlierCallsRetainedRoute_InTheNextCall()
+        {
+            int kicked = 0;
+            _recovery.OnReconcile = r => ++kicked <= 3 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+            DispatchLoop loop = Loop();
+            DispatchSummary first = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
+            Assert.True(first.Exit == DispatchExit.Idle && first.StillPending == 1, "first: " + first.Exit + " " + first.StillPending);
+            DispatchSummary second = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
+            Assert.True(second.Exit == DispatchExit.Idle && second.StillPending == 1 && second.Reconciled == 1, "second: " + second.Exit + " " + second.StillPending + " " + second.Reconciled);
+            DispatchSummary third = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
+            Assert.True(third.Exit == DispatchExit.Idle && third.StillPending == 0 && third.Reconciled == 1, "third: " + third.Exit + " " + third.StillPending + " " + third.Reconciled);
+            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k" }, Reconciled());
         }
 
         // [Constraint] a Refused binding is not reconciled again in the run and cannot keep the worker, though its
@@ -202,20 +271,126 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "exec-a" }, Reconciled());
         }
 
-        // [Constraint] the budget is the caller's: a zero, negative or unbounded ReconciliationBudget is refused before
-        //   any lock; a second, distinct budget reaches every attempt unchanged.
+        // [Constraint] the budgets are the caller's and refused before any lock: a zero, negative or unbounded
+        //   ReconciliationBudget or WaiterBound, or a negative IdleBound, answers Unavailable at once (each refusal is
+        //   awaited for a bounded real time, so a refusal that would wait fails by name); a second, distinct budget
+        //   reaches every attempt unchanged.
         [Fact]
         public void RunDispatch_TakesTheSuppliedReconciliationBudget_AndRefusesAnInvalidOne()
         {
-            foreach (TimeSpan invalid in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.MaxValue })
+            var invalid = new List<RunDispatchRequest>();
+            foreach (TimeSpan bad in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.MaxValue })
             {
-                DispatchSummary refused = Loop().RunDispatch(Request(invalid, TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None);
-                Assert.Equal(DispatchExit.Unavailable, refused.Exit);
+                invalid.Add(Request(bad, TimeSpan.FromSeconds(1), Binding("exec-k")));
+                invalid.Add(Request(TimeSpan.FromSeconds(45), bad, Binding("exec-k")));
+            }
+            invalid.Add(new RunDispatchRequest(Root, TimeSpan.FromSeconds(-1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(45), Binding("exec-k")));
+            using (var stop = new CancellationTokenSource())
+            {
+                foreach (RunDispatchRequest request in invalid)
+                {
+                    DispatchLoop loop = Loop();
+                    Task<DispatchSummary> refusal = Task.Run(() => loop.RunDispatch(request, stop.Token));
+                    bool answered = refusal.Wait(TimeSpan.FromSeconds(5));
+                    if (!answered) stop.Cancel();
+                    Assert.True(answered, "not refused at once: budget " + request.ReconciliationBudget + ", waiter " + request.WaiterBound + ", idle " + request.IdleBound);
+                    Assert.Equal(DispatchExit.Unavailable, refusal.Result.Exit);
+                }
             }
             Assert.Empty(_journal.Entries);
 
             Drive(Request(TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.True(_recovery.Requests.Count == 1 && _recovery.Requests[0].Cut.Bound == TimeSpan.FromSeconds(90), "attempt cut");
+        }
+
+        // [Constraint] an attempt that throws is that binding's failure: the run is not unwound, the binding is not
+        //   retried in the run though its handoff still names owed work, it counts in StillPending, the other bindings
+        //   are still worked, and the run exits Idle with Waiter and Run each closed once.
+        [Fact]
+        public void RunDispatch_RecordsAThrowingAttemptAsThatBindingsFailure_WithoutUnwindingTheRun()
+        {
+            _state["exec-a"] = "owed";
+            _state["exec-b"] = "owed";
+            _recovery.OnReconcile = r =>
+            {
+                if (r.Binding.ExecutionId == "exec-a") throw new InvalidOperationException("recovery fault");
+                _state[r.Binding.ExecutionId] = "done";
+                return Answer(ReconcileStatus.Settled);
+            };
+            DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 1, summary.Exit + " " + summary.StillPending);
+            Assert.Equal(new[] { "exec-a", "exec-b" }, Reconciled());
+            Assert.Equal(1, _journal.Entries.Count(e => e == "Close Waiter"));
+            Assert.Equal(1, _journal.Entries.Count(e => e == "Close Run"));
+            Assert.Equal("Close Run", _journal.Entries.Last());
+        }
+
+        // [Constraint] a fault that does leave the loop (here the catalog read throws) still closes the Run lock it
+        //   holds exactly once, and Waiter exactly once, and the fault propagates unchanged.
+        [Fact]
+        public void RunDispatch_ClosesEachHeldLockOnce_WhenAFaultLeavesTheLoop()
+        {
+            var fault = new InvalidOperationException("catalog fault");
+            _catalog.OnEnumerate = r => { throw fault; };
+            DispatchLoop loop = Loop();
+            Task<DispatchSummary> run = Task.Run(() => loop.RunDispatch(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None));
+            AggregateException thrown = Assert.Throws<AggregateException>(() => run.Wait(TimeSpan.FromSeconds(10)));
+            Assert.Same(fault, thrown.InnerException);
+            Assert.Equal(1, _journal.Entries.Count(e => e == "Close Waiter"));
+            Assert.Equal(1, _journal.Entries.Count(e => e == "Close Run"));
+            Assert.Equal("Close Run", _journal.Entries.Last());
+        }
+
+        // [Constraint] an unbounded IdleBound is accepted and its timer arming is clamped to the platform maximum
+        //   (4294967294 ms), so arming never throws with Run held; cancellation then ends the wait and closes Run.
+        [Fact]
+        public void RunDispatch_ClampsTheIdleArming_ForAnUnboundedIdleBound()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                TimeSpan maximum = TimeSpan.FromMilliseconds(4294967294L);
+                var request = new RunDispatchRequest(Root, TimeSpan.MaxValue, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(45), null);
+                DispatchSummary summary = Drive(request, source.Token, due =>
+                {
+                    if (due != maximum) return true;
+                    source.Cancel();
+                    return false;
+                });
+                Assert.Equal(DispatchExit.Cancelled, summary.Exit);
+                Assert.Equal(new[] { maximum }, _clock.Waits.ToArray());
+                Assert.Equal("Close Run", _journal.Entries.Last());
+            }
+        }
+
+        // [Constraint] only the ExecutionId is folded in the loop's key: a census binding whose activation id, or root
+        //   identity, differs only in case from a retained kicked binding is another binding, so both are reconciled in
+        //   the same pass (the retained one re-driven after the census pick), never merged.
+        [Fact]
+        public void RunDispatch_TreatsACaseDistinctActivationOrRootAsAnotherBinding()
+        {
+            var rows = new[]
+            {
+                new { Name = "activation", Listed = Binding(Root, "exec-1", "Activation-1") },
+                new { Name = "root", Listed = Binding(new StorageRoot("ROOT-1"), "exec-1", "activation-1") },
+            };
+            foreach (var row in rows)
+            {
+                var test = new DispatchLoopUnitTest();
+                ExecutionBinding listed = row.Listed;
+                bool listedDone = false;
+                int kicked = 0;
+                test._catalog.OnEnumerate = r => new EnumerateResult(EnumerateStatus.Page, listedDone ? ImmutableArray<CatalogItem>.Empty : ImmutableArray.Create(new CatalogItem(listed, null)), true, null, ImmutableArray<string>.Empty);
+                test._inventory.OnRead = r => Inventory("owed");
+                test._recovery.OnReconcile = r =>
+                {
+                    if (ReferenceEquals(r.Binding, listed)) { listedDone = true; return Answer(ReconcileStatus.Settled); }
+                    return ++kicked == 1 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+                };
+                test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding(Root, "exec-1", "activation-1")), CancellationToken.None, null);
+                string[] reconciled = test._recovery.Requests.Select(r => r.Binding.Root.Identity + "/" + r.Binding.ExecutionId + "/" + r.Binding.ActivationId).ToArray();
+                string listedName = listed.Root.Identity + "/exec-1/" + listed.ActivationId;
+                Assert.True(reconciled.SequenceEqual(new[] { "root-1/exec-1/activation-1", listedName, "root-1/exec-1/activation-1" }), row.Name + ": " + string.Join(", ", reconciled));
+            }
         }
 
         // [Constraint] cancellation during the idle wait answers Cancelled after closing the Run lock it holds.
