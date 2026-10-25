@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
@@ -31,6 +32,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   run while the registration is owed. A retry, a later submission or Flush performs only owed steps and never
         //   repeats one.
         internal CaptureStartSteps Established { get { throw new NotImplementedException(); } }
+        // [Constraint] the first StartCapture request's ExecutionCut, held unchanged for the capture's life. Every
+        //   series start, the first and each owed-step retry from a retried StartCapture, a boundary, a submission or
+        //   Flush, uses this held cut, never the retrying call's own cut; a later request carrying another cut does not
+        //   replace it. HoldExecutionCut is false when a cut is already held, which stays.
+        internal bool HoldExecutionCut(MonotonicCut executionCut) { throw new NotImplementedException(); }
+        internal MonotonicCut ExecutionCut { get { throw new NotImplementedException(); } }
         internal void Reached(CaptureStartSteps step) { throw new NotImplementedException(); }
         internal void Opened(CommandReference command, FrameProtection protection) { throw new NotImplementedException(); }
         internal bool TryTakeOpen(CommandReference command, out FrameProtection protection) { throw new NotImplementedException(); }

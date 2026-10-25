@@ -116,6 +116,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     }
 
     // [Constraint] The recorded resource series: one authoritative copy in the inventory, pinned by count and digest.
+    //   Count is bounded by the capture producer's schedule (ticks within the execution's original cut at the frozen
+    //   cadence), not by a cap of its own.
     public sealed class SampleSeriesReference
     {
         public SampleSeriesReference(long count, string sha256, long revision) { Count = count; Sha256 = sha256; Revision = revision; }

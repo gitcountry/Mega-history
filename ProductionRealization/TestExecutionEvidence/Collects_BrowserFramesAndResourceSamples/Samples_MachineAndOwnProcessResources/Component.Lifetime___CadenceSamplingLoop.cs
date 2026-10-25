@@ -16,10 +16,25 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   never dropped; an absent Self (its identity unreadable at that read) is an explicit gap for this host in that
     //   sample (REQ-016), never a block. Machine processes outside that set are never sampled. The tick then calls
     //   QueueSamples on this thread.
+    // [Constraint] Protocol: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
+    //   process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
+    //   earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
+    //   lapsed (elapsed read first), so at most 1 + floor((executionCut end - t0) / cadence) ticks are admitted, never
+    //   more than 1 + floor(executionCut.Bound / cadence); "at most" is the claim, the exact count follows from the
+    //   first tick's actual time and this schedule, and no tail count or persistence cap is added. At most one tick
+    //   acts at a time. The gap rule: due time k runs once, only if no tick still acts when it arrives and due time
+    //   k + 1 has not been reached; a tick due while the previous one is still held, or a due time a late timer
+    //   reaches after k + 1, is a gap, never a late sample and never part of a burst. Once admission has closed, due
+    //   times that will not come are no gap (an intentionally closed future window is not missing evidence).
+    // [Constraint] Protocol: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
+    //   IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
+    //   returns, its late result kept, and is never reported joined. Joining, the final hand-off to
+    //   Submits_CapturedEvidence, its flush, final gaps and producer retirement stay with Stop and the capture
+    //   lifecycle. The loop enforces executionCut itself, independently of storage or ending progress.
     internal sealed class CadenceSamplingLoop : ISeriesControl, IDisposable
     {
         internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time) { throw new NotImplementedException(); }
-        public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope) { throw new NotImplementedException(); }
+        public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut) { throw new NotImplementedException(); }
         public SeriesStopAnswer Stop(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public void Dispose() { throw new NotImplementedException(); }
     }

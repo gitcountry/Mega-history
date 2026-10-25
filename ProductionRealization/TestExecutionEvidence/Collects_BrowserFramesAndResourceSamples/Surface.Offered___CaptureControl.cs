@@ -13,7 +13,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   under a valid grant a registration, frame, series or provider fault answers Degraded with its owed stages,
         //   which are retried at later boundaries with the same derived producer identity (Existing if an earlier
         //   attempt had landed), never claiming acceptance that was not established; only a stale or foreign grant
-        //   answers StaleAuthority or Refused; nothing starts twice.
+        //   answers StaleAuthority or Refused; nothing starts twice. The series samples only within the first request's
+        //   ExecutionCut, held for every retry, closing at its lapse or at RetireCapture's stop, whichever is first.
         CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCommandBoundary [REQ-027, REQ-045, REQ-040]: Protect frames from operation start minus the
