@@ -347,5 +347,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Equal(new[] { false, true, true, true }, m.Entries.Select(e => e.ReviewCopy));
             Assert.Equal(new[] { "job-1", "job-2" }, m.Jobs.Select(j => j.Job.JobId));
         }
+
+        [Fact]
+        public void Assess_IsIncomplete_ForARecordedRequiredGap_AndCompleteWhenTheRecordedGapIsOptional()
+        {
+            FrozenPolicyResolution policy = Unresolved(FrozenPolicyKind.NoConfiguredCoverage);
+            EvidenceObligation frames = Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Required);
+            var required = new EvidenceGap("gap-r", frames, EvidenceRequirement.Required, GapKind.CaptureMissing, null, Time(40), null, null);
+            var optional = new EvidenceGap("gap-o", frames, EvidenceRequirement.Optional, GapKind.CaptureMissing, null, Time(41), null, null);
+
+            CompletenessAssessment withRequired = rules.Assess(rules.Expected(policy, History()), View(series: Series(1), gaps: ImmutableArray.Create(required)), History(), policy);
+            CompletenessAssessment withOptional = rules.Assess(rules.Expected(policy, History()), View(series: Series(1), gaps: ImmutableArray.Create(optional)), History(), policy);
+
+            Assert.Equal(Completeness.Incomplete, withRequired.Completeness);
+            Assert.Empty(withRequired.Gaps);
+            Assert.Equal(Completeness.Complete, withOptional.Completeness);
+        }
     }
 }
