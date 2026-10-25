@@ -316,5 +316,57 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(0, _store.Commits);
         }
+
+        // [Constraint] 248 case 4 (unit simulation over the held store): a failed read-back is not a settlement. After
+        //   an unestablished freeze that did land, a retry whose head read fails answers Unavailable and must keep this
+        //   process's only own-settlement provenance, so the next healthy exact retry still settles it once
+        //   (Committed), then Existing, with no further commit.
+        [Fact]
+        public void Freeze_KeepsTheOwnSettlement_ThroughAFailedReadBack_AndSettlesOnceWhenHealthy()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            _store.ReadAnswer = HistoryHeadStatus.Unavailable;
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            _store.ReadAnswer = null;
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        // [Constraint] 248 case 5 (unit simulation, controlled delivery): the own settlement is decided at the retry's
+        //   original cut after its load. The cut lapsing while the head read is in progress answers Expired, never the
+        //   settled Committed, and keeps the provenance; the next healthy exact retry settles once.
+        [Fact]
+        public void Freeze_DecidesTheOwnSettlementAtTheOriginalCut_WhenItLapsesDuringTheReadBack()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            _store.DuringHeadRead = () => _clock.Advance(TimeSpan.FromSeconds(31));
+            Assert.Equal(ActivationCommitStatus.Expired, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            _store.DuringHeadRead = null;
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        // [Constraint] 248 case 5, withdrawal (unit simulation): the call withdrawn while its head read is in progress
+        //   answers Cancelled, never the settled Committed, and keeps the provenance for the next healthy exact retry.
+        [Fact]
+        public void Freeze_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                _store.DuringHeadRead = () => withdrawal.Cancel();
+                Assert.Equal(ActivationCommitStatus.Cancelled, committer.Freeze(Freeze(_binding, "meaning-a", 30), withdrawal.Token).Status);
+            }
+            _store.DuringHeadRead = null;
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
     }
 }

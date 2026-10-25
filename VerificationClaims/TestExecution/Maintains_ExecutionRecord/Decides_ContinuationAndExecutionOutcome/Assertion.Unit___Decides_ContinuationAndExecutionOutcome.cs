@@ -11,9 +11,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Expectations come from the contract Constraints, PRODUCT REQ-019/020/021/023/042/047 and the
-    //   contractor rulings on Q1-Q16 and N1-N3. Terminal and fact identities, revision stamps, CommandCut and the
-    //   Unavailable time shape are asserted as decided; refusal words only where decided. No store, gate, clock or
+    // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
+    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it. The terminal
+    //   identity terminal-<executionId>, the fact identity form live-authority-ended:<live>:<grant>, the revision
+    //   stamp, CommandCut and the Unavailable time shape (SourceKnown false, empty ClockDomain) pin the implemented
+    //   TerminalElection behaviour; their canonical statement on IOutcomeRules is owed. No store, gate, clock or
     //   ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {

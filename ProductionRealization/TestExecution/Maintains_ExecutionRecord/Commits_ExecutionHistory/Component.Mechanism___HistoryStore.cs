@@ -72,6 +72,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             catch (UnauthorizedAccessException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
         }
 
+        public BeginTailStatus AdmitGrant(WriterGrant grant)
+        {
+            if (grant == null) return BeginTailStatus.Stale;
+            IWriteTail tail;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out tail);
+            if (admission != BeginTailStatus.Admitted) return admission;
+            try { return admission; }
+            finally
+            {
+                // [Constraint] no native work was admitted: the tail is given back at once.
+                tail.Dispose();
+            }
+        }
+
         public HistoryCommit Commit(WriterGrant grant, ExecutionBinding binding, HistoryHead expected, byte[] chunks, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return Answer(HistoryCommitStatus.NotPublished);
