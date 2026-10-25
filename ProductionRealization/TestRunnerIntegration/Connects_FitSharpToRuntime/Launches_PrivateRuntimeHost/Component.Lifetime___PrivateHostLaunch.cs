@@ -55,6 +55,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         private bool _scopeOwed;
         private OwnedScope _scope;
         private ProcessRef _published;
+        // [Constraint] Original wake-completion failure retains unjoined standing, never a successful join.
+        //   Arbitrary-provider resource settlement after that fault cannot be established by these inputs.
+        private ITimer _unjoinedWake;
         private long _wakes;
 
         internal PrivateHostLaunch(IOwnedProcessControl processes, IOwnedProcessRead read, string hostImage, TimeProvider time)
@@ -169,7 +172,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 if (cut.End(elapsed, cancellation.IsCancellationRequested) != CutEnd.None) return RuntimeLaunchRetireAnswer.Owed;
                 activity.Join(PollWithin(cut.Remaining(elapsed)));
             }
-            return Ended(cut, cancellation) == CutEnd.None
+            CutEnd final = Ended(cut, cancellation);
+            lock (_gate) return final == CutEnd.None && _unjoinedWake == null
                 ? RuntimeLaunchRetireAnswer.Retired : RuntimeLaunchRetireAnswer.Owed;
         }
 
@@ -227,11 +231,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             {
                 if (wake != null)
                 {
-                    bool disposed = false;
-                    while (!disposed)
+                    try { JoinWake(wake).Wait(); }
+                    catch (Exception)
                     {
-                        try { JoinWake(wake).Wait(); disposed = true; }
-                        catch (Exception) { PauseAfterWakeFailure(); }
+                        lock (_gate) _unjoinedWake = wake;
                     }
                 }
                 lock (_gate)

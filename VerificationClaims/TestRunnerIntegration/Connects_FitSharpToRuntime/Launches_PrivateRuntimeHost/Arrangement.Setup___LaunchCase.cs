@@ -18,6 +18,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal readonly LaunchClock Clock = new LaunchClock();
         internal readonly OwnedHost Host = new OwnedHost();
         internal readonly IRuntimeLaunch Subject;
+        internal bool ExpectUnjoinedWake;
         internal readonly LaunchBootstrap Bootstrap = new LaunchBootstrap("pipe-private-47", "private-credential", "entry-digest");
 
         internal LaunchCase()
@@ -97,7 +98,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             foreach (StartCall call in _callers) call.Join();
             if (_delivery != null && !_delivery.Join(TimeSpan.FromSeconds(10)))
                 throw new InvalidOperationException("owned callback delivery did not join");
-            JoinRetirement(Subject);
+            if (ExpectUnjoinedWake)
+            {
+                Clock.DrainFaultedDisposal();
+                if (Subject.Retire(Cut(), CancellationToken.None) != RuntimeLaunchRetireAnswer.Owed)
+                    throw new InvalidOperationException("faulted original wake completion lost its unjoined standing");
+            }
+            else JoinRetirement(Subject);
             if (Clock.ActiveTimers != 0) throw new InvalidOperationException("launch arrangement retained an undisposed timer");
             foreach (StartCall call in _callers) call.Dispose();
             Host.Dispose();
@@ -142,6 +149,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         private int _armFailures;
         private int _disposeCalls;
         private int _joined;
+        private int _disposalFaults;
         private readonly TaskCompletionSource<bool> _disposeRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly ManualResetEventSlim CreateEntered = new ManualResetEventSlim();
         internal readonly ManualResetEventSlim AllowCreate = new ManualResetEventSlim(true);
@@ -158,9 +166,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal int ArmFailures { get { return Volatile.Read(ref _armFailures); } }
         internal int DisposeCalls { get { return Volatile.Read(ref _disposeCalls); } }
         internal int Joined { get { return Volatile.Read(ref _joined); } }
+        internal int DisposalFaults { get { return Volatile.Read(ref _disposalFaults); } }
         internal int ActiveTimers
         {
-            get { lock (_gate) { int count = 0; foreach (WakeTimer timer in _timers) if (!timer.Joined) count++; return count; } }
+            get { lock (_gate) { int count = 0; foreach (WakeTimer timer in _timers) if (!timer.ResourcesGone) count++; return count; } }
         }
         public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
         public override long GetTimestamp()
@@ -201,6 +210,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             foreach (WakeTimer timer in due) timer.Deliver();
         }
         internal void AllowDispose() { _disposeRelease.TrySetResult(true); }
+        internal void DrainFaultedDisposal()
+        {
+            WakeTimer[] timers;
+            lock (_gate) timers = _timers.ToArray();
+            foreach (WakeTimer timer in timers) timer.DrainFaultedDisposal();
+        }
         internal void DeliverEarly()
         {
             WakeTimer[] timers;
@@ -221,9 +236,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             private readonly object _state;
             private readonly TaskCompletionSource<bool> _callbacksGone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             private int _callbacks;
+            private Task _disposal;
+            private bool _disposalEnded;
             internal long? Due;
             internal bool Stopped;
             internal bool Joined;
+            internal bool ResourcesGone { get { return Stopped && _callbacks == 0 && _disposalEnded; } }
             internal WakeTimer(LaunchClock clock, TimerCallback callback, object state) { _clock = clock; _callback = callback; _state = state; }
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
@@ -276,18 +294,50 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     if (_callbacks == 0) _callbacksGone.TrySetResult(true);
                 }
             }
-            public ValueTask DisposeAsync() { return new ValueTask(Finish()); }
-            private async Task Finish()
+            public ValueTask DisposeAsync()
             {
                 Interlocked.Increment(ref _clock._disposeCalls);
-                Dispose();
-                await _callbacksGone.Task;
-                if (_clock.HoldDispose) await _clock._disposeRelease.Task;
                 lock (_clock._gate)
                 {
-                    if (_clock.ThrowDisposeOnce) { _clock.ThrowDisposeOnce = false; throw new InvalidOperationException("controlled disposed-wake fault"); }
-                    if (!Joined) { Joined = true; Interlocked.Increment(ref _clock._joined); }
+                    if (_disposal != null) return new ValueTask(Task.CompletedTask);
+                    _disposal = Finish();
+                    return new ValueTask(_disposal);
                 }
+            }
+            internal void DrainFaultedDisposal()
+            {
+                Dispose();
+                Task original;
+                lock (_clock._gate) original = _disposal;
+                try
+                {
+                    if (original == null || !original.Wait(TimeSpan.FromSeconds(10)))
+                        throw new InvalidOperationException("arrangement-owned original wake disposal did not end");
+                }
+                catch (AggregateException error)
+                {
+                    if (error.InnerExceptions.Count != 1 || !(error.InnerException is InvalidOperationException)) throw;
+                }
+            }
+            private async Task Finish()
+            {
+                try
+                {
+                    Dispose();
+                    await _callbacksGone.Task;
+                    if (_clock.HoldDispose) await _clock._disposeRelease.Task;
+                    lock (_clock._gate)
+                    {
+                        if (_clock.ThrowDisposeOnce)
+                        {
+                            _clock.ThrowDisposeOnce = false;
+                            Interlocked.Increment(ref _clock._disposalFaults);
+                            throw new InvalidOperationException("controlled disposed-wake fault");
+                        }
+                        if (!Joined) { Joined = true; Interlocked.Increment(ref _clock._joined); }
+                    }
+                }
+                finally { lock (_clock._gate) _disposalEnded = true; }
             }
         }
     }

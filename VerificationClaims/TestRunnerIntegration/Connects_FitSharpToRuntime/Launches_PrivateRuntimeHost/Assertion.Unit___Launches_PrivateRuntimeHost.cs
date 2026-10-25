@@ -159,6 +159,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Null(answer.Host);
                 LaunchCase.Until(() => test.Clock.Arms > 0, "paced owed unknown cleanup");
                 Assert.Equal(1, test.Host.RetireCalls);
+                Assert.Equal(0, test.Clock.DisposeCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
                 test.Host.ScopeSettled = true;
@@ -546,17 +547,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         }
 
         [Fact]
-        public void DisposedWakeException_RetainsOwedUntilItsJoinIsEstablished()
+        public void FaultedWakeDisposal_RetainsUnjoinedStandingWithoutASecondDisposalCertificate()
         {
             using (var test = new LaunchCase())
             {
                 test.Host.Exited = true;
                 test.Clock.ThrowDisposeOnce = true;
+                test.ExpectUnjoinedWake = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
-                LaunchCase.Until(() => test.Clock.DisposeCalls > 0, "throwing wake disposal");
-                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
-                LaunchCase.Until(() => test.Clock.Joined == 1, "wake disposal confirmation after failure backoff");
-                Assert.Equal(2, test.Clock.DisposeCalls);
+                LaunchCase.Until(() => test.Clock.DisposalFaults == 1, "faulted original wake disposal completion");
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.Cut(), CancellationToken.None));
+                Assert.Equal(1, test.Clock.DisposeCalls);
+                Assert.Equal(0, test.Clock.Joined);
+                Assert.Equal(0, test.Clock.ActiveTimers);
                 Assert.Equal(1, test.Host.ReleaseCalls);
             }
         }
