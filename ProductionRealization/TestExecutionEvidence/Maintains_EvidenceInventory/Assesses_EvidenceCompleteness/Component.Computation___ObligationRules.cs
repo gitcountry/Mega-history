@@ -483,12 +483,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             return !(source == EvidenceSourceKind.BrowserDiagnostics && retained != null && retained.DiagnosticsCollection == DiagnosticsCollection.NotApplicable);
         }
 
-        // [Constraint] the command's retained observations: its result's when Completed, its own when Uncertain; null
-        //   when it retained none (unknown, an older format's absence included).
+        // [Constraint] the command's retained observations, selected by its stage: its result's when Completed, its own
+        //   when Uncertain, none at an earlier stage; null when it retained none (unknown, an older format's absence
+        //   included). A value the stage does not carry is never read.
         private static CommandObservations Retained(CommandFact fact)
         {
             if (fact == null) return null;
-            return fact.Result != null ? fact.Result.Observations : fact.Observations;
+            if (fact.Stage == CommandStage.Completed) return fact.Result == null ? null : fact.Result.Observations;
+            if (fact.Stage == CommandStage.Uncertain) return fact.Observations;
+            return null;
         }
 
         private static bool IsVerification(ProtectedCommandMeaning meaning)

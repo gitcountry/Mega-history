@@ -119,7 +119,10 @@ namespace Mega.TestExecution.Observes_HostMachine
         //   UTC the read's before/after bracket, Unavailable when a backward or discontinuous step is detected inside
         //   the read. ClockDomain is the producing clock context: "mega-clock-" and the namespace the process entry
         //   acquired for its one TimeProvider (HostMachineOptions); every tick stamped with that TimeProvider in this
-        //   process run is in this domain, and only those: an independently started process has another.
+        //   process run is in this domain, and only those: an independently started process has another. A reading
+        //   whose received domain is unestablished (null or empty) keeps it exactly so: no domain is substituted and
+        //   no other reading taken, Timestamp, ReceiptTick and the UTC bracket stay this reading's, and no consumer
+        //   compares that domain as established.
         public ObservationTime Observed { get; }
     }
 }

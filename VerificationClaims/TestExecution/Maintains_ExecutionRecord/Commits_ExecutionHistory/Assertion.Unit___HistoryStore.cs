@@ -87,11 +87,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(head, read.Head));
             HistoryFold fold = ReadAll(fresh, binding, read.Head);
             Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
-            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, 7)), HistoryFieldView.Of(fold.Record));
+            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(fold.Record));
             Assert.Equal(new[] { "head", "log" }, Array.ConvertAll(Directory.GetFiles(Folder(binding)), Path.GetFileName).OrderBy());
             Assert.Equal(head.EndOffset, new FileInfo(LogPath(binding)).Length);
             Assert.Equal(0, _tail.Held);
-            Assert.Equal(7, _tail.Disposals);
+            Assert.Equal(HistorySpecimen.FullRevision, _tail.Disposals);
         }
 
         [Fact]

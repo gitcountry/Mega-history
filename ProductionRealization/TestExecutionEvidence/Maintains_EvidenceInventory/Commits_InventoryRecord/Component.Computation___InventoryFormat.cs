@@ -31,11 +31,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
     //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
     //   sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
-    //   follow only when present), every other field keeping its order; a Version 1 or 2 frame's command facts read
-    //   with Observations null (absent) and their scalar Elapsed as the value stored. A frame is decoded by its own
-    //   version, so committed earlier-version bytes, chain digests and the manifest digests stored with them are
-    //   read as written and never rewritten. A manifest's digest covers the version it was sealed under
-    //   (ManifestDigestOf).
+    //   follow only when present), every other field keeping its order, and lets each sealed command's stage govern
+    //   its payload (Canonical); a Version 1 or 2 frame's command facts read with Observations null (absent) and
+    //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed
+    //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
+    //   rewritten. A manifest's digest covers the version it was sealed under (ManifestDigestOf).
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -1322,10 +1322,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new TerminalBasis(kind, ReadText(s, r));
         }
 
+        // [Constraint] Version 3's sealed command shape: the stage governs the payload. Completed carries its Result
+        //   and no Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted
+        //   and Issued carry neither. A contradictory fact is invalid input to a Version 3 write or digest
+        //   (ArgumentException) and a Corrupt Version 3 frame to the reader; Versions 1 and 2 are written and read
+        //   as before, whatever shape they hold.
+        private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
+        {
+            if (stage == CommandStage.Completed) return result != null && observations == null;
+            if (stage == CommandStage.Uncertain) return result == null;
+            return result == null && observations == null;
+        }
+
         private static void WriteCommandFact(BinaryWriter w, CommandFact f, int version)
         {
             WriteFlag(w, f != null);
             if (f == null) return;
+            if (version >= 3 && !Canonical(f.Stage, f.Result, f.Observations)) throw new ArgumentException("inventory bytes");
             WriteCommandAdmission(w, f.Admission);
             w.Write((int)f.Stage);
             WriteIssuance(w, f.Issuance);
@@ -1361,6 +1374,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ObjectiveResult result = ReadResult(s, r, version);
             UncertaintyKind uncertainty = (UncertaintyKind)ReadEnum(r, (int)UncertaintyKind.ProviderLost);
             CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
+            if (version >= 3 && !Canonical(stage, result, observations)) throw new ArgumentException("inventory bytes");
             ContinuationKind continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
             int soft = r.ReadInt32();
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, soft, r.ReadInt64());

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
@@ -21,9 +22,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             byte[] log = HistorySpecimen.Chain(Binding, HistorySpecimen.FullDeltas(Binding), out head);
             HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
             Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
-            Assert.Equal(7, fold.Revision);
+            Assert.Equal(HistorySpecimen.FullRevision, fold.Revision);
             Assert.Equal(head.TailDigest, fold.TailDigest);
-            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, 7)), HistoryFieldView.Of(fold.Record));
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(fold.Record));
         }
 
         // [Constraint] folding in two parts from the intermediate revision and digest gives the same record.
@@ -41,7 +42,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             HistoryFold continued = HistoryFormat.Fold(partial.Record, partial.Revision, partial.TailDigest, rest, Binding);
             Assert.Equal(HistoryFrameStatus.Valid, continued.Status);
             Assert.Equal(fullHead.TailDigest, continued.TailDigest);
-            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, 7)), HistoryFieldView.Of(continued.Record));
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(continued.Record));
         }
 
         // [Constraint] a revision whose body exceeds one chunk spans several chunks and folds back whole.
@@ -108,7 +109,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         public void Fold_AnswersCorrupt_ForASecondTerminalOrASecondClosure()
         {
             HistoryDelta[] deltas = HistorySpecimen.FullDeltas(Binding);
-            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
+            HistoryRecord full = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision);
             var secondTerminal = new HistoryDelta(null, null, 0, null, full.Terminal, null);
             var secondClosure = new HistoryDelta(null, null, 0, null, null, full.RecordingClosure);
             foreach (HistoryDelta extra in new[] { secondTerminal, secondClosure })
@@ -310,7 +311,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(7, fold.Revision);
             Assert.Equal(Version2HistoryLog.TailDigest, fold.TailDigest);
             Assert.All(fold.Record.Commands, c => Assert.Null(c.Observations));
-            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, 7, factObservations: false)), HistoryFieldView.Of(fold.Record));
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Version2(binding)), HistoryFieldView.Of(fold.Record));
             HeadDecoding head = HistoryFormat.DecodeHead(Version2HistoryLog.Head(), binding);
             Assert.Equal(HistoryFrameStatus.Valid, head.Status);
             Assert.True(HistoryFormat.SameHead(new HistoryHead(7, log.Length, Version2HistoryLog.TailDigest), head.Head));
@@ -347,14 +348,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, head.Status);
         }
 
-        // [Constraint] a command frame's own observations are written only with their presence flag, so a fact with
-        //   none differs from one with some by exactly the block and the flag, and measuring stays exact either way.
+        // [Constraint] an Uncertain command's own observations are written only with their presence flag, so a fact
+        //   with none differs from one with some by exactly the block, and measuring stays exact either way.
         [Fact]
         public void EncodeRevision_WritesAnUncertainCommandsObservations_AndMeasuresThemExactly()
         {
-            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
-            CommandFact with = full.Commands[0];
-            var without = new CommandFact(with.Admission, with.Stage, with.Issuance, with.Result, with.Uncertainty, null, with.Continuation, with.SoftFailureCount, with.Revision);
+            CommandFact with = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision).Commands[1];
+            CommandFact without = Shaped(with, with.Stage, null, null);
             foreach (CommandFact fact in new[] { with, without })
             {
                 var delta = new HistoryDelta(null, fact, 0, null, null, null);
@@ -364,34 +364,226 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             long difference = HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, with, 0, null, null, null)) - HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, without, 0, null, null, null));
             Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
+
         // [Constraint] version 3 keeps an absent Elapsed (no duration from the retained coordinates) distinct from a
-        //   measured zero, in a result and in an Uncertain command's own observations: each folds back as written,
-        //   the two decoded records differ, and the measure stays exact.
+        //   measured zero, in a Completed command's result and in an Uncertain command's own observations: each folds
+        //   back as written, the two decoded records differ, and the measure stays exact.
         [Fact]
         public void Fold_KeepsAnAbsentElapsedDistinctFromAMeasuredZero_InVersionThree()
         {
-            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
-            CommandFact source = full.Commands[0];
+            HistoryRecord full = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision);
+            CommandFact c = full.Commands[0];
+            CommandFact u = full.Commands[1];
             var lists = new List<List<string>>();
             foreach (TimeSpan? elapsed in new TimeSpan?[] { null, TimeSpan.Zero })
             {
-                CommandObservations o = source.Result.Observations;
-                var observations = new CommandObservations(o.ProviderCode, o.Details, o.Diagnostics, o.DiagnosticsCollection, o.Polls, o.Session, o.EffectStarted, o.EffectObserved, o.CompletionObserved, elapsed, o.Observed);
-                var fact = new CommandFact(source.Admission, source.Stage, source.Issuance, new ObjectiveResult(source.Result.Kind, observations), source.Uncertainty, observations, source.Continuation, source.SoftFailureCount, source.Revision);
-                var record = new HistoryRecord(Binding, 2, full.Activation, ImmutableArray.Create(fact), full.CommandHighWater, ImmutableArray<LifecycleFact>.Empty, null, null);
+                CommandFact completed = Shaped(c, c.Stage, new ObjectiveResult(c.Result.Kind, WithElapsed(c.Result.Observations, elapsed)), null);
+                CommandFact uncertain = Shaped(u, u.Stage, null, WithElapsed(u.Observations, elapsed));
+                var deltas = new[] { new HistoryDelta(full.Activation, null, 0, null, null, null), new HistoryDelta(null, completed, full.CommandHighWater, null, null, null), new HistoryDelta(null, uncertain, 0, null, null, null) };
+                var record = new HistoryRecord(Binding, 3, full.Activation, ImmutableArray.Create(completed, uncertain), full.CommandHighWater, ImmutableArray<LifecycleFact>.Empty, null, null);
                 HistoryHead head;
-                byte[] log = HistorySpecimen.Chain(Binding, new[] { new HistoryDelta(full.Activation, null, 0, null, null, null), new HistoryDelta(null, fact, full.CommandHighWater, null, null, null) }, out head);
-                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, deltas, out head), Binding);
 
                 Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
                 Assert.Equal(elapsed, fold.Record.Commands[0].Result.Observations.Elapsed);
-                Assert.Equal(elapsed, fold.Record.Commands[0].Observations.Elapsed);
+                Assert.Equal(elapsed, fold.Record.Commands[1].Observations.Elapsed);
                 AssertSameFields(HistoryFieldView.Of(record), HistoryFieldView.Of(fold.Record));
-                var delta = new HistoryDelta(null, fact, 0, null, null, null);
-                Assert.Equal(HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest).Length - (long)HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
+                foreach (HistoryDelta delta in deltas)
+                    Assert.Equal(Encode(Binding, 2, delta, HistoryFormat.GenesisDigest).Length - (long)HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
                 lists.Add(HistoryFieldView.Of(fold.Record));
             }
             Assert.NotEqual(lists[0], lists[1]);
+        }
+
+        // [Constraint] Root's discriminant ruling: version 3 refuses a command whose payload its stage does not carry
+        //   (Completed without its result or with its own observations; Uncertain with a result; Admitted or Issued
+        //   with either). The writer refuses each as invalid input, the version 2 specimen's own tuples included. A
+        //   reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and whose payload digest
+        //   was made consistent again, while the unchanged frame is read. The version 2 literal holding such tuples is
+        //   still read as written (Fold_ReadsAVersionTwoLog_...).
+        [Fact]
+        public void VersionThree_RefusesACommandWhosePayloadItsStageDoesNotCarry_OnWriteAndOnRead()
+        {
+            HistoryRecord full = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision);
+            CommandFact c = full.Commands[0];
+            CommandFact u = full.Commands[1];
+            var contradictory = new[]
+            {
+                Shaped(c, CommandStage.Completed, null, null), Shaped(c, CommandStage.Completed, c.Result, u.Observations),
+                Shaped(u, CommandStage.Uncertain, c.Result, u.Observations), Shaped(u, CommandStage.Uncertain, c.Result, null),
+                Shaped(u, CommandStage.Issued, null, u.Observations), Shaped(u, CommandStage.Issued, c.Result, null),
+                Shaped(u, CommandStage.Admitted, null, u.Observations), Shaped(u, CommandStage.Admitted, c.Result, null),
+            };
+            foreach (CommandFact fact in contradictory)
+                Assert.Throws<ArgumentException>(() => Encode(Binding, 2, new HistoryDelta(null, fact, 0, null, null, null), HistoryFormat.GenesisDigest));
+            ExecutionBinding old = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
+            Assert.Throws<ArgumentException>(() => Encode(old, 2, HistorySpecimen.Version2Deltas(old)[1], HistoryFormat.GenesisDigest));
+            Assert.Throws<ArgumentException>(() => Encode(old, 3, HistorySpecimen.Version2Deltas(old)[2], HistoryFormat.GenesisDigest));
+
+            byte[] first = Encode(Binding, 1, new HistoryDelta(full.Activation, null, 0, null, null, null), HistoryFormat.GenesisDigest);
+            string chained = HistoryFormat.InspectChunks(first, 1, HistoryFormat.GenesisDigest).TailDigest;
+            foreach (CommandFact fact in new[] { c, u })
+            {
+                byte[] second = Encode(Binding, 2, new HistoryDelta(null, fact, 0, null, null, null), chained);
+                int stage = OnlyIndex(Body(second), Concat(Int32Bytes((int)fact.Stage), Flag(true), Text(fact.Issuance.AttemptId)));
+                Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, second), Binding).Status);
+                foreach (CommandStage other in new[] { CommandStage.Admitted, CommandStage.Issued, CommandStage.Completed, CommandStage.Uncertain })
+                {
+                    if (other == fact.Stage) continue;
+                    byte[] changed = Rechunked(second, stage, Int32Bytes((int)other));
+                    Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, changed), Binding).Status);
+                }
+            }
+        }
+
+        // [Constraint] an oracle for where version 3 places its additions, independent of this writer: version 3
+        //   bodies are derived from the version 2 writer's bodies (Version2HistoryLog) by the documented changes
+        //   alone, located from the old bytes. Revisions without a command are unchanged. Revision 2 holds an Uncertain
+        //   command with a result, a tuple version 3 refuses, so its two canonical forms are derived from it. The
+        //   Completed form changes only the 4-byte Stage, gains a presence byte at the result's Elapsed (01 before
+        //   the ticks, or 00 in their place when absent) and a 00 after the Uncertainty for its absent block. The
+        //   Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block, or 01 and the
+        //   result's old sequence with its presence byte at Elapsed's place. A presence byte other than 00 or 01 at any
+        //   of these places is Corrupt.
+        [Fact]
+        public void VersionThreeRevisions_AreTheVersionTwoBytes_WithTheElapsedFlagAndTheCommandBlockAtTheirPlaces()
+        {
+            ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
+            HistoryDelta[] deltas = HistorySpecimen.Version2Deltas(binding);
+            foreach (int unchanged in new[] { 1, 4, 5, 6, 7 })
+                Assert.Equal(Body(Version2HistoryLog.Revision(unchanged)), Body(Encode(binding, unchanged, deltas[unchanged - 1], HistoryFormat.GenesisDigest)));
+
+            byte[] old = Body(Version2HistoryLog.Revision(2));
+            CommandFact tuple = deltas[1].Command;
+            CommandObservations kept = tuple.Result.Observations;
+            int stage = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Stage), Flag(true), Text(tuple.Issuance.AttemptId)));
+            int elapsed = OnlyIndex(old, Int64Bytes(kept.Elapsed.Value.Ticks));
+            int block = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Uncertainty), Int32Bytes((int)tuple.Continuation), Int32Bytes(tuple.SoftFailureCount), Int64Bytes(tuple.Revision))) + 4;
+            int sequence = OnlyIndex(old, Concat(Flag(true), Int32Bytes((int)tuple.Result.Kind), Flag(kept.EffectObserved), Flag(kept.CompletionObserved), Text(kept.ProviderCode))) + 5;
+            int result = sequence - 5;
+            Assert.True(stage < result && elapsed > sequence && elapsed < block - 4, "the Stage precedes the result, whose Elapsed lies before the Uncertainty");
+            byte[] before = Slice(old, sequence, elapsed);
+            byte[] ticks = Slice(old, elapsed, elapsed + 8);
+            byte[] after = Slice(old, elapsed + 8, block - 4);
+            byte[] uncertainty = Slice(old, block - 4, block);
+            byte[] tail = Slice(old, block, old.Length);
+            byte[] completedHead = Concat(Slice(old, 0, stage), Int32Bytes((int)CommandStage.Completed), Slice(old, stage + 4, elapsed));
+            byte[] uncertainHead = Concat(Slice(old, 0, result), Flag(false), uncertainty);
+            CommandFact completed = Shaped(tuple, CommandStage.Completed, tuple.Result, null);
+            CommandFact uncertain = Shaped(tuple, CommandStage.Uncertain, null, kept);
+
+            Assert.Equal(Concat(completedHead, Flag(true), ticks, after, uncertainty, Flag(false), tail), Body(Encode(binding, 2, Commanding(deltas[1], completed), HistoryFormat.GenesisDigest)));
+            Assert.Equal(Concat(completedHead, Flag(false), after, uncertainty, Flag(false), tail),
+                Body(Encode(binding, 2, Commanding(deltas[1], Shaped(tuple, CommandStage.Completed, new ObjectiveResult(tuple.Result.Kind, WithElapsed(kept, null)), null)), HistoryFormat.GenesisDigest)));
+            Assert.Equal(Concat(uncertainHead, Flag(false), tail), Body(Encode(binding, 2, Commanding(deltas[1], Shaped(tuple, CommandStage.Uncertain, null, null)), HistoryFormat.GenesisDigest)));
+            Assert.Equal(Concat(uncertainHead, Flag(true), before, Flag(true), ticks, after, tail), Body(Encode(binding, 2, Commanding(deltas[1], uncertain), HistoryFormat.GenesisDigest)));
+            Assert.Equal(Concat(uncertainHead, Flag(true), before, Flag(false), after, tail),
+                Body(Encode(binding, 2, Commanding(deltas[1], Shaped(tuple, CommandStage.Uncertain, null, WithElapsed(kept, null))), HistoryFormat.GenesisDigest)));
+
+            byte[] first = Encode(binding, 1, deltas[0], HistoryFormat.GenesisDigest);
+            string chained = HistoryFormat.InspectChunks(first, 1, HistoryFormat.GenesisDigest).TailDigest;
+            byte[] completedFrame = Encode(binding, 2, Commanding(deltas[1], completed), chained);
+            byte[] uncertainFrame = Encode(binding, 2, Commanding(deltas[1], uncertain), chained);
+            var presences = new[]
+            {
+                Tuple.Create(completedFrame, elapsed), Tuple.Create(completedFrame, block + 1),
+                Tuple.Create(uncertainFrame, uncertainHead.Length), Tuple.Create(uncertainFrame, uncertainHead.Length + 1 + before.Length),
+            };
+            foreach (Tuple<byte[], int> presence in presences)
+            {
+                Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, presence.Item1), binding).Status);
+                Assert.True(Body(presence.Item1)[presence.Item2] <= 1, "a presence byte sits at " + presence.Item2);
+                byte[] changed = Rechunked(presence.Item1, presence.Item2, new byte[] { 2 });
+                Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, changed), binding).Status);
+            }
+        }
+
+        // [Constraint] the layout named only here, for the placement oracle: a revision of one chunk is its
+        //   ChunkHeaderBytes header (count at offset 24, payload length at 28, the payload's SHA-256 in its last 32
+        //   bytes) and then its body.
+        private static byte[] Body(byte[] revision)
+        {
+            Assert.Equal(1, BitConverter.ToInt32(revision, 24));
+            Assert.Equal(revision.Length - HistoryFormat.ChunkHeaderBytes, BitConverter.ToInt32(revision, 28));
+            return Slice(revision, HistoryFormat.ChunkHeaderBytes, revision.Length);
+        }
+
+        // [Constraint] the one-chunk revision with its body bytes from `at` replaced by `values` and its payload digest
+        //   made consistent again, so only the decoding can refuse it.
+        private static byte[] Rechunked(byte[] revision, int at, byte[] values)
+        {
+            byte[] copy = (byte[])revision.Clone();
+            Array.Copy(values, 0, copy, HistoryFormat.ChunkHeaderBytes + at, values.Length);
+            byte[] digest;
+            using (var sha = new SHA256Managed()) { digest = sha.ComputeHash(copy, HistoryFormat.ChunkHeaderBytes, copy.Length - HistoryFormat.ChunkHeaderBytes); }
+            Array.Copy(digest, 0, copy, HistoryFormat.ChunkHeaderBytes - 32, 32);
+            return copy;
+        }
+
+        private static byte[] Encode(ExecutionBinding binding, long revision, HistoryDelta delta, string previous)
+        {
+            return HistoryFormat.EncodeRevision(binding, revision, delta, previous);
+        }
+
+        private static HistoryDelta Commanding(HistoryDelta delta, CommandFact fact)
+        {
+            return new HistoryDelta(delta.Activation, fact, delta.HighWater, delta.Appended, delta.Terminal, delta.Closure);
+        }
+
+        // [Constraint] the command with `stage`, `result` and its own `observations` in place of its own; every other
+        //   field is the same value.
+        private static CommandFact Shaped(CommandFact f, CommandStage stage, ObjectiveResult result, CommandObservations observations)
+        {
+            return new CommandFact(f.Admission, stage, f.Issuance, result, f.Uncertainty, observations, f.Continuation, f.SoftFailureCount, f.Revision);
+        }
+
+        private static CommandObservations WithElapsed(CommandObservations o, TimeSpan? elapsed)
+        {
+            return new CommandObservations(o.ProviderCode, o.Details, o.Diagnostics, o.DiagnosticsCollection, o.Polls, o.Session, o.EffectStarted, o.EffectObserved, o.CompletionObserved, elapsed, o.Observed);
+        }
+
+        // [Constraint] the offset of the one occurrence of `pattern`; a pattern found elsewhere too fails the case.
+        private static int OnlyIndex(byte[] bytes, byte[] pattern)
+        {
+            int found = -1;
+            int count = 0;
+            for (int i = 0; i + pattern.Length <= bytes.Length; i++)
+            {
+                int j = 0;
+                while (j < pattern.Length && bytes[i + j] == pattern[j]) j++;
+                if (j == pattern.Length) { found = i; count++; }
+            }
+            Assert.Equal(1, count);
+            return found;
+        }
+
+        private static byte[] Slice(byte[] bytes, int from, int to)
+        {
+            byte[] part = new byte[to - from];
+            Array.Copy(bytes, from, part, 0, part.Length);
+            return part;
+        }
+
+        private static byte[] Concat(params byte[][] parts)
+        {
+            var all = new List<byte>();
+            foreach (byte[] part in parts) all.AddRange(part);
+            return all.ToArray();
+        }
+
+        private static byte[] Flag(bool value) { return new[] { value ? (byte)1 : (byte)0 }; }
+
+        private static byte[] Int32Bytes(int value) { return BitConverter.GetBytes(value); }
+
+        private static byte[] Int64Bytes(long value) { return BitConverter.GetBytes(value); }
+
+        // [Constraint] text as written: its presence flag, its 4-byte length, then its UTF-16 code units, low byte
+        //   first.
+        private static byte[] Text(string value)
+        {
+            var bytes = new List<byte>(Concat(Flag(true), Int32Bytes(value.Length)));
+            foreach (char c in value) { bytes.Add((byte)c); bytes.Add((byte)(c >> 8)); }
+            return bytes.ToArray();
         }
     }
 }

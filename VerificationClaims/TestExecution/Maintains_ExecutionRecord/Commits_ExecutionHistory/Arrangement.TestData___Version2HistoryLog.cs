@@ -6,8 +6,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     // [Constraint] produced by base 02b83b2 (format Version 2) with HistoryFormat.EncodeRevision over
     //   HistorySpecimen.FullDeltas(Binding("C:\history-root", "exec-v2")) as that base defined it (no fact
-    //   Observations), chained from the genesis digest, then HistoryFormat.EncodeHead of the head they end at. Never
-    //   re-made by a newer writer: it is the old bytes a newer reader must keep reading.
+    //   Observations; HistorySpecimen.Version2Deltas now), chained from the genesis digest, then
+    //   HistoryFormat.EncodeHead of the head they end at. Never re-made by a newer writer: it is the old bytes a
+    //   newer reader must keep reading.
     internal static class Version2HistoryLog
     {
         internal const string TailDigest = "7274d8e9f1c65043bdf20b5bfe1b81babe0b22b3d7460e1030df868ad6312d2a";

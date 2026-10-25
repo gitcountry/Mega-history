@@ -297,6 +297,28 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(cut.Lapsed(new TimeSpan(reading.Observed.ReceiptTick - ObservedDuration.ToPersistedUnits(entry, coarse.TimestampFrequency))));
         }
 
+        // [Constraint] Root's clock-absence ruling: a received reading with no domain (null) keeps it null, never a
+        //   substituted or empty one, beside the same reading's raw timestamp, its persisted tick and its asymmetric
+        //   UTC bracket.
+        [Fact]
+        public void ReadClock_KeepsAnUnknownDomainUnknown_WithTheSameRawTimestampAndBracket()
+        {
+            var coarse = new CoarseClock();
+            var observation = new HostObservation(_port, coarse);
+            _port.Clock = new RawClock(HostSpecimen.Now, 4, HostSpecimen.Now.AddTicks(7), null);
+
+            ClockReading reading = observation.ReadClock();
+
+            Assert.Null(reading.Observed.ClockDomain);
+            Assert.Equal(4, reading.Timestamp);
+            Assert.Equal(13333333, reading.Observed.ReceiptTick);
+            Assert.Equal(Disposition.Observed, reading.Observed.UtcDisposition);
+            Assert.Equal(HostSpecimen.Now, reading.Observed.UtcBefore);
+            Assert.Equal(HostSpecimen.Now.AddTicks(7), reading.Observed.UtcAfter);
+            Assert.False(reading.Observed.SourceKnown);
+            Assert.Equal(new TimeSpan(3333334), reading.Observed.Precision);
+        }
+
         // [Constraint] an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the
         //   process start and a usable finding; otherwise source coordinates and UTC are Unavailable. No source tick is
         //   derived, and ReceiptTick is always the finding's.

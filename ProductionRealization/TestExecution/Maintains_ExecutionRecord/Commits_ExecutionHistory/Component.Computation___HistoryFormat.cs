@@ -26,9 +26,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
         //   CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
         //   uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
-        //   follow only when present), every other field keeping its order. Versions 1 and 2 are still read: a fact
-        //   read from a version 1 frame has Session null, a command read from a version 1 or 2 frame has Observations
-        //   null (absent, never inferred from any other field), and their scalar Elapsed reads as the value stored.
+        //   follow only when present), every other field keeping its order, and lets each command's stage govern its
+        //   payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
+        //   a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
+        //   field), and their scalar Elapsed reads as the value stored.
         //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
         //   one log may hold earlier-version revisions followed by later ones.
         internal const int Version = 3;
@@ -837,10 +838,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new PolicyTerms(schema, obligations, capture, video, admission);
         }
 
+        // [Constraint] version 3's command shape: the stage governs the payload. Completed carries its Result and no
+        //   Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
+        //   Issued carry neither. A contradictory command is invalid input to the writer (ArgumentException) and a
+        //   Corrupt version 3 frame to the reader; versions 1 and 2 are read as written, whatever shape they hold.
+        private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
+        {
+            if (stage == CommandStage.Completed) return result != null && observations == null;
+            if (stage == CommandStage.Uncertain) return result == null;
+            return result == null && observations == null;
+        }
+
         private static void WriteCommand(BinaryWriter w, CommandFact value)
         {
             WriteFlag(w, value != null);
             if (value == null) return;
+            if (!Canonical(value.Stage, value.Result, value.Observations)) throw new ArgumentException("command shape");
             WriteAdmission(w, value.Admission);
             w.Write((int)value.Stage);
             EffectIssuance issuance = value.Issuance;
@@ -880,6 +893,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             ObjectiveResult result = ReadResult(s, r, version);
             UncertaintyKind uncertainty = (UncertaintyKind)r.ReadInt32();
             CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
+            if (version >= 3 && !Canonical(stage, result, observations)) throw new ArgumentException("command shape");
             ContinuationKind continuation = (ContinuationKind)r.ReadInt32();
             int softFailures = r.ReadInt32();
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, softFailures, r.ReadInt64());

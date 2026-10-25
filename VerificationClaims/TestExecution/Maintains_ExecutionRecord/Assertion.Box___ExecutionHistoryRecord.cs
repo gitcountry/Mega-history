@@ -497,8 +497,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         // [Constraint] decision 4 through the real record owner: an Admitted state-changing line whose budget lapsed
         //   before issuance commits Completed Failed with no attempt or issuance, blocks at once (a Blocking Failed
         //   elects Failed), retries exactly, and is read back unchanged by a fresh composition. A claimed success, a
-        //   reported start, or an issuance that already landed is refused with nothing committed, and the completed
-        //   line gains no effect permission.
+        //   reported start, or an issuance that already landed is refused with nothing committed. The completed line
+        //   gains no effect permission: its Blocking Failed elected the terminal in the same revision, so an issue is
+        //   Refused(Closed) here. The Completed-stage guard behind that (Refused(Invalid) with an open cut) is not
+        //   reachable through the real record, whose classification makes every state-changing line Blocking
+        //   (REQ-023); the rule case Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect
+        //   pins it.
         [Fact]
         public void HistoryRecord_CompletesAPreIssuanceFailure_WithNoIssuance_AndRefusesItsNeighbours()
         {
@@ -534,7 +538,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ResultStatus.Existing, Complete(offer, grant, lapsed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false)).Status);
             Assert.Equal(RefusalExplanation.Conflict, Complete(offer, grant, lapsed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5001, false)).Refusal);
             Assert.Equal(RefusalExplanation.Foreign, Complete(offer, grant, lapsed, "attempt-9", ExecutionRecordSpecimen.PreIssuanceFailure(5000, false)).Refusal);
-            Assert.NotEqual(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, lapsed, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(ExecutionRecordSpecimen.Navigate("line-1", 1)), _setup.Cut()), CancellationToken.None).Status);
+            IssueResult afterCompletion = offer.Effects.AuthorizeEffect(new IssueRequest(grant, lapsed, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(ExecutionRecordSpecimen.Navigate("line-1", 1)), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, afterCompletion.Status);
+            Assert.Equal(RefusalExplanation.Closed, afterCompletion.Refusal);
+            Assert.Null(afterCompletion.Issuance);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
             ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
