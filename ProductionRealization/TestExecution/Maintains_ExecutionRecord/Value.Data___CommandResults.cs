@@ -81,7 +81,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     //   array and an empty one, and every observation's domain, coordinates and precision stay distinct.
     public sealed class CommandObservations
     {
-        public CommandObservations(string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<ResultDiagnostic> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<ResultPoll> polls, ObservedSession session, ObservationTime effectStarted, bool effectObserved, bool completionObserved, TimeSpan elapsed, ObservationTime observed)
+        public CommandObservations(string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<ResultDiagnostic> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<ResultPoll> polls, ObservedSession session, ObservationTime effectStarted, bool effectObserved, bool completionObserved, TimeSpan? elapsed, ObservationTime observed)
         { ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Session = session; EffectStarted = effectStarted; EffectObserved = effectObserved; CompletionObserved = completionObserved; Elapsed = elapsed; Observed = observed; }
         public string ProviderCode { get; }
         // [Constraint] the operation's detail tree as the browser reported it.
@@ -111,10 +111,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   Kind: a late Done is Failed with true, a lapse with that call unsettled is Failed with false.
         public bool CompletionObserved { get; }
         // [Constraint] reporting only: the line's duration from its arrival observation (the admission's Started) to
-        //   Observed, ObservedDuration.Between of those two retained coordinates, whose Precision is its uncertainty;
-        //   where Between is Unavailable for them the coordinates are the fact and this value claims nothing. It never
-        //   decided expiry.
-        public TimeSpan Elapsed { get; }
+        //   Observed, present only when both retained coordinates exist and ObservedDuration.Between of them is
+        //   Observed (its uncertainty is their Precision), null otherwise: a missing closing observation or an
+        //   unestablished domain is no duration, never a zero. A known zero and any known signed value stay as
+        //   measured. It never decided expiry.
+        public TimeSpan? Elapsed { get; }
         // [Constraint] the operation's closing observation: the persisted coordinates of the one reading whose raw
         //   timestamp decided its conclusion elapsed-first (EffectFacts.Ended, SessionAnswer.Observed,
         //   SessionEndAnswer.Observed), never a later read; null when no closing reading was obtained, which is not

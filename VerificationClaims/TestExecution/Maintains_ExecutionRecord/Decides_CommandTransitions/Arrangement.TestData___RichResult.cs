@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         public bool CompletionObserved = true;
         public string ProviderCode = "code";
         public DiagnosticsCollection Collection = DiagnosticsCollection.Observed;
-        public TimeSpan Elapsed = TimeSpan.FromSeconds(1);
+        public TimeSpan? Elapsed = TimeSpan.FromSeconds(1);
         public long ObservedTick = 6;
         public long EffectStartedTick = 4;
         public bool HasEffectStarted = true;

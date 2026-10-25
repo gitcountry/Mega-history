@@ -25,11 +25,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         // [Constraint] the format version this unit writes: chunk frames and heads carry it. Version 2 adds
         //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
         //   CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
-        //   uncertainty, while a result keeps the field sequence every version wrote. Versions 1 and 2 are still read:
-        //   a fact read from a version 1 frame has Session null, and a command read from a version 1 or 2 frame has
-        //   Observations null (absent, never inferred from any other field). Frames and heads already written are never
-        //   rewritten, and their bytes and chain digests stay as written; one log may hold earlier-version revisions
-        //   followed by later ones.
+        //   uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+        //   follow only when present), every other field keeping its order. Versions 1 and 2 are still read: a fact
+        //   read from a version 1 frame has Session null, a command read from a version 1 or 2 frame has Observations
+        //   null (absent, never inferred from any other field), and their scalar Elapsed reads as the value stored.
+        //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
+        //   one log may hold earlier-version revisions followed by later ones.
         internal const int Version = 3;
         internal const int FirstVersion = 1;
         // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
@@ -477,7 +478,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 size += 4;
                 foreach (ResultPoll p in r.Polls) size += p == null ? 1 : 1 + 4 + 1 + MTime(p.Observed);
             }
-            return size + MSession(r.Session) + MTime(r.EffectStarted) + 8 + MTime(r.Observed);
+            return size + MSession(r.Session) + MTime(r.EffectStarted) + 1 + (r.Elapsed.HasValue ? 8 : 0) + MTime(r.Observed);
         }
 
         private static long MDetail(CommandDetail d)
@@ -876,9 +877,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 string justification = ReadText(s, r);
                 issuance = new EffectIssuance(attempt, reason, justification, r.ReadInt64());
             }
-            ObjectiveResult result = ReadResult(s, r);
+            ObjectiveResult result = ReadResult(s, r, version);
             UncertaintyKind uncertainty = (UncertaintyKind)r.ReadInt32();
-            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r) : null;
+            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
             ContinuationKind continuation = (ContinuationKind)r.ReadInt32();
             int softFailures = r.ReadInt32();
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, softFailures, r.ReadInt64());
@@ -973,8 +974,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new ObservedSession(id, r.ReadInt32());
         }
 
-        // [Constraint] a result is its presence flag, its kind, then its observations in the field sequence every
-        //   version has written (no presence flag of their own: a recorded result always carries them).
+        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
+        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
         private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
             WriteFlag(w, result != null);
@@ -983,11 +984,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteObservations(w, result.Observations);
         }
 
-        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             ObjectiveResultKind kind = (ObjectiveResultKind)r.ReadInt32();
-            return new ObjectiveResult(kind, ReadObservations(s, r));
+            return new ObjectiveResult(kind, ReadObservations(s, r, version));
         }
 
         private static void WriteObservations(BinaryWriter w, CommandObservations value)
@@ -1031,11 +1032,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             WriteSession(w, value.Session);
             WriteTime(w, value.EffectStarted);
-            WriteSpan(w, value.Elapsed);
+            WriteFlag(w, value.Elapsed.HasValue);
+            if (value.Elapsed.HasValue) WriteSpan(w, value.Elapsed.Value);
             WriteTime(w, value.Observed);
         }
 
-        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r)
+        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r, int version)
         {
             bool effectObserved = ReadFlag(r);
             bool completionObserved = ReadFlag(r);
@@ -1077,7 +1079,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             ObservedSession session = ReadSession(s, r);
             ObservationTime effectStarted = ReadTime(s, r);
-            TimeSpan elapsed = ReadSpan(r);
+            TimeSpan? elapsed = version < 3 || ReadFlag(r) ? ReadSpan(r) : (TimeSpan?)null;
             ObservationTime observed = ReadTime(s, r);
             return new CommandObservations(providerCode, details, diagnostics, collection, polls, session, effectStarted, effectObserved, completionObserved, elapsed, observed);
         }

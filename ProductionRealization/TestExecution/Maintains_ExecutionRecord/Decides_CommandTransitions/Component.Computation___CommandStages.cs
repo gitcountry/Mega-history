@@ -217,9 +217,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (a == null || b == null) return a == null && b == null;
             return a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
                 && string.Equals(a.ProviderCode, b.ProviderCode) && a.DiagnosticsCollection == b.DiagnosticsCollection
-                && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && a.Elapsed.Ticks == b.Elapsed.Ticks
+                && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && SameSpan(a.Elapsed, b.Elapsed)
                 && SameTime(a.Observed, b.Observed) && SameDetails(a.Details, b.Details) && SameDiagnostics(a.Diagnostics, b.Diagnostics)
                 && SamePolls(a.Polls, b.Polls);
+        }
+
+        // [Constraint] an absent duration equals only an absent one; a known zero is a value, not an absence.
+        private static bool SameSpan(TimeSpan? a, TimeSpan? b)
+        {
+            if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
+            return a.Value.Ticks == b.Value.Ticks;
         }
 
         private static bool SameSession(ObservedSession a, ObservedSession b)

@@ -294,7 +294,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             });
             Session(lines, path + ".session", value.Session);
             Time(lines, path + ".effectStarted", value.EffectStarted);
-            Add(lines, path + ".elapsed", value.Elapsed);
+            if (value.Elapsed.HasValue) Add(lines, path + ".elapsed", value.Elapsed.Value); else lines.Add(path + ".elapsed = absent");
             Time(lines, path + ".observed", value.Observed);
         }
 

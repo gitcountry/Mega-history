@@ -210,7 +210,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static void Observations(List<string> f, string name, CommandObservations o)
         {
             if (o == null) { f.Add(name + "=null"); return; }
-            f.Add(name + "=" + o.EffectObserved + "|" + o.CompletionObserved + "|" + T(o.ProviderCode) + "|" + o.DiagnosticsCollection + "|" + N(o.Elapsed.Ticks));
+            f.Add(name + "=" + o.EffectObserved + "|" + o.CompletionObserved + "|" + T(o.ProviderCode) + "|" + o.DiagnosticsCollection + "|" + (o.Elapsed.HasValue ? N(o.Elapsed.Value.Ticks) : "absent"));
             Each(f, name + ".details", o.Details, (d, x) =>
             {
                 x.Add("d=" + T(d.Identity) + "|" + T(d.ParentIdentity) + "|" + T(d.Stage) + "|" + d.Observation);

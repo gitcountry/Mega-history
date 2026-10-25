@@ -22,9 +22,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   setting: NotApplicable). The answer's ProviderCode, Started (EffectStarted), CompletionObserved and closing
     //   observation (EffectFacts.Ended or the session answer's Observed, as Observed) are copied unchanged, never
     //   replaced by arrival, admission or a later read; EffectObserved is the answer's DeliveryObserved (EffectFacts,
-    //   SessionAnswer or SessionEndAnswer); Elapsed is ObservedDuration.Between(the context's Arrival, Observed). The
-    //   admission's Started is the context's Arrival. An establish-session line admits with an
-    //   empty session id (no session exists before creation). A SessionAnswer's non-null SessionRef, whatever its
+    //   SessionAnswer or SessionEndAnswer). Elapsed: when the context's Arrival and Observed are both present,
+    //   ObservedDuration.Between(Arrival, Observed) is asked and its Value kept only if its Disposition is Observed;
+    //   otherwise (no closing observation, an unestablished domain) Elapsed is null, never a zero, and no other clock
+    //   is read. The admission's Started is the context's Arrival. An establish-session line admits with an empty
+    //   session id (no session exists before creation). A SessionAnswer's non-null SessionRef, whatever its
     //   status, maps to Session (id and occurrence): a known association, not success. Only Established makes it
     //   current; Failed, Refused or Unknown leave no current session and a null reference claims none. An end-session
     //   line instead takes its Session from the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies

@@ -30,10 +30,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] format versions: every frame and head is written at Version 3; Versions 1, 2 and 3 are read.
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
     //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
-    //   sealed command fact, while a result keeps the field sequence every version wrote; a Version 1 or 2 frame's
-    //   command facts read with Observations null (absent). A frame is decoded by its own version, so committed
-    //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
-    //   rewritten. A manifest's digest covers the version it was sealed under (ManifestDigestOf).
+    //   sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+    //   follow only when present), every other field keeping its order; a Version 1 or 2 frame's command facts read
+    //   with Observations null (absent) and their scalar Elapsed as the value stored. A frame is decoded by its own
+    //   version, so committed earlier-version bytes, chain digests and the manifest digests stored with them are
+    //   read as written and never rewritten. A manifest's digest covers the version it was sealed under
+    //   (ManifestDigestOf).
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -1327,12 +1329,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteCommandAdmission(w, f.Admission);
             w.Write((int)f.Stage);
             WriteIssuance(w, f.Issuance);
-            WriteResult(w, f.Result);
+            WriteResult(w, f.Result, version);
             w.Write((int)f.Uncertainty);
             if (version >= 3)
             {
                 WriteFlag(w, f.Observations != null);
-                if (f.Observations != null) WriteObservations(w, f.Observations);
+                if (f.Observations != null) WriteObservations(w, f.Observations, version);
             }
             w.Write((int)f.Continuation);
             w.Write(f.SoftFailureCount);
@@ -1356,9 +1358,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             CommandAdmission admission = ReadCommandAdmission(s, r);
             CommandStage stage = (CommandStage)ReadEnum(r, (int)CommandStage.Uncertain);
             EffectIssuance issuance = ReadIssuance(s, r);
-            ObjectiveResult result = ReadResult(s, r);
+            ObjectiveResult result = ReadResult(s, r, version);
             UncertaintyKind uncertainty = (UncertaintyKind)ReadEnum(r, (int)UncertaintyKind.ProviderLost);
-            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r) : null;
+            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
             ContinuationKind continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
             int soft = r.ReadInt32();
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, soft, r.ReadInt64());
@@ -1453,24 +1455,24 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(values);
         }
 
-        // [Constraint] a result is its presence flag, its kind, then its observations in the field sequence every
-        //   version has written (no presence flag of their own: a recorded result always carries them).
-        private static void WriteResult(BinaryWriter w, ObjectiveResult result)
+        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
+        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
+        private static void WriteResult(BinaryWriter w, ObjectiveResult result, int version)
         {
             WriteFlag(w, result != null);
             if (result == null) return;
             w.Write((int)result.Kind);
-            WriteObservations(w, result.Observations);
+            WriteObservations(w, result.Observations, version);
         }
 
-        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             ObjectiveResultKind kind = (ObjectiveResultKind)ReadEnum(r, (int)ObjectiveResultKind.Unobservable);
-            return new ObjectiveResult(kind, ReadObservations(s, r));
+            return new ObjectiveResult(kind, ReadObservations(s, r, version));
         }
 
-        private static void WriteObservations(BinaryWriter w, CommandObservations o)
+        private static void WriteObservations(BinaryWriter w, CommandObservations o, int version)
         {
             WriteFlag(w, o.EffectObserved);
             WriteFlag(w, o.CompletionObserved);
@@ -1484,11 +1486,26 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!o.Polls.IsDefault) for (int i = 0; i < o.Polls.Length; i++) WritePoll(w, o.Polls[i]);
             WriteSession(w, o.Session);
             WriteTime(w, o.EffectStarted);
-            w.Write(o.Elapsed.Ticks);
+            WriteElapsed(w, o.Elapsed, version);
             WriteTime(w, o.Observed);
         }
 
-        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r)
+        // [Constraint] Version 3: a presence flag, then the ticks only when present. Versions 1 and 2 (an older
+        //   manifest's digest) wrote the ticks alone and have no absent value: an absent Elapsed has no encoding there
+        //   and is refused rather than written as a zero.
+        private static void WriteElapsed(BinaryWriter w, TimeSpan? elapsed, int version)
+        {
+            if (version >= 3)
+            {
+                WriteFlag(w, elapsed.HasValue);
+                if (elapsed.HasValue) w.Write(elapsed.Value.Ticks);
+                return;
+            }
+            if (!elapsed.HasValue) throw new ArgumentException("an absent Elapsed has no encoding before Version 3", nameof(elapsed));
+            w.Write(elapsed.Value.Ticks);
+        }
+
+        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r, int version)
         {
             bool effect = ReadFlag(r);
             bool completion = ReadFlag(r);
@@ -1499,7 +1516,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<ResultPoll> polls = ReadPolls(s, r);
             ObservedSession session = ReadSession(s, r);
             ObservationTime started = ReadTime(s, r);
-            TimeSpan elapsed = new TimeSpan(r.ReadInt64());
+            TimeSpan? elapsed = version < 3 || ReadFlag(r) ? new TimeSpan(r.ReadInt64()) : (TimeSpan?)null;
             return new CommandObservations(code, details, diagnostics, collection, polls, session, started, effect, completion, elapsed, ReadTime(s, r));
         }
 

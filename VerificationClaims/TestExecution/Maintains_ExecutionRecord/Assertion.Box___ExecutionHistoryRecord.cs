@@ -613,6 +613,52 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
         }
 
+        // [Constraint] Root's elapsed ruling through the real record and codec: a returned unknown response with no
+        //   closing observation keeps Elapsed absent beside its full diagnostics, provider code, start and flags, while
+        //   a measured zero stays a zero; each retries exactly from a fresh composition over the decoded record, and
+        //   the other's elapsed is a Conflict, never an equal retry.
+        [Fact]
+        public void HistoryRecord_KeepsAnUnclosedResponsesAbsentElapsed_DistinctFromAMeasuredZero()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-elapsed", out binding, out grant);
+            CommandReference unclosed = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.VerifyProperty, WaitIntent.NotAWait));
+            CommandReference zero = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-2", 2, CommandIntent.VerifyCollection, WaitIntent.NotAWait));
+
+            Assert.Equal(ResultStatus.Accepted, Uncertain(offer, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero)).Status);
+            Assert.Equal(ResultStatus.Accepted, Uncertain(offer, grant, zero, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero)).Status);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            ExecutionRecordOffer fresh = _setup.Compose();
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero)).Status);
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, zero, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero)).Status);
+            CommandObservations u = ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero);
+            var unclosedWithZero = new CommandObservations(u.ProviderCode, u.Details, u.Diagnostics, u.DiagnosticsCollection, u.Polls, u.Session, u.EffectStarted, u.EffectObserved, u.CompletionObserved, TimeSpan.Zero, u.Observed);
+            CommandObservations z = ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero);
+            var zeroWithAbsent = new CommandObservations(z.ProviderCode, z.Details, z.Diagnostics, z.DiagnosticsCollection, z.Polls, z.Session, z.EffectStarted, z.EffectObserved, z.CompletionObserved, null, z.Observed);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, unclosedWithZero).Refusal);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, zero, null, UncertaintyKind.CompletionUnobserved, zeroWithAbsent).Refusal);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandObservations storedUnclosed = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == unclosed.Sequence).Observations;
+            CommandObservations storedZero = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == zero.Sequence).Observations;
+            Assert.Null(storedUnclosed.Elapsed);
+            Assert.Null(storedUnclosed.Observed);
+            Assert.Equal("reply-9000", storedUnclosed.ProviderCode);
+            Assert.Equal("kept-9000", storedUnclosed.Diagnostics.Single().Message);
+            Assert.Equal(3, storedUnclosed.Diagnostics.Single().OmittedBytes);
+            Assert.Equal(DiagnosticsCollection.Observed, storedUnclosed.DiagnosticsCollection);
+            Assert.Equal(ExecutionRecordSpecimen.Time(9000).ReceiptTick, storedUnclosed.EffectStarted.ReceiptTick);
+            Assert.True(storedUnclosed.EffectObserved);
+            Assert.True(storedUnclosed.CompletionObserved);
+            Assert.Equal(TimeSpan.Zero, storedZero.Elapsed);
+            Assert.NotNull(storedZero.Observed);
+            AssertSameObservations(ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero), storedUnclosed);
+            AssertSameObservations(ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero), storedZero);
+        }
+
         private ResultAnswer Complete(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, ObjectiveResult result)
         {
             return offer.History.RecordCommandResult(new ResultRequest(grant, command, attemptId, result, _setup.Cut()), CancellationToken.None);

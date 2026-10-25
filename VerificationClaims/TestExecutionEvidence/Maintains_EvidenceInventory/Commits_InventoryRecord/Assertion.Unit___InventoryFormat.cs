@@ -21,8 +21,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private const string Root = "D:\\owned-root";
         private const int FrameHeader = 56;
         // [Constraint] the Version 3 digest of SealSpecimen.Manifest(session-9, occurrence 4), pinned from this
-        //   writer's first output: a regression pin for the new version, not evidence of its correctness.
-        private const string V3Golden = "04f5a00906ab64e0308dcf182a735f9a81c2cb6c4826834cf341f22107a007eb";
+        //   writer's output after the unadopted Version 3 gained its Elapsed presence flag: a regression pin for the
+        //   new version, not evidence of its correctness.
+        private const string V3Golden = "434540f2591d26db97df6c286ec95d1c310c1356550e8f8a0a4ececcaa1d18bc";
         private static readonly ExecutionBinding Binding = InventorySpecimen.Binding(Root);
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
 
@@ -417,6 +418,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
             Assert.NotNull(fold.Record.Seal.Execution.Commands[0].Observations);
             Assert.True(fold.Record.Seal.Execution.Commands[0].Observations.Diagnostics.IsDefault);
+            Assert.Null(fold.Record.Seal.Execution.Commands[0].Observations.Elapsed);
+            Assert.Equal(TimeSpan.FromTicks(123456789), fold.Record.Seal.Execution.Commands[0].Result.Observations.Elapsed);
             Assert.False(fold.Record.Seal.Execution.Commands[0].Observations.Details.IsDefault);
             Assert.Null(fold.Record.Seal.Execution.Commands[1].Observations);
             Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, 3));

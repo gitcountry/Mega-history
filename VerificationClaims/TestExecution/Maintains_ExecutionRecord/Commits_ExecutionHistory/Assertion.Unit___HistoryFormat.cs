@@ -364,5 +364,34 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             long difference = HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, with, 0, null, null, null)) - HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, without, 0, null, null, null));
             Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
+        // [Constraint] version 3 keeps an absent Elapsed (no duration from the retained coordinates) distinct from a
+        //   measured zero, in a result and in an Uncertain command's own observations: each folds back as written,
+        //   the two decoded records differ, and the measure stays exact.
+        [Fact]
+        public void Fold_KeepsAnAbsentElapsedDistinctFromAMeasuredZero_InVersionThree()
+        {
+            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
+            CommandFact source = full.Commands[0];
+            var lists = new List<List<string>>();
+            foreach (TimeSpan? elapsed in new TimeSpan?[] { null, TimeSpan.Zero })
+            {
+                CommandObservations o = source.Result.Observations;
+                var observations = new CommandObservations(o.ProviderCode, o.Details, o.Diagnostics, o.DiagnosticsCollection, o.Polls, o.Session, o.EffectStarted, o.EffectObserved, o.CompletionObserved, elapsed, o.Observed);
+                var fact = new CommandFact(source.Admission, source.Stage, source.Issuance, new ObjectiveResult(source.Result.Kind, observations), source.Uncertainty, observations, source.Continuation, source.SoftFailureCount, source.Revision);
+                var record = new HistoryRecord(Binding, 2, full.Activation, ImmutableArray.Create(fact), full.CommandHighWater, ImmutableArray<LifecycleFact>.Empty, null, null);
+                HistoryHead head;
+                byte[] log = HistorySpecimen.Chain(Binding, new[] { new HistoryDelta(full.Activation, null, 0, null, null, null), new HistoryDelta(null, fact, full.CommandHighWater, null, null, null) }, out head);
+                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+
+                Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+                Assert.Equal(elapsed, fold.Record.Commands[0].Result.Observations.Elapsed);
+                Assert.Equal(elapsed, fold.Record.Commands[0].Observations.Elapsed);
+                AssertSameFields(HistoryFieldView.Of(record), HistoryFieldView.Of(fold.Record));
+                var delta = new HistoryDelta(null, fact, 0, null, null, null);
+                Assert.Equal(HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest).Length - (long)HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
+                lists.Add(HistoryFieldView.Of(fold.Record));
+            }
+            Assert.NotEqual(lists[0], lists[1]);
+        }
     }
 }

@@ -127,11 +127,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         // [Constraint] values distinct from the result's: a missing diagnostics array beside observed-empty details,
-        //   a null poll element, null text and an unpaired surrogate.
+        //   a null poll element, an absent Elapsed, null text and an unpaired surrogate.
         private static CommandObservations FactObservations()
         {
             return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.Interrupted,
-                ImmutableArray.Create<ResultPoll>(null, new ResultPoll(2, false, Time(160))), new ObservedSession("\uD802", 5), null, false, true, TimeSpan.FromTicks(-7), Time(161));
+                ImmutableArray.Create<ResultPoll>(null, new ResultPoll(2, false, Time(160))), new ObservedSession("\uD802", 5), null, false, true, null, Time(161));
         }
     }
 }

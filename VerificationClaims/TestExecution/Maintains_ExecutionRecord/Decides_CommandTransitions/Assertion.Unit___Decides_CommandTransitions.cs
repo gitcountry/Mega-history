@@ -740,6 +740,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 { "ProviderCode", r => r.ProviderCode = "other" },
                 { "DiagnosticsCollection", r => r.Collection = DiagnosticsCollection.Interrupted },
                 { "Elapsed", r => r.Elapsed = TimeSpan.FromSeconds(2) },
+                { "Elapsed absent", r => r.Elapsed = null },
+                { "Elapsed zero", r => r.Elapsed = TimeSpan.Zero },
                 { "Observed", r => r.ObservedTick = 7 },
                 { "EffectStarted time", r => r.EffectStartedTick = 5 },
                 { "EffectStarted missing", r => r.HasEffectStarted = false },
@@ -1133,6 +1135,24 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Second = true, SecondIsNull = false }.Build()), RefusalExplanation.Conflict);
             AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Second = true, SecondIsNull = false }.BuildObservations()), RefusalExplanation.Conflict);
             AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
+        }
+
+        // [Constraint] an absent Elapsed (no duration from the retained coordinates) and a measured zero are different
+        //   observations: each retries exactly against itself and conflicts with the other, for a result and for an
+        //   uncertainty alike.
+        [Fact]
+        public void ExactRetry_KeepsAnAbsentElapsedDistinctFromAMeasuredZero()
+        {
+            CommandFact absentResult = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult { Elapsed = null }.Build());
+            CommandFact zeroResult = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult { Elapsed = TimeSpan.Zero }.Build());
+            CommandFact absentUncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved, observations: new RichResult { Elapsed = null }.BuildObservations());
+
+            AssertNoChange(rules.Complete(CommandValues.View(absentResult), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Elapsed = null }.Build()), absentResult);
+            AssertNoChange(rules.Complete(CommandValues.View(zeroResult), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Elapsed = TimeSpan.Zero }.Build()), zeroResult);
+            AssertRefused(rules.Complete(CommandValues.View(absentResult), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Elapsed = TimeSpan.Zero }.Build()), RefusalExplanation.Conflict);
+            AssertRefused(rules.Complete(CommandValues.View(zeroResult), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Elapsed = null }.Build()), RefusalExplanation.Conflict);
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(absentUncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Elapsed = null }.BuildObservations()), absentUncertain);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(absentUncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Elapsed = TimeSpan.Zero }.BuildObservations()), RefusalExplanation.Conflict);
         }
 
         // [Constraint] a recorded result always carries its observations: one without them is Refused(Invalid) on
