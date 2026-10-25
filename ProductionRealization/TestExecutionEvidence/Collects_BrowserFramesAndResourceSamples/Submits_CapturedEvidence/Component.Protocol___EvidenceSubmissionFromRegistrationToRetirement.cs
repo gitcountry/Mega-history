@@ -29,6 +29,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         public SubmissionAnswer RecordGap(WriterGrant grant, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public void QueueSamples(ImmutableArray<MachineSample> samples) { throw new NotImplementedException(); }
+        public void QueueSamplingGap(ResourceSamplingGap gap) { throw new NotImplementedException(); }
         public SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ProducerRetirement RetireProducer(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
     }

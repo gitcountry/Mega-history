@@ -71,6 +71,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   of the sampling loop, never a property of the BatchSequence.
         void QueueSamples(ImmutableArray<MachineSample> samples);
 
+        // [Constraint] called by the sampling thread, once per missing-observation fact it established; nonblocking and
+        //   local: it sends nothing, and enqueueing is not durable acceptance. After Begin it converts the fact once
+        //   into one Degraded EvidenceGap of the scope's resource-series obligation (ResourceSeries, per run, the
+        //   scope's Samples requirement): GapId = ValueDigest.Of([producer.ExecutionId, producer.ProducerId,
+        //   producer.Source's declared enum name, producer.Generation as invariant base-10, "resource-sampling", the
+        //   cause's declared enum name, FirstDue as invariant base-10]), Stage the cause's name, From/To the fact's
+        //   From/Finding unchanged (null stays null), and the due interval in fixed bounded Diagnostics, never parsed.
+        //   The same fact again is the same GapId and adds nothing. That gap is an owed record within MaxOwedRecords:
+        //   Flush makes its delivery attempt under the actual grant and only once registration is established, and one
+        //   still unrecorded at RetireProducer travels as a final gap with the same GapId and content; one dropped for
+        //   the bound is disclosed there. Before Begin, or once the producer's final gaps are fixed, it is ignored.
+        void QueueSamplingGap(ResourceSamplingGap gap);
+
         // [Constraint] one last attempt for every owed still and gap within the cut, required before optional. A
         //   sample batch whose reply is unknown gets one last attempt with its same BatchSequence and samples; one
         //   still unknown after it becomes a DeliveryUnconfirmed interval (its samples may exist), and samples that
