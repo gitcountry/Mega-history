@@ -9,7 +9,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 {
     // [Constraint] Owed: the necessary-loss election, the expected session stop and the recovery Succeeded condition
     //   are declared on IOutcomeRules, CommandOutcome and LifecycleFact and not yet realised here; OnLifecycle still
-    //   elects on any established required-boundary loss and never reads LifecycleFact.Session or EndedSession.
+    //   elects on any established required-boundary loss and never reads LifecycleFact.Session, LifecycleFact.Command
+    //   or EndedSession.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)

@@ -18,31 +18,34 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
     //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
     // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
-    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session:
-    //   1. Every established loss of each required boundary, with every non-Neutral result already Completed and no
-    //      supported failure, is Appended with the fact unchanged and elects nothing; the same view then elects
-    //      Succeeded at NormalEnd. Twins: an unfinished (Admitted, Issued, Uncertain) command of any classification,
-    //      Neutral wait included, and a non-Neutral Unobservable result, each elect Interrupted from the same loss; a
-    //      Completed Neutral WaitExpired or Unobservable result does not. A generic Unknown or Ambiguous observation
-    //      never elects. Seam, no case until a typed dependency exists: a member stop of a session the unfinished
-    //      command does not use (CommandOutcome lacks the command's authored SessionId), which is today necessary.
+    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session and Command. The
+    //   producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
+    //   committed command:
+    //   1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
+    //      classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
+    //      Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
+    //      Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
+    //      Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
+    //      Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
     //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
-    //      elects Failed with the loss as basis, whatever else is unfinished, including an unfinished Neutral wait; a
-    //      terminal already elected is kept and the loss is appended after it. A fact under one Identity whose
-    //      Session differs (missing, other id, other occurrence) is Refused(Conflict); an equal one is NoChange.
+    //      elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
+    //      kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
+    //      (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
     //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
-    //      Appended with the fact unchanged and elects nothing while another command is unfinished; the same stop with
-    //      the other occurrence, a null Session, a RuntimeHost one, or a stop of the current session each elect
-    //      Interrupted. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan before,
-    //      after or absent, change nothing. A stop of a session whose EndSession line is still unfinished elects
-    //      Interrupted, since that line is an unresolved Blocking command.
-    //   4. NormalEnd after a recorded unnecessary or expected loss follows only the command rules, so it can be
+    //      Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
+    //      other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
+    //      resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
+    //      before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
+    //      if it names that line as its Command.
+    //   4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
     //      Succeeded; the fact is not an input.
     //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
-    //      view, including a clean one, a closed recording and a recorded unnecessary loss; Succeeded only with a
+    //      view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
     //      committed NormalEnd fact in the events.
     //   Revise when the body is realised: the ElectsFromARequiredBoundaryLoss Fact no longer expects Interrupted for
-    //   the empty command view.
+    //   the empty command view or for a loss with no Command. Decision R1 for Root, not yet taken: a loss with nothing
+    //   outstanding is recorded unattributed and elects nothing; the next line's own Uncertain (ProviderLost) fact is
+    //   then not linked to that loss by this rule.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();

@@ -14,9 +14,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     // [Constraint] Owed (the producer half of necessary versus expected loss): through the real record and its reads,
     //   an authored EndSession line that Succeeded with its session occurrence, followed by a stop whose Session is
     //   that exact occurrence, leaves the stop recorded and readable unchanged with no terminal and the execution
-    //   able to end Succeeded; a stop of the next session's occurrence, or one with no Session, elects Interrupted
-    //   while its line is unfinished. Each case reads the committed command outcomes back from a fresh composition,
-    //   so HistoryRevision.Outcomes (EndedSession) is exercised, not a hand-built view.
+    //   able to end Succeeded; a stop whose Command names an Uncertain (ProviderLost) line elects Interrupted, and
+    //   the same stop with no Command elects nothing. Each case reads the committed command outcomes back from a
+    //   fresh composition, so HistoryRevision.Outcomes (EndedSession) is exercised, not a hand-built view.
     public sealed class ExecutionHistoryRecordBoxTest : IDisposable
     {
         private readonly MaintainsExecutionRecordSetup _setup = new MaintainsExecutionRecordSetup();

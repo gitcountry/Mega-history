@@ -36,36 +36,36 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   input to that choice.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: an established loss of a required boundary is always kept
         //   as the objective fact exactly as presented (kind, boundary, observation, Source, closure scope and target,
-        //   Session), whether or not it elects; a boundary observation is evidence, not an outcome. It elects only from
-        //   the committed typed facts, in this order: an existing terminal is kept and the fact appended; a supported
-        //   failure (as defined above, so a non-Neutral WaitExpired result and a recorded Deadline count) elects Failed
-        //   and a loss never replaces it; an expected stop (below) is appended; else the loss is necessary and elects
-        //   Interrupted when it prevents an outcome-determining result or a required observation: an unfinished
-        //   command (Admitted, Issued or Uncertain) whose result the loss prevents, whatever its classification and a
-        //   Neutral wait included, or a non-Neutral command completed Unobservable; else the fact is appended without
-        //   electing, because every relevant result is established, no outcome is manufactured from the observation
-        //   alone, and a later truthful NormalEnd can still be Succeeded.
-        // [Constraint] a Neutral command is not outcome-irrelevant while it is unfinished: a standalone wait can still
-        //   conclude Failed, so a required loss that prevents it is necessary. Once Completed, a Neutral WaitExpired or
-        //   Unobservable result is an established neutral result and makes no loss necessary. The categories stay
-        //   distinct: a known failed wait (a supported failure), a Completed neutral expiry or Unobservable
-        //   (established), an unknown required observation (an unfinished command, or a non-Neutral Unobservable
-        //   result), an expected stop (Session equals an EndedSession), and a generic Unknown or Ambiguous observation,
+        //   Session, Command), whether or not it elects; a boundary observation is evidence, not an outcome. It elects
+        //   only from the committed typed facts, in this order: an existing terminal is kept and the fact appended; a
+        //   supported failure (as defined above, so a non-Neutral WaitExpired result and a recorded Deadline count)
+        //   elects Failed and a loss never replaces it; an expected stop (below) is appended; else the loss is
+        //   necessary, and elects Interrupted, only when its Command resolves by Sequence to a committed command that
+        //   the loss prevented: one that is Admitted, Issued or Uncertain, whatever its classification and a Neutral
+        //   wait included, or a non-Neutral command Completed with an Unobservable result. A loss with no Command, or
+        //   whose Command resolves to no committed command, is appended without electing, because nothing attributes
+        //   it to a command; ER never infers one from the loss's session, its time order, the active command or a
+        //   participant's role. Every other outcome then comes from the next result, NormalEnd, the Deadline or
+        //   lost-host recovery under their own rules.
+        // [Constraint] LifecycleFact.Command, for a BoundaryObservation, is the owning box's attribution (the
+        //   operation's own answer names the loss that ended its provider call) copied by the producer from the line's
+        //   own CommandReference. The producer records a command's own facts before any loss that names it: an issued
+        //   operation or session line that a loss ended is Uncertain (ProviderLost); a read-only verification it ended
+        //   is Completed Unobservable; a Neutral wait it ended stays unfinished with no result, and the loss names it.
+        //   A Neutral command is not outcome-irrelevant while unfinished, because a standalone wait can still conclude
+        //   Failed.
+        // [Constraint] The categories stay distinct: a known failed wait (a supported failure); a Completed Neutral
+        //   WaitExpired or Unobservable result, or a Succeeded command named by a loss (an established neutral or
+        //   ordinary result, so the loss is appended; the producer never creates such a Neutral result from a loss); an
+        //   unknown required observation (an unfinished command, or a non-Neutral Unobservable result, named by the
+        //   loss); an expected stop (Session equals an EndedSession); and a generic Unknown or Ambiguous observation,
         //   which never elects.
-        // [Constraint] Seam: whether the loss prevents a given unfinished command's result is not established by the
-        //   current inputs, because CommandOutcome does not carry the command's authored session id or page. Until a
-        //   typed dependency exists (that SessionId matched against LifecycleFact.Session, supplied by the committed
-        //   fact), ER treats any unfinished command as prevented by a required loss, so an incidental member stop of an
-        //   unrelated session during it is over-classified as necessary. Concurrency and layer names never stand in
-        //   for that dependency, and nothing is inferred here.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: a loss is an expected session stop, appended without
         //   electing, only when the fact's Session is, exactly (session id and occurrence), the EndedSession of a
         //   command in the view (a Succeeded authored EndSession). A null Session, another occurrence, a RuntimeHost
         //   loss, and a ClosureScope, ClosureTarget or OwnClosureBegan that merely falls near an EndSession are never
-        //   expected: such a current loss stays necessary under the rule above. An unfinished EndSession is an
-        //   unresolved Blocking command, so a stop recorded while it is unfinished is necessary; the live caller
-        //   settles an owed result before it admits or records anything, so that order is not produced. Expected-ness
-        //   changes only the election, never the recorded fact.
+        //   expected; they elect only through an attributed Command as above, so a stop is not necessary merely
+        //   because an EndSession is unfinished. Expected-ness changes only the election, never the recorded fact.
         EndingDecision OnLifecycle(EndingView ending, CommandOutcomeView commands, LifecycleFact fact, GrantPurpose purpose);
         // [Constraint] Guarantee [REQ-042, REQ-034, REQ-025]: an existing terminal: NoChange (answered
         //   ExistingTerminal), nothing appended. A grant that is not Recovery, or whose epoch is not above LiveEpoch:
