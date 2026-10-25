@@ -48,9 +48,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
     internal sealed class InventoryFold
     {
-        internal InventoryFold(InventoryFrameStatus status, InventoryRecord record) { Status = status; Record = record; }
+        internal InventoryFold(InventoryFrameStatus status, InventoryRecord record, InventoryHead end) { Status = status; Record = record; End = end; }
         internal InventoryFrameStatus Status { get; }
         // [Constraint] null for the genesis head (no revision committed) and for every status other than Valid.
         internal InventoryRecord Record { get; }
+        // [Constraint] for Valid, the head the folded frames end at (the start itself for no frames); null otherwise.
+        internal InventoryHead End { get; }
     }
 }

@@ -128,6 +128,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static InventoryFold Fold(InventoryRecord prior, InventoryHead start, byte[] region, InventoryHead end, ExecutionBinding binding)
         {
             if (start == null || end == null || region == null || end.Revision < start.Revision || region.Length != end.EndOffset - start.EndOffset) return Broken(InventoryFrameStatus.Corrupt);
+            InventoryFold open = Fold(prior, start, region, binding);
+            if (open.Status != InventoryFrameStatus.Valid) return open;
+            return SameHead(open.End, end) ? open : Broken(InventoryFrameStatus.Corrupt);
+        }
+
+        // [Constraint] folds the whole frames of `region` after `start` and answers the head they end at (End), so a
+        //   reader can fold page by page and compare the last End with the published head once.
+        internal static InventoryFold Fold(InventoryRecord prior, InventoryHead start, byte[] region, ExecutionBinding binding)
+        {
+            if (start == null || region == null || start.EndOffset > long.MaxValue - region.Length) return Broken(InventoryFrameStatus.Corrupt);
             if ((prior == null) != (start.Revision == 0) || prior != null && prior.Revision != start.Revision) return Broken(InventoryFrameStatus.Corrupt);
             InventoryRecord record = prior;
             long revision = start.Revision;
@@ -155,8 +165,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 previous = HexOf(region, offset + FrameHeaderBytes + bodyLength);
                 offset += FrameHeaderBytes + bodyLength + DigestBytes;
             }
-            if (revision != end.Revision || !string.Equals(previous, end.TailDigest)) return Broken(InventoryFrameStatus.Corrupt);
-            return new InventoryFold(InventoryFrameStatus.Valid, record);
+            return new InventoryFold(InventoryFrameStatus.Valid, record, new InventoryHead(revision, start.EndOffset + region.Length, previous));
         }
 
         internal static byte[] EncodeHead(ExecutionBinding binding, InventoryHead head)
@@ -246,7 +255,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     if (stream.Position != stream.Length) return Broken(InventoryFrameStatus.Corrupt);
                     if (!SameBinding(stored, binding)) return Broken(InventoryFrameStatus.Foreign);
                     InventoryRecord next = InventoryRevision.Apply(prior, stored, revision, delta);
-                    return next == null ? Broken(InventoryFrameStatus.Corrupt) : new InventoryFold(InventoryFrameStatus.Valid, next);
+                    return next == null ? Broken(InventoryFrameStatus.Corrupt) : new InventoryFold(InventoryFrameStatus.Valid, next, null);
                 }
             }
             catch (EndOfStreamException) { return Broken(InventoryFrameStatus.Corrupt); }
@@ -382,7 +391,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24;
         }
 
-        private static InventoryFold Broken(InventoryFrameStatus status) { return new InventoryFold(status, null); }
+        private static InventoryFold Broken(InventoryFrameStatus status) { return new InventoryFold(status, null, null); }
+
+        // [Constraint] SHA-256 of exactly `bytes`, lowercase hex.
+        internal static string Sha256Hex(byte[] bytes)
+        {
+            byte[] hash;
+            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(bytes, 0, bytes.Length); }
+            return HexOf(hash, 0);
+        }
 
 
         private static void WriteJobs(BinaryWriter w, ImmutableArray<JobSummary> jobs) { throw new NotImplementedException(); }
