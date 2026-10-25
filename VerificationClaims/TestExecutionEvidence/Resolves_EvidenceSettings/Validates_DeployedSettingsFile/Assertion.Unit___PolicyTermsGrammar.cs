@@ -160,6 +160,101 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(3, distinct.Terms.Obligations.Length);
         }
 
+        // [Constraint] a repeated (Source, TriggerClass) is found wherever the two lines stand: separated by another
+        //   obligation, or by a scalar line, and with conflicting requirements; the same lines with distinct keys
+        //   resolve in written order.
+        [Fact]
+        public void Validate_RefusesARepeatedSourceAndClass_WhereverTheLinesStand()
+        {
+            string[] separatedByObligation = S.Plus(S.Minimal, "obligation=VerificationStills,Optional,BlockingFailure", "obligation=BrowserDiagnostics,Required,run", "obligation=VerificationStills,Optional,BlockingFailure");
+            string[] separatedByScalar = S.With(S.Plus(S.Minimal, "obligation=LifecycleObservations,Required,run"), "frame-width=", "obligation=LifecycleObservations,Optional,run");
+            string[] conflicting = S.Plus(S.Minimal, "obligation=FailureVideo,Required,ExecutionTimeout", "obligation=BrowserDiagnostics,Required,run", "obligation=VerificationStills,Optional,run", "obligation=FailureVideo,Optional,ExecutionTimeout");
+            AssertMalformed(Validate(S.Lf(separatedByObligation)), "separated by an obligation");
+            AssertMalformed(Validate(S.Lf(S.Plus(separatedByScalar, "frame-width=1"))), "separated by a scalar");
+            AssertMalformed(Validate(S.Lf(conflicting)), "conflicting, apart");
+            PolicyResolutionResult distinct = Resolved(S.Lf(S.Plus(S.Minimal, "obligation=FailureVideo,Required,ExecutionTimeout", "obligation=BrowserDiagnostics,Required,run", "obligation=VerificationStills,Optional,run", "obligation=FailureVideo,Optional,BlockingFailure")));
+            Assert.Equal(4, distinct.Terms.Obligations.Length);
+            AssertObligation(distinct.Terms.Obligations[3], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+        }
+
+        // [Constraint] independent ceilings are not cross-checked: a per-item ceiling above a total, a queue above a
+        //   video ceiling, a reserve above the evidence bound, fewer execution frames than a window holds and video
+        //   dimensions unlike the frames all resolve.
+        [Fact]
+        public void Validate_ResolvesIndependentFieldsInAnyRelation()
+        {
+            string[] inverted = S.Typical;
+            inverted = S.With(inverted, "max-jpeg-bytes=", "max-jpeg-bytes=900000000");
+            inverted = S.With(inverted, "evidence-byte-bound=", "evidence-byte-bound=1000");
+            inverted = S.With(inverted, "max-video-bytes=", "max-video-bytes=5000");
+            inverted = S.With(inverted, "video-queue-bytes=", "video-queue-bytes=9000");
+            inverted = S.With(inverted, "required-reserve-bytes=", "required-reserve-bytes=2000");
+            inverted = S.With(inverted, "max-execution-frames=", "max-execution-frames=3");
+            inverted = S.With(inverted, "max-frames-per-window=", "max-frames-per-window=40");
+            inverted = S.With(inverted, "video-width=", "video-width=320");
+            PolicyResolutionResult result = Resolved(S.Lf(inverted));
+            Assert.Equal(900000000L, result.Terms.Capture.MaxJpegBytes);
+            Assert.Equal(1000L, result.Terms.Capture.EvidenceByteBound);
+            Assert.Equal(2000L, result.Terms.Capture.RequiredReserveBytes);
+            Assert.Equal(3, result.Terms.Capture.MaxExecutionFrames);
+            Assert.Equal(9000L, result.Terms.Video.QueueBytes);
+            Assert.Equal(320, result.Terms.Video.Width);
+        }
+
+        // [Constraint] strict UTF-8 in a text value: overlong, surrogate, above U+10FFFF, F5 and later leads and lone
+        //   continuation bytes are Malformed; the edges U+0800, U+10000 and U+10FFFF are accepted and decoded. C2 80 is
+        //   well formed but U+0080 is a control character, so it is refused by the text rule.
+        [Fact]
+        public void Validate_DecodesTextStrictly_AtEveryUtf8Edge()
+        {
+            int[][] illFormed =
+            {
+                new[] { 0xC0, 0x80 }, new[] { 0xC1, 0xBF }, new[] { 0xE0, 0x80, 0x80 }, new[] { 0xE0, 0x9F, 0xBF },
+                new[] { 0xED, 0xA0, 0x80 }, new[] { 0xF0, 0x80, 0x80, 0x80 }, new[] { 0xF0, 0x8F, 0xBF, 0xBF },
+                new[] { 0xF4, 0x90, 0x80, 0x80 }, new[] { 0xF5, 0x80, 0x80, 0x80 }, new[] { 0xF7, 0xBF, 0xBF, 0xBF },
+                new[] { 0x80 }, new[] { 0xBF }, new[] { 0xC2, 0x80 },
+            };
+            foreach (int[] sequence in illFormed) AssertMalformed(Validate(ScopeBytes(sequence)), "sequence " + Hex(sequence));
+            Assert.Equal("aࠀb", Resolved(ScopeBytes(new[] { 0xE0, 0xA0, 0x80 })).Terms.Admission.ExclusionScope);
+            Assert.Equal("a𐀀b", Resolved(ScopeBytes(new[] { 0xF0, 0x90, 0x80, 0x80 })).Terms.Admission.ExclusionScope);
+            Assert.Equal("a􏿿b", Resolved(ScopeBytes(new[] { 0xF4, 0x8F, 0xBF, 0xBF })).Terms.Admission.ExclusionScope);
+            Assert.Equal("a b", Resolved(ScopeBytes(new[] { 0xC2, 0xA0 })).Terms.Admission.ExclusionScope);
+        }
+
+        // [Constraint] control characters end exactly at their boundaries: U+0000-U+001F and U+007F-U+009F are refused
+        //   in a text value, U+0020 and U+00A0 are accepted (LF and CR are line structure, tested elsewhere).
+        [Fact]
+        public void Validate_RefusesControlCharacters_ExactlyAtTheirBoundaries()
+        {
+            for (int c = 0x00; c <= 0xA0; c++)
+            {
+                if (c == '\n' || c == '\r' || (c > 0x20 && c < 0x7F)) continue;
+                bool control = c < 0x20 || (c >= 0x7F && c <= 0x9F);
+                byte[] bytes = S.Lf(S.With(S.Typical, "admission-exclusion-scope=", "admission-exclusion-scope=a" + (char)c + "b"));
+                PolicyResolutionResult result = Validate(bytes);
+                if (control) AssertMalformed(result, "U+" + c.ToString("X4"));
+                else Assert.True(result.Status == PolicyResolutionStatus.Resolved, "U+" + c.ToString("X4") + " answered " + result.Status);
+            }
+        }
+
+        private static byte[] ScopeBytes(int[] sequence)
+        {
+            byte[] marked = S.Lf(S.With(S.Typical, "admission-exclusion-scope=", "admission-exclusion-scope=a\u0001b"));
+            int at = Array.IndexOf(marked, (byte)0x01);
+            byte[] result = new byte[marked.Length - 1 + sequence.Length];
+            Array.Copy(marked, result, at);
+            for (int i = 0; i < sequence.Length; i++) result[at + i] = (byte)sequence[i];
+            Array.Copy(marked, at + 1, result, at + sequence.Length, marked.Length - at - 1);
+            return result;
+        }
+
+        private static string Hex(int[] sequence)
+        {
+            var text = new StringBuilder();
+            foreach (int b in sequence) text.Append(b.ToString("X2")).Append(' ');
+            return text.ToString().Trim();
+        }
+
         // [Constraint] envelope defects are Malformed with the digest of the exact bytes; no terms.
         [Fact]
         public void Validate_RefusesMalformedEnvelopes_WithTheirDigest()

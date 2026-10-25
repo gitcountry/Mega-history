@@ -8,7 +8,7 @@ Operators change evidence settings by deploying one reviewed file at the configu
 - **Lines:** each line ends with LF or CRLF. A carriage return anywhere else is refused, and so is an empty line. The final `end` line may have its newline or not.
 - **First line:** exactly `MEGA-EVIDENCE-SETTINGS-V1`. A file that starts with the retired `MEGA-EVIDENCE-POLICY-V1` is refused as an old format and is not converted.
 - **Settings:** one `key=value` per line, no spaces around `=`. Every key below appears exactly once, in any order. Only `sample-cadence-ms` may be left out; it then means 1000 (one sample a second). Unknown, repeated or missing keys are refused.
-- **Obligations:** zero or more `obligation=Source,Requirement,ClassOrRun` lines, kept in the order written.
+- **Obligations:** zero or more `obligation=Source,Requirement,ClassOrRun` lines. They may stand anywhere after the first line and before `end`, among the settings lines too, and are kept in the order written.
 - **Last line:** `end`. Nothing may follow it.
 - **Size:** at most 64 KiB. A larger file cannot be read and resolves as unavailable.
 
@@ -34,7 +34,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `max-video-bytes`, `video-queue-frames`, `video-queue-bytes`, `max-video-jobs` | video bounds | at least 1 |
 | `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission | 0 to 100, start at most pause |
 | `admission-exclusion-scope` | encoder exclusion scope | text |
-| `admission-worker-idle-bound-ms` | how long an idle worker waits | at least 0 |
+| `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
 
 Text values are nonempty and contain no control characters.
 

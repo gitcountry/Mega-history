@@ -77,6 +77,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int StartBelowCpuPercent { get; }
         public int PauseAtCpuPercent { get; }
         public string ExclusionScope { get; }
+        // [Constraint] how long the shared worker lingers after a clean census with nothing owed before it censuses
+        //   once more and exits; zero means no linger (that second census at once), never an unbounded service.
         public TimeSpan WorkerIdleBound { get; }
     }
 

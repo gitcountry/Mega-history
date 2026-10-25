@@ -8,10 +8,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     // [Constraint] the v1 settings file, described for operators with a checked complete example in
     //   SETTINGS-FILE-V1.md beside this unit: strict UTF-8 (one optional BOM at the very start, never replacement
     //   characters), lines ending in LF or CRLF (a bare CR is Malformed), the first line Header, then each scalar key
-    //   exactly once in any order as key=value, zero or more obligation=Source,Requirement,ClassOrRun lines kept in
-    //   order, and the line end, with or without a final newline; an empty line, an unknown, duplicate or missing key,
-    //   or anything after end is Malformed. A file starting with RetiredHeader is Invalid(OldFormat) and is not
-    //   parsed. Every answer from bytes carries the SHA-256 of exactly those bytes (BOM and line endings included).
+    //   exactly once in any order as key=value and zero or more obligation=Source,Requirement,ClassOrRun lines
+    //   anywhere among them (kept in written order), then the line end, with or without a final newline; an empty
+    //   line, an unknown, duplicate or missing key, or anything after end is Malformed. A file starting with
+    //   RetiredHeader is Invalid(OldFormat) and is not parsed. Every answer from bytes carries the SHA-256 of
+    //   exactly those bytes (BOM and line endings included).
     // [Constraint] numbers are ASCII decimal digits only (no sign, exponent or unit), refused when they overflow
     //   their field or its TimeSpan; *-ms keys are whole milliseconds. Ranges: counts, dimensions, cadences, codec
     //   rates, queue bounds and byte ceilings at least 1; required-reserve-bytes at least 0 (no reserve);
