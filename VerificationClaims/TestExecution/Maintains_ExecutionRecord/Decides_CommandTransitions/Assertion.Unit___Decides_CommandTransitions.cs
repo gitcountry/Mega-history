@@ -9,9 +9,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
-{
-    // [Constraint] Expectations come from the ICommandRules Constraints, PRODUCT REQ-021/036/042 and the contractor
-    //   rulings on Q1-Q5 and N2. Refusal words are asserted only where decided; an undecided word asserts only Kind
+    // [Constraint] Expectations come from the ICommandRules Constraints and PRODUCT REQ-021/036/042. A refusal word is
+    //   asserted only where those Constraints state it; otherwise only Kind Refused is asserted. No store, gate, clock
+    //   or ambient service.
     //   Refused. No store, gate, clock or ambient service.
     public sealed class Decides_CommandTransitionsUnitTest
     {

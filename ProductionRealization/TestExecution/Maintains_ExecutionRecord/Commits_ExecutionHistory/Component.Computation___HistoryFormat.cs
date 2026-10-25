@@ -35,8 +35,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private const long HeadMagic = 0x4441454854534948;
         private const int DigestBytes = 32;
 
-        // ---- size admission: the exact encoded body size, computed before anything is allocated
-
+        // [Constraint] the exact encoded body size, computed before anything is allocated.
         internal static long MeasureRevision(ExecutionBinding binding, HistoryDelta delta)
         {
             return MBinding(binding) + 8 + 8 + MActivation(delta.Activation) + MCommand(delta.Command) + MEvent(delta.Appended) + MTerminal(delta.Terminal) + MClosure(delta.Closure);
@@ -344,8 +343,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId) && string.Equals(stored.ActivationId, expected.ActivationId);
         }
 
-        // ---- measures, field by field mirroring the writers below
-
+        // [Constraint] each measure mirrors its writer field by field, so the measured size is the exact encoded size.
         private static long MText(string value) { return value == null ? 1 : 1 + 4 + 2L * value.Length; }
         private static long MTime(ObservationTime t) { return t == null ? 1 : 1 + MText(t.ClockDomain) + 1 + 8 + 8 + 4 + 16 + 16 + 4 + 8; }
         private static long MSession(ObservedSession s) { return s == null ? 1 : 1 + MText(s.SessionId) + 4; }
@@ -466,8 +464,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static long MClosure(CommandRecordingClosure c) { return c == null ? 1 : 1 + 8 + MTime(c.Observed); }
 
-        // ---- primitives
-
         private static void WriteText(BinaryWriter w, string value)
         {
             if (value == null) { w.Write((byte)0); return; }
@@ -530,8 +526,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return ImmutableArray.Create(items);
         }
 
-        // ---- identity and time
-
         private static void WriteBinding(BinaryWriter w, ExecutionBinding value)
         {
             WriteFlag(w, value != null);
@@ -580,8 +574,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             TimeSpan precision = ReadSpan(r);
             return new ObservationTime(domain, sourceKnown, sourceTick, receiptTick, utc, before, after, shape, precision);
         }
-
-        // ---- activation
 
         private static void WriteActivation(BinaryWriter w, ActivationSnapshot value)
         {
@@ -799,8 +791,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             return new PolicyTerms(schema, obligations, capture, video, admission);
         }
-
-        // ---- commands
 
         private static void WriteCommands(BinaryWriter w, ImmutableArray<CommandFact> values)
         {
@@ -1099,8 +1089,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             return new CommandDetail(identity, parent, stage, observation, observed, cells);
         }
-
-        // ---- lifecycle, terminal and closure
 
         private static void WriteEvents(BinaryWriter w, ImmutableArray<LifecycleFact> values)
         {

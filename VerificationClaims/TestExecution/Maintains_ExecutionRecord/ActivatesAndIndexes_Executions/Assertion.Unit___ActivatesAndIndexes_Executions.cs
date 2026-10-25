@@ -43,9 +43,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Matches("^[0-9a-f]{64}$", first.ActivationId);
         }
 
-        // [Constraint] the ids name durable directories across processes and restarts, so they are pinned literals:
-        //   computed independently (tagged, int32-length-prefixed UTF-16LE, SHA-256, lowercase hex) by the reviewer
-        //   and again by the builder outside the subject.
+        // [Constraint] the ids name durable directories across processes and restarts, so they are pinned literals
+        //   computed independently of the subject (tagged, int32-length-prefixed UTF-16LE, SHA-256, lowercase hex).
         [Fact]
         public void Bind_MintsThePinnedIds_ForAKnownInvocation()
         {

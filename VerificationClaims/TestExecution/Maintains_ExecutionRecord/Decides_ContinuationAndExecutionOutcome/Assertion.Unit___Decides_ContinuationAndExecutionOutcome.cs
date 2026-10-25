@@ -11,9 +11,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Expectations come from the contract Constraints, PRODUCT REQ-019/020/021/023/042/047 and the
-    //   contractor rulings on Q1-Q16 and N1-N3. Terminal and fact identities, revision stamps, CommandCut and the
-    //   Unavailable time shape are asserted as decided; refusal words only where decided. No store, gate, clock or
+    // [Constraint] Expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
+    //   REQ-019/020/021/023/042/047. Terminal and fact identities, revision stamps, CommandCut and the Unavailable time
+    //   shape are asserted by value; a refusal word only where those Constraints state it. No store, gate, clock or
     //   ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
