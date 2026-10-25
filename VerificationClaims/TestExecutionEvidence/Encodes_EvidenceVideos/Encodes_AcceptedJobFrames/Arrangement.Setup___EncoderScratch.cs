@@ -1,0 +1,130 @@
+// ◆ Real-effects arrangement for MediaFoundationEncoder: an owned scratch root, the actual encoder over a scripted
+//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired and removed at the end.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
+namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
+{
+    // [Constraint] The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
+    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired before deleting the
+    //   root, so no native call is left acting on a deleted file; a failed retirement is reported, never hidden.
+    internal sealed class EncoderScratchSetup : IDisposable
+    {
+        internal const string Domain = "mega-clock-encoder";
+        internal const string Execution = "exec-encoder";
+        private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
+        private readonly List<byte[]> _frames = new List<byte[]>();
+
+        internal EncoderScratchSetup()
+        {
+            Root = Path.Combine(Path.GetTempPath(), "mega-encoder-scratch-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Root);
+            Binding = new ExecutionBinding(new StorageRoot(Path.Combine(Root, "storage")), Execution, "activation-1");
+            Evidence = new ScriptedEvidenceRead(Binding);
+            Encoder = new MediaFoundationEncoder(Path.Combine(Root, "scratch"), Evidence, TimeProvider.System);
+        }
+
+        internal string Root { get; }
+        internal ExecutionBinding Binding { get; }
+        internal ScriptedEvidenceRead Evidence { get; }
+        internal MediaFoundationEncoder Encoder { get; }
+
+        internal string Locator(string name) { return Path.Combine(Root, "scratch", Execution, name + ".mp4"); }
+
+        internal static VideoSpecification Video() { return new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4); }
+
+        // [Constraint] Writes a real JPEG of a solid colour at the given size, stores it under `itemId` and returns its
+        //   reference (length and SHA-256 of the exact bytes).
+        internal EvidenceReference Image(string itemId, int width, int height, Color color)
+        {
+            byte[] bytes = Jpeg(width, height, color);
+            Evidence.Store(itemId, bytes);
+            return Reference(itemId, bytes);
+        }
+
+        internal static EvidenceReference Reference(string itemId, byte[] bytes)
+        {
+            using (var sha = new SHA256Managed())
+                return new EvidenceReference(Execution, itemId, 1, "g1", bytes.Length, Hex(sha.ComputeHash(bytes)));
+        }
+
+        internal static byte[] Jpeg(int width, int height, Color color)
+        {
+            using (var bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics graphics = Graphics.FromImage(bitmap)) graphics.Clear(color);
+                using (var stream = new MemoryStream())
+                {
+                    bitmap.Save(stream, ImageFormat.Jpeg);
+                    return stream.ToArray();
+                }
+            }
+        }
+
+        internal static JobFrame Frame(EvidenceReference item, long receipt, bool held)
+        {
+            return new JobFrame(item, new SourceOccurrence("occ-" + item.ItemId + "-" + receipt, null, Point(receipt), held, new ContentBinding(item.Length, item.Sha256)));
+        }
+
+        internal static JobWindow Window(string id, long from, long to, params JobFrame[] frames)
+        {
+            return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
+        }
+
+        internal EncodeJob Job(string jobId, params JobWindow[] windows)
+        {
+            return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), Video(), Locator(jobId));
+        }
+
+        internal static ObservationTime Point(long tick)
+        {
+            return new ObservationTime(Domain, true, tick, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        internal static MonotonicCut Cut(TimeSpan bound) { return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound); }
+
+        // [Constraint] Begins, writes every interval in slices of at most a second, and finalizes, each under its own
+        //   generous cut; returns the session's last outcome.
+        internal EncodeOutcome EncodeWhole(EncodeJob job)
+        {
+            IEncodeSession session;
+            EncodeStatus begun = Encoder.Begin(job, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None, out session);
+            if (begun != EncodeStatus.Started) throw new InvalidOperationException("Begin answered " + begun);
+            for (int round = 0; round < 1000; round++)
+            {
+                EncodeSlice slice = session.EncodeFor(TimeSpan.FromSeconds(1), Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
+                if (slice.Status != EncodeStatus.Started) throw new InvalidOperationException("EncodeFor answered " + slice.Status);
+                if (slice.AllFramesWritten) return session.Finalize(Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
+            }
+            throw new InvalidOperationException("the encode did not finish in 1000 slices");
+        }
+
+        internal static string Hex(byte[] digest)
+        {
+            var text = new StringBuilder(digest.Length * 2);
+            foreach (byte b in digest) text.Append(b.ToString("x2"));
+            return text.ToString();
+        }
+
+        public void Dispose()
+        {
+            Evidence.Release();
+            EncoderRetirement retired = Encoder.Retire(Cut(RetireBound), CancellationToken.None);
+            if (retired.Status != EncoderRetirementStatus.Retired) throw new InvalidOperationException("the encoder did not retire: " + retired.Status);
+            Directory.Delete(Root, true);
+        }
+    }
+}

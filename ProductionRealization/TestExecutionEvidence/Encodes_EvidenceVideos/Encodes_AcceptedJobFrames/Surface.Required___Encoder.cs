@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -51,7 +52,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class EncodeJob
     {
-        internal EncodeJob(JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, string scratchLocator) { Job = job; Windows = windows; Specification = specification; ScratchLocator = scratchLocator; }
+        internal EncodeJob(ExecutionBinding binding, JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, string scratchLocator) { Binding = binding; Job = job; Windows = windows; Specification = specification; ScratchLocator = scratchLocator; }
+        // [Constraint] ProcessVideoRequest.Grant.Binding copied unchanged by EncodingAttempt; the encoder uses it only
+        //   for ReadPayload of this job's frame references. Its ExecutionId must equal the job's and every frame
+        //   item's, otherwise nothing is read. A session belongs to this exact binding and job: another binding or
+        //   attempt never inherits its acting call or late completion because the job id matches.
+        internal ExecutionBinding Binding { get; }
         internal JobRef Job { get; }
         // [Constraint] the job's accepted windows unchanged (From, To, Clamped and frames with their occurrences), from
         //   the JobSummary. Within a window frames are ordered by ReceiptTick; each frame is shown until the next
@@ -99,9 +105,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     }
 
     // [Constraint] TimescaleHz is the container's reported media timescale (units per second), read from the file,
-    //   never assumed. EncodeTimeline compares Samples with the submitted timeline quantized to that timescale; which
-    //   rounding the real Media Foundation MP4 sink applies is an owed real-provider observation before footage timing
-    //   is accepted.
+    //   never assumed. EncodeTimeline compares Samples with the submitted timeline quantized to that timescale; the
+    //   rounding the real Media Foundation MP4 sink applies is the provider observation stated at
+    //   EncodeTimeline.Compare, rechecked by the encoder's real-sink unit case on every run.
     internal sealed class DecodeBackOutcome
     {
         internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; }

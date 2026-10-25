@@ -1,0 +1,188 @@
+// ◆ EncodeTimeline.Represented on literal windows: clipping, ReceiptTick order, held frames, explicit gaps, duplicate
+//   windows and refused inputs. Compare stays owed until the real sink's timescale rounding is observed.
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Xunit;
+
+namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
+{
+    // [Constraint] Every expected interval is written out as (window, frame index or -1 for a gap, start, end, held) in
+    //   persisted units; none is computed from the subject's arithmetic.
+    public sealed class EncodeTimelineUnitTest
+    {
+        private const string Domain = "mega-clock-timeline";
+
+        [Fact]
+        public void Represented_OneWindow_GapUntilTheFirstFrame_EachFrameUntilTheNext_TheLastUntilTo()
+        {
+            JobWindow window = Window("w1", 100, 1000, Frame(200, false), Frame(500, true));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                I("w1", -1, 100, 200, false), I("w1", 0, 200, 500, false), I("w1", 1, 500, 1000, true));
+        }
+
+        [Fact]
+        public void Represented_FramesGivenOutOfOrder_AreShownInReceiptTickOrder_WithTheirOwnIndex()
+        {
+            JobWindow window = Window("w1", 100, 1000, Frame(700, false), Frame(300, true), Frame(100, false));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                I("w1", 2, 100, 300, false), I("w1", 1, 300, 700, true), I("w1", 0, 700, 1000, false));
+        }
+
+        [Fact]
+        public void Represented_ClipsToTheWindow_EarlierFrameShownFromFrom_NoTrailingFootageAtOrAfterTo()
+        {
+            JobWindow window = Window("w1", 100, 1000, Frame(20, false), Frame(60, false), Frame(400, false), Frame(1000, false), Frame(1200, false));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                I("w1", 1, 100, 400, false), I("w1", 2, 400, 1000, false));
+        }
+
+        [Fact]
+        public void Represented_EmptyWindow_IsOneGap_AZeroLengthEmptyWindowShowsNothing()
+        {
+            JobWindow empty = Window("empty", 100, 900);
+            JobWindow instant = Window("instant", 950, 950);
+            JobWindow beyond = Window("beyond", 1000, 1500, Frame(1500, false), Frame(1600, false));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(empty, instant, beyond)),
+                I("empty", -1, 100, 900, false), I("beyond", -1, 1000, 1500, false));
+        }
+
+        [Fact]
+        public void Represented_DuplicateAndOverlappingWindows_AreEachPreserved_InTheGivenOrder()
+        {
+            JobWindow first = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
+            JobWindow again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
+            JobWindow overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(first, again, overlapping)),
+                I("w1", 0, 100, 300, false), I("w1", 1, 300, 600, false),
+                I("w1", 0, 100, 300, false), I("w1", 1, 300, 600, false),
+                I("w2", 0, 250, 300, false), I("w2", 1, 300, 500, false));
+        }
+
+        [Fact]
+        public void Represented_EqualLastFrameTimes_WithDifferentWindowEnds_GiveDifferentFinalDurations()
+        {
+            JobWindow shorter = Window("a", 0, 700, Frame(0, false), Frame(400, false));
+            JobWindow longer = Window("b", 0, 1300, Frame(0, false), Frame(400, false));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(shorter, longer)),
+                I("a", 0, 0, 400, false), I("a", 1, 400, 700, false),
+                I("b", 0, 0, 400, false), I("b", 1, 400, 1300, false));
+        }
+
+        [Fact]
+        public void Represented_EqualReceiptTicks_TheEarlierGivenFrameHasNoDuration_AndIsNotShown()
+        {
+            JobWindow window = Window("w1", 0, 1000, Frame(300, false), Frame(300, true));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
+                I("w1", -1, 0, 300, false), I("w1", 1, 300, 1000, true));
+        }
+
+        [Fact]
+        public void Represented_UnrepresentableInputs_AreMissing_NoWindowsIsEmpty()
+        {
+            Assert.True(EncodeTimeline.Represented(default(ImmutableArray<JobWindow>)).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow[] { null })).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("w1", 500, 400, Frame(450, false)))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, default(ImmutableArray<JobFrame>), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", null, Point(Domain, 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point("", 0), Point("", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("w1", 0, 100), new JobWindow("w2", Point("mega-clock-other", 0), Point("mega-clock-other", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            var foreignFrame = new JobFrame(Reference(), new SourceOccurrence("o", null, Point("mega-clock-other", 50), false, new ContentBinding(1, "00")));
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(foreignFrame), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(new JobFrame[] { null }), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+
+            ImmutableArray<TimelineInterval> none = EncodeTimeline.Represented(ImmutableArray<JobWindow>.Empty);
+            Assert.False(none.IsDefault);
+            Assert.Empty(none);
+        }
+
+        // [Constraint] Compare's literal rows: durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
+        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667 (floored cumulative starts).
+        [Fact]
+        public void Compare_TheObservedFlooredCumulativeQuantization_Matches_AnyOtherTimingDiffers()
+        {
+            ImmutableArray<TimelineInterval> represented = Intervals(2500000, 3333333, 3333334, 1666667);
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 1333), S(3666, 667))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 1334), S(3667, 666))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1333), S(2333, 667), S(3000, 1333))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 4, 4000, S(0, 1000), S(1000, 1334), S(2334, 1333), S(3667, 666))));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(10000000, 333333), Decoded(DecodeBackStatus.Decoded, 2, 90000, S(0, 90000), S(90000, 2999))));
+        }
+
+        [Fact]
+        public void Compare_UnequalCountsOrAnUnusableDecode_CountDiffers_AnExcessDecodeIsExcessSamples()
+        {
+            ImmutableArray<TimelineInterval> represented = Intervals(2500000, 2500000);
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000))));
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 1, 4000, S(0, 1000), S(1000, 1000))));
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Undecodable, 2, 4000, S(0, 1000), S(1000, 1000))));
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 0, S(0, 1000), S(1000, 1000))));
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(default(ImmutableArray<TimelineInterval>), Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000), S(1000, 1000))));
+            Assert.Equal(TimelineVerdict.CountDiffers, EncodeTimeline.Compare(represented, null));
+            Assert.Equal(TimelineVerdict.ExcessSamples, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.ExcessSamples, 3, 4000, S(0, 1000), S(1000, 1000), S(2000, 1000))));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000), S(1000, 1000))));
+        }
+
+        private static ImmutableArray<TimelineInterval> Intervals(params long[] durations)
+        {
+            var built = new TimelineInterval[durations.Length];
+            long at = 5000;
+            for (int i = 0; i < durations.Length; i++)
+            {
+                built[i] = new TimelineInterval("w", -1, at, at + durations[i], false);
+                at += durations[i];
+            }
+            return ImmutableArray.Create(built);
+        }
+
+        private static DecodedSample S(long presentation, long duration) { return new DecodedSample(presentation, duration); }
+
+        private static DecodeBackOutcome Decoded(DecodeBackStatus status, int frames, long timescale, params DecodedSample[] samples)
+        {
+            return new DecodeBackOutcome(status, frames, new ContentBinding(1, "00"), ImmutableArray.Create(samples), timescale);
+        }
+
+        private static void AssertIntervals(ImmutableArray<TimelineInterval> actual, params TimelineInterval[] expected)
+        {
+            Assert.False(actual.IsDefault, "the windows were refused as unrepresentable");
+            Assert.True(expected.Length == actual.Length, "expected " + Describe(ImmutableArray.Create(expected)) + " got " + Describe(actual));
+            for (int i = 0; i < expected.Length; i++)
+            {
+                TimelineInterval e = expected[i];
+                TimelineInterval a = actual[i];
+                Assert.True(e.WindowId == a.WindowId && e.Frame == a.Frame && e.Start == a.Start && e.End == a.End && e.Held == a.Held, "interval " + i + ": expected " + Describe(ImmutableArray.Create(expected)) + " got " + Describe(actual));
+            }
+        }
+
+        private static string Describe(ImmutableArray<TimelineInterval> intervals)
+        {
+            var text = new System.Text.StringBuilder("[");
+            foreach (TimelineInterval i in intervals) text.Append(" (").Append(i.WindowId).Append(',').Append(i.Frame).Append(',').Append(i.Start).Append(',').Append(i.End).Append(i.Held ? ",held" : "").Append(')');
+            return text.Append(" ]").ToString();
+        }
+
+        private static TimelineInterval I(string window, int frame, long start, long end, bool held) { return new TimelineInterval(window, frame, start, end, held); }
+
+        private static JobWindow Window(string id, long from, long to, params JobFrame[] frames)
+        {
+            return new JobWindow(id, Point(Domain, from), Point(Domain, to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
+        }
+
+        // [Constraint] SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
+        //   source time would be caught.
+        private static JobFrame Frame(long receipt, bool held)
+        {
+            var captured = new ObservationTime(Domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            return new JobFrame(Reference(), new SourceOccurrence("occ-" + receipt, null, captured, held, new ContentBinding(10, "ab")));
+        }
+
+        private static ObservationTime Point(string domain, long tick)
+        {
+            return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        private static EvidenceReference Reference() { return new EvidenceReference("exec-1", "item", 1, "g1", 10, "ab"); }
+    }
+}
