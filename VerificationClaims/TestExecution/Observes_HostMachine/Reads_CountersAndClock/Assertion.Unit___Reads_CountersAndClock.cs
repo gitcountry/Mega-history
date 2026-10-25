@@ -267,6 +267,28 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal("", unresolved.ClockDomain);
         }
 
+        // [Constraint] decision 2: ReadClock carries the raw timestamp of the same reading beside its floor-converted
+        //   tick, so an elapsed-first decision against a MonotonicCut uses TimeProvider.GetElapsedTime(entry, that
+        //   timestamp). With a frequency of 3 per second the persisted coordinates overstate this 2/3 s interval by one
+        //   unit: the raw reading leaves a cut of 6666667 units open while the persisted ticks would call it lapsed.
+        [Fact]
+        public void ReadClock_ExposesTheRawTimestampOfTheSameReading_BesideItsFloorConvertedTick()
+        {
+            var coarse = new CoarseClock();
+            var observation = new HostObservation(_port, coarse);
+            const long entry = 2;
+            var cut = new MonotonicCut(entry, new TimeSpan(6666667));
+            _port.Clock = new RawClock(HostSpecimen.Now, 4, HostSpecimen.Now, HostSpecimen.Domain);
+
+            ClockReading reading = observation.ReadClock();
+
+            Assert.Equal(4, reading.Timestamp);
+            Assert.Equal(13333333, reading.MonotonicTick);
+            Assert.Equal(HostSpecimen.Domain, reading.ClockDomain);
+            Assert.False(cut.Lapsed(coarse.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp)));
+            Assert.True(cut.Lapsed(new TimeSpan(reading.MonotonicTick - ObservedDuration.ToPersistedUnits(entry, coarse.TimestampFrequency))));
+        }
+
         // [Constraint] an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the
         //   process start and a usable finding; otherwise source coordinates and UTC are Unavailable. No source tick is
         //   derived, and ReceiptTick is always the finding's.

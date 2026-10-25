@@ -63,7 +63,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
-            if (result == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
+            if (result == null || result.Observations == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
             string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
             if (fact.Stage == CommandStage.Completed)
             {
@@ -78,8 +78,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (NeedsEffect(fact.Admission.Meaning.Intent))
             {
-                if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
-                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                if (fact.Stage == CommandStage.Admitted && attemptId == null)
+                {
+                    if (!FailedBeforeIssuance(result)) return Refuse(RefusalExplanation.Invalid);
+                }
+                else
+                {
+                    if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
+                    if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                }
             }
             else if (fact.Stage != CommandStage.Admitted || attemptId != null) return Refuse(RefusalExplanation.Invalid);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
@@ -96,19 +103,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (fact.Stage == CommandStage.Uncertain && fact.Issuance == null)
             {
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
-                return fact.Uncertainty != kind ? Refuse(RefusalExplanation.Conflict) : Existing(fact);
+                return fact.Uncertainty != kind || !SameObservations(fact.Observations, observations) ? Refuse(RefusalExplanation.Conflict) : Existing(fact);
             }
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain)
             {
                 if (fact.Issuance == null) return Refuse(RefusalExplanation.Invalid);
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
-                if (fact.Stage == CommandStage.Uncertain && fact.Uncertainty != kind) return Refuse(RefusalExplanation.Conflict);
+                if (fact.Stage == CommandStage.Uncertain && (fact.Uncertainty != kind || !SameObservations(fact.Observations, observations))) return Refuse(RefusalExplanation.Conflict);
                 return Existing(fact);
             }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (IsReadOnlyBrowser(fact.Admission.Meaning.Intent))
             {
-                if (fact.Stage != CommandStage.Admitted || attemptId != null || kind != UncertaintyKind.ProviderLost) return Refuse(RefusalExplanation.Invalid);
+                bool route = kind == UncertaintyKind.ProviderLost || (kind == UncertaintyKind.CompletionUnobserved && observations != null);
+                if (fact.Stage != CommandStage.Admitted || attemptId != null || !route) return Refuse(RefusalExplanation.Invalid);
                 if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
                 return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
             }
@@ -116,6 +124,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+        }
+
+        // [Constraint] the narrow pre-issuance route's result: Failed, and its observations report no provider start,
+        //   delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
+        private static bool FailedBeforeIssuance(ObjectiveResult result)
+        {
+            CommandObservations observed = result.Observations;
+            return result.Kind == ObjectiveResultKind.Failed && observed.EffectStarted == null && !observed.EffectObserved && !observed.CompletionObserved;
         }
 
         // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt

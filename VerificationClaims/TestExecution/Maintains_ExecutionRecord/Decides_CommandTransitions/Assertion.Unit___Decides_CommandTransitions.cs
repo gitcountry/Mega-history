@@ -715,9 +715,26 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         [Fact]
         public void Complete_RefusesConflict_WhenAnySingleObjectiveResultFieldDiffers()
         {
-            Dictionary<string, Action<RichResult>> changes = new Dictionary<string, Action<RichResult>>
+            Dictionary<string, Action<RichResult>> changes = ObservationChanges();
+            changes.Add("Kind", r => r.Kind = ObjectiveResultKind.WaitExpired);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
+            CommandsView view = CommandValues.View(completed);
+            foreach (KeyValuePair<string, Action<RichResult>> change in changes)
             {
-                { "Kind", r => r.Kind = ObjectiveResultKind.WaitExpired },
+                RichResult changed = new RichResult();
+                change.Value(changed);
+
+                CommandDecision decision = rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, changed.Build());
+
+                Assert.True(DecisionKind.Refused == decision.Kind && RefusalExplanation.Conflict == decision.Refusal, change.Key + " differs, so the first result stands and the second is a Conflict");
+            }
+        }
+
+        // [Constraint] one change per observation field, each making an otherwise equal value differ.
+        private static Dictionary<string, Action<RichResult>> ObservationChanges()
+        {
+            return new Dictionary<string, Action<RichResult>>
+            {
                 { "EffectObserved", r => r.EffectObserved = false },
                 { "CompletionObserved", r => r.CompletionObserved = false },
                 { "ProviderCode", r => r.ProviderCode = "other" },
@@ -752,18 +769,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 { "Poll index", r => r.PollIndex = 1 },
                 { "Poll satisfied", r => r.PollSatisfied = false },
                 { "Poll observed", r => r.PollTick = 14 },
+                { "Details default", r => { r.HasDetail = false; r.DetailsMissing = true; } },
+                { "Diagnostics default", r => { r.HasDiagnostic = false; r.DiagnosticsMissing = true; } },
+                { "Polls default", r => { r.HasPoll = false; r.PollsMissing = true; } },
             };
-            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
-            CommandsView view = CommandValues.View(completed);
-            foreach (KeyValuePair<string, Action<RichResult>> change in changes)
-            {
-                RichResult changed = new RichResult();
-                change.Value(changed);
-
-                CommandDecision decision = rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, changed.Build());
-
-                Assert.True(DecisionKind.Refused == decision.Kind && RefusalExplanation.Conflict == decision.Refusal, change.Key + " differs, so the first result stands and the second is a Conflict");
-            }
         }
 
         [Fact]
@@ -941,6 +950,183 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Issue(view, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.VerifyProperty)), RefusalExplanation.Invalid);
             CommandFact completed = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
             AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
+        }
+
+        // [Constraint] REQ-036/022: an issued command's uncertainty keeps the observations its unknown response returned,
+        //   exactly the value given, and no result; a request that returned none keeps none (null, never empty-filled).
+        [Fact]
+        public void MarkUncertain_KeepsTheReturnedObservations_WithAnIssuedUncertainty_AndNoneWhenNoneReturned()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandObservations returned = new RichResult().BuildObservations();
+
+            CommandDecision kept = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, returned);
+            CommandDecision none = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null);
+
+            Assert.Equal(DecisionKind.Proposed, kept.Kind);
+            Assert.Equal(CommandStage.Uncertain, kept.Proposal.Replacement.Stage);
+            Assert.Same(returned, kept.Proposal.Replacement.Observations);
+            Assert.Null(kept.Proposal.Replacement.Result);
+            Assert.Same(issued.Issuance, kept.Proposal.Replacement.Issuance);
+            Assert.Equal(DecisionKind.Proposed, none.Kind);
+            Assert.Null(none.Proposal.Replacement.Observations);
+        }
+
+        // [Constraint] exact retry of an established uncertainty compares its observations too: an equal rebuilt value
+        //   (missing arrays included) is NoChange with the existing fact, while any single changed observation, a
+        //   missing array against an observed empty one, or none against some (either way) is Refused(Conflict).
+        [Fact]
+        public void MarkUncertain_AnswersNoChangeForEqualObservations_AndConflictForAnyChangedOne()
+        {
+            RichResult sparse = new RichResult { HasDetail = false, DetailsMissing = true, HasDiagnostic = false, HasPoll = false, PollsMissing = true };
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved, observations: new RichResult().BuildObservations());
+            CommandFact sparseUncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved, observations: sparse.BuildObservations());
+            CommandFact withoutAny = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved);
+
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), uncertain);
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(sparseUncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, sparse.BuildObservations()), sparseUncertain);
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(withoutAny), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, null), withoutAny);
+            foreach (KeyValuePair<string, Action<RichResult>> change in ObservationChanges())
+            {
+                RichResult changed = new RichResult();
+                change.Value(changed);
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, changed.BuildObservations());
+
+                Assert.True(DecisionKind.Refused == decision.Kind && RefusalExplanation.Conflict == decision.Refusal, change.Key + " differs, so the stored uncertainty stands and the retry is a Conflict");
+            }
+            RichResult emptied = new RichResult { HasDetail = false, HasDiagnostic = false, HasPoll = false, PollsMissing = true };
+            AssertRefused(rules.MarkUncertain(CommandValues.View(sparseUncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, emptied.BuildObservations()), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, null), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(withoutAny), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
+        }
+
+        // [Constraint] decision 6: a read-only browser command's returned unknown or withdrawn response is kept as
+        //   Uncertain(CompletionUnobserved) with no attempt, issuance or result, and claims no loss (not ProviderLost),
+        //   no observability verdict (no Unobservable result) and no success. It is first-established like the other
+        //   uncertainties: exact retry NoChange, a changed payload or kind Conflict, an attempt Foreign, and a later
+        //   completion Conflict.
+        [Fact]
+        public void MarkUncertain_KeepsAReturnedReadOnlyUnknown_AsCompletionUnobserved_WithoutLossIssuanceOrResult()
+        {
+            CommandIntent[] readOnly = { CommandIntent.WaitCondition, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection };
+            foreach (CommandIntent intent in readOnly)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+                CommandObservations returned = new RichResult().BuildObservations();
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, returned);
+
+                Assert.Equal(DecisionKind.Proposed, decision.Kind);
+                CommandFact proposed = decision.Proposal.Replacement;
+                Assert.Equal(CommandStage.Uncertain, proposed.Stage);
+                Assert.Equal(UncertaintyKind.CompletionUnobserved, proposed.Uncertainty);
+                Assert.Null(proposed.Issuance);
+                Assert.Null(proposed.Result);
+                Assert.Same(returned, proposed.Observations);
+                Assert.Equal(admitted.Continuation, proposed.Continuation);
+                Assert.Equal(admitted.SoftFailureCount, proposed.SoftFailureCount);
+
+                CommandsView view = CommandValues.View(proposed);
+                AssertNoChange(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), proposed);
+                AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, new RichResult { PollSatisfied = false }.BuildObservations()), RefusalExplanation.Conflict);
+                AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.ProviderLost, returned), RefusalExplanation.Conflict);
+                AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, returned), RefusalExplanation.Foreign);
+                AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Conflict);
+            }
+        }
+
+        // [Constraint] decision 6 limits: an actually absent response is not empty-filled, so CompletionUnobserved with
+        //   no observations stays Refused(Invalid) and the command stays Admitted; a local setting is no browser
+        //   operation (Refused(Invalid) with observations too); a Completed read-only command keeps its result.
+        [Fact]
+        public void MarkUncertain_RefusesAReadOnlyCompletionUnobserved_WithNoResponse_ForLocalSettings_AndAfterCompletion()
+        {
+            CommandObservations returned = new RichResult().BuildObservations();
+            AssertRefused(rules.MarkUncertain(CommandValues.View(CommandValues.Fact(CommandIntent.VerifyCollection, CommandStage.Admitted)), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, null), RefusalExplanation.Invalid);
+            foreach (CommandIntent local in new[] { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout })
+                AssertRefused(rules.MarkUncertain(CommandValues.View(CommandValues.Fact(local, CommandStage.Admitted)), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, returned), RefusalExplanation.Invalid);
+            CommandFact completed = CommandValues.Fact(CommandIntent.WaitCondition, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.WaitExpired));
+            AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, returned), RefusalExplanation.Invalid);
+        }
+
+        // [Constraint] decision 4: an Admitted state-changing command (actions and session lines) that conclusively
+        //   failed before issuance completes Failed with a null attempt and no issuance; continuation, count and
+        //   revision follow the other transitions. It is then first-established (exact retry NoChange, a changed
+        //   payload Conflict, an attempt Foreign) and grants no effect permission (Issue is Refused(Invalid)).
+        [Fact]
+        public void Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect()
+        {
+            CommandIntent[] stateChanging = { CommandIntent.Navigate, CommandIntent.ActivateTarget, CommandIntent.EnterText, CommandIntent.SelectOption, CommandIntent.ConfigureViewport, CommandIntent.EstablishSession, CommandIntent.EndSession };
+            foreach (CommandIntent intent in stateChanging)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+                ObjectiveResult failed = CommandValues.PreIssuance(ObjectiveResultKind.Failed);
+
+                CommandDecision decision = rules.Complete(CommandValues.View(admitted), CommandValues.Reference(), null, failed);
+
+                Assert.True(DecisionKind.Proposed == decision.Kind, intent + " pre-issuance Failed is proposed");
+                CommandFact proposed = decision.Proposal.Replacement;
+                Assert.Equal(CommandStage.Completed, proposed.Stage);
+                Assert.Null(proposed.Issuance);
+                Assert.Same(failed, proposed.Result);
+                Assert.Null(proposed.Observations);
+                Assert.Equal(admitted.Continuation, proposed.Continuation);
+                Assert.Equal(admitted.SoftFailureCount, proposed.SoftFailureCount);
+                Assert.Equal(10, proposed.Revision);
+
+                CommandsView view = CommandValues.View(proposed);
+                AssertNoChange(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), proposed);
+                AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Succeeded)), RefusalExplanation.Conflict);
+                AssertRefused(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), RefusalExplanation.Foreign);
+                AssertRefused(rules.Issue(view, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(intent)), RefusalExplanation.Invalid);
+            }
+        }
+
+        // [Constraint] decision 4 guards: success, a wait expiry or an unobservability verdict never completes a
+        //   state-changing command without issuance, and a reported provider start, delivery or completion contradicts
+        //   "before issuance": each is Refused(Invalid) and the command stays Admitted. An attempt on an Admitted
+        //   command is Refused(Invalid) and a closed recording Refused(RecordingClosed), as before.
+        [Fact]
+        public void Complete_RefusesTheNoIssuanceRoute_ForSuccessOrAReportedStartDeliveryOrCompletion()
+        {
+            CommandsView view = CommandValues.View(CommandValues.Fact(CommandIntent.ActivateTarget, CommandStage.Admitted));
+            foreach (ObjectiveResultKind kind in new[] { ObjectiveResultKind.Succeeded, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Unobservable })
+                AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(kind)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed, started: true)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed, delivered: true)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed, completed: true)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.ActivateTarget, CommandStage.Admitted), recordingClosed: true), CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), RefusalExplanation.RecordingClosed);
+        }
+
+        // [Constraint] decision 4 neighbours: a null attempt never settles an issuance that landed (Issued), an
+        //   established result or an uncertainty (each Refused(Foreign), the issued attempt is required); the issued
+        //   attempt still completes its own Failed; ordinary read-only completion with a null attempt is unchanged.
+        [Fact]
+        public void Complete_KeepsIssuedCompletedAndUncertainNeighbours_AgainstANullAttempt()
+        {
+            ObjectiveResult failed = CommandValues.PreIssuance(ObjectiveResultKind.Failed);
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.PreIssuance(ObjectiveResultKind.Failed));
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.DeliveryUnconfirmed);
+
+            AssertRefused(rules.Complete(CommandValues.View(issued), CommandValues.Reference(), null, failed), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(CommandValues.View(completed), CommandValues.Reference(), null, failed), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(CommandValues.View(uncertain), CommandValues.Reference(), null, failed), RefusalExplanation.Foreign);
+            Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, failed).Kind);
+            Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted)), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
+        }
+
+        // [Constraint] a recorded result always carries its observations: one without them is Refused(Invalid) on
+        //   every route (issued, read-only and pre-issuance), never stored.
+        [Fact]
+        public void Complete_RefusesInvalid_ForAResultWithoutObservations()
+        {
+            var bare = new ObjectiveResult(ObjectiveResultKind.Failed, null);
+            AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt)), CommandValues.Reference(), CommandValues.Attempt, bare), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted)), CommandValues.Reference(), null, bare), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted)), CommandValues.Reference(), null, bare), RefusalExplanation.Invalid);
         }
     }
 }

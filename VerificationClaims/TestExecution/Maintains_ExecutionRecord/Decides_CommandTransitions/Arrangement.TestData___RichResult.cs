@@ -1,4 +1,5 @@
-// ◆ An ObjectiveResult with every compared field set, so a case can change exactly one field and rebuild it.
+// ◆ An ObjectiveResult and its CommandObservations with every compared field set, so a case can change exactly one
+//   field and rebuild either.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -43,24 +44,34 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         public int PollIndex = 0;
         public bool PollSatisfied = true;
         public long PollTick = 13;
+        // [Constraint] with its Has flag false, an array is empty (observed empty) unless its Missing flag also holds:
+        //   then it is default (no observation), a different value.
+        public bool DetailsMissing = false;
+        public bool DiagnosticsMissing = false;
+        public bool PollsMissing = false;
 
         internal ObjectiveResult Build()
+        {
+            return new ObjectiveResult(Kind, BuildObservations());
+        }
+
+        internal CommandObservations BuildObservations()
         {
             ImmutableArray<ComparisonCell> cells = HasCell
                 ? ImmutableArray.Create(new ComparisonCell(CellRow, CellColumn, CellExpected, CellObservation, CellObserved, CellMatcher, CellMatched))
                 : ImmutableArray<ComparisonCell>.Empty;
             ImmutableArray<CommandDetail> details = HasDetail
                 ? ImmutableArray.Create(new CommandDetail(DetailIdentity, DetailParent, DetailStage, DetailObservation, CommandValues.Time(DetailTick), cells))
-                : ImmutableArray<CommandDetail>.Empty;
+                : DetailsMissing ? default(ImmutableArray<CommandDetail>) : ImmutableArray<CommandDetail>.Empty;
             ImmutableArray<ResultDiagnostic> diagnostics = HasDiagnostic
                 ? ImmutableArray.Create(new ResultDiagnostic(DiagnosticKind, DiagnosticMessage, DiagnosticOmitted, CommandValues.Time(DiagnosticTick)))
-                : ImmutableArray<ResultDiagnostic>.Empty;
+                : DiagnosticsMissing ? default(ImmutableArray<ResultDiagnostic>) : ImmutableArray<ResultDiagnostic>.Empty;
             ImmutableArray<ResultPoll> polls = HasPoll
                 ? ImmutableArray.Create(new ResultPoll(PollIndex, PollSatisfied, CommandValues.Time(PollTick)))
-                : ImmutableArray<ResultPoll>.Empty;
-            return new ObjectiveResult(Kind, new CommandObservations(ProviderCode, details, diagnostics, Collection, polls,
+                : PollsMissing ? default(ImmutableArray<ResultPoll>) : ImmutableArray<ResultPoll>.Empty;
+            return new CommandObservations(ProviderCode, details, diagnostics, Collection, polls,
                 HasSession ? new ObservedSession(SessionId, Occurrence) : null,
-                HasEffectStarted ? CommandValues.Time(EffectStartedTick) : null, EffectObserved, CompletionObserved, Elapsed, CommandValues.Time(ObservedTick)));
+                HasEffectStarted ? CommandValues.Time(EffectStartedTick) : null, EffectObserved, CompletionObserved, Elapsed, CommandValues.Time(ObservedTick));
         }
     }
 }

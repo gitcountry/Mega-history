@@ -45,6 +45,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return new OperationBinding(meaning.Intent, meaning.SessionId, meaning.OriginalTarget, meaning.ProtectedInputDigest);
         }
 
+        // [Constraint] what one operation's unknown response returned; tick separates two values. A missing details
+        //   array beside observed-empty diagnostics, so absence and emptiness both travel.
+        internal static CommandObservations Observations(string providerCode, long tick)
+        {
+            return new CommandObservations(providerCode, default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Interrupted,
+                ImmutableArray.Create(new ResultPoll(0, false, Time(tick)), new ResultPoll(1, true, Time(tick + 1))), new ObservedSession("s1", 1), Time(tick - 1), true, false, TimeSpan.FromMilliseconds(tick), Time(tick + 2));
+        }
+
+        // [Constraint] a state-changing line's Failed result as its operation reports a lapse before issuance: no
+        //   provider start (unless started), delivery or completion.
+        internal static ObjectiveResult PreIssuanceFailure(long tick, bool started)
+        {
+            return new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations("budget-lapsed", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, started ? Time(tick) : null, false, false, TimeSpan.FromSeconds(10), Time(tick + 1)));
+        }
+
         internal static ObjectiveResult Result(ObjectiveResultKind kind, long tick)
         {
             return Result(kind, tick, null);

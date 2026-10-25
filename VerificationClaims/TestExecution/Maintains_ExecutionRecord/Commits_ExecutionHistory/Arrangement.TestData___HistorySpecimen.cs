@@ -42,7 +42,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), new DeadlineCoordinates(123456789, "boot-a", TimeSpan.FromMinutes(20)), Time(1), 0, meaningDigest, liveEpoch);
         }
 
-        internal static HistoryRecord Full(ExecutionBinding binding, long revision)
+        // [Constraint] factObservations false builds the record as the Version 2 specimen was (the Uncertain fact
+        //   without its own observations), the value a Version 2 log of it decodes to.
+        internal static HistoryRecord Full(ExecutionBinding binding, long revision, bool factObservations = true)
         {
             var terms = new PolicyTerms("schema-" + EmbeddedNul,
                 ImmutableArray.Create(new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ExecutionTimeout), null, new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)),
@@ -61,7 +63,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             var polls = ImmutableArray.Create(new ResultPoll(0, false, Time(5)), new ResultPoll(int.MaxValue, true, null), null);
             var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, new CommandObservations("provider-code", details, diagnostics, DiagnosticsCollection.Interrupted, polls, new ObservedSession("session-1", 2), Time(6), true, false, TimeSpan.FromTicks(-8001), Time(7)));
             var full = new CommandFact(new CommandAdmission(reference, meaning, EffectiveClassification.ContinuationPermitted, Time(8), long.MaxValue - 9), CommandStage.Uncertain,
-                new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10), result, UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
+                new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10), result, UncertaintyKind.ProviderLost, factObservations ? FactObservations() : null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
             var sparse = new CommandFact(new CommandAdmission(new CommandReference(null, "", 0), null, EffectiveClassification.Neutral, null, -1), CommandStage.Admitted, null,
                 new ObjectiveResult(ObjectiveResultKind.WaitExpired, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.NotCollected, default(ImmutableArray<ResultPoll>), null, null, false, true, TimeSpan.Zero, null)),
                 UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0);
@@ -73,12 +75,20 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new HistoryRecord(binding, revision, activation, ImmutableArray.Create(full, sparse), long.MaxValue - 15, events, terminal, new CommandRecordingClosure(long.MaxValue - 16, Time(12)));
         }
 
+        // [Constraint] the Uncertain fact's own observations, every value distinct from its result's: a missing details
+        //   array beside observed-empty diagnostics, a null poll element, negative ticks and an unpaired surrogate.
+        internal static CommandObservations FactObservations()
+        {
+            return new CommandObservations("fact-code-" + HighSurrogateAlone, default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotCollected,
+                ImmutableArray.Create(new ResultPoll(-3, true, Time(15)), null), new ObservedSession("", -4), Time(16), false, true, TimeSpan.FromTicks(long.MinValue + 17), null);
+        }
+
         // [Constraint] nulls and missing arrays wherever the shapes allow them.
         // [Constraint] the deltas that build Full(binding, 7) revision by revision: the activation, each command, each
         //   lifecycle fact (the last with the terminal), then the closure.
-        internal static HistoryDelta[] FullDeltas(ExecutionBinding binding)
+        internal static HistoryDelta[] FullDeltas(ExecutionBinding binding, bool factObservations = true)
         {
-            HistoryRecord full = Full(binding, 7);
+            HistoryRecord full = Full(binding, 7, factObservations);
             return new[]
             {
                 new HistoryDelta(full.Activation, null, 0, null, null, null),

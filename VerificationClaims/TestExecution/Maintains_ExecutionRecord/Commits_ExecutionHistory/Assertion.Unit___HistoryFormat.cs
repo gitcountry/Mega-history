@@ -2,6 +2,7 @@
 //   digests; pure, no store or clock.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
@@ -223,11 +224,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(new HistoryHead(2, first.Length + second.Length, V1Digest2), head.Head));
         }
 
-        // [Constraint] version 2 revisions append to a version 1 log without touching it: the new frames and head are
-        //   version 2 and carry Session, the earlier fact stays unknown, the whole mixed log folds from genesis to the
-        //   same record and digest, and the new head decodes.
+        // [Constraint] current-version revisions append to a version 1 log without touching it: the new frames and head
+        //   carry the written Version and Session, the earlier fact stays unknown, the whole mixed log folds from genesis
+        //   to the same record and digest, and the new head decodes.
         [Fact]
-        public void Fold_ContinuesAVersionOneLogWithVersionTwoRevisions_ThatKeepSession()
+        public void Fold_ContinuesAVersionOneLogWithCurrentRevisions_ThatKeepSession()
         {
             ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v1");
             byte[] old = Join(Convert.FromBase64String(V1Revision1), Convert.FromBase64String(V1Revision2));
@@ -235,7 +236,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             var loss = new LifecycleFact("loss-v2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.StopObserved, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, null,
                 HistorySpecimen.Time(8), null, null, OwnClosureScope.None, null, new ObservedSession("main", 1), null, 3);
             byte[] added = HistoryFormat.EncodeRevision(binding, 3, new HistoryDelta(null, null, 0, loss, null, null), V1Digest2);
-            Assert.Equal(2, BitConverter.ToInt32(added, 8));
+            Assert.Equal(HistoryFormat.Version, BitConverter.ToInt32(added, 8));
 
             HistoryFold next = HistoryFormat.Fold(prior.Record, 2, V1Digest2, added, binding);
             HistoryFold whole = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(old, added), binding);
@@ -250,7 +251,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(next.TailDigest, whole.TailDigest);
             AssertSameFields(HistoryFieldView.Of(next.Record), HistoryFieldView.Of(whole.Record));
             byte[] head = HistoryFormat.EncodeHead(binding, new HistoryHead(3, old.Length + added.Length, next.TailDigest));
-            Assert.Equal(2, BitConverter.ToInt32(head, 8));
+            Assert.Equal(HistoryFormat.Version, BitConverter.ToInt32(head, 8));
             HeadDecoding decoded = HistoryFormat.DecodeHead(head, binding);
             Assert.Equal(HistoryFrameStatus.Valid, decoded.Status);
             Assert.Equal(3, decoded.Head.Revision);
@@ -258,27 +259,110 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         // [Constraint] a frame whose version this reader does not know (0, or above the written Version) is not a
         //   frame: its header is invalid, the chunk scan fails and a fold is Corrupt, never read as the nearest known
-        //   version. The known versions 1 and 2 are the controls and stay valid.
+        //   version. The known versions (the version 1 and 2 literals, and this writer's version 3) are the controls
+        //   and stay valid.
         [Fact]
-        public void Frames_OfAnUnknownVersion_AreRefused_WhileVersionsOneAndTwoAreRead()
+        public void Frames_OfAnUnknownVersion_AreRefused_WhileEveryKnownVersionIsRead()
         {
             ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v1");
             byte[] v1 = Convert.FromBase64String(V1Revision1);
-            byte[] v2 = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
-            foreach (byte[] known in new[] { v1, v2 })
+            byte[] v2 = Version2HistoryLog.Revision(1);
+            byte[] v3 = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
+            Assert.Equal(new[] { 1, 2, 3 }, new[] { BitConverter.ToInt32(v1, 8), BitConverter.ToInt32(v2, 8), BitConverter.ToInt32(v3, 8) });
+            foreach (byte[] known in new[] { v1, v2, v3 })
             {
                 Assert.True(HistoryFormat.ReadChunkHeader(known).Valid);
                 Assert.True(HistoryFormat.InspectChunks(known, 1, HistoryFormat.GenesisDigest).Valid);
             }
-            foreach (int unknown in new[] { 0, 3, int.MaxValue })
+            foreach (int unknown in new[] { 0, 4, int.MaxValue })
             {
-                byte[] patched = (byte[])v2.Clone();
+                byte[] patched = (byte[])v3.Clone();
                 Array.Copy(BitConverter.GetBytes(unknown), 0, patched, 8, 4);
 
                 Assert.False(HistoryFormat.ReadChunkHeader(patched).Valid);
                 Assert.False(HistoryFormat.InspectChunks(patched, 1, HistoryFormat.GenesisDigest).Valid);
                 Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, patched, binding).Status);
             }
+        }
+
+        // [Constraint] a version 2 log keeps its original bytes, chain digests and head and folds to the record its
+        //   writer was given, every command reading Observations null (absent, never empty-filled); the completed
+        //   results keep every observation in their unchanged field sequence. The literal is the version 2 writer's
+        //   output (Version2HistoryLog), not this writer's.
+        [Fact]
+        public void Fold_ReadsAVersionTwoLog_WithEveryCommandsObservationsAbsent_AndItsOriginalBytesAndDigests()
+        {
+            ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
+            byte[] log = Version2HistoryLog.Log();
+            string previous = HistoryFormat.GenesisDigest;
+            for (int revision = 1; revision <= 7; revision++)
+            {
+                byte[] frames = Version2HistoryLog.Revision(revision);
+                Assert.Equal(2, BitConverter.ToInt32(frames, 8));
+                Assert.Equal(Version2HistoryLog.Digest(revision), HistoryFormat.InspectChunks(frames, revision, previous).TailDigest);
+                previous = Version2HistoryLog.Digest(revision);
+            }
+
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, binding);
+
+            Assert.Equal(Version2HistoryLog.Length, log.Length);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(7, fold.Revision);
+            Assert.Equal(Version2HistoryLog.TailDigest, fold.TailDigest);
+            Assert.All(fold.Record.Commands, c => Assert.Null(c.Observations));
+            AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, 7, factObservations: false)), HistoryFieldView.Of(fold.Record));
+            HeadDecoding head = HistoryFormat.DecodeHead(Version2HistoryLog.Head(), binding);
+            Assert.Equal(HistoryFrameStatus.Valid, head.Status);
+            Assert.True(HistoryFormat.SameHead(new HistoryHead(7, log.Length, Version2HistoryLog.TailDigest), head.Head));
+        }
+
+        // [Constraint] version 3 revisions append to the version 2 log without touching it: the Uncertain command they
+        //   commit keeps its own observations (null, missing and empty arrays distinct), the version 2 commands stay
+        //   absent, the whole mixed log folds from genesis to the same record and digest, and the new head decodes.
+        [Fact]
+        public void Fold_ContinuesAVersionTwoLogWithVersionThreeRevisions_ThatKeepUncertainObservations()
+        {
+            ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
+            byte[] old = Version2HistoryLog.Log();
+            HistoryFold prior = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, old, binding);
+            CommandFact sparse = prior.Record.Commands[1];
+            var uncertain = new CommandFact(sparse.Admission, CommandStage.Uncertain, null, null, UncertaintyKind.CompletionUnobserved, HistorySpecimen.FactObservations(), ContinuationKind.Continue, 0, 8);
+            byte[] added = HistoryFormat.EncodeRevision(binding, 8, new HistoryDelta(null, uncertain, 0, null, null, null), Version2HistoryLog.TailDigest);
+
+            HistoryFold next = HistoryFormat.Fold(prior.Record, 7, Version2HistoryLog.TailDigest, added, binding);
+            HistoryFold whole = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(old, added), binding);
+
+            Assert.Equal(3, BitConverter.ToInt32(added, 8));
+            Assert.Equal(HistoryFrameStatus.Valid, next.Status);
+            Assert.Null(next.Record.Commands[0].Observations);
+            CommandFact kept = next.Record.Commands[1];
+            Assert.Equal(CommandStage.Uncertain, kept.Stage);
+            Assert.Null(kept.Result);
+            List<string> expected = HistoryFieldView.Of(new HistoryRecord(binding, 8, prior.Record.Activation, ImmutableArray.Create(prior.Record.Commands[0], uncertain), prior.Record.CommandHighWater, prior.Record.Events, prior.Record.Terminal, prior.Record.RecordingClosure));
+            AssertSameFields(expected, HistoryFieldView.Of(next.Record));
+            Assert.Equal(HistoryFrameStatus.Valid, whole.Status);
+            Assert.Equal(next.TailDigest, whole.TailDigest);
+            AssertSameFields(HistoryFieldView.Of(next.Record), HistoryFieldView.Of(whole.Record));
+            HeadDecoding head = HistoryFormat.DecodeHead(HistoryFormat.EncodeHead(binding, new HistoryHead(8, old.Length + added.Length, next.TailDigest)), binding);
+            Assert.Equal(HistoryFrameStatus.Valid, head.Status);
+        }
+
+        // [Constraint] a command frame's own observations are written only with their presence flag, so a fact with
+        //   none differs from one with some by exactly the block and the flag, and measuring stays exact either way.
+        [Fact]
+        public void EncodeRevision_WritesAnUncertainCommandsObservations_AndMeasuresThemExactly()
+        {
+            HistoryRecord full = HistorySpecimen.Full(Binding, 7);
+            CommandFact with = full.Commands[0];
+            var without = new CommandFact(with.Admission, with.Stage, with.Issuance, with.Result, with.Uncertainty, null, with.Continuation, with.SoftFailureCount, with.Revision);
+            foreach (CommandFact fact in new[] { with, without })
+            {
+                var delta = new HistoryDelta(null, fact, 0, null, null, null);
+                byte[] chunks = HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest);
+                Assert.Equal(chunks.Length - (long)HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
+            }
+            long difference = HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, with, 0, null, null, null)) - HistoryFormat.MeasureRevision(Binding, new HistoryDelta(null, without, 0, null, null, null));
+            Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
     }
 }

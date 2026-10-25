@@ -27,11 +27,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
-    // [Constraint] format versions: every frame and head is written at Version 2; Versions 1 and 2 are read. Version 2
-    //   adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's facts read
-    //   with Session null (unknown). A frame is decoded by its own version, so committed Version 1 bytes, chain digests
-    //   and the manifest digests stored with them are read as written and never rewritten. A manifest's digest covers
-    //   the version it was sealed under (ManifestDigestOf).
+    // [Constraint] format versions: every frame and head is written at Version 3; Versions 1, 2 and 3 are read.
+    //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
+    //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
+    //   sealed command fact, while a result keeps the field sequence every version wrote; a Version 1 or 2 frame's
+    //   command facts read with Observations null (absent). A frame is decoded by its own version, so committed
+    //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
+    //   rewritten. A manifest's digest covers the version it was sealed under (ManifestDigestOf).
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -43,7 +45,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
-        internal const int Version = 2;
+        internal const int Version = 3;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -938,8 +940,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ManifestDigestOf(m, Version);
         }
 
-        // [Constraint] the digest a manifest has under format `version` (1 or 2): Version 1 is the digest manifests
-        //   sealed before LifecycleFact.Session carry, without it.
+        // [Constraint] the digest a manifest has under format `version` (1, 2 or 3): Version 1 is the digest manifests
+        //   sealed before LifecycleFact.Session carry, without it; Version 2 the one sealed before
+        //   CommandFact.Observations, without them.
         internal static string ManifestDigestOf(SourceManifest m, int version)
         {
             byte[] body;
@@ -1261,7 +1264,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             WriteTerminal(w, e.Terminal);
             WriteArrayFlag(w, e.Commands.IsDefault, e.Commands.IsDefault ? 0 : e.Commands.Length);
-            if (!e.Commands.IsDefault) for (int i = 0; i < e.Commands.Length; i++) WriteCommandFact(w, e.Commands[i]);
+            if (!e.Commands.IsDefault) for (int i = 0; i < e.Commands.Length; i++) WriteCommandFact(w, e.Commands[i], version);
             WriteArrayFlag(w, e.Events.IsDefault, e.Events.IsDefault ? 0 : e.Events.Length);
             if (!e.Events.IsDefault) for (int i = 0; i < e.Events.Length; i++) WriteLifecycle(w, e.Events[i], version);
         }
@@ -1272,7 +1275,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             long revision = r.ReadInt64();
             ExternalReferences references = ReadExternal(s, r);
             TerminalSnapshot terminal = ReadTerminal(s, r);
-            ImmutableArray<CommandFact> commands = ReadCommandFacts(s, r);
+            ImmutableArray<CommandFact> commands = ReadCommandFacts(s, r, version);
             return new SealedExecution(revision, references, terminal, commands, ReadLifecycles(s, r, version));
         }
 
@@ -1317,7 +1320,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new TerminalBasis(kind, ReadText(s, r));
         }
 
-        private static void WriteCommandFact(BinaryWriter w, CommandFact f)
+        private static void WriteCommandFact(BinaryWriter w, CommandFact f, int version)
         {
             WriteFlag(w, f != null);
             if (f == null) return;
@@ -1326,21 +1329,28 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteIssuance(w, f.Issuance);
             WriteResult(w, f.Result);
             w.Write((int)f.Uncertainty);
+            if (version >= 3)
+            {
+                WriteFlag(w, f.Observations != null);
+                if (f.Observations != null) WriteObservations(w, f.Observations);
+            }
             w.Write((int)f.Continuation);
             w.Write(f.SoftFailureCount);
             w.Write(f.Revision);
         }
 
-        private static ImmutableArray<CommandFact> ReadCommandFacts(MemoryStream s, BinaryReader r)
+        private static ImmutableArray<CommandFact> ReadCommandFacts(MemoryStream s, BinaryReader r, int version)
         {
             int count = ReadArrayCount(s, r);
             if (count < 0) return default(ImmutableArray<CommandFact>);
             CommandFact[] values = new CommandFact[count];
-            for (int i = 0; i < count; i++) values[i] = ReadCommandFact(s, r);
+            for (int i = 0; i < count; i++) values[i] = ReadCommandFact(s, r, version);
             return ImmutableArray.Create(values);
         }
 
-        private static CommandFact ReadCommandFact(MemoryStream s, BinaryReader r)
+        // [Constraint] a Version 1 or 2 sealed command fact has no Observations in its bytes: it reads as null (absent,
+        //   never empty-filled); Version 3 carries a presence flag and then the result's observation sequence.
+        private static CommandFact ReadCommandFact(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             CommandAdmission admission = ReadCommandAdmission(s, r);
@@ -1348,9 +1358,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             EffectIssuance issuance = ReadIssuance(s, r);
             ObjectiveResult result = ReadResult(s, r);
             UncertaintyKind uncertainty = (UncertaintyKind)ReadEnum(r, (int)UncertaintyKind.ProviderLost);
+            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r) : null;
             ContinuationKind continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
             int soft = r.ReadInt32();
-            return new CommandFact(admission, stage, issuance, result, uncertainty, null, continuation, soft, r.ReadInt64());
+            return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, soft, r.ReadInt64());
         }
 
         private static void WriteCommandAdmission(BinaryWriter w, CommandAdmission a)
@@ -1442,12 +1453,25 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(values);
         }
 
+        // [Constraint] a result is its presence flag, its kind, then its observations in the field sequence every
+        //   version has written (no presence flag of their own: a recorded result always carries them).
         private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
             WriteFlag(w, result != null);
             if (result == null) return;
             w.Write((int)result.Kind);
-            CommandObservations o = result.Observations;
+            WriteObservations(w, result.Observations);
+        }
+
+        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            ObjectiveResultKind kind = (ObjectiveResultKind)ReadEnum(r, (int)ObjectiveResultKind.Unobservable);
+            return new ObjectiveResult(kind, ReadObservations(s, r));
+        }
+
+        private static void WriteObservations(BinaryWriter w, CommandObservations o)
+        {
             WriteFlag(w, o.EffectObserved);
             WriteFlag(w, o.CompletionObserved);
             WriteText(w, o.ProviderCode);
@@ -1464,10 +1488,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteTime(w, o.Observed);
         }
 
-        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r)
         {
-            if (!ReadFlag(r)) return null;
-            ObjectiveResultKind kind = (ObjectiveResultKind)ReadEnum(r, (int)ObjectiveResultKind.Unobservable);
             bool effect = ReadFlag(r);
             bool completion = ReadFlag(r);
             string code = ReadText(s, r);
@@ -1478,7 +1500,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ObservedSession session = ReadSession(s, r);
             ObservationTime started = ReadTime(s, r);
             TimeSpan elapsed = new TimeSpan(r.ReadInt64());
-            return new ObjectiveResult(kind, new CommandObservations(code, details, diagnostics, collection, polls, session, started, effect, completion, elapsed, ReadTime(s, r)));
+            return new CommandObservations(code, details, diagnostics, collection, polls, session, started, effect, completion, elapsed, ReadTime(s, r));
         }
 
         private static void WriteDetail(BinaryWriter w, CommandDetail d)

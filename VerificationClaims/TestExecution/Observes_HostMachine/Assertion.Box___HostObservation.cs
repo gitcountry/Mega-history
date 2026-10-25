@@ -116,6 +116,20 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.True(second.MonotonicTick - first.MonotonicTick >= TimeSpan.FromMilliseconds(50).Ticks);
         }
 
+        // [Constraint] decision 2 through the box on the process's real clock: the reading's raw timestamp lies within
+        //   the caller's own timestamp bracket on the same TimeProvider, and its tick is that same timestamp converted
+        //   once (not a second read), so a cut stamped on this clock can be decided from it.
+        [Fact]
+        public void ReadClock_GivesTheRawTimestampOfTheSameReading_ThatItsTickWasConvertedFrom()
+        {
+            IHostObservation box = ObservesHostMachineSetup.Compose();
+            long before = TimeProvider.System.GetTimestamp();
+            ClockReading reading = box.ReadClock();
+            long after = TimeProvider.System.GetTimestamp();
+            Assert.InRange(reading.Timestamp, before, after);
+            Assert.Equal(ObservedDuration.ToPersistedUnits(reading.Timestamp, TimeProvider.System.TimestampFrequency), reading.MonotonicTick);
+        }
+
         // [Constraint] two views over one actual context (two boxes from the same options) name one domain, and the
         //   clock reading, process findings and machine sample of one box all carry it; a box over a separately
         //   acquired context names another.
