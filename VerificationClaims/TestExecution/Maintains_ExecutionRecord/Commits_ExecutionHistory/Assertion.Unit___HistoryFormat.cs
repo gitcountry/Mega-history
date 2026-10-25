@@ -255,5 +255,30 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, decoded.Status);
             Assert.Equal(3, decoded.Head.Revision);
         }
+
+        // [Constraint] a frame whose version this reader does not know (0, or above the written Version) is not a
+        //   frame: its header is invalid, the chunk scan fails and a fold is Corrupt, never read as the nearest known
+        //   version. The known versions 1 and 2 are the controls and stay valid.
+        [Fact]
+        public void Frames_OfAnUnknownVersion_AreRefused_WhileVersionsOneAndTwoAreRead()
+        {
+            ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v1");
+            byte[] v1 = Convert.FromBase64String(V1Revision1);
+            byte[] v2 = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
+            foreach (byte[] known in new[] { v1, v2 })
+            {
+                Assert.True(HistoryFormat.ReadChunkHeader(known).Valid);
+                Assert.True(HistoryFormat.InspectChunks(known, 1, HistoryFormat.GenesisDigest).Valid);
+            }
+            foreach (int unknown in new[] { 0, 3, int.MaxValue })
+            {
+                byte[] patched = (byte[])v2.Clone();
+                Array.Copy(BitConverter.GetBytes(unknown), 0, patched, 8, 4);
+
+                Assert.False(HistoryFormat.ReadChunkHeader(patched).Valid);
+                Assert.False(HistoryFormat.InspectChunks(patched, 1, HistoryFormat.GenesisDigest).Valid);
+                Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, patched, binding).Status);
+            }
+        }
     }
 }

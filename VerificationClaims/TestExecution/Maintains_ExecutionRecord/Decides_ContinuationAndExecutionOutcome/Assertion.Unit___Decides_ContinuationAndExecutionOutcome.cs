@@ -626,6 +626,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
+        // [Constraint] encodes the held pre-260 election rule: any established required-boundary loss elects, Failed
+        //   only with a supported failure and otherwise Interrupted, including for an empty command view. Its pass is
+        //   evidence for the current TerminalElection body only, not for the IOutcomeRules necessary-loss rule, and it
+        //   is revised against that rule when the body is realised.
         [Fact]
         public void OnLifecycle_ElectsFromARequiredBoundaryLoss_FailedOnlyWhenAnEstablishedFailureExists()
         {
