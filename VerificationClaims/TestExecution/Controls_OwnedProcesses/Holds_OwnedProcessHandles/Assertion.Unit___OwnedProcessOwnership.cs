@@ -38,7 +38,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_GrantsOneNativeUse_AndDoesNotReleaseDuringThatUse() { throw new global::System.NotImplementedException("owed"); }
 
-        // [Constraint] the four created-but-unidentified courses (round 186): the native answer carries the exact
+        // [Constraint] the four created-but-unidentified courses: the native answer carries the exact
         //   capability without a start time. Logical ownership over controlled native answers; no Windows identity-read
         //   failure is claimed.
         [Fact]
@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_RacingAnUnidentifiedCreation_StaysOwed_AndTheLateResultIsNeitherAdmittedNorReferenced() { throw new global::System.NotImplementedException("owed"); }
 
-        // [Constraint] final-answer courses (round 188): the cut lapses or the caller withdraws while this call's own
+        // [Constraint] final-answer courses: the cut lapses or the caller withdraws while this call's own
         //   cleanup completes. The answer is decided after that cleanup, elapsed first; creation, the retained resource
         //   and its release are unchanged.
         [Fact]
@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_KnownUnpublishedProcess_CutLapsesDuringCleanup_AnswersExpired_AndStaysRetainedAndListed() { throw new global::System.NotImplementedException("owed"); }
 
-        // [Constraint] final-answer courses for a never-owned pin (round 192): the cut lapses or the caller withdraws
+        // [Constraint] final-answer courses for a never-owned pin: the cut lapses or the caller withdraws
         //   while that pin is released after the registration decision. The answer follows the release, elapsed first;
         //   the pin is released once and never terminated or adopted.
         [Fact]
