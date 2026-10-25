@@ -59,10 +59,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
         internal static InventoryDelta Delta(ImmutableArray<ProducerSummary> producers = default(ImmutableArray<ProducerSummary>), ImmutableArray<ItemSummary> items = default(ImmutableArray<ItemSummary>),
             ImmutableArray<ItemQualification> qualifications = default(ImmutableArray<ItemQualification>), ImmutableArray<EvidenceGap> gaps = default(ImmutableArray<EvidenceGap>),
-            int samples = 0, ImmutableArray<CleanupDuty> cleanup = default(ImmutableArray<CleanupDuty>))
+            int samples = 0, ImmutableArray<CleanupDuty> cleanup = default(ImmutableArray<CleanupDuty>), SeriesStep series = null)
         {
-            return new InventoryDelta(Or(producers), Or(items), Or(qualifications), Or(gaps), samples, ImmutableArray<JobSummary>.Empty, null, null, Or(cleanup));
+            return new InventoryDelta(Or(producers), Or(items), Or(qualifications), Or(gaps), samples, ImmutableArray<JobSummary>.Empty, null, null, Or(cleanup), series);
         }
+
+        // [Constraint] a series step ending at `end`, with a digest made of that end (a fold checks only its form).
+        internal static SeriesStep Step(long end) { return new SeriesStep(end, end.ToString("x", System.Globalization.CultureInfo.InvariantCulture).PadLeft(64, '0')); }
 
         private static ImmutableArray<T> Or<T>(ImmutableArray<T> values) { return values.IsDefault ? ImmutableArray<T>.Empty : values; }
 
@@ -78,8 +81,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     qualifications: ImmutableArray.Create(new ItemQualification("item-1", CandidateKind.Utf8Text, "rule-\uDC00")),
                     gaps: ImmutableArray.Create(Gap("gap-1"), Gap("gap-2", null)), cleanup: ImmutableArray.Create(Duty(false))),
                 Delta(producers: ImmutableArray.Create(new ProducerSummary(Producer(), ProducerStanding.Retired, GrantPurpose.Recovery)),
-                    items: ImmutableArray.Create(Item("item-1", 1, ImmutableArray.Create(Window(), Still()), marked: true, deleted: true), BareItem("item-2")), samples: 5),
-                Delta(cleanup: ImmutableArray.Create(Duty(true)), samples: 2),
+                    items: ImmutableArray.Create(Item("item-1", 1, ImmutableArray.Create(Window(), Still()), marked: true, deleted: true), BareItem("item-2")), samples: 5, series: Step(100)),
+                Delta(cleanup: ImmutableArray.Create(Duty(true)), samples: 2, series: Step(160)),
             };
         }
 
@@ -91,7 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 ImmutableArray.Create(Item("item-1", 1, ImmutableArray.Create(Window(), Still()), marked: true, deleted: true), BareItem("item-2")),
                 ImmutableArray.Create(new ItemQualification("item-1", CandidateKind.Utf8Text, "rule-\uDC00")),
                 ImmutableArray.Create(Gap("gap-1"), Gap("gap-2", null)), 7, ImmutableArray<JobSummary>.Empty, null, null,
-                ImmutableArray.Create(Duty(true)));
+                ImmutableArray.Create(Duty(true)), new SeriesTail(160, 2, Step(160).Digest, 3));
         }
     }
 }
