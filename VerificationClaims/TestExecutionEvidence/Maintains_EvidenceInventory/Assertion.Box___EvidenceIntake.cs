@@ -639,5 +639,26 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(AcceptStatus.Expired, lapsed.Status);
         }
+
+        [Fact]
+        public void AcceptCandidate_AnswersUnavailableWithoutQualifying_WhenTheRecordCannotBeRead_AndAcceptsOnceItCan()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            int qualified = _box.Qualification.Calls;
+            int reads = _box.History.Reads;
+            AcceptAnswer unreadable;
+            using (new FileStream(Path.Combine(_box.Folder, "head"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                unreadable = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            }
+            int qualifiedWhileUnreadable = _box.Qualification.Calls;
+            int readsWhileUnreadable = _box.History.Reads;
+            AcceptAnswer readable = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Unavailable, unreadable.Status);
+            Assert.Equal(qualified, qualifiedWhileUnreadable);
+            Assert.Equal(reads, readsWhileUnreadable);
+            Assert.Equal(AcceptStatus.Accepted, readable.Status);
+        }
     }
 }
