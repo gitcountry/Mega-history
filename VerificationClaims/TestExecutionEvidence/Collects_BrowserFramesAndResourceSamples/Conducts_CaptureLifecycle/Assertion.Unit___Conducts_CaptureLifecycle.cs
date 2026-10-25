@@ -27,7 +27,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   of an opened protection after the cutoff is admitted with its own endpoint clamped to the cutoff, while a new
     //   Start is Released. A later RetireCapture keeps the earlier cutoff, reads the requested stops' joins from their
     //   status (Owed while unjoined, never a waiting join; its own Expired or Cancelled withdraws no source stop) and
-    //   decides remaining protections by the terminal basis/class. Twin: no early
+    //   decides remaining protections by the terminal basis/class. A StopCaptureSources, or the series Stop, arriving
+    //   before StartCapture or ISeriesControl.Start has bound the series, or before StartFrames has bound the stream,
+    //   answers Stopped (Retired for the stream), and a later StartCapture, Start or StartFrames never opens it: that
+    //   source stays never opened. Twin: no early
     //   stop, so RetireCapture latches and requests both stops itself. Note, not a defect: a line admitted just before
     //   the cutoff whose Start boundary arrives after it is Released, so its frames from start minus lead-in up to the
     //   cutoff stay unprotected: an evidence gap, with no false fact.
