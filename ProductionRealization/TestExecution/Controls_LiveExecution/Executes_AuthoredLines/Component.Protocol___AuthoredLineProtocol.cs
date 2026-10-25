@@ -1,5 +1,4 @@
-// ◆ Every authored line, session lines included, through one protocol: take the start time on arrival, admit
-//   (CommandRef), protect from that start, perform (establish or end session, or another operation;
+// ◆ One authored line's admission, protection, provider call and durable facts.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -8,10 +7,10 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] the browser obtains fresh issuance itself with this line's EffectAttempt), record the result with
-    //   the attempt it was issued under, close the boundary. Local settings and read-only verifications or waits
-    //   complete without issuance. A refused admission opens no protection; once protection is open, every exit closes
-    //   it.
+    // [Constraint] take the start time on arrival, admit once and protect from that start; the browser obtains fresh
+    //   issuance itself with this line's EffectAttempt. Record the result under its issued attempt and close
+    //   protection on every exit once opened. Local settings and read-only verifications or waits complete without
+    //   issuance. A refused admission opens no protection.
     // [Constraint] Owns: one authored line's protocol and the line settings (LineStanding). Does not: own the run's
     //   standing or ending.
     // [Constraint] Protocol: result mapping at the line boundary, the only place browser facts become record facts:
@@ -29,14 +28,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   that current session. An unknown outcome never records success, and its kind follows the answer's own
     //   EndedByLoss, never a loss merely read: an issued line (state-changing or session) records uncertainty
     //   ProviderLost when EndedByLoss names a loss, else CompletionUnobserved (DeliveryUnconfirmed when the effect's
-    //   delivery itself is unconfirmed); a read-only browser line (WaitCondition, VerifyProperty, VerifyCollection),
-    //   still Admitted, whose answer's EndedByLoss names a loss records uncertainty ProviderLost with a null attempt
-    //   and no issuance, whatever its classification, never Unobservable, a Completed neutral result it did not reach
-    //   or a missing fact; a read-only line unknown without one records no result (a generic unknown stays unknown).
-    //   Pending Root's decision: for a loss-ended verification line (VerifyProperty, VerifyCollection, a Verification
-    //   wait), ProviderLost versus Completed Unobservable (CR:11-15, which keeps its polls, cells and diagnostics);
-    //   this text keeps ProviderLost until Root rules, and no body follows before then. A local setting is no provider
-    //   operation and never records ProviderLost. The line's full CommandReference as
+    //   delivery itself is unconfirmed); a read-only verification (VerifyProperty, VerifyCollection or a verification
+    //   wait) whose answer positively names a loss records Completed Unobservable, keeping its returned details,
+    //   polls, comparison cells and diagnostics. A Neutral standalone wait whose condition or budget never concluded
+    //   records Uncertain(ProviderLost) with a null attempt and no issuance, never a completed neutral result it did
+    //   not reach. A read-only line unknown without a positive EndedByLoss records no result: generic unknown stays
+    //   unknown. A local setting is no provider operation and never records ProviderLost. The full CommandReference as
     //   its admission answered it and that EndedByLoss are kept as the one attribution pair (AttributedCommand). Each
     //   process the answer reports in Members is recorded once as a Participant lifecycle fact (exact PID and start
     //   time) before the result. Nothing
