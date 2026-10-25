@@ -42,25 +42,35 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             _observation = observation;
         }
 
-        // [Constraint] Protocol: Absent, or Found without an activation, is the definitively absent activation: Settled
-        //   (NeverActivated) only when the exact OriginalHost (same PID and start time) is observed Exited; Alive,
-        //   Unknown, an unreadable observation or no host named is Owed(OriginalHostNotExited). Otherwise the blockers
-        //   come from the history revision: TerminalNotDurable, TerminalMismatch (a named expected terminal differs),
-        //   WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory read: a
-        //   handoff absent or bound for another terminal, or an absent inventory, is HandoffNotBound; only then is
-        //   ReadTenure asked about the handoff's BoundEpoch, Held being BindingTenureActive. Settled(Discharged) needs
-        //   no blocker; an unread fact is Unavailable, never Settled.
+        // [Constraint] Protocol: Absent, or Found without an activation, is an absent activation. With a reported
+        //   terminal (ExpectedTerminalIdentity named) that is expected truth missing: Unavailable, never
+        //   NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be observed Exited
+        //   (Alive, Unknown, an unreadable observation or no host named is Owed(OriginalHostNotExited)), and only then
+        //   is history read again: that later read, made after the host can no longer write, decides. Absent there (or
+        //   no activation) is Settled(NeverActivated); an activation found there is judged as below, never from the
+        //   earlier absence.
+        //   For an activated revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal
+        //   differs), WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory
+        //   read: a handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
+        //   HandoffNotBound; only then is ReadTenure asked about the handoff's BoundEpoch, Held being
+        //   BindingTenureActive. Settled(Discharged) needs no blocker; an unread fact is Unavailable, never Settled.
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Execution == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
             ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
             if (read.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (read.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
-            if (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null)
+            if (ActivationAbsent(read))
+            {
+                if (!string.IsNullOrEmpty(request.ExpectedTerminalIdentity)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
                 return NeverActivated(request, cancellation);
+            }
             if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+            return Activated(request, read.Snapshot, cancellation);
+        }
 
-            ExecutionSnapshot snapshot = read.Snapshot;
+        private SettlementAnswer Activated(SettlementRequest request, ExecutionSnapshot snapshot, CancellationToken cancellation)
+        {
             TerminalSnapshot terminal = snapshot.Terminal;
             bool terminalMissing = terminal == null;
             bool mismatch = !terminalMissing && !string.IsNullOrEmpty(request.ExpectedTerminalIdentity) && !string.Equals(terminal.Identity, request.ExpectedTerminalIdentity);
@@ -164,9 +174,24 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
                 ProcessStanding standing = standings[i];
                 if (standing == null || standing.Process == null) continue;
                 if (standing.Process.Pid != host.Pid || standing.Process.StartTime != host.StartTime) continue;
-                if (standing.State == ProcessState.Exited) return Settlement(SettlementStatus.Settled, SettlementBasis.NeverActivated);
+                if (standing.State == ProcessState.Exited) return AfterHostExit(request, cancellation);
             }
             return Owed(SettlementBlocker.OriginalHostNotExited);
+        }
+
+        private SettlementAnswer AfterHostExit(SettlementRequest request, CancellationToken cancellation)
+        {
+            ReadExecutionResult again = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
+            if (again.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
+            if (again.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
+            if (ActivationAbsent(again)) return Settlement(SettlementStatus.Settled, SettlementBasis.NeverActivated);
+            if (again.Status != ReadExecutionStatus.Found || again.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+            return Activated(request, again.Snapshot, cancellation);
+        }
+
+        private static bool ActivationAbsent(ReadExecutionResult read)
+        {
+            return read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null;
         }
 
         private static bool CleanupObserved(ImmutableArray<LifecycleFact> events)

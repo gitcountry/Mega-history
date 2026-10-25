@@ -275,8 +275,58 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 Assert.True(_finalization.Tokens.Count == 1 && _finalization.Tokens[0] == token && SameCut(_finalization.Requests[0].Cut), "BindHandoff");
                 Assert.True(_evidence.Tokens.Count == 1 && _evidence.Tokens[0] == token && SameCut(_evidence.Requests[0].Cut), "inventory");
                 Assert.True(_authority.Tokens.Count == 1 && _authority.Tokens[0] == token && SameCut(_authority.Requests[0].Cut), "tenure");
-                Assert.True(absent.Tokens.Count == 1 && absent.Tokens[0] == token && SameCut(absent.Requests[0].Cut), "history before the host");
+                Assert.True(absent.Tokens.Count == 2 && absent.Tokens.All(t => t == token) && absent.Requests.All(r => SameCut(r.Cut)), "history before and after the host");
                 Assert.True(exited.Tokens.Count == 1 && exited.Tokens[0] == token && SameCut(exited.Requests[0].Cut), "host observation");
+            }
+        }
+
+        // [Constraint] NeverActivated is decided by a history read made after the exact host was observed exited: when
+        //   the first read is absent but the host activated before exiting, the later read finds the activation and the
+        //   ordinary activated judgment applies (never NeverActivated); a later read still absent settles
+        //   NeverActivated; a later read that fails or lapses keeps its answer. The later read is unpinned and carries
+        //   the same token and cut. A reported terminal with no activation found is Unavailable; the host is not asked.
+        [Fact]
+        public void ReadSettlement_DecidesNeverActivated_FromAHistoryReadMadeAfterTheHostExited()
+        {
+            ProcessRef host = ReleaseFacts.Host();
+            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None);
+            ReadExecutionResult activatedNoTerminal = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null));
+            _authority.Answer(BoundEpoch, TenureStanding.Ended);
+            var rows = new[]
+            {
+                new { Name = "activated, then exited", Later = activatedNoTerminal, Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
+                new { Name = "activated and discharged", Later = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
+                new { Name = "still absent", Later = absent, Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
+                new { Name = "still no activation", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)), Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read changing", Later = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read lapsed", Later = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = SettlementStatus.Expired, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+            };
+            using (var source = new CancellationTokenSource())
+            {
+                foreach (var row in rows)
+                {
+                    var history = new ScriptedExecutionRead(absent);
+                    history.Then(row.Later);
+                    var observation = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
+                    int readsBeforeObservation = -1;
+                    observation.Observing = () => readsBeforeObservation = history.Requests.Count;
+                    SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
+
+                    Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
+                    Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
+                    Assert.True(readsBeforeObservation == 1 && history.Requests.Count == 2, row.Name + ": " + readsBeforeObservation + " read(s) before the observation, " + history.Requests.Count + " in all");
+                    Assert.True(Unpinned(history.Requests[1]) && history.Tokens[1] == source.Token, row.Name + ": the later read was pinned or lost the token or cut");
+                }
+            }
+
+            foreach (ReadExecutionResult missing in new[] { absent, ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)) })
+            {
+                var history = new ScriptedExecutionRead(missing);
+                var exited = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
+                SettlementAnswer reported = new LiveHandoff(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle(ReleaseFacts.TerminalId, host), CancellationToken.None);
+                Assert.True(reported.Status == SettlementStatus.Unavailable && reported.Basis == SettlementBasis.None, missing.Status + " with a reported terminal: " + reported.Status + "/" + reported.Basis);
+                Assert.Empty(exited.Requests);
+                Assert.Single(history.Requests);
             }
         }
 

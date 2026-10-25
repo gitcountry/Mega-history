@@ -45,8 +45,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public sealed class SettlementRequest
     {
         public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; OriginalHost = originalHost; Cut = cut; }
-        // [Constraint] the predecessor's binding; when its activation reads definitively Absent the NeverActivated
-        //   basis applies, otherwise its records are expected and one that cannot be found is Unavailable.
+        // [Constraint] the predecessor's binding. Its activation counts as never frozen only when no terminal was
+        //   reported and a history read after its exact OriginalHost was observed exited finds it definitively Absent
+        //   (the NeverActivated basis). A reported or otherwise known record that cannot be found is Unavailable; an
+        //   inventory an unpinned read positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor (StartRuntimeAnswer.Host); null
         //   when unknown.
