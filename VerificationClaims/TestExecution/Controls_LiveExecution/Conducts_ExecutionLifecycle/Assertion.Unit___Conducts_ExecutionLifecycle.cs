@@ -16,9 +16,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //     timer retired, End Owed with TerminalOwed; recovery records the losses received before the receipt, then the
     //     frozen NormalEnd (Observed = the receipt) and never a Deadline. Twin: readable and fast, NormalEnd at once;
     //   - End received after the lapse while the timer callback is late: no normal end; End enters D1 itself and
-    //     reports the deadline course; the late callback then finds Ending held and does nothing. Twin: End
-    //     received one tick before the lapse (its receipt latched at once) is the normal end, and the callback
-    //     does nothing;
+    //     reports the deadline course; the late callback then finds Ending held and does nothing. Twin: End whose
+    //     receipt, read inside TryReceiveEnd's gate, is one tick before the lapse is the normal end even when its
+    //     thread was paused before the gate, and the callback does nothing;
+    //   - Execute entry with an owed EndSession result: SettleOwed runs first, Execute answers Refused and no loss is
+    //     recorded until the result is durable; then the ended session's stops are recorded after its Succeeded
+    //     result. A refused result holds the pre-receipt losses with NormalEnd. Twin: nothing owed, losses recorded;
     //   - a line still in progress at End or the lapse whose provider must stop: the stops are requested without
     //     waiting for it; its late result and closing boundary are recorded; NormalEnd and RetireCapture wait for its
     //     return. Twin: no line in progress;

@@ -24,6 +24,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
     internal sealed class RunStanding
     {
+        // [Constraint] time is the process TimeProvider, read only inside TryReceiveEnd's gate.
+        internal RunStanding(TimeProvider time) { throw new NotImplementedException(); }
         internal RunPhase Phase { get { throw new NotImplementedException(); } }
         // [Constraint] null until this host acquires for an invocation; then the one startup this host may resume. A
         //   second invocation is always refused (one execution per private host), during and after this one.
@@ -61,16 +63,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] Starting or Admitting to Ending, once; D1 takes it without the lifecycle attempt slot or
         //   storage.
         internal bool TryEnterEnding(string cause) { throw new NotImplementedException(); }
-        // [Constraint] the normal end's receipt, class L like D1 (no slot, no storage), taken right after End's first
-        //   statement read the receipt timestamp. Admitting to Ending, once, freezing the receipt observation as the
-        //   normal end, only when lapsedAtReceipt is false (the caller's elapsed-first reading of the original
-        //   execution cut at that receipt) and no ending was entered; false otherwise, with nothing changed (a lapsed
-        //   receipt is the deadline's). Whichever of this and D1's TryEnterEnding comes first holds; neither undoes the
-        //   other.
-        internal bool TryReceiveEnd(Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime received, bool lapsedAtReceipt) { throw new NotImplementedException(); }
-        // [Constraint] the frozen receipt of the normal end (the NormalEnd fact's Observed and the capture cutoff),
-        //   null unless TryReceiveEnd held; never replaced by a later reading or commit time.
-        internal Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime NormalEndReceived { get { throw new NotImplementedException(); } }
+        // [Constraint] the normal end's receipt, class L like D1 (no slot, no storage), End's first act. Inside the
+        //   short gate D1's TryEnterEnding also takes, it reads the receipt timestamp and compares it, elapsed first,
+        //   with the held execution cut: Admitting to Ending, once, freezing that timestamp as the normal end, only
+        //   when the cut had not lapsed at it and no ending was entered; false otherwise, with nothing changed (a
+        //   lapsed receipt is the deadline's). Because the reading is taken under the gate, whoever holds the gate
+        //   first also holds the earlier reading: a pre-lapse End can never lose to D1 by a preemption between reading
+        //   and latch. Neither undoes the other.
+        internal bool TryReceiveEnd() { throw new NotImplementedException(); }
+        // [Constraint] the frozen receipt timestamp of the normal end (the NormalEnd fact's Observed and the capture
+        //   cutoff are built from it), 0 unless TryReceiveEnd held; never replaced by a later reading or commit time.
+        internal long NormalEndReceipt { get { throw new NotImplementedException(); } }
         // [Constraint] the lifecycle attempt slot. At most one lifecycle attempt runs at a time: a whole startup
         //   attempt (S1 to S4: acquisition, deadline stamp and arming, policy resolution and held inputs, Activate,
         //   StartCapture, and every continuation after them), or an ending or abandonment attempt, whoever starts it

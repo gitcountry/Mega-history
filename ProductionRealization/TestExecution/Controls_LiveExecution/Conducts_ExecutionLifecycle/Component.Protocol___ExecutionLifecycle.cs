@@ -152,7 +152,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   after the terminal, so stops the ending itself requested elect nothing; Operates_BrowserSessions publishes a
     //   loss that makes an operation's completion unknown before that operation answers, so a causal loss is always
     //   received before the End. The deadline course records its Deadline first; losses then append. An unreadable
-    //   ReadBoundary keeps the reading owed (End Owed, TerminalOwed); it never stands for no loss.
+    //   ReadBoundary keeps the reading owed (End Owed, TerminalOwed); it never stands for no loss. Chrome losses enter
+    //   only through ReadBoundary at these three points (Execute entry, the normal end, the deadline course), never
+    //   through ObserveBoundary in the middle of a line. A line's facts precede any loss: at Execute entry
+    //   ILineExecution.SettleOwed runs first, and a loss is recorded and a line admitted only after it answers None;
+    //   while it answers Owed, or Refused for a result or uncertainty, Execute answers Refused and records no loss. At
+    //   the normal end a refused result or uncertainty holds the losses received before the receipt together with
+    //   NormalEnd; a refused Participant alone holds nothing, since the result is recorded after it. So every stop is
+    //   recorded after its EndSession's result is committed, or after a terminal, and the record needs no exemption
+    //   for an EndSession still pending.
     // [Constraint] Protocol: Deadline course (A34). Steps D1 to D3 never wait for storage, for the lifecycle attempt
     //   slot or for any durable terminal work: D1 lapse detected, elapsed first; standing Ending (TryEnterEnding, from
     //   Starting or Admitting); no new admission and no further startup stage. D2 Intervene by the exact execution
@@ -181,17 +189,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   when its durable and physical obligations are established. A store call still holding the slot never delays
     //   step 2, which takes neither the slot nor storage; on its return the slot holder schedules owed progress
     //   (Ending). Step 2 never waits for a line in progress, whose provider stop it may need.
-    // [Constraint] Protocol: Normal end. End's first statement takes the receipt timestamp; then, with neither slot
-    //   nor storage, RunStanding.TryReceiveEnd(the receipt observation, whether the original execution cut had lapsed
-    //   at that receipt, elapsed first). Held: Ending, the timer retired, the NormalEnd fact frozen with Observed = the
-    //   receipt observation, and the Stop order from step 2, whatever the boundary reading or persistence later does.
+    // [Constraint] Protocol: Normal end. End's first act, with neither slot nor storage, is RunStanding.TryReceiveEnd,
+    //   which reads the receipt timestamp and compares it, elapsed first, with the original execution cut inside its
+    //   class-L gate, the gate D1 also takes, so whoever holds the gate first also holds the earlier reading. Held:
+    //   Ending, the timer retired, the NormalEnd fact frozen with Observed = the receipt observation (built from that
+    //   frozen timestamp in the held clock domain, UTC unavailable), and the Stop order from step 2, whatever the
+    //   boundary reading or persistence later does.
     //   Lapsed at receipt: no normal end; End enters the deadline course itself (D1) when the timer callback is late,
     //   and reports that course. The normal end's terminal step (ending course step 1) waits for the line still in
     //   progress, if any, to return, then records SettleOwed's owed line facts, the losses received before the
     //   receipt, then the frozen NormalEnd; while any is owed, End answers Owed with blockers (TerminalOwed,
-    //   LineFactsOwed), never an assumed no-loss or Succeeded. A permanently refused owed line result (LineFactRefused)
-    //   keeps NormalEnd unrecorded: no false terminal; authority and release stay held, visible as End's and
-    //   AwaitRelease's blockers and as host Retire Owed, until the operator acts.
+    //   LineFactsOwed), never an assumed no-loss or Succeeded. A permanently refused owed line result or uncertainty
+    //   (LineFactRefused) keeps NormalEnd and the losses received before the receipt unrecorded: no false terminal;
+    //   authority and release stay held, visible as End's and AwaitRelease's blockers and as host Retire Owed, until
+    //   the operator acts.
     // [Constraint] Protocol: Ending course, shared by the normal end, the deadline and an established loss once the
     //   Stop order's step 2 has been requested; each step needs its predecessors established and is re-read from
     //   current standing on retry. Re-drive capture and browser retirement on later attempts; no cleanup, handoff or
