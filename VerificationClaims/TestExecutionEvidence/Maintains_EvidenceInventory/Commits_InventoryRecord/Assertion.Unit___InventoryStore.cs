@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 at = next;
             }
             Assert.True(InventoryFormat.SameHead(at, read.Head));
-            return new InventoryFold(InventoryFrameStatus.Valid, record);
+            return new InventoryFold(InventoryFrameStatus.Valid, record, at);
         }
 
         private static long Length(string path) { return File.Exists(path) ? new FileInfo(path).Length : -1; }
