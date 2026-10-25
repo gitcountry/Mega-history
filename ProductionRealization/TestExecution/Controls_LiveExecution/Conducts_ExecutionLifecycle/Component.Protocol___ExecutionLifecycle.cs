@@ -29,8 +29,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   stage to after its last continuation (Startup fence). A call that cannot take the slot performs nothing:
     //   Uncertain while the phase is Starting (another attempt is running), otherwise the phase answer below. With an
     //   Unreleased predecessor (named by binding, or by invocation id when its binding was never learned:
-    //   BindInvocation of that id), ReadSettlement(predecessor, its reported terminal, its OriginalHost) before
-    //   acquiring anything (Settled on either basis passes); then BindInvocation(invocation id) (the record's pure,
+    //   BindInvocation of that id), ReadSettlement(predecessor, its reported terminal, its ActivationAcknowledged,
+    //   its OriginalHost), each passed unchanged into SettlementRequest, before acquiring anything (Settled on either
+    //   basis passes); then BindInvocation(invocation id) (the record's pure,
     //   stable binding). If RunStanding holds a startup: another binding is Refused(Conflict); for the same binding the
     //   phase decides. Starting, deadline not lapsed: resume after the last established stage with the held grant and
     //   inputs, without re-reading the predecessor gate it already passed (external references or overrides that differ

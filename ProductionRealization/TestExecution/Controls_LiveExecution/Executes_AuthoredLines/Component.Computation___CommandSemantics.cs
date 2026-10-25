@@ -1,16 +1,117 @@
-// ◆ Authored vocabulary to provider-neutral intent and protected meaning; operation-timeout set and reset.
+// ◆ Execution rules over a typed authored line: its typed validity, its protected meaning and digest, and the
+//   operation-timeout set and reset; no outward spelling is read here.
 using System;
+using System.Collections.Immutable;
+using System.Globalization;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
+    // [Constraint] Computation: FR alone translates outward spellings into the typed AuthoredLine; this owner applies
+    //   execution rules to that typed meaning. Command and OriginalFields are only carried, verbatim, into the record.
     internal static class CommandSemantics
     {
-        // [Constraint] ProtectedInputDigest is ValueDigest.Of the line's value inputs
-        //   (SharedPrimitives/Computes_ValueDigests), the same
-        //   function the browser applies to the values it receives, so a substituted value is detectable without the
-        //   record keeping it.
-        internal static ProtectedCommandMeaning Meaning(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, string sessionId, TimeSpan effectiveTimeout, string timeoutSource) { throw new NotImplementedException(); }
-        internal static bool IsTimeoutSetting(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, out TimeSpan timeout, out bool reset) { throw new NotImplementedException(); }
+        // [Constraint] REQ-021: 10 s by default; a set accepts 100 ms through 90 s inclusive; a reset restores 10 s.
+        internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+        internal static readonly TimeSpan ShortestTimeout = TimeSpan.FromMilliseconds(100);
+        internal static readonly TimeSpan LongestTimeout = TimeSpan.FromSeconds(90);
+
+        // [Constraint] The typed precondition of every line, checked before admission. Well-formed: a line with Command
+        //   and its OriginalFields and ExpectedValues present; a supported intent; WaitCondition with Neutral or
+        //   Verification and every other intent with NotAWait (no classification override exists); OperationTimeout
+        //   exactly on a SetOperationTimeout line, in whole milliseconds and not negative; a set or reset line with an
+        //   empty ProtectedValue and no ExpectedValues. Anything else is malformed and refused, never resolved by
+        //   reading Command. A setting outside the product range is well-formed (InSettableRange decides it).
+        internal static bool IsWellFormed(AuthoredLine line)
+        {
+            if (line == null || line.Command == null || line.OriginalFields.IsDefault || line.ExpectedValues.IsDefault) return false;
+            if (!Supported(line.Intent)) return false;
+            if (line.Intent == CommandIntent.WaitCondition)
+            {
+                if (line.WaitIntent != WaitIntent.Neutral && line.WaitIntent != WaitIntent.Verification) return false;
+            }
+            else if (line.WaitIntent != WaitIntent.NotAWait) return false;
+            bool setting = line.Intent == CommandIntent.SetOperationTimeout;
+            if (setting != line.OperationTimeout.HasValue) return false;
+            if (setting)
+            {
+                TimeSpan requested = line.OperationTimeout.Value;
+                if (requested < TimeSpan.Zero || requested.Ticks % TimeSpan.TicksPerMillisecond != 0) return false;
+            }
+            if (setting || line.Intent == CommandIntent.ResetOperationTimeout)
+            {
+                if (!string.IsNullOrEmpty(line.ProtectedValue) || line.ExpectedValues.Length != 0) return false;
+            }
+            return true;
+        }
+
+        // [Constraint] Precondition: IsWellFormed(line). The protected meaning of one admitted line: authored identity,
+        //   order, Command and Target verbatim as OriginalCommand and OriginalTarget, group, page, OriginalFields and
+        //   collection row key unchanged, the typed intent and wait intent, the session the line acts in (empty for an
+        //   establish line), the budget and its winning source the line arrived under, and ProtectedInputDigest =
+        //   ValueDigest.Of(ConsumedValues(line)) (SharedPrimitives/Computes_ValueDigests), the same function the
+        //   browser applies to the values it receives, so a substituted value is detectable without the record keeping
+        //   it.
+        internal static ProtectedCommandMeaning Meaning(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, string sessionId, TimeSpan effectiveTimeout, string timeoutSource)
+        {
+            return new ProtectedCommandMeaning(line.AuthoredId, line.Row, line.Intent, line.Command, line.Target, line.Group, sessionId, ValueDigest.Of(ConsumedValues(line)), line.WaitIntent, line.Page, line.OriginalFields, line.CollectionRowKey, effectiveTimeout, timeoutSource);
+        }
+
+        // [Constraint] Precondition: IsWellFormed(line). The values the operation consumes, in the ValueDigest order:
+        //   ProtectedValue, then ExpectedValues. A SetOperationTimeout line's one consumed value is its setting, as
+        //   invariant whole milliseconds, so request and retry identity follow the setting actually applied, never a
+        //   second unsynchronized field.
+        internal static ImmutableArray<string> ConsumedValues(AuthoredLine line)
+        {
+            if (line.Intent == CommandIntent.SetOperationTimeout)
+            {
+                long milliseconds = line.OperationTimeout.Value.Ticks / TimeSpan.TicksPerMillisecond;
+                return ImmutableArray.Create(milliseconds.ToString(CultureInfo.InvariantCulture));
+            }
+            var values = new string[line.ExpectedValues.Length + 1];
+            values[0] = line.ProtectedValue;
+            for (int at = 0; at < line.ExpectedValues.Length; at++) values[at + 1] = line.ExpectedValues[at];
+            return ImmutableArray.Create(values);
+        }
+
+        // [Constraint] Precondition: IsWellFormed(line). The operation timeout a set or reset line asks to govern later
+        //   lines: a set's requested setting (possibly outside the product range, which InSettableRange decides) or
+        //   DefaultTimeout for a reset; null for every other line. A value, not out parameters: a pure body writes no
+        //   by-reference state.
+        internal static TimeSpan? RequestedTimeout(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line)
+        {
+            if (line.Intent == CommandIntent.ResetOperationTimeout) return DefaultTimeout;
+            if (line.Intent == CommandIntent.SetOperationTimeout) return line.OperationTimeout.Value;
+            return null;
+        }
+
+        // [Constraint] 100 ms through 90 s, both inclusive.
+        internal static bool InSettableRange(TimeSpan requested)
+        {
+            return requested >= ShortestTimeout && requested <= LongestTimeout;
+        }
+
+        private static bool Supported(CommandIntent intent)
+        {
+            switch (intent)
+            {
+                case CommandIntent.EstablishSession:
+                case CommandIntent.EndSession:
+                case CommandIntent.Navigate:
+                case CommandIntent.SetOperationTimeout:
+                case CommandIntent.ResetOperationTimeout:
+                case CommandIntent.ConfigureViewport:
+                case CommandIntent.ActivateTarget:
+                case CommandIntent.EnterText:
+                case CommandIntent.SelectOption:
+                case CommandIntent.VerifyProperty:
+                case CommandIntent.VerifyCollection:
+                case CommandIntent.WaitCondition:
+                    return true;
+                default:
+                    return false;
+            }
+        }
     }
 }

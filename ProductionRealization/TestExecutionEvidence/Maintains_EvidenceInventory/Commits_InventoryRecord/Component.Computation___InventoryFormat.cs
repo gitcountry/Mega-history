@@ -21,9 +21,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   digest before the first), body length, body (binding and delta) and the SHA-256 of all the frame's preceding
     //   bytes, so the committed region is one chain. The head names the last revision, the region's end and its last
     //   frame digest, with its binding and its own digest. The layout is private to this unit.
-    // [Constraint] owed: the job, handoff and seal sections; no commit produces them yet. Encoding one is owed, and
-    //   an intact frame carrying one (a non-zero job count, the handoff or the seal flag) folds Incompatible: this
-    //   build cannot read it, so it answers by status and never by an exception.
+    // [Constraint] the job, handoff and seal sections (a sealed manifest with its frozen policy and its pinned
+    //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
+    //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
+    //   frames read unchanged.
     internal static class InventoryFormat
     {
         internal const int Version = 1;
@@ -124,7 +125,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] folds the frames in `region` (exactly the committed bytes after `start`, whose record is
         //   `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
         //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
-        //   frame of another version, or carrying an owed section, is Incompatible, and of another binding Foreign.
+        //   frame of another version is Incompatible, and of another binding Foreign.
         internal static InventoryFold Fold(InventoryRecord prior, InventoryHead start, byte[] region, InventoryHead end, ExecutionBinding binding)
         {
             if (start == null || end == null || region == null || end.Revision < start.Revision || region.Length != end.EndOffset - start.EndOffset) return Broken(InventoryFrameStatus.Corrupt);
@@ -236,10 +237,26 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return a.Revision == b.Revision && a.EndOffset == b.EndOffset && string.Equals(a.TailDigest, b.TailDigest);
         }
 
+        // [Constraint] the logical key of an execution id: ASCII letters lowered, every other character kept. Ids
+        //   differing only in ASCII case name one execution; the root and activation ids are never folded.
+        internal static string ExecutionKey(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
+
+        // [Constraint] the same binding: the same root identity and activation id exactly, and execution ids equal in
+        //   ordinal comparison ignoring ASCII case.
         internal static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
             if (a == null || b == null || a.Root == null || b.Root == null) return false;
-            return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ActivationId, b.ActivationId);
+            return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ActivationId, b.ActivationId);
         }
 
         private static InventoryFold ApplyBody(InventoryRecord prior, long revision, byte[] region, int offset, int length, ExecutionBinding binding)
@@ -251,7 +268,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 {
                     ExecutionBinding stored = ReadBinding(stream, reader);
                     InventoryDelta delta = ReadDelta(stream, reader);
-                    if (delta == null) return Broken(InventoryFrameStatus.Incompatible);
                     if (stream.Position != stream.Length) return Broken(InventoryFrameStatus.Corrupt);
                     if (!SameBinding(stored, binding)) return Broken(InventoryFrameStatus.Foreign);
                     InventoryRecord next = InventoryRevision.Apply(prior, stored, revision, delta);
@@ -272,17 +288,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!d.Qualifications.IsDefault) for (int i = 0; i < d.Qualifications.Length; i++) WriteQualification(w, d.Qualifications[i]);
             WriteGaps(w, d.Gaps);
             w.Write(d.Samples);
-            WriteArrayFlag(w, d.Jobs.IsDefault, d.Jobs.IsDefault ? 0 : d.Jobs.Length);
-            if (!d.Jobs.IsDefault && d.Jobs.Length > 0) WriteJobs(w, d.Jobs);
-            WriteFlag(w, d.Handoff != null);
-            if (d.Handoff != null) WriteHandoff(w, d.Handoff);
-            WriteFlag(w, d.Seal != null);
-            if (d.Seal != null) WriteSeal(w, d.Seal);
+            WriteJobs(w, d.Jobs);
+            WriteHandoff(w, d.Handoff);
+            WriteSeal(w, d.Seal);
             WriteArrayFlag(w, d.Cleanup.IsDefault, d.Cleanup.IsDefault ? 0 : d.Cleanup.Length);
             if (!d.Cleanup.IsDefault) for (int i = 0; i < d.Cleanup.Length; i++) WriteCleanup(w, d.Cleanup[i]);
         }
 
-        // [Constraint] null at the first owed section; malformed bytes throw for the caller's Corrupt.
+        // [Constraint] malformed bytes throw for the caller's Corrupt.
         private static InventoryDelta ReadDelta(MemoryStream s, BinaryReader r)
         {
             ImmutableArray<ProducerSummary> producers = ReadProducerSummaries(s, r);
@@ -290,11 +303,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<ItemQualification> qualifications = ReadQualifications(s, r);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
             int samples = r.ReadInt32();
-            int count = ReadArrayCount(s, r);
-            if (count > 0 || ReadFlag(r) || ReadFlag(r)) return null;
-            ImmutableArray<JobSummary> jobs = count < 0 ? default(ImmutableArray<JobSummary>) : ImmutableArray<JobSummary>.Empty;
+            ImmutableArray<JobSummary> jobs = ReadJobs(s, r);
+            Handoff handoff = ReadHandoff(s, r);
+            SourceManifest seal = ReadSeal(s, r);
             ImmutableArray<CleanupDuty> cleanup = ReadCleanups(s, r);
-            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, null, null, cleanup);
+            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup);
         }
 
         private static ImmutableArray<ProducerSummary> ReadProducerSummaries(MemoryStream s, BinaryReader r)
@@ -401,11 +414,1081 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return HexOf(hash, 0);
         }
 
+        private static void WriteJobs(BinaryWriter w, ImmutableArray<JobSummary> jobs)
+        {
+            WriteArrayFlag(w, jobs.IsDefault, jobs.IsDefault ? 0 : jobs.Length);
+            if (!jobs.IsDefault) for (int i = 0; i < jobs.Length; i++) WriteJob(w, jobs[i]);
+        }
 
-        private static void WriteJobs(BinaryWriter w, ImmutableArray<JobSummary> jobs) { throw new NotImplementedException(); }
-        private static void WriteHandoff(BinaryWriter w, Handoff handoff) { throw new NotImplementedException(); }
-        private static void WriteSeal(BinaryWriter w, SourceManifest seal) { throw new NotImplementedException(); }
+        private static ImmutableArray<JobSummary> ReadJobs(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<JobSummary>);
+            JobSummary[] values = new JobSummary[count];
+            for (int i = 0; i < count; i++) values[i] = ReadJob(s, r);
+            return ImmutableArray.Create(values);
+        }
 
+        private static void WriteJob(BinaryWriter w, JobSummary j)
+        {
+            WriteFlag(w, j != null);
+            if (j == null) return;
+            WriteJobRef(w, j.Job);
+            WriteProducer(w, j.Producer);
+            w.Write((int)j.TriggerClass);
+            w.Write((int)j.Disposition);
+            w.Write((int)j.Pending);
+            WriteReference(w, j.VerifiedOutput);
+            WriteFailure(w, j.Failure);
+            WriteWindows(w, j.Windows);
+            WriteSpecification(w, j.Specification);
+            WriteFlag(w, j.Attempts != null);
+            if (j.Attempts == null) return;
+            w.Write(j.Attempts.AttemptsOpened);
+            w.Write(j.Attempts.FoundUnclosedCount);
+            w.Write(j.Attempts.DeferralsBeforeFirstAttempt);
+            WriteAttempt(w, j.Attempts.Latest);
+            WriteAttempt(w, j.Attempts.LastFoundUnclosed);
+        }
+
+        private static JobSummary ReadJob(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            JobRef job = ReadJobRef(s, r);
+            ProducerRef producer = ReadProducer(s, r);
+            TriggerClass triggerClass = (TriggerClass)ReadEnum(r, (int)TriggerClass.EvidenceDegradation);
+            JobDisposition disposition = (JobDisposition)ReadEnum(r, (int)JobDisposition.Irrecoverable);
+            PendingReason pending = (PendingReason)ReadEnum(r, (int)PendingReason.Paused);
+            EvidenceReference output = ReadReference(s, r);
+            JobFailure failure = ReadFailure(s, r);
+            ImmutableArray<JobWindow> windows = ReadWindows(s, r);
+            VideoSpecification specification = ReadSpecification(r);
+            return new JobSummary(job, producer, triggerClass, disposition, pending, output, failure, windows, specification, ReadAttempts(s, r));
+        }
+
+        private static AttemptSummary ReadAttempts(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int opened = r.ReadInt32();
+            int foundUnclosed = r.ReadInt32();
+            int deferrals = r.ReadInt32();
+            AttemptFact latest = ReadAttempt(s, r);
+            return new AttemptSummary(opened, foundUnclosed, deferrals, latest, ReadAttempt(s, r));
+        }
+
+        private static void WriteJobRef(BinaryWriter w, JobRef j)
+        {
+            WriteFlag(w, j != null);
+            if (j == null) return;
+            WriteText(w, j.ExecutionId);
+            WriteText(w, j.JobId);
+            WriteText(w, j.TriggerId);
+            w.Write(j.AcceptedRevision);
+        }
+
+        private static JobRef ReadJobRef(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string execution = ReadText(s, r);
+            string job = ReadText(s, r);
+            string trigger = ReadText(s, r);
+            return new JobRef(execution, job, trigger, r.ReadInt64());
+        }
+
+        private static void WriteJobRefs(BinaryWriter w, ImmutableArray<JobRef> values)
+        {
+            WriteArrayFlag(w, values.IsDefault, values.IsDefault ? 0 : values.Length);
+            if (!values.IsDefault) for (int i = 0; i < values.Length; i++) WriteJobRef(w, values[i]);
+        }
+
+        private static ImmutableArray<JobRef> ReadJobRefs(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<JobRef>);
+            JobRef[] values = new JobRef[count];
+            for (int i = 0; i < count; i++) values[i] = ReadJobRef(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static void WriteFailure(BinaryWriter w, JobFailure f)
+        {
+            WriteFlag(w, f != null);
+            if (f == null) return;
+            WriteText(w, f.Reason);
+            w.Write(f.OmittedBytes);
+            WriteTime(w, f.Observed);
+        }
+
+        private static JobFailure ReadFailure(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string reason = ReadText(s, r);
+            int omitted = r.ReadInt32();
+            return new JobFailure(reason, omitted, ReadTime(s, r));
+        }
+
+        private static void WriteWindows(BinaryWriter w, ImmutableArray<JobWindow> windows)
+        {
+            WriteArrayFlag(w, windows.IsDefault, windows.IsDefault ? 0 : windows.Length);
+            if (!windows.IsDefault) for (int i = 0; i < windows.Length; i++) WriteWindow(w, windows[i]);
+        }
+
+        private static ImmutableArray<JobWindow> ReadWindows(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<JobWindow>);
+            JobWindow[] values = new JobWindow[count];
+            for (int i = 0; i < count; i++) values[i] = ReadWindow(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static void WriteWindow(BinaryWriter w, JobWindow x)
+        {
+            WriteFlag(w, x != null);
+            if (x == null) return;
+            WriteText(w, x.WindowId);
+            WriteTime(w, x.From);
+            WriteTime(w, x.To);
+            WriteFlag(w, x.Clamped);
+            WriteArrayFlag(w, x.Frames.IsDefault, x.Frames.IsDefault ? 0 : x.Frames.Length);
+            if (!x.Frames.IsDefault) for (int i = 0; i < x.Frames.Length; i++) WriteFrame(w, x.Frames[i]);
+            WriteGaps(w, x.Missing);
+        }
+
+        private static JobWindow ReadWindow(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string id = ReadText(s, r);
+            ObservationTime from = ReadTime(s, r);
+            ObservationTime to = ReadTime(s, r);
+            bool clamped = ReadFlag(r);
+            ImmutableArray<JobFrame> frames = ReadFrames(s, r);
+            return new JobWindow(id, from, to, clamped, frames, ReadGaps(s, r));
+        }
+
+        private static void WriteFrame(BinaryWriter w, JobFrame f)
+        {
+            WriteFlag(w, f != null);
+            if (f == null) return;
+            WriteReference(w, f.Item);
+            WriteOccurrence(w, f.Occurrence);
+        }
+
+        private static ImmutableArray<JobFrame> ReadFrames(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<JobFrame>);
+            JobFrame[] values = new JobFrame[count];
+            for (int i = 0; i < count; i++) values[i] = ReadFrame(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static JobFrame ReadFrame(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            EvidenceReference item = ReadReference(s, r);
+            return new JobFrame(item, ReadOccurrence(s, r));
+        }
+
+        private static void WriteSpecification(BinaryWriter w, VideoSpecification v)
+        {
+            WriteFlag(w, v != null);
+            if (v == null) return;
+            w.Write(v.Width);
+            w.Write(v.Height);
+            w.Write(v.FramesPerSecond);
+            w.Write(v.TargetBitsPerSecond);
+            w.Write(v.MaxVideoBytes);
+            w.Write(v.QueueFrames);
+            w.Write(v.QueueBytes);
+            w.Write(v.MaxVideoJobs);
+        }
+
+        private static VideoSpecification ReadSpecification(BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int width = r.ReadInt32();
+            int height = r.ReadInt32();
+            int fps = r.ReadInt32();
+            int bits = r.ReadInt32();
+            long maxBytes = r.ReadInt64();
+            int queueFrames = r.ReadInt32();
+            long queueBytes = r.ReadInt64();
+            return new VideoSpecification(width, height, fps, bits, maxBytes, queueFrames, queueBytes, r.ReadInt32());
+        }
+
+        private static void WriteAttempt(BinaryWriter w, AttemptFact a)
+        {
+            WriteFlag(w, a != null);
+            if (a == null) return;
+            w.Write(a.Number);
+            WriteText(w, a.AttemptId);
+            w.Write(a.ProcessId);
+            WriteMoment(w, a.ProcessStart);
+            WriteTime(w, a.Opened);
+            w.Write((int)a.State);
+            WriteTime(w, a.FoundAt);
+        }
+
+        private static AttemptFact ReadAttempt(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int number = r.ReadInt32();
+            string id = ReadText(s, r);
+            int pid = r.ReadInt32();
+            DateTimeOffset start = ReadMoment(r);
+            ObservationTime opened = ReadTime(s, r);
+            AttemptState state = (AttemptState)ReadEnum(r, (int)AttemptState.FoundUnclosed);
+            return new AttemptFact(number, id, pid, start, opened, state, ReadTime(s, r));
+        }
+
+        private static void WriteHandoff(BinaryWriter w, Handoff h)
+        {
+            WriteFlag(w, h != null);
+            if (h == null) return;
+            WriteText(w, h.TerminalIdentity);
+            w.Write(h.FrozenJobCount);
+            WriteArrayFlag(w, h.Work.IsDefault, h.Work.IsDefault ? 0 : h.Work.Length);
+            if (!h.Work.IsDefault) for (int i = 0; i < h.Work.Length; i++) WriteOwed(w, h.Work[i]);
+            w.Write(h.Revision);
+            w.Write(h.BoundEpoch);
+        }
+
+        private static Handoff ReadHandoff(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string terminal = ReadText(s, r);
+            int frozen = r.ReadInt32();
+            ImmutableArray<OwedWork> work = ReadOwedWorks(s, r);
+            long revision = r.ReadInt64();
+            return new Handoff(terminal, frozen, work, revision, r.ReadInt64());
+        }
+
+        private static void WriteOwed(BinaryWriter w, OwedWork o)
+        {
+            WriteFlag(w, o != null);
+            if (o == null) return;
+            w.Write((int)o.Kind);
+            WriteJobRef(w, o.Job);
+            WriteReferences(w, o.Pins);
+        }
+
+        private static ImmutableArray<OwedWork> ReadOwedWorks(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<OwedWork>);
+            OwedWork[] values = new OwedWork[count];
+            for (int i = 0; i < count; i++) values[i] = ReadOwed(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static OwedWork ReadOwed(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            OwedWorkKind kind = (OwedWorkKind)ReadEnum(r, (int)OwedWorkKind.Cleanup);
+            JobRef job = ReadJobRef(s, r);
+            return new OwedWork(kind, job, ReadReferences(s, r));
+        }
+
+        private static void WriteReferences(BinaryWriter w, ImmutableArray<EvidenceReference> values)
+        {
+            WriteArrayFlag(w, values.IsDefault, values.IsDefault ? 0 : values.Length);
+            if (!values.IsDefault) for (int i = 0; i < values.Length; i++) WriteReference(w, values[i]);
+        }
+
+        private static ImmutableArray<EvidenceReference> ReadReferences(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<EvidenceReference>);
+            EvidenceReference[] values = new EvidenceReference[count];
+            for (int i = 0; i < count; i++) values[i] = ReadReference(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static void WriteSeal(BinaryWriter w, SourceManifest m)
+        {
+            WriteFlag(w, m != null);
+            if (m == null) return;
+            WriteText(w, m.ExecutionId);
+            WriteText(w, m.ManifestDigest);
+            WriteManifestBody(w, m);
+        }
+
+        private static SourceManifest ReadSeal(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string executionId = ReadText(s, r);
+            string digest = ReadText(s, r);
+            long revision = r.ReadInt64();
+            ImmutableArray<ManifestEntry> entries = ReadEntries(s, r);
+            ImmutableArray<SealedJob> jobs = ReadSealedJobs(s, r);
+            ImmutableArray<TriggerFact> triggers = ReadTriggers(s, r);
+            FrozenPolicyResolution policy = ReadPolicy(s, r);
+            SampleSeriesReference series = ReadSeries(s, r);
+            Completeness completeness = (Completeness)ReadEnum(r, (int)Completeness.Unknown);
+            ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
+            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r));
+        }
+
+        // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
+        //   encoding without its ManifestDigest (the execution id, then every other field in section order, the seal's
+        //   own inventory and history revisions among them), so it covers all of it. It is computed once, over final
+        //   fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version
+        //   never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
+        //   compares the digest through OpenSource and never re-encodes the manifest.
+        internal static string ManifestDigestOf(SourceManifest m)
+        {
+            byte[] body;
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            {
+                writer.Write(Version);
+                WriteText(writer, m.ExecutionId);
+                WriteManifestBody(writer, m);
+                writer.Flush();
+                body = stream.ToArray();
+            }
+            return Sha256Hex(body);
+        }
+
+        // [Constraint] the sealed manifest from a rule proposal: InventoryRevision becomes the seal's commit revision,
+        //   then ManifestDigest is ManifestDigestOf over that final value, so the digest covers the seal's own
+        //   revisions.
+        internal static SourceManifest Finalized(SourceManifest p, long revision)
+        {
+            var draft = new SourceManifest(p.ExecutionId, null, revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+            return new SourceManifest(p.ExecutionId, ManifestDigestOf(draft), revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+        }
+
+        private static void WriteManifestBody(BinaryWriter w, SourceManifest m)
+        {
+            w.Write(m.InventoryRevision);
+            WriteArrayFlag(w, m.Entries.IsDefault, m.Entries.IsDefault ? 0 : m.Entries.Length);
+            if (!m.Entries.IsDefault) for (int i = 0; i < m.Entries.Length; i++) WriteEntry(w, m.Entries[i]);
+            WriteArrayFlag(w, m.Jobs.IsDefault, m.Jobs.IsDefault ? 0 : m.Jobs.Length);
+            if (!m.Jobs.IsDefault) for (int i = 0; i < m.Jobs.Length; i++) WriteSealedJob(w, m.Jobs[i]);
+            WriteArrayFlag(w, m.Triggers.IsDefault, m.Triggers.IsDefault ? 0 : m.Triggers.Length);
+            if (!m.Triggers.IsDefault) for (int i = 0; i < m.Triggers.Length; i++) WriteTrigger(w, m.Triggers[i]);
+            WritePolicy(w, m.Policy);
+            WriteSeries(w, m.Series);
+            w.Write((int)m.Completeness);
+            WriteGaps(w, m.Gaps);
+            WriteExecution(w, m.Execution);
+        }
+
+        private static void WriteSeries(BinaryWriter w, SampleSeriesReference x)
+        {
+            WriteFlag(w, x != null);
+            if (x == null) return;
+            w.Write(x.Count);
+            WriteText(w, x.Sha256);
+            w.Write(x.Revision);
+        }
+
+        private static SampleSeriesReference ReadSeries(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            long count = r.ReadInt64();
+            string sha = ReadText(s, r);
+            return new SampleSeriesReference(count, sha, r.ReadInt64());
+        }
+
+        private static void WriteEntry(BinaryWriter w, ManifestEntry e)
+        {
+            WriteFlag(w, e != null);
+            if (e == null) return;
+            WriteReference(w, e.Item);
+            WriteProducer(w, e.Producer);
+            WriteOccurrence(w, e.Occurrence);
+            WriteArrayFlag(w, e.Uses.IsDefault, e.Uses.IsDefault ? 0 : e.Uses.Length);
+            if (!e.Uses.IsDefault) for (int i = 0; i < e.Uses.Length; i++) WriteUse(w, e.Uses[i]);
+            w.Write((int)e.Payload);
+            WriteFlag(w, e.ReviewCopy);
+        }
+
+        private static ImmutableArray<ManifestEntry> ReadEntries(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<ManifestEntry>);
+            ManifestEntry[] values = new ManifestEntry[count];
+            for (int i = 0; i < count; i++) values[i] = ReadEntry(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static ManifestEntry ReadEntry(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            EvidenceReference item = ReadReference(s, r);
+            ProducerRef producer = ReadProducer(s, r);
+            SourceOccurrence occurrence = ReadOccurrence(s, r);
+            ImmutableArray<ItemUse> uses = ReadUses(s, r);
+            SealedPayload payload = (SealedPayload)ReadEnum(r, (int)SealedPayload.Unavailable);
+            return new ManifestEntry(item, producer, occurrence, uses, payload, ReadFlag(r));
+        }
+
+        private static void WriteSealedJob(BinaryWriter w, SealedJob j)
+        {
+            WriteFlag(w, j != null);
+            if (j == null) return;
+            WriteJobRef(w, j.Job);
+            WriteProducer(w, j.Producer);
+            w.Write((int)j.TriggerClass);
+            w.Write((int)j.Disposition);
+            WriteReference(w, j.VerifiedOutput);
+            WriteFailure(w, j.Failure);
+            WriteWindows(w, j.Windows);
+        }
+
+        private static ImmutableArray<SealedJob> ReadSealedJobs(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<SealedJob>);
+            SealedJob[] values = new SealedJob[count];
+            for (int i = 0; i < count; i++) values[i] = ReadSealedJob(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static SealedJob ReadSealedJob(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            JobRef job = ReadJobRef(s, r);
+            ProducerRef producer = ReadProducer(s, r);
+            TriggerClass triggerClass = (TriggerClass)ReadEnum(r, (int)TriggerClass.EvidenceDegradation);
+            JobDisposition disposition = (JobDisposition)ReadEnum(r, (int)JobDisposition.Irrecoverable);
+            EvidenceReference output = ReadReference(s, r);
+            JobFailure failure = ReadFailure(s, r);
+            return new SealedJob(job, producer, triggerClass, disposition, output, failure, ReadWindows(s, r));
+        }
+
+        private static void WriteTrigger(BinaryWriter w, TriggerFact t)
+        {
+            WriteFlag(w, t != null);
+            if (t == null) return;
+            WriteText(w, t.TriggerId);
+            w.Write((int)t.TriggerClass);
+            WriteFlag(w, t.Source != null);
+            if (t.Source != null)
+            {
+                w.Write((int)t.Source.Kind);
+                WriteText(w, t.Source.SourceId);
+            }
+            WriteCommand(w, t.Command);
+            WriteTime(w, t.Observed);
+            WriteFlag(w, t.Continuation.HasValue);
+            if (t.Continuation.HasValue) w.Write((int)t.Continuation.Value);
+            WriteFlag(w, t.Terminal);
+            WriteFlag(w, t.Requirement.HasValue);
+            if (t.Requirement.HasValue) w.Write((int)t.Requirement.Value);
+            WriteJobRefs(w, t.Jobs);
+            WriteText(w, t.FootageGapId);
+            WriteText(w, t.CoverageGapId);
+        }
+
+        private static ImmutableArray<TriggerFact> ReadTriggers(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<TriggerFact>);
+            TriggerFact[] values = new TriggerFact[count];
+            for (int i = 0; i < count; i++) values[i] = ReadTrigger(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static TriggerFact ReadTrigger(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string id = ReadText(s, r);
+            TriggerClass triggerClass = (TriggerClass)ReadEnum(r, (int)TriggerClass.EvidenceDegradation);
+            TriggerSource source = ReadTriggerSource(s, r);
+            CommandReference command = ReadCommand(s, r);
+            ObservationTime observed = ReadTime(s, r);
+            ContinuationKind? continuation = null;
+            if (ReadFlag(r)) continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
+            bool terminal = ReadFlag(r);
+            EvidenceRequirement? requirement = null;
+            if (ReadFlag(r)) requirement = (EvidenceRequirement)ReadEnum(r, (int)EvidenceRequirement.Optional);
+            ImmutableArray<JobRef> jobs = ReadJobRefs(s, r);
+            string footage = ReadText(s, r);
+            return new TriggerFact(id, triggerClass, source, command, observed, continuation, terminal, requirement, jobs, footage, ReadText(s, r));
+        }
+
+        private static TriggerSource ReadTriggerSource(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            TriggerSourceKind kind = (TriggerSourceKind)ReadEnum(r, (int)TriggerSourceKind.VideoJob);
+            return new TriggerSource(kind, ReadText(s, r));
+        }
+
+        private static void WritePolicy(BinaryWriter w, FrozenPolicyResolution p)
+        {
+            WriteFlag(w, p != null);
+            if (p == null) return;
+            w.Write((int)p.Kind);
+            WriteText(w, p.Digest);
+            w.Write((int)p.InvalidReason);
+            WriteTerms(w, p.Terms);
+        }
+
+        private static FrozenPolicyResolution ReadPolicy(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            FrozenPolicyKind kind = (FrozenPolicyKind)ReadEnum(r, (int)FrozenPolicyKind.Unavailable);
+            string digest = ReadText(s, r);
+            InvalidSettingsReason reason = (InvalidSettingsReason)ReadEnum(r, (int)InvalidSettingsReason.OldFormat);
+            return new FrozenPolicyResolution(kind, digest, ReadTerms(s, r), reason);
+        }
+
+        private static void WriteTerms(BinaryWriter w, PolicyTerms t)
+        {
+            WriteFlag(w, t != null);
+            if (t == null) return;
+            WriteText(w, t.SchemaVersion);
+            WriteArrayFlag(w, t.Obligations.IsDefault, t.Obligations.IsDefault ? 0 : t.Obligations.Length);
+            if (!t.Obligations.IsDefault) for (int i = 0; i < t.Obligations.Length; i++) WriteObligation(w, t.Obligations[i]);
+            WriteCapture(w, t.Capture);
+            WriteSpecification(w, t.Video);
+            WriteAdmissionTerms(w, t.Admission);
+        }
+
+        private static PolicyTerms ReadTerms(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string schema = ReadText(s, r);
+            ImmutableArray<EvidenceObligation> obligations = ReadObligations(s, r);
+            CaptureTerms capture = ReadCapture(r);
+            VideoSpecification video = ReadSpecification(r);
+            return new PolicyTerms(schema, obligations, capture, video, ReadAdmissionTerms(s, r));
+        }
+
+        private static void WriteObligation(BinaryWriter w, EvidenceObligation o)
+        {
+            WriteFlag(w, o != null);
+            if (o == null) return;
+            w.Write((int)o.Source);
+            w.Write((int)o.Requirement);
+            WriteClass(w, o.TriggerClass);
+        }
+
+        private static ImmutableArray<EvidenceObligation> ReadObligations(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<EvidenceObligation>);
+            EvidenceObligation[] values = new EvidenceObligation[count];
+            for (int i = 0; i < count; i++) values[i] = ReadObligation(r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static EvidenceObligation ReadObligation(BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            EvidenceSourceKind source = (EvidenceSourceKind)ReadEnum(r, (int)EvidenceSourceKind.FailureVideo);
+            EvidenceRequirement requirement = (EvidenceRequirement)ReadEnum(r, (int)EvidenceRequirement.Optional);
+            return new EvidenceObligation(source, requirement, ReadClass(r));
+        }
+
+        private static void WriteCapture(BinaryWriter w, CaptureTerms c)
+        {
+            WriteFlag(w, c != null);
+            if (c == null) return;
+            w.Write(c.FrameCadence.Ticks);
+            w.Write(c.FrameWidth);
+            w.Write(c.FrameHeight);
+            w.Write(c.JpegQuality);
+            w.Write(c.MaxJpegBytes);
+            w.Write(c.LeadIn.Ticks);
+            w.Write(c.ActiveProtectionMaximum.Ticks);
+            w.Write(c.MaxFramesPerWindow);
+            w.Write(c.MaxWindows);
+            w.Write(c.MaxExecutionFrames);
+            w.Write(c.EvidenceByteBound);
+            w.Write(c.RequiredReserveBytes);
+            w.Write(c.SampleCadence.Ticks);
+            w.Write(c.MaxOwedRecords);
+        }
+
+        private static CaptureTerms ReadCapture(BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            TimeSpan cadence = new TimeSpan(r.ReadInt64());
+            int width = r.ReadInt32();
+            int height = r.ReadInt32();
+            int quality = r.ReadInt32();
+            long maxJpeg = r.ReadInt64();
+            TimeSpan leadIn = new TimeSpan(r.ReadInt64());
+            TimeSpan protection = new TimeSpan(r.ReadInt64());
+            int perWindow = r.ReadInt32();
+            int windows = r.ReadInt32();
+            int frames = r.ReadInt32();
+            long byteBound = r.ReadInt64();
+            long reserve = r.ReadInt64();
+            TimeSpan sampleCadence = new TimeSpan(r.ReadInt64());
+            return new CaptureTerms(cadence, width, height, quality, maxJpeg, leadIn, protection, perWindow, windows, frames, byteBound, reserve, sampleCadence, r.ReadInt32());
+        }
+
+        private static void WriteAdmissionTerms(BinaryWriter w, AdmissionTerms a)
+        {
+            WriteFlag(w, a != null);
+            if (a == null) return;
+            w.Write(a.StartBelowCpuPercent);
+            w.Write(a.PauseAtCpuPercent);
+            WriteText(w, a.ExclusionScope);
+            w.Write(a.WorkerIdleBound.Ticks);
+        }
+
+        private static AdmissionTerms ReadAdmissionTerms(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int start = r.ReadInt32();
+            int pause = r.ReadInt32();
+            string scope = ReadText(s, r);
+            return new AdmissionTerms(start, pause, scope, new TimeSpan(r.ReadInt64()));
+        }
+
+        private static void WriteExecution(BinaryWriter w, SealedExecution e)
+        {
+            WriteFlag(w, e != null);
+            if (e == null) return;
+            w.Write(e.HistoryRevision);
+            WriteFlag(w, e.ExternalReferences != null);
+            if (e.ExternalReferences != null)
+            {
+                WriteText(w, e.ExternalReferences.Run);
+                WriteText(w, e.ExternalReferences.Test);
+                WriteText(w, e.ExternalReferences.Attempt);
+            }
+            WriteTerminal(w, e.Terminal);
+            WriteArrayFlag(w, e.Commands.IsDefault, e.Commands.IsDefault ? 0 : e.Commands.Length);
+            if (!e.Commands.IsDefault) for (int i = 0; i < e.Commands.Length; i++) WriteCommandFact(w, e.Commands[i]);
+            WriteArrayFlag(w, e.Events.IsDefault, e.Events.IsDefault ? 0 : e.Events.Length);
+            if (!e.Events.IsDefault) for (int i = 0; i < e.Events.Length; i++) WriteLifecycle(w, e.Events[i]);
+        }
+
+        private static SealedExecution ReadExecution(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            long revision = r.ReadInt64();
+            ExternalReferences references = ReadExternal(s, r);
+            TerminalSnapshot terminal = ReadTerminal(s, r);
+            ImmutableArray<CommandFact> commands = ReadCommandFacts(s, r);
+            return new SealedExecution(revision, references, terminal, commands, ReadLifecycles(s, r));
+        }
+
+        private static ExternalReferences ReadExternal(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string run = ReadText(s, r);
+            string test = ReadText(s, r);
+            return new ExternalReferences(run, test, ReadText(s, r));
+        }
+
+        private static void WriteTerminal(BinaryWriter w, TerminalSnapshot t)
+        {
+            WriteFlag(w, t != null);
+            if (t == null) return;
+            WriteText(w, t.Identity);
+            w.Write((int)t.Outcome);
+            w.Write(t.AdmittedThroughSequence);
+            w.Write(t.Revision);
+            WriteTime(w, t.Observed);
+            WriteFlag(w, t.Basis != null);
+            if (t.Basis == null) return;
+            w.Write((int)t.Basis.Kind);
+            WriteText(w, t.Basis.FactId);
+        }
+
+        private static TerminalSnapshot ReadTerminal(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string identity = ReadText(s, r);
+            TerminalOutcome outcome = (TerminalOutcome)ReadEnum(r, (int)TerminalOutcome.Interrupted);
+            long through = r.ReadInt64();
+            long revision = r.ReadInt64();
+            ObservationTime observed = ReadTime(s, r);
+            return new TerminalSnapshot(identity, outcome, through, revision, observed, ReadBasis(s, r));
+        }
+
+        private static TerminalBasis ReadBasis(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            BasisKind kind = (BasisKind)ReadEnum(r, (int)BasisKind.Lifecycle);
+            return new TerminalBasis(kind, ReadText(s, r));
+        }
+
+        private static void WriteCommandFact(BinaryWriter w, CommandFact f)
+        {
+            WriteFlag(w, f != null);
+            if (f == null) return;
+            WriteCommandAdmission(w, f.Admission);
+            w.Write((int)f.Stage);
+            WriteIssuance(w, f.Issuance);
+            WriteResult(w, f.Result);
+            w.Write((int)f.Uncertainty);
+            w.Write((int)f.Continuation);
+            w.Write(f.SoftFailureCount);
+            w.Write(f.Revision);
+        }
+
+        private static ImmutableArray<CommandFact> ReadCommandFacts(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<CommandFact>);
+            CommandFact[] values = new CommandFact[count];
+            for (int i = 0; i < count; i++) values[i] = ReadCommandFact(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static CommandFact ReadCommandFact(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            CommandAdmission admission = ReadCommandAdmission(s, r);
+            CommandStage stage = (CommandStage)ReadEnum(r, (int)CommandStage.Uncertain);
+            EffectIssuance issuance = ReadIssuance(s, r);
+            ObjectiveResult result = ReadResult(s, r);
+            UncertaintyKind uncertainty = (UncertaintyKind)ReadEnum(r, (int)UncertaintyKind.ProviderLost);
+            ContinuationKind continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
+            int soft = r.ReadInt32();
+            return new CommandFact(admission, stage, issuance, result, uncertainty, continuation, soft, r.ReadInt64());
+        }
+
+        private static void WriteCommandAdmission(BinaryWriter w, CommandAdmission a)
+        {
+            WriteFlag(w, a != null);
+            if (a == null) return;
+            WriteCommand(w, a.Reference);
+            WriteMeaning(w, a.Meaning);
+            w.Write((int)a.Classification);
+            WriteTime(w, a.Started);
+            w.Write(a.Revision);
+        }
+
+        private static CommandAdmission ReadCommandAdmission(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            CommandReference reference = ReadCommand(s, r);
+            ProtectedCommandMeaning meaning = ReadMeaning(s, r);
+            EffectiveClassification classification = (EffectiveClassification)ReadEnum(r, (int)EffectiveClassification.Neutral);
+            ObservationTime started = ReadTime(s, r);
+            return new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
+        }
+
+        private static void WriteIssuance(BinaryWriter w, EffectIssuance e)
+        {
+            WriteFlag(w, e != null);
+            if (e == null) return;
+            WriteText(w, e.AttemptId);
+            w.Write((int)e.Reason);
+            WriteText(w, e.Justification);
+            w.Write(e.IssuedRevision);
+        }
+
+        private static EffectIssuance ReadIssuance(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string attempt = ReadText(s, r);
+            EffectReason reason = (EffectReason)ReadEnum(r, (int)EffectReason.ProvenIdempotent);
+            string justification = ReadText(s, r);
+            return new EffectIssuance(attempt, reason, justification, r.ReadInt64());
+        }
+
+        private static void WriteMeaning(BinaryWriter w, ProtectedCommandMeaning m)
+        {
+            WriteFlag(w, m != null);
+            if (m == null) return;
+            WriteText(w, m.AuthoredId);
+            w.Write(m.Row);
+            w.Write((int)m.Intent);
+            WriteText(w, m.OriginalCommand);
+            WriteText(w, m.OriginalTarget);
+            WriteText(w, m.Group);
+            WriteText(w, m.SessionId);
+            WriteText(w, m.ProtectedInputDigest);
+            w.Write((int)m.WaitIntent);
+            WriteText(w, m.Page);
+            WriteArrayFlag(w, m.OriginalFields.IsDefault, m.OriginalFields.IsDefault ? 0 : m.OriginalFields.Length);
+            if (!m.OriginalFields.IsDefault) for (int i = 0; i < m.OriginalFields.Length; i++) WriteText(w, m.OriginalFields[i]);
+            WriteText(w, m.CollectionRowKey);
+            w.Write(m.EffectiveTimeout.Ticks);
+            WriteText(w, m.TimeoutSource);
+        }
+
+        private static ProtectedCommandMeaning ReadMeaning(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string authored = ReadText(s, r);
+            int row = r.ReadInt32();
+            CommandIntent intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.WaitCondition);
+            string command = ReadText(s, r);
+            string target = ReadText(s, r);
+            string group = ReadText(s, r);
+            string session = ReadText(s, r);
+            string digest = ReadText(s, r);
+            WaitIntent wait = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
+            string page = ReadText(s, r);
+            ImmutableArray<string> fields = ReadTexts(s, r);
+            string rowKey = ReadText(s, r);
+            TimeSpan timeout = new TimeSpan(r.ReadInt64());
+            return new ProtectedCommandMeaning(authored, row, intent, command, target, group, session, digest, wait, page, fields, rowKey, timeout, ReadText(s, r));
+        }
+
+        private static ImmutableArray<string> ReadTexts(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<string>);
+            string[] values = new string[count];
+            for (int i = 0; i < count; i++) values[i] = ReadText(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static void WriteResult(BinaryWriter w, ObjectiveResult o)
+        {
+            WriteFlag(w, o != null);
+            if (o == null) return;
+            w.Write((int)o.Kind);
+            WriteFlag(w, o.EffectObserved);
+            WriteFlag(w, o.CompletionObserved);
+            WriteText(w, o.ProviderCode);
+            WriteArrayFlag(w, o.Details.IsDefault, o.Details.IsDefault ? 0 : o.Details.Length);
+            if (!o.Details.IsDefault) for (int i = 0; i < o.Details.Length; i++) WriteDetail(w, o.Details[i]);
+            WriteArrayFlag(w, o.Diagnostics.IsDefault, o.Diagnostics.IsDefault ? 0 : o.Diagnostics.Length);
+            if (!o.Diagnostics.IsDefault) for (int i = 0; i < o.Diagnostics.Length; i++) WriteDiagnostic(w, o.Diagnostics[i]);
+            w.Write((int)o.DiagnosticsCollection);
+            WriteArrayFlag(w, o.Polls.IsDefault, o.Polls.IsDefault ? 0 : o.Polls.Length);
+            if (!o.Polls.IsDefault) for (int i = 0; i < o.Polls.Length; i++) WritePoll(w, o.Polls[i]);
+            WriteSession(w, o.Session);
+            WriteTime(w, o.EffectStarted);
+            w.Write(o.Elapsed.Ticks);
+            WriteTime(w, o.Observed);
+        }
+
+        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            ObjectiveResultKind kind = (ObjectiveResultKind)ReadEnum(r, (int)ObjectiveResultKind.Unobservable);
+            bool effect = ReadFlag(r);
+            bool completion = ReadFlag(r);
+            string code = ReadText(s, r);
+            ImmutableArray<CommandDetail> details = ReadDetails(s, r);
+            ImmutableArray<ResultDiagnostic> diagnostics = ReadDiagnostics(s, r);
+            DiagnosticsCollection collection = (DiagnosticsCollection)ReadEnum(r, (int)DiagnosticsCollection.NotCollected);
+            ImmutableArray<ResultPoll> polls = ReadPolls(s, r);
+            ObservedSession session = ReadSession(s, r);
+            ObservationTime started = ReadTime(s, r);
+            TimeSpan elapsed = new TimeSpan(r.ReadInt64());
+            return new ObjectiveResult(kind, effect, completion, code, details, diagnostics, collection, polls, session, started, elapsed, ReadTime(s, r));
+        }
+
+        private static void WriteDetail(BinaryWriter w, CommandDetail d)
+        {
+            WriteFlag(w, d != null);
+            if (d == null) return;
+            WriteText(w, d.Identity);
+            WriteText(w, d.ParentIdentity);
+            WriteText(w, d.Stage);
+            w.Write((int)d.Observation);
+            WriteTime(w, d.Observed);
+            WriteArrayFlag(w, d.Cells.IsDefault, d.Cells.IsDefault ? 0 : d.Cells.Length);
+            if (!d.Cells.IsDefault) for (int i = 0; i < d.Cells.Length; i++) WriteCell(w, d.Cells[i]);
+        }
+
+        private static ImmutableArray<CommandDetail> ReadDetails(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<CommandDetail>);
+            CommandDetail[] values = new CommandDetail[count];
+            for (int i = 0; i < count; i++) values[i] = ReadDetail(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static CommandDetail ReadDetail(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string identity = ReadText(s, r);
+            string parent = ReadText(s, r);
+            string stage = ReadText(s, r);
+            Disposition observation = (Disposition)ReadEnum(r, (int)Disposition.Unavailable);
+            ObservationTime observed = ReadTime(s, r);
+            return new CommandDetail(identity, parent, stage, observation, observed, ReadCells(s, r));
+        }
+
+        private static void WriteCell(BinaryWriter w, ComparisonCell c)
+        {
+            WriteFlag(w, c != null);
+            if (c == null) return;
+            w.Write(c.Row);
+            WriteText(w, c.Column);
+            WriteText(w, c.ProtectedExpected);
+            w.Write((int)c.Observation);
+            WriteText(w, c.ProtectedObserved);
+            WriteText(w, c.Matcher);
+            WriteFlag(w, c.Matched);
+        }
+
+        private static ImmutableArray<ComparisonCell> ReadCells(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<ComparisonCell>);
+            ComparisonCell[] values = new ComparisonCell[count];
+            for (int i = 0; i < count; i++) values[i] = ReadCell(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static ComparisonCell ReadCell(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int row = r.ReadInt32();
+            string column = ReadText(s, r);
+            string expected = ReadText(s, r);
+            Disposition observation = (Disposition)ReadEnum(r, (int)Disposition.Unavailable);
+            string observed = ReadText(s, r);
+            string matcher = ReadText(s, r);
+            return new ComparisonCell(row, column, expected, observation, observed, matcher, ReadFlag(r));
+        }
+
+        private static void WriteDiagnostic(BinaryWriter w, ResultDiagnostic d)
+        {
+            WriteFlag(w, d != null);
+            if (d == null) return;
+            WriteText(w, d.Kind);
+            WriteText(w, d.Message);
+            w.Write(d.OmittedBytes);
+            WriteTime(w, d.Observed);
+        }
+
+        private static ImmutableArray<ResultDiagnostic> ReadDiagnostics(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<ResultDiagnostic>);
+            ResultDiagnostic[] values = new ResultDiagnostic[count];
+            for (int i = 0; i < count; i++) values[i] = ReadDiagnostic(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static ResultDiagnostic ReadDiagnostic(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string kind = ReadText(s, r);
+            string message = ReadText(s, r);
+            int omitted = r.ReadInt32();
+            return new ResultDiagnostic(kind, message, omitted, ReadTime(s, r));
+        }
+
+        private static void WritePoll(BinaryWriter w, ResultPoll p)
+        {
+            WriteFlag(w, p != null);
+            if (p == null) return;
+            w.Write(p.Index);
+            WriteFlag(w, p.Satisfied);
+            WriteTime(w, p.Observed);
+        }
+
+        private static ImmutableArray<ResultPoll> ReadPolls(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<ResultPoll>);
+            ResultPoll[] values = new ResultPoll[count];
+            for (int i = 0; i < count; i++) values[i] = ReadPoll(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static ResultPoll ReadPoll(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int index = r.ReadInt32();
+            bool satisfied = ReadFlag(r);
+            return new ResultPoll(index, satisfied, ReadTime(s, r));
+        }
+
+        private static void WriteSession(BinaryWriter w, ObservedSession o)
+        {
+            WriteFlag(w, o != null);
+            if (o == null) return;
+            WriteText(w, o.SessionId);
+            w.Write(o.Occurrence);
+        }
+
+        private static ObservedSession ReadSession(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string id = ReadText(s, r);
+            return new ObservedSession(id, r.ReadInt32());
+        }
+
+        private static void WriteLifecycle(BinaryWriter w, LifecycleFact f)
+        {
+            WriteFlag(w, f != null);
+            if (f == null) return;
+            WriteText(w, f.Identity);
+            w.Write((int)f.Kind);
+            w.Write((int)f.Boundary);
+            w.Write((int)f.Observation);
+            w.Write((int)f.Effect);
+            w.Write((int)f.Delivery);
+            WriteText(w, f.ParticipantId);
+            WriteFlag(w, f.Participant != null);
+            if (f.Participant != null)
+            {
+                w.Write(f.Participant.Pid);
+                WriteMoment(w, f.Participant.StartTime);
+                WriteText(w, f.Participant.Role);
+            }
+            WriteCommand(w, f.Command);
+            WriteTime(w, f.Observed);
+            WriteTime(w, f.Source);
+            WriteTime(w, f.OwnClosureBegan);
+            w.Write((int)f.ClosureScope);
+            WriteSession(w, f.ClosureTarget);
+            WriteFlag(w, f.AuthorityEnd != null);
+            if (f.AuthorityEnd != null)
+            {
+                w.Write(f.AuthorityEnd.OriginalEpoch);
+                w.Write(f.AuthorityEnd.SupersedingEpoch);
+            }
+            w.Write(f.Revision);
+        }
+
+        private static ImmutableArray<LifecycleFact> ReadLifecycles(MemoryStream s, BinaryReader r)
+        {
+            int count = ReadArrayCount(s, r);
+            if (count < 0) return default(ImmutableArray<LifecycleFact>);
+            LifecycleFact[] values = new LifecycleFact[count];
+            for (int i = 0; i < count; i++) values[i] = ReadLifecycle(s, r);
+            return ImmutableArray.Create(values);
+        }
+
+        private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            string identity = ReadText(s, r);
+            LifecycleFactKind kind = (LifecycleFactKind)ReadEnum(r, (int)LifecycleFactKind.Participant);
+            BoundaryKind boundary = (BoundaryKind)ReadEnum(r, (int)BoundaryKind.Encoder);
+            BoundaryObservationKind observation = (BoundaryObservationKind)ReadEnum(r, (int)BoundaryObservationKind.LiveAuthorityEnded);
+            ObservedEffect effect = (ObservedEffect)ReadEnum(r, (int)ObservedEffect.Unknown);
+            TerminalDeliveryStanding delivery = (TerminalDeliveryStanding)ReadEnum(r, (int)TerminalDeliveryStanding.Undeliverable);
+            string participantId = ReadText(s, r);
+            ParticipantIdentity participant = ReadParticipant(s, r);
+            CommandReference command = ReadCommand(s, r);
+            ObservationTime observed = ReadTime(s, r);
+            ObservationTime source = ReadTime(s, r);
+            ObservationTime began = ReadTime(s, r);
+            OwnClosureScope scope = (OwnClosureScope)ReadEnum(r, (int)OwnClosureScope.Execution);
+            ObservedSession target = ReadSession(s, r);
+            LiveAuthorityEnd end = ReadAuthorityEnd(r);
+            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, began, scope, target, end, r.ReadInt64());
+        }
+
+        private static ParticipantIdentity ReadParticipant(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int pid = r.ReadInt32();
+            DateTimeOffset start = ReadMoment(r);
+            return new ParticipantIdentity(pid, start, ReadText(s, r));
+        }
+
+        private static LiveAuthorityEnd ReadAuthorityEnd(BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            long original = r.ReadInt64();
+            return new LiveAuthorityEnd(original, r.ReadInt64());
+        }
 
         private static void WriteProducer(BinaryWriter w, ProducerRef p)
         {

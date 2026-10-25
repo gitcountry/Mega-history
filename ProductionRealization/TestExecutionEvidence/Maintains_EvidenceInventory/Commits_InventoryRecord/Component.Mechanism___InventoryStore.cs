@@ -446,8 +446,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (root.Length == 2 && root[1] == ':') root += "\\";
             bool volume = root.Length >= 3 && root[1] == ':' && (root[2] == '\\' || root[2] == '/');
             bool share = root.StartsWith("\\\\", StringComparison.Ordinal);
-            if (!volume && !share || !Canonical(binding.ExecutionId)) return null;
-            string folder = Path.Combine(root, binding.ExecutionId, "inventory");
+            string execution = InventoryFormat.ExecutionKey(binding.ExecutionId);
+            if (!volume && !share || !Canonical(execution)) return null;
+            string folder = Path.Combine(root, execution, "inventory");
             return new Paths
             {
                 Root = root, Folder = folder, Log = Path.Combine(folder, "log"), Head = Path.Combine(folder, "head"),

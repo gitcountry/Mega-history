@@ -7,19 +7,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
 {
     public sealed class ObligationHistoryView
     {
-        public ObligationHistoryView(string executionId, TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events) { ExecutionId = executionId; Terminal = terminal; Commands = commands; Events = events; }
+        public ObligationHistoryView(string executionId, TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, LifecycleSettings settings)
+        { ExecutionId = executionId; Terminal = terminal; Commands = commands; Events = events; Settings = settings; }
         public string ExecutionId { get; }
         public TerminalSnapshot Terminal { get; }
         public ImmutableArray<CommandFact> Commands { get; }
         // [Constraint] the lifecycle facts (the Deadline and boundary facts among them), so they are derived as trigger
         //   sources like commands.
         public ImmutableArray<LifecycleFact> Events { get; }
+        // [Constraint] the frozen activation's lifecycle settings from the same settled snapshot as the facts above;
+        //   its SoftFailureMaximum decides ContinuationThreshold. Required: no default is ever supplied in its place.
+        public LifecycleSettings Settings { get; }
     }
 
     public sealed class ObligationView
     {
-        public ObligationView(string executionId, long revision, ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<EvidenceGap> gaps, ImmutableArray<JobSummary> jobs, Handoff handoff)
-        { ExecutionId = executionId; Revision = revision; Producers = producers; Items = items; Gaps = gaps; Jobs = jobs; Handoff = handoff; }
+        public ObligationView(string executionId, long revision, ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<EvidenceGap> gaps, ImmutableArray<JobSummary> jobs, Handoff handoff, SampleSeriesReference series)
+        { ExecutionId = executionId; Revision = revision; Producers = producers; Items = items; Gaps = gaps; Jobs = jobs; Handoff = handoff; Series = series; }
         public string ExecutionId { get; }
         public long Revision { get; }
         public ImmutableArray<ProducerSummary> Producers { get; }
@@ -27,6 +31,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public ImmutableArray<EvidenceGap> Gaps { get; }
         public ImmutableArray<JobSummary> Jobs { get; }
         public Handoff Handoff { get; }
+        // [Constraint] the accepted resource series; null while no sample is stored.
+        public SampleSeriesReference Series { get; }
     }
 
     // [Constraint] the store's own observation of one accepted payload, made for this decision. Present: read with its

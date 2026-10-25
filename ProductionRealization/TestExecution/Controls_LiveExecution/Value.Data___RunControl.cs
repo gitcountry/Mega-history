@@ -31,7 +31,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   this runner whose release was never confirmed to the runner.
     public sealed class RunnerPredecessor
     {
-        public RunnerPredecessor(PredecessorStanding standing, string invocationId, ExecutionBinding execution, string reportedTerminalIdentity, ProcessRef host) { Host = host; Standing = standing; InvocationId = invocationId; Execution = execution; ReportedTerminalIdentity = reportedTerminalIdentity; }
+        public RunnerPredecessor(PredecessorStanding standing, string invocationId, ExecutionBinding execution, string reportedTerminalIdentity, bool activationAcknowledged, ProcessRef host) { Host = host; Standing = standing; InvocationId = invocationId; Execution = execution; ReportedTerminalIdentity = reportedTerminalIdentity; ActivationAcknowledged = activationAcknowledged; }
         public PredecessorStanding Standing { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor; the NeverActivated settlement
         //   observes it.
@@ -43,6 +43,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExecutionBinding Execution { get; }
         // [Constraint] The terminal End reported to the runner, if it did; empty when the runtime vanished first.
         public string ReportedTerminalIdentity { get; }
+        // [Constraint] a past acknowledgement of this exact predecessor's activation, latched by the fixture's gate:
+        //   true only when the fixture received this predecessor's own successful Activated answer (including a
+        //   successful retry). False means unknown, never that it did not activate. Passed unchanged into the
+        //   predecessor's settlement read.
+        public bool ActivationAcknowledged { get; }
     }
 
     // [Constraint] Activated and Existing both mean startup is complete (activation durable, deadline armed, capture
@@ -64,13 +69,26 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public RefusalExplanation Refusal { get; }
     }
 
+    // [Constraint] The typed line FR's FitSharpVocabulary produced from one outward row; LE reads no outward spelling.
+    //   Command and OriginalFields are the authored command and fields exactly as written, kept verbatim for the record
+    //   (REQ-022) and never interpreted here. Intent and WaitIntent are FR's typed translation: WaitCondition carries
+    //   Neutral or Verification, every other intent NotAWait. OperationTimeout is a SetOperationTimeout line's
+    //   requested setting, normalized by FR from its milliseconds field (whole milliseconds, not negative), and null
+    //   for every other intent; it is that line's one consumed value, so that line carries an empty ProtectedValue and
+    //   no ExpectedValues, and its protected meaning digests the setting itself. For every other line ProtectedValue
+    //   and ExpectedValues are the values the operation consumes, in that order. A line that breaks any of these is
+    //   refused before admission and never resolved from Command; a well-formed setting outside the product range is
+    //   not malformed (Executes_AuthoredLines admits and fails it).
     public sealed class AuthoredLine
     {
-        public AuthoredLine(string authoredId, int row, string command, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey)
-        { AuthoredId = authoredId; Row = row; Command = command; Target = target; ProtectedValue = protectedValue; ExpectedValues = expectedValues; Group = group; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; }
+        public AuthoredLine(string authoredId, int row, string command, CommandIntent intent, WaitIntent waitIntent, TimeSpan? operationTimeout, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey)
+        { AuthoredId = authoredId; Row = row; Command = command; Intent = intent; WaitIntent = waitIntent; OperationTimeout = operationTimeout; Target = target; ProtectedValue = protectedValue; ExpectedValues = expectedValues; Group = group; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; }
         public string AuthoredId { get; }
         public int Row { get; }
         public string Command { get; }
+        public CommandIntent Intent { get; }
+        public WaitIntent WaitIntent { get; }
+        public TimeSpan? OperationTimeout { get; }
         public string Target { get; }
         public string ProtectedValue { get; }
         public ImmutableArray<string> ExpectedValues { get; }

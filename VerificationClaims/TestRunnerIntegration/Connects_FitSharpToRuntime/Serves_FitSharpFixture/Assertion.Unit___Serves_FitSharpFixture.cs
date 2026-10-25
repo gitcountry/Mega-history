@@ -15,6 +15,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
     //   (CloseFor) keeps the latch.
     //   Healthy progress (activation, release, the next invocation) is asserted with each refusal. A wrong body that
     //   drops or clears the bool, or carries an earlier execution's true, must fail these cases when the body lands.
+    // [Constraint] Owed vocabulary boundary cases (FitSharpVocabulary.Translate), against independently written outward
+    //   rows: each supported outward spelling yields its typed intent and wait intent, with Command and OriginalFields
+    //   kept exactly as written; a SetOperationTimeout row's milliseconds field yields OperationTimeout in whole
+    //   milliseconds and every other row yields null; 100 ms, 90 s and a representable value just outside either end
+    //   cross unchanged (the range is LE's to judge); an unsupported spelling, an unknown, missing, duplicate or
+    //   malformed field, a negative, fractional or unrepresentable number and any classification override are refused
+    //   before crossing; the typed fields survive into the Execute frame. A wrong body that guesses intent from a
+    //   near spelling, clamps a setting, drops a typed field or rewrites the original command must fail them.
     internal sealed class Serves_FitSharpFixtureUnitTest
     {
     }
