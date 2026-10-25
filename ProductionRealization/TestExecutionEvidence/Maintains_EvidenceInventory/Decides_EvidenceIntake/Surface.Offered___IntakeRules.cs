@@ -8,7 +8,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
 {
     // [Constraint] a producer is its whole ProducerRef (ExecutionId, ProducerId, Source, Generation); a ref naming
     //   another execution is Foreign, and a registered producer with any other field is a different producer.
-    //   Producers and gaps carry no per-execution count cap: no declared bound exists (a disclosed hold, E1 Q1.5).
+    //   Producers and gaps carry no per-execution count cap: no producer declares a total, so their growth is a held
+    //   resource claim, not a bound.
     public interface IIntakeRules
     {
         // [Constraint] an equal registered producer is NoChange (Existing); a retired one, including one retired
@@ -48,7 +49,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   Capture.EvidenceByteBound, or, for an Optional use, into the last Capture.RequiredReserveBytes of it
         //   (REQ-045 priority). VideoInput uses of one item are at most Capture.MaxWindows, one per WindowId (the same
         //   WindowId with other use content is Refused(Conflict)); AdmittedStill uses carry no numeric cap beyond their
-        //   distinct (command, class) identity (no still count is frozen, E1 Q1.3), which is not a proven memory bound
+        //   distinct (command, class) identity (the terms freeze no still count), which is not a proven memory bound
         //   (a held resource claim). The requirement always comes from the frozen obligation, never the request.
         // [Constraint] an equal retry is NoChange even after the producer retired; a new item or use after that is
         //   Refused(ProducerRetired), an unregistered producer Refused(Invalid). NoChange and Proposed carry the item.
@@ -57,7 +58,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   Refused(Conflict) when it is recorded with different content; Refused(ProducerRetired) after the producer
         //   is retired; an unregistered producer is Refused(Invalid).
         IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap);
-        // [Constraint] owed: the series bound is not yet declared (E1 Q1.4).
+        // [Constraint] owed: no declared bound yet fixes the series length.
         IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count);
     }
 }

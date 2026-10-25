@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    // [Constraint] Expectations come from the IIntakeRules and box Constraints (identity by occurrence, owner-frozen
-    //   requirement, fence by retirement, REQ-045 reserve priority) and E1 Q1.2/Q1.3 as accepted by the foreman. No
-    //   store, gate, clock or ambient service. Samples stays owed (E1 Q1.4) and has no case here.
+    // [Constraint] Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
+    //   requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
+    //   Constraints. No store, gate, clock or ambient service. Samples is owed there and has no case here.
     public sealed class Decides_EvidenceIntakeUnitTest
     {
         private readonly IIntakeRules rules = new IntakeRules();
@@ -31,8 +31,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         }
 
         private static ImmutableArray<ProducerSummary> One(ProducerSummary producer) { return ImmutableArray.Create(producer); }
-
-        // ---- registration
 
         [Fact]
         public void Register_ProposesTheProducerRegistered_WhenItIsNew()
@@ -83,8 +81,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         {
             AssertRefused(rules.Register(IntakeValues.View(ImmutableArray<ProducerSummary>.Empty, handoffBound: true), IntakeValues.Producer()), EvidenceRefusal.HandoffBound);
         }
-
-        // ---- retirement
 
         [Fact]
         public void Retire_ProposesRetirementWithOnlyTheUnrecordedGapsAndTheRequesterPurpose_WhenRegistered()
@@ -164,8 +160,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(RetirementDecisionKind.Proposed, repeated.Kind);
             Assert.Single(repeated.Proposal.NewGaps);
         }
-
-        // ---- candidate acceptance
 
         [Fact]
         public void Accept_ProposesANewItemWithTheFrozenRequirement_WhenTheOccurrenceIsNew()
@@ -371,8 +365,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(view, IntakeValues.Terms(maxWindows: 3), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-3")), IntakeValues.Qualified()).Kind);
             AssertRefused(rules.Accept(view, IntakeValues.Terms(maxWindows: 3), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-2", TriggerClass.ContinuedFailure)), IntakeValues.Qualified()), EvidenceRefusal.Conflict);
         }
-
-        // ---- gaps
 
         [Fact]
         public void Gap_ProposesANewGap_AnswersExistingWhenEqual_AndRefusesConflictWhenChanged()
