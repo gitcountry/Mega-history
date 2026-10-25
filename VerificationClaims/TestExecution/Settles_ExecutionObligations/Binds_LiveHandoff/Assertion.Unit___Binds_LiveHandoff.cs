@@ -33,6 +33,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
 
         private static SettlementRequest Settle(string expectedTerminal, bool acknowledged, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, acknowledged, host, ReleaseFacts.Cut()); }
 
+        // [Constraint] a revision with no activation holding exactly one other kind of fact: an event, the recording
+        //   closure or a command, each enough on its own to make the record inconsistent.
+        private static ExecutionSnapshot NoActivation(bool withEvent, bool withClosure, bool withCommand)
+        {
+            var commands = withCommand ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
+            var events = withEvent ? ImmutableArray.Create(ReleaseFacts.Cleanup(ObservedEffect.Unknown, 2)) : ImmutableArray<LifecycleFact>.Empty;
+            return new ExecutionSnapshot(null, 3, commands, events, null, withClosure ? ReleaseFacts.Closure() : null);
+        }
+
         private static bool SameCut(MonotonicCut cut) { return cut.EntryTimestamp == ReleaseFacts.Cut().EntryTimestamp && cut.Bound == ReleaseFacts.Cut().Bound; }
 
         private static bool Unpinned(ReadExecutionRequest read) { return read.ExpectedRevision == 0 && string.IsNullOrEmpty(read.ExpectedTerminalIdentity) && SameCut(read.Cut); }
@@ -306,6 +315,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 new { Name = "later read refused", Later = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read cancelled", Later = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = SettlementStatus.Cancelled, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read inconsistent", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read closure only", Later = ReleaseFacts.Found(NoActivation(false, true, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read command only", Later = ReleaseFacts.Found(NoActivation(false, false, true)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read event only", Later = ReleaseFacts.Found(NoActivation(true, false, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
             };
             using (var source = new CancellationTokenSource())
             {
@@ -352,6 +364,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 new { Name = "acknowledged and discharged", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
                 new { Name = "acknowledged, terminal pending", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
                 new { Name = "unknown, inconsistent record", Acknowledged = false, Read = inconsistent, Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "unknown, closure only", Acknowledged = false, Read = ReleaseFacts.Found(NoActivation(false, true, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "unknown, command only", Acknowledged = false, Read = ReleaseFacts.Found(NoActivation(false, false, true)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "unknown, event only", Acknowledged = false, Read = ReleaseFacts.Found(NoActivation(true, false, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
             };
             foreach (var row in rows)
             {
