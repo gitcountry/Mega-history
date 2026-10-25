@@ -129,6 +129,70 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             second.Close(after);
         }
 
+        // [Constraint] the Waiter side of exact-hold Close: after take A, close A, take B, a stale close of A leaves B
+        //   held, so a second instance stays Busy on Waiter until B closes.
+        [Fact]
+        public void Close_ReleasesOnlyTheExactWaiterHoldItIssued()
+        {
+            var first = new DispatchExclusion(_directory, TimeProvider.System);
+            var second = new DispatchExclusion(_directory, TimeProvider.System);
+            DispatchHold a = first.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+            first.Close(a);
+            DispatchHold b = first.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+            try
+            {
+                Assert.True(a.Status == DispatchHoldStatus.Held && b.Status == DispatchHoldStatus.Held);
+                first.Close(a);
+                Assert.Equal(DispatchHoldStatus.Busy, second.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None).Status);
+            }
+            finally { first.Close(b); }
+            DispatchHold after = second.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Held, after.Status);
+            second.Close(after);
+        }
+
+        // [Constraint] elapsed first: a lapsed cut answers Expired for a lock this instance already holds (not Busy),
+        //   and with a withdrawn token too (not Unavailable); the held lock stays held.
+        [Fact]
+        public void TryTake_AnswersExpiredFirst_ForAnOwnHeldLock_AndForAWithdrawnCaller()
+        {
+            var exclusion = new DispatchExclusion(_directory, TimeProvider.System);
+            var lapsed = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.Zero);
+            DispatchHold run = exclusion.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            try
+            {
+                Assert.Equal(DispatchHoldStatus.Held, run.Status);
+                Assert.Equal(DispatchHoldStatus.Expired, exclusion.TryTake(DispatchLock.Run, lapsed, CancellationToken.None).Status);
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    Assert.Equal(DispatchHoldStatus.Expired, exclusion.TryTake(DispatchLock.Waiter, lapsed, withdrawn.Token).Status);
+                }
+                Assert.Equal(DispatchHoldStatus.Busy, new DispatchExclusion(_directory, TimeProvider.System).TryTake(DispatchLock.Run, Cut(), CancellationToken.None).Status);
+            }
+            finally { exclusion.Close(run); }
+        }
+
+        // [Constraint] the cut is read again after a sharing violation: when it lapsed during an open that met another
+        //   holder, the answer is Expired (the third reading), not Busy; with the cut still running it is Busy.
+        [Fact]
+        public void TryTake_AnswersExpired_WhenTheCutLapsedDuringAnOpenThatMetAnotherHolder()
+        {
+            var holder = new DispatchExclusion(_directory, TimeProvider.System);
+            DispatchHold held = holder.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            try
+            {
+                Assert.Equal(DispatchHoldStatus.Held, held.Status);
+                var duringOpen = new ReadingLapseClock(2);
+                DispatchHold lapsed = new DispatchExclusion(_directory, duringOpen).TryTake(DispatchLock.Run, new MonotonicCut(duringOpen.Entry, TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(DispatchHoldStatus.Expired, lapsed.Status);
+                Assert.True(duringOpen.Readings == 3, "read the cut " + duringOpen.Readings + " times");
+                var running = new ReadingLapseClock(100);
+                Assert.Equal(DispatchHoldStatus.Busy, new DispatchExclusion(_directory, running).TryTake(DispatchLock.Run, new MonotonicCut(running.Entry, TimeSpan.FromSeconds(30)), CancellationToken.None).Status);
+            }
+            finally { holder.Close(held); }
+        }
+
         // [Constraint] the cut is checked between the native steps and after the open: a lapse after the directory step
         //   answers Expired with the directory present and no lock file opened; a lapse during the open answers Expired
         //   and closes the handle again, so another instance takes the lock.
