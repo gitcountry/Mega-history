@@ -142,9 +142,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   held across a call), so the callback can always reach RunStanding and finish.
     // [Constraint] Protocol: Losses: at each Execute entry, End and the deadline course, read Operates_BrowserSessions
     //   ReadBoundary after the last sequence and record each new loss as a BoundaryObservation with the loss's own
-    //   received and source times, closure scope and closure start. ControlDisconnected maps to Chrome / Disconnected
-    //   and MemberExited to Chrome / StopObserved; the loss's own session (id and occurrence) is kept on the fact, an
-    //   ended session's exits included, so the record decides expected from necessary from typed facts. Session
+    //   received and source times, closure scope and closure start. ControlDisconnected maps to Chrome / Disconnected,
+    //   MemberExited to Chrome / StopObserved and PageClosed to PageLifecycle / StopObserved. The fact's Command is
+    //   ILineExecution.AttributedCommand(the loss's sequence): the returned line whose own answer's EndedByLoss named
+    //   this loss, else null; never the active, latest or same-session command, and a loss recorded before an answer
+    //   attributes it (read by the deadline course while the line ran, or received with nothing outstanding) is
+    //   never rewritten. The loss's own session (id and occurrence) is kept on the fact, an ended session's exits
+    //   included, so the record decides expected from necessary from typed facts. Session
     //   ClosureTarget maps by exact id/occurrence to ObservedSession; Execution has no session target and None claims
     //   no closure. Facts from the execution's own ending use Execution. Never derive context from timing proximity.
     //   At the normal end, the losses this box received before the End receipt (receipt ticks of one clock domain:
@@ -232,7 +236,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   applies, and a host that dies first leaves it to the later writer
     //   5 RecordLifecycle(TerminalDelivery: Delivered on AwaitRelease; Undeliverable on an observed runner exit or
     //   channel loss)
-    //   6 CloseCommandRecording, once the authored line in progress (if any) has returned   7 OfferLiveHandoff, passing
+    //   6 CloseCommandRecording, once the authored line in progress (if any) has returned and SettleOwed, run again
+    //   here, answers None (a fact Run could not make durable is owed there, never in LineInProgress)   7
+    //   OfferLiveHandoff, passing
     //   TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred file and no temporary
     //   operation acting)
     //   8 Release, once ExecutionDeadline.Retire has answered Retired: the release step of Owed progress

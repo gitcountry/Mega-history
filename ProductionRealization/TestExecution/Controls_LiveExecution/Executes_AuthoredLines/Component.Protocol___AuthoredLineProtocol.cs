@@ -26,7 +26,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   occurrence): a known association, not success. Only Established makes it current; Failed, Refused or Unknown
     //   leave no current session and a null reference claims none. An end-session result instead takes its Session from
     //   the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies no new identity. Only Ended clears
-    //   that current session. An unknown outcome records uncertainty, never success. Each process the answer reports in
+    //   that current session. An unknown outcome never records success, and its kind follows the answer's own
+    //   EndedByLoss, never a loss merely read: an issued line (state-changing or session) records uncertainty
+    //   ProviderLost when EndedByLoss names a loss, else CompletionUnobserved (DeliveryUnconfirmed when the effect's
+    //   delivery itself is unconfirmed); a read-only verification records Unobservable only when EndedByLoss names a
+    //   loss; a Neutral wait ended by a loss, and any read-only line unknown without one, records no result and stays
+    //   unfinished, never a Completed neutral result it did not reach. The line's CommandReference and that EndedByLoss
+    //   are kept as the one attribution pair (AttributedCommand). Each process the answer reports in
     //   Members is recorded once as a Participant lifecycle fact (exact PID and start time) before the result. Nothing
     //   is added, merged or truncated further, so the browser's bounds and omissions are kept exactly; no browser type
     //   reaches the record. RecordCommandResult then commits them with the result; the timeline and the sealed
@@ -36,5 +42,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal AuthoredLineProtocol(IExecutionHistoryRecord history, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time) { throw new NotImplementedException(); }
         public LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation) { throw new NotImplementedException(); }
         public OwedLineFacts SettleOwed(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public CommandReference AttributedCommand(long lossSequence) { throw new NotImplementedException(); }
     }
 }

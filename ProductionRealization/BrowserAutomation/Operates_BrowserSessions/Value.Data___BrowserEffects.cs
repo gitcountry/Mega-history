@@ -59,8 +59,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EffectFacts
     {
-        public EffectFacts(EffectStatus status, bool effectIssued, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued)
-        { Status = status; EffectIssued = effectIssued; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; Issuance = issuance; Issued = issued; }
+        public EffectFacts(EffectStatus status, bool effectIssued, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
+        { Status = status; EffectIssued = effectIssued; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public EffectStatus Status { get; }
         public bool EffectIssued { get; }
         public bool CompletionObserved { get; }
@@ -81,6 +81,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   could proceed); null when no issuance was asked, for a read-only verification or wait.
         public IssueStatus? Issuance { get; }
         public EffectIssuance Issued { get; }
+        // [Constraint] the ReadBoundary sequence of the loss that ended one of this operation's own provider calls
+        //   before its completion or observation concluded, established only from that call's own provider answer:
+        //   its control connection was lost or its page closed. That loss is published before this answer, and a loss
+        //   received before the call is named when the call fails on it. Never a loss merely observed while the
+        //   operation was outstanding (an auxiliary member exit, another session's loss), and never a MemberExited:
+        //   when the browser process dies, the call observes its control connection's loss and that loss is named.
+        //   0 when no loss ended its calls; a generic provider unavailability is 0.
+        public long EndedByLoss { get; }
     }
 
     public sealed class BrowserInterveneRequest

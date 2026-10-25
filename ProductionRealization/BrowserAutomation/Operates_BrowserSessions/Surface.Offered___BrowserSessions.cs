@@ -14,23 +14,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   nothing; never retries silently; then open one UI session on a blank page, attach frame capture, then
         //   navigate to the authored start location, all within this one operation, so capture covers the login; a
         //   capture failure is degradation, not session failure; refuse a second active session. A loss that makes its
-        //   outcome unknown is published to ReadBoundary before it answers.
+        //   outcome unknown is published to ReadBoundary before it answers, and EndedByLoss names it when it ended one
+        //   of this establishment's own provider calls (Open, by the provider's own Closed answer, or Navigate).
         SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] EndSession [REQ-023, REQ-036]: For the admitted authored EndSession line, obtain fresh issuance
         //   exactly as EstablishSession does, then end one exact session once its page uses have ended; ending it ends
         //   neither another session nor the execution. A loss that makes its outcome unknown is published to
-        //   ReadBoundary before it answers.
+        //   ReadBoundary before it answers, and EndedByLoss names it when it ended one of this end's own provider
+        //   calls.
         SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation);
 
-        // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss or member exit
-        //   once, in first-observed order after the caller's sequence, with the time this box received it and the
-        //   source time only when observed; never infer a cause or claim a loss it did not observe. Every observed exit
-        //   and disconnect is reported with the exact session (id and occurrence) whose member or connection it
-        //   concerns, those of a session whose authored EndSession answered Ended included: none is dropped, and this
-        //   box decides no expectation or outcome. Observations are retained in order and stay readable and drainable
-        //   after RetireBrowser, which clears nothing; a reading answers Read from that retained order even after
-        //   retirement.
+        // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss, page closure or
+        //   member exit once, in first-observed order after the caller's sequence, with the time this box received it
+        //   and the source time only when observed; never infer a cause or claim a loss it did not observe (an
+        //   operation's own answer, never this reading, names the loss that ended its call). Every observed exit,
+        //   closure and disconnect is reported with the exact session (id and occurrence) whose member, page or
+        //   connection it concerns, those of a session whose authored EndSession answered Ended included: none is
+        //   dropped, and this box decides no expectation or outcome. Observations are retained in order and stay
+        //   readable and drainable after RetireBrowser, which clears nothing; a reading answers Read from that retained
+        //   order even after retirement.
         BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation);
 
         // [Constraint] RetireBrowser [REQ-023, REQ-014]: Without an authored permission (ending cleanup, not an

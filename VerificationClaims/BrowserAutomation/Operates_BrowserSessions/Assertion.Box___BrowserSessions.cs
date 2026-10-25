@@ -8,6 +8,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
     //   the same way. After RetireBrowser the retained order still reads, losses before and during retirement
     //   included. RetireBrowser called before any terminal, again and concurrently: the first call closes admission
     //   and requests every stop, cleanup progresses without a further call, and each call answers current standing.
+    //   Owed EndedByLoss and page-closure cases: a browser that dies during Open, before a page exists, gives an
+    //   establishment answer whose EndedByLoss names the provider's disconnect, carrying the session assigned at
+    //   establishment start; during Navigate the same; EndSession's own closure gives 0; a page that closes or
+    //   crashes without Mega's Close is reported once as PageClosed with its session. Twin: a healthy establishment
+    //   and end give 0.
     internal sealed class BrowserSessionsBoxTest
     {
     }
