@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Observes_HostMachine;
@@ -44,6 +45,53 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         internal PendingBatch(long batchSequence, ImmutableArray<MachineSample> samples) { BatchSequence = batchSequence; Samples = samples; }
         internal long BatchSequence { get; }
         internal ImmutableArray<MachineSample> Samples { get; }
+    }
+
+    // [Constraint] which Begin-bound producer a record or call belongs to; None names neither.
+    internal enum ScopeProducer { None, Frame, Resource }
+
+    // [Constraint] how one delivery attempt of the formed batch ended: Established (Accepted or Existing), Refused
+    //   (definitive: its samples become Degraded), Unknown (still owed with the same identity), AuthorityLost
+    //   (StaleAuthority: Degraded, and no later batch is sent), Unconfirmed (still unknown after Flush's last
+    //   attempt: DeliveryUnconfirmed).
+    internal enum BatchSettlement { Established, Refused, Unknown, AuthorityLost, Unconfirmed }
+
+    // [Constraint] what admitting one gap record did: Admitted as owed, AlreadyOwed or Recorded under its GapId
+    //   (nothing added), Dropped for MaxOwedRecords (disclosed at retirement), Ignored (no scope, or that producer's
+    //   final gaps are fixed).
+    internal enum GapAdmission { Admitted, AlreadyOwed, Recorded, Dropped, Ignored }
+
+    // [Constraint] samples that will not be stored as recorded batches, coalesced: how many, and the Observed of the
+    //   earliest and latest of them in arrival order (each null when that sample carried none). No claim of exact
+    //   holes.
+    internal sealed class SampleSpan
+    {
+        internal SampleSpan(int count, ObservationTime from, ObservationTime to) { Count = count; From = from; To = to; }
+        internal int Count { get; }
+        internal ObservationTime From { get; }
+        internal ObservationTime To { get; }
+    }
+
+    // [Constraint] owed gap records of one producer dropped for MaxOwedRecords, counted per obligation and
+    //   requirement.
+    internal sealed class DroppedRecords
+    {
+        internal DroppedRecords(EvidenceObligation obligation, EvidenceRequirement requirement, int count) { Obligation = obligation; Requirement = requirement; Count = count; }
+        internal EvidenceObligation Obligation { get; }
+        internal EvidenceRequirement Requirement { get; }
+        internal int Count { get; }
+    }
+
+    // [Constraint] one producer's closed owed state at its retirement: its owed gaps (Required first, each class in
+    //   admission order), samples never stored (Degraded) and batches whose delivery stays unknown
+    //   (DeliveryUnconfirmed), each null when none or not a resource producer, and its dropped gap records.
+    internal sealed class RetirementFacts
+    {
+        internal RetirementFacts(ImmutableArray<EvidenceGap> owed, SampleSpan degraded, SampleSpan unconfirmed, ImmutableArray<DroppedRecords> dropped) { Owed = owed; Degraded = degraded; Unconfirmed = unconfirmed; Dropped = dropped; }
+        internal ImmutableArray<EvidenceGap> Owed { get; }
+        internal SampleSpan Degraded { get; }
+        internal SampleSpan Unconfirmed { get; }
+        internal ImmutableArray<DroppedRecords> Dropped { get; }
     }
 
     public enum SubmissionStatus { Done, Owed, Refused, StaleAuthority, Expired }

@@ -59,10 +59,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] records a gap with its own GapId under `producer`, which the caller names explicitly: one of the
-        //   Begin-bound identities, in a closed pairing with the gap's obligation source: ResourceProducer for a
-        //   ResourceSeries obligation, FrameProducer for a FailureVideo or VerificationStills obligation. Any other
-        //   producer or pairing (another or unsupported obligation source included) is Refused with nothing sent or
-        //   retained; an obligation source is never read as a producer kind. The record's producer is fixed with its
+        //   Begin-bound identities, in a closed pairing with the gap: ResourceProducer for a ResourceSeries obligation;
+        //   FrameProducer for a FailureVideo or VerificationStills obligation, or for one of the four final raw
+        //   frame-loss summaries in exactly their existing form (obligation BrowserFrames/Optional/no trigger class,
+        //   requirement Optional, kind Degraded, and GapId one of EvidenceGap's canonical full-producer frame-loss ids
+        //   of that FrameProducer for Provider/Ordinary, Ingress/Ordinary, Ingress/Cutoff or TemporaryStorage/Ordinary;
+        //   Stage and Diagnostics are never read for it). Any other producer or pairing (another or unsupported
+        //   obligation source, or another BrowserFrames gap, included) is Refused with nothing sent or retained; an
+        //   obligation source is never read as a producer kind. The record's producer is fixed with its
         //   immutable gap when first admitted and never changes on retry. An unknown reply is retried with the same
         //   GapId (Existing if it had landed); still unknown at that producer's retirement, it travels as one of its
         //   final gaps with that GapId and is recorded at most once.

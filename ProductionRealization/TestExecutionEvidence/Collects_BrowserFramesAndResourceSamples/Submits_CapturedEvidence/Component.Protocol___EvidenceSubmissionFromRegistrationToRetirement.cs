@@ -20,17 +20,262 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   idempotent record submissions).
     // [Constraint] Owns: Unit Submits_CapturedEvidence: its scope is exactly what capture submitted but
     //   Maintains_EvidenceInventory has not yet established.
+    // [Constraint] Protocol: answers. A grant of another execution than the scope's producers, or a ProducerRef that
+    //   is not Begin-bound, is Refused before anything is sent. Each intake answer maps once: Accepted, Existing or
+    //   Registered/Retired is established (Done); a definitive Refused is Refused and its record is not retained;
+    //   StaleAuthority is StaleAuthority and its record is not retained; Expired is Expired and Uncertain,
+    //   Unavailable or Cancelled is Owed, both retaining the record with its same identity. A collaborator exception
+    //   leaves its record owed with its same identity and propagates.
     internal sealed class EvidenceSubmissionFromRegistrationToRetirement : IEvidenceSubmission
     {
-        internal EvidenceSubmissionFromRegistrationToRetirement(IEvidenceIntake intake, IVideoJobs jobs, IWindowFrames frames, TimeProvider time) { throw new NotImplementedException(); }
-        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public void Begin(SubmissionScope scope) { throw new NotImplementedException(); }
+        private readonly IEvidenceIntake _intake;
+        private readonly TimeProvider _time;
+        private readonly PendingSubmissions _pending;
+
+        internal EvidenceSubmissionFromRegistrationToRetirement(IEvidenceIntake intake, IVideoJobs jobs, IWindowFrames frames, TimeProvider time)
+        {
+            _intake = intake;
+            _time = time;
+            _pending = new PendingSubmissions();
+        }
+
+        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            ScopeProducer which = _pending.Which(producer);
+            if (scope == null || which == ScopeProducer.None || Foreign(grant, scope)) return Answer(SubmissionStatus.Refused);
+            return Answer(RegisterOwed(grant, which, cut, cancellation));
+        }
+
+        public void Begin(SubmissionScope scope)
+        {
+            if (scope == null) throw new ArgumentNullException(nameof(scope));
+            if (scope.ResourceProducer == null || scope.ResourceProducer.Source != EvidenceSourceKind.ResourceSeries
+                || (scope.FrameProducer != null && scope.FrameProducer.Source != EvidenceSourceKind.BrowserFrames))
+                throw new ArgumentException("A scope names a ResourceSeries producer and, for media, a BrowserFrames producer.", nameof(scope));
+            if (!_pending.Begin(scope)) throw new ArgumentException("A scope of other producers begins only after every producer of the bound scope is retired.", nameof(scope));
+        }
+
         public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        public SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            ScopeProducer which = _pending.Which(producer);
+            if (scope == null || which == ScopeProducer.None || Foreign(grant, scope) || gap == null || string.IsNullOrEmpty(gap.GapId)
+                || gap.Obligation == null || !Paired(which, scope, gap)) return Answer(SubmissionStatus.Refused);
+            ScopeProducer owner = _pending.OwnerOf(gap.GapId);
+            if (_pending.Retired(which) || (owner != ScopeProducer.None && owner != which)) return Answer(SubmissionStatus.Refused);
+            if (_pending.IsRecorded(which, gap.GapId)) return Answer(SubmissionStatus.Done);
+            if (!_pending.Registered(which))
+            {
+                return Answer(_pending.AdmitGap(which, gap) == GapAdmission.Ignored ? SubmissionStatus.Refused : SubmissionStatus.Owed);
+            }
+            return Answer(SendGap(grant, which, gap, cut, cancellation));
+        }
+
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public void QueueSamples(ImmutableArray<MachineSample> samples) { throw new NotImplementedException(); }
-        public void QueueSamplingGap(ResourceSamplingGap gap) { throw new NotImplementedException(); }
-        public SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ProducerRetirement RetireProducer(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        public void QueueSamples(ImmutableArray<MachineSample> samples)
+        {
+            if (samples.IsDefault || samples.Length == 0) return;
+            _pending.QueueSamples(samples);
+            PendingBatch batch = _pending.ClaimBatch();
+            if (batch == null) return;
+            SubmissionScope scope = _pending.Scope();
+            SendBatch(scope.Grant, batch, new MonotonicCut(_time.GetTimestamp(), scope.SampleCadence), CancellationToken.None, false);
+        }
+
+        public void QueueSamplingGap(ResourceSamplingGap gap)
+        {
+            if (gap == null) throw new ArgumentNullException(nameof(gap));
+            if (gap.FirstDue < 0 || gap.DueCount < 1) throw new ArgumentException("A sampling gap names at least one due time from 0.", nameof(gap));
+            SubmissionScope scope = _pending.Scope();
+            if (scope == null) return;
+            _pending.AdmitGap(ScopeProducer.Resource, SubmissionGapRecords.SamplingGap(scope, gap));
+        }
+
+        public SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            if (scope == null || Foreign(grant, scope)) return Answer(SubmissionStatus.Refused);
+            SubmissionStatus outcome = SubmissionStatus.Done;
+            ScopeProducer[] producers = { ScopeProducer.Resource, ScopeProducer.Frame };
+            foreach (ScopeProducer which in producers)
+            {
+                if (_pending.RefOf(which) == null || _pending.Retired(which) || _pending.Registered(which)) continue;
+                SubmissionStatus registered = Ended(cut, cancellation);
+                if (registered == SubmissionStatus.Done) registered = RegisterOwed(grant, which, cut, cancellation);
+                if (registered == SubmissionStatus.StaleAuthority || registered == SubmissionStatus.Expired) return Answer(registered);
+                outcome = Worse(outcome, registered);
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                EvidenceRequirement wanted = pass == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
+                foreach (ScopeProducer which in producers)
+                {
+                    if (_pending.RefOf(which) == null || _pending.Retired(which) || !_pending.Registered(which)) continue;
+                    foreach (EvidenceGap gap in _pending.OwedGaps(which))
+                    {
+                        if (gap.Requirement != wanted) continue;
+                        SubmissionStatus ended = Ended(cut, cancellation);
+                        if (ended != SubmissionStatus.Done) return Answer(ended);
+                        SubmissionStatus sent = SendGap(grant, which, gap, cut, cancellation);
+                        if (sent == SubmissionStatus.StaleAuthority) return Answer(sent);
+                        outcome = Worse(outcome, sent);
+                    }
+                }
+                if (wanted != scope.Samples || _pending.Retired(ScopeProducer.Resource)) continue;
+                PendingBatch batch = _pending.ClaimOwedBatch();
+                if (batch == null) continue;
+                SubmissionStatus before = Ended(cut, cancellation);
+                if (before != SubmissionStatus.Done)
+                {
+                    _pending.SettleBatch(batch.BatchSequence, BatchSettlement.Unknown);
+                    return Answer(before);
+                }
+                if (SendBatch(grant, batch, cut, cancellation, true) == BatchSettlement.AuthorityLost) return Answer(SubmissionStatus.StaleAuthority);
+            }
+            if (outcome == SubmissionStatus.Done && _pending.Pending() > 0) outcome = SubmissionStatus.Owed;
+            return Answer(outcome);
+        }
+
+        public ProducerRetirement RetireProducer(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            ScopeProducer which = _pending.Which(producer);
+            if (scope == null || which == ScopeProducer.None || Foreign(grant, scope)) return new ProducerRetirement(ProducerRetirementStatus.Refused, 0);
+            ImmutableArray<EvidenceGap> finalGaps = _pending.Final(which);
+            if (_pending.Retired(which)) return new ProducerRetirement(ProducerRetirementStatus.Existing, finalGaps.IsDefault ? 0 : finalGaps.Length);
+            if (finalGaps.IsDefault) finalGaps = _pending.FixFinal(which, SubmissionGapRecords.FinalGaps(scope, _pending.RefOf(which), _pending.Close(which)));
+            ProducerAnswer answer = _intake.RetireProducer(new RetireProducerRequest(grant, _pending.RefOf(which), finalGaps, cut), cancellation);
+            ProducerRetirementStatus status = ProducerRetirementStatus.Uncertain;
+            switch (answer == null ? ProducerStatus.Uncertain : answer.Status)
+            {
+                case ProducerStatus.Retired: status = ProducerRetirementStatus.Retired; break;
+                case ProducerStatus.Existing: status = ProducerRetirementStatus.Existing; break;
+                case ProducerStatus.Refused: status = ProducerRetirementStatus.Refused; break;
+                case ProducerStatus.StaleAuthority: status = ProducerRetirementStatus.StaleAuthority; break;
+                case ProducerStatus.Expired: status = ProducerRetirementStatus.Expired; break;
+                case ProducerStatus.Unavailable:
+                case ProducerStatus.Cancelled: status = ProducerRetirementStatus.Unavailable; break;
+            }
+            if (status == ProducerRetirementStatus.Retired || status == ProducerRetirementStatus.Existing) _pending.MarkRetired(which);
+            return new ProducerRetirement(status, finalGaps.Length);
+        }
+
+        private SubmissionStatus RegisterOwed(WriterGrant grant, ScopeProducer which, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (_pending.Registered(which)) return SubmissionStatus.Done;
+            if (_pending.Retired(which)) return SubmissionStatus.Refused;
+            ProducerAnswer answer = _intake.RegisterProducer(new RegisterProducerRequest(grant, _pending.RefOf(which), cut), cancellation);
+            switch (answer == null ? ProducerStatus.Uncertain : answer.Status)
+            {
+                case ProducerStatus.Registered:
+                case ProducerStatus.Existing:
+                    _pending.MarkRegistered(which);
+                    return SubmissionStatus.Done;
+                case ProducerStatus.Refused:
+                case ProducerStatus.Retired: return SubmissionStatus.Refused;
+                case ProducerStatus.StaleAuthority: return SubmissionStatus.StaleAuthority;
+                case ProducerStatus.Expired: return SubmissionStatus.Expired;
+                default: return SubmissionStatus.Owed;
+            }
+        }
+
+        // [Constraint] one attempt for one gap record under its producer; an unknown outcome keeps it owed (bounded)
+        //   with its same GapId.
+        private SubmissionStatus SendGap(WriterGrant grant, ScopeProducer which, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation)
+        {
+            bool answered = false;
+            try
+            {
+                GapAnswer answer = _intake.RecordGap(new GapRequest(grant, _pending.RefOf(which), gap, cut), cancellation);
+                answered = true;
+                switch (answer == null ? AcceptStatus.Uncertain : answer.Status)
+                {
+                    case AcceptStatus.Accepted:
+                    case AcceptStatus.Existing:
+                        _pending.GapRecorded(which, gap.GapId);
+                        return SubmissionStatus.Done;
+                    case AcceptStatus.Refused:
+                        _pending.GapEnded(which, gap.GapId);
+                        return SubmissionStatus.Refused;
+                    case AcceptStatus.StaleAuthority:
+                        _pending.GapEnded(which, gap.GapId);
+                        return SubmissionStatus.StaleAuthority;
+                    case AcceptStatus.Expired:
+                        _pending.AdmitGap(which, gap);
+                        return SubmissionStatus.Expired;
+                    default:
+                        _pending.AdmitGap(which, gap);
+                        return SubmissionStatus.Owed;
+                }
+            }
+            finally
+            {
+                if (!answered) _pending.AdmitGap(which, gap);
+            }
+        }
+
+        // [Constraint] one attempt for the claimed batch, its same BatchSequence and frozen samples, under
+        //   ResourceProducer; the claim always ends, an exception leaving the batch owed with its identity.
+        private BatchSettlement SendBatch(WriterGrant grant, PendingBatch batch, MonotonicCut cut, CancellationToken cancellation, bool last)
+        {
+            BatchSettlement settlement = BatchSettlement.Unknown;
+            try
+            {
+                SamplesAnswer answer = _intake.RecordSamples(new SamplesRequest(grant, _pending.RefOf(ScopeProducer.Resource), batch.BatchSequence, batch.Samples, cut), cancellation);
+                switch (answer == null ? AcceptStatus.Uncertain : answer.Status)
+                {
+                    case AcceptStatus.Accepted:
+                    case AcceptStatus.Existing: settlement = BatchSettlement.Established; break;
+                    case AcceptStatus.Refused: settlement = BatchSettlement.Refused; break;
+                    case AcceptStatus.StaleAuthority: settlement = BatchSettlement.AuthorityLost; break;
+                    default: settlement = last ? BatchSettlement.Unconfirmed : BatchSettlement.Unknown; break;
+                }
+                return settlement;
+            }
+            finally
+            {
+                _pending.SettleBatch(batch.BatchSequence, settlement);
+            }
+        }
+
+        // [Constraint] elapsed read first: Expired once the cut lapsed, Owed once the caller withdrew, else Done.
+        private SubmissionStatus Ended(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) return SubmissionStatus.Expired;
+            return cancellation.IsCancellationRequested ? SubmissionStatus.Owed : SubmissionStatus.Done;
+        }
+
+        private SubmissionAnswer Answer(SubmissionStatus status)
+        {
+            return new SubmissionAnswer(status, null, _pending.Pending(), _pending.Dropped());
+        }
+
+        // [Constraint] a Refused part outranks an Owed one, which outranks Done; authority and cut answers return at
+        //   once.
+        private static SubmissionStatus Worse(SubmissionStatus a, SubmissionStatus b)
+        {
+            if (a == SubmissionStatus.Refused || b == SubmissionStatus.Refused) return SubmissionStatus.Refused;
+            if (a == SubmissionStatus.Owed || b == SubmissionStatus.Owed) return SubmissionStatus.Owed;
+            return SubmissionStatus.Done;
+        }
+
+        // [Constraint] the closed producer/obligation pairing of RecordGap.
+        private static bool Paired(ScopeProducer which, SubmissionScope scope, EvidenceGap gap)
+        {
+            EvidenceSourceKind source = gap.Obligation.Source;
+            if (which == ScopeProducer.Resource) return source == EvidenceSourceKind.ResourceSeries;
+            if (which != ScopeProducer.Frame) return false;
+            return source == EvidenceSourceKind.FailureVideo || source == EvidenceSourceKind.VerificationStills
+                || SubmissionGapRecords.IsFrameLossSummary(scope.FrameProducer, gap);
+        }
+
+        private static bool Foreign(WriterGrant grant, SubmissionScope scope)
+        {
+            return grant == null || grant.Binding == null || !string.Equals(grant.Binding.ExecutionId, scope.ResourceProducer.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

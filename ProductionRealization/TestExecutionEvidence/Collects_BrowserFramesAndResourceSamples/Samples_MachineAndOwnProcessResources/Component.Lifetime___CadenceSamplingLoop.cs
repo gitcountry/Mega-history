@@ -1,6 +1,9 @@
 // ◆ Samples at the frozen cadence and queues samples for submission; a missed tick is a gap, never a block.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence;
@@ -13,8 +16,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   tick reads IOwnedProcessRead.ReadMembers(the execution's scope) and samples Self plus the current Members (so
     //   the set follows registration and retirement); a member whose reading fails stays in the sample as Unavailable,
     //   never dropped; an absent Self (its identity unreadable at that read) is an explicit gap for this host in that
-    //   sample (REQ-016), never a block. Machine processes outside that set are never sampled. The tick then calls
-    //   QueueSamples on this thread.
+    //   sample (REQ-016), never a fabricated Self entry and never a block. Machine processes outside that set are
+    //   never sampled. The tick then calls QueueSamples with a taken sample and QueueSamplingGap once per fact it
+    //   established (MissedScheduledInterval, SelfUnestablished, or SampleReadUnestablished with no sample), all on
+    //   this thread; a counter Unavailable inside a taken sample, the first CPU included, is no gap.
     // [Constraint] Protocol: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
     //   process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
     //   earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
@@ -33,9 +38,217 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   itself, independently of storage or ending progress.
     internal sealed class CadenceSamplingLoop : ISeriesControl, IDisposable
     {
-        internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time) { throw new NotImplementedException(); }
-        public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut) { throw new NotImplementedException(); }
-        public SeriesStopAnswer Stop() { throw new NotImplementedException(); }
-        public void Dispose() { throw new NotImplementedException(); }
+        private readonly IHostObservation _observation;
+        private readonly IEvidenceSubmission _submission;
+        private readonly IOwnedProcessRead _owned;
+        private readonly TimeProvider _time;
+        private readonly object _gate = new object();
+        private bool _started;
+        private bool _stopRequested;
+        private bool _acting;
+        private bool _stopAtKnown;
+        private TimeSpan _stopAt;
+        private long _t0;
+        private long _wakes;
+
+        internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
+        {
+            _observation = observation;
+            _submission = submission;
+            _owned = owned;
+            _time = time;
+        }
+
+        // [Constraint] Lifetime: the one series of this instance. The first admitted Start stamps t0 and starts the
+        //   loop's own thread, so no read or hand-off runs on the caller's thread; a later Start, a Start after Stop or
+        //   a Start whose cut already lapsed starts nothing (no tick, no gap: no due time came while admission was
+        //   open).
+        public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
+        {
+            if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));
+            if (scope == null) throw new ArgumentNullException(nameof(scope));
+            long t0;
+            lock (_gate)
+            {
+                if (_started || _stopRequested) return;
+                _started = true;
+                t0 = _time.GetTimestamp();
+                if (executionCut.Lapsed(_time.GetElapsedTime(executionCut.EntryTimestamp, t0))) return;
+                _t0 = t0;
+                _acting = true;
+            }
+            var activity = new Thread(() => Run(cadence, storageRoot, scope, executionCut, t0)) { IsBackground = true, Name = "Mega resource sampling" };
+            try { activity.Start(); }
+            catch (Exception)
+            {
+                lock (_gate)
+                {
+                    _acting = false;
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
+                }
+                throw;
+            }
+        }
+
+        public SeriesStopAnswer Stop()
+        {
+            lock (_gate)
+            {
+                if (!_stopRequested)
+                {
+                    _stopRequested = true;
+                    if (_acting)
+                    {
+                        _stopAt = _time.GetElapsedTime(_t0);
+                        _stopAtKnown = true;
+                    }
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
+                }
+                return _acting ? SeriesStopAnswer.Owed : SeriesStopAnswer.Stopped;
+            }
+        }
+
+        // [Constraint] Lifetime: closes admission as Stop does, then returns only once the loop's own activity has
+        //   ended: its acting read and hand-off returned and its final gaps were handed over. It has no bound of its
+        //   own.
+        public void Dispose()
+        {
+            Stop();
+            lock (_gate)
+            {
+                while (_acting) Monitor.Wait(_gate);
+            }
+        }
+
+        // [Constraint] the loop's whole activity. Every admission decision reads the clock once and decides on that one
+        //   reading, elapsed first: the cut, then Stop; the tick's own cut is stamped from that same reading, bounded
+        //   by one cadence and by what remains of executionCut, so preemption after the decision can neither extend nor
+        //   restart a cut. Due times that a tick reaches late, or that arrive while a tick acts, are handled as missed
+        //   at the next tick; at exit, those that arrived before admission closed are one final missed interval.
+        private void Run(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut, long t0)
+        {
+            ITimer timer = null;
+            MachineSample previous = null;
+            long lastHandled = -1;
+            long next = 0;
+            bool normal = false;
+            try
+            {
+                timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                while (next <= long.MaxValue / cadence.Ticks)
+                {
+                    long now = _time.GetTimestamp();
+                    TimeSpan cutElapsed = _time.GetElapsedTime(executionCut.EntryTimestamp, now);
+                    if (executionCut.Lapsed(cutElapsed)) break;
+                    long seen;
+                    lock (_gate)
+                    {
+                        if (_stopRequested) break;
+                        seen = _wakes;
+                    }
+                    TimeSpan reached = _time.GetElapsedTime(t0, now);
+                    TimeSpan due = new TimeSpan(next * cadence.Ticks);
+                    if (reached < due)
+                    {
+                        TimeSpan wait = due - reached;
+                        TimeSpan remaining = executionCut.Remaining(cutElapsed);
+                        if (remaining < wait) wait = remaining;
+                        timer.Change(MonotonicCut.ArmInterval(wait), Timeout.InfiniteTimeSpan);
+                        lock (_gate)
+                        {
+                            if (_wakes == seen && !_stopRequested) Monitor.Wait(_gate);
+                        }
+                        continue;
+                    }
+                    long tick = reached.Ticks / cadence.Ticks;
+                    TimeSpan bound = executionCut.Remaining(cutElapsed);
+                    if (cadence < bound) bound = cadence;
+                    previous = Tick(tick, lastHandled, previous, storageRoot, scope, new MonotonicCut(now, bound));
+                    lastHandled = tick;
+                    long finished = _time.GetElapsedTime(t0).Ticks / cadence.Ticks;
+                    next = finished > tick ? finished + 1 : tick + 1;
+                }
+                normal = true;
+            }
+            finally
+            {
+                try
+                {
+                    if (normal) ExitGap(cadence, executionCut, t0, lastHandled, previous);
+                }
+                finally
+                {
+                    if (timer != null) timer.Dispose();
+                    lock (_gate)
+                    {
+                        _acting = false;
+                        _wakes++;
+                        Monitor.PulseAll(_gate);
+                    }
+                }
+            }
+        }
+
+        // [Constraint] one tick: the members read, the sample (Self first, then the current Members; an absent Self
+        //   is never replaced by a fabricated entry), the sample's hand-off, then each missing-observation fact once:
+        //   the missed due times since the last handled tick, an absent Self, or an unestablished read. Answers the
+        //   loop's last successful sample, unchanged by a failed read.
+        private MachineSample Tick(long tick, long lastHandled, MachineSample previous, string storageRoot, OwnedScope scope, MonotonicCut cut)
+        {
+            long missedFrom = lastHandled + 1;
+            long missed = tick - missedFrom;
+            ObservationTime from = previous == null ? null : previous.Observed;
+            OwnedMembers members = null;
+            MachineSampleResult result = null;
+            try { members = _owned.ReadMembers(scope); }
+            catch (Exception) { members = null; }
+            if (members != null && !members.Members.IsDefault)
+            {
+                int offset = members.Self == null ? 0 : 1;
+                ProcessRef[] own = new ProcessRef[members.Members.Length + offset];
+                if (members.Self != null) own[0] = members.Self;
+                for (int i = 0; i < members.Members.Length; i++) own[i + offset] = members.Members[i];
+                try { result = _observation.SampleMachine(new MachineSampleRequest(storageRoot, ImmutableArray.Create(own), previous, cut), CancellationToken.None); }
+                catch (Exception) { result = null; }
+            }
+            MachineSample sample = result != null && result.Status == ReadingStatus.Found ? result.Sample : null;
+            if (sample == null)
+            {
+                if (missed > 0) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, missedFrom, missed, from, null));
+                _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SampleReadUnestablished, tick, 1, from, null));
+                return previous;
+            }
+            _submission.QueueSamples(ImmutableArray.Create(sample));
+            if (missed > 0) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, missedFrom, missed, from, sample.Observed));
+            if (members.Self == null) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, tick, 1, from, sample.Observed));
+            return sample;
+        }
+
+        // [Constraint] the due times after the last handled tick that arrived strictly before admission closed (the
+        //   earlier of the cut's end and Stop) yet never ran: one missed interval with no finding. Due times at or
+        //   after the close are no gap.
+        private void ExitGap(TimeSpan cadence, MonotonicCut executionCut, long t0, long lastHandled, MachineSample previous)
+        {
+            TimeSpan closed = executionCut.Bound - _time.GetElapsedTime(executionCut.EntryTimestamp, t0);
+            lock (_gate)
+            {
+                if (_stopAtKnown && _stopAt < closed) closed = _stopAt;
+            }
+            if (closed <= TimeSpan.Zero) return;
+            long last = (closed.Ticks - 1) / cadence.Ticks;
+            if (last <= lastHandled) return;
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, lastHandled + 1, last - lastHandled, previous == null ? null : previous.Observed, null));
+        }
+
+        private void Wake(object state)
+        {
+            lock (_gate)
+            {
+                _wakes++;
+                Monitor.PulseAll(_gate);
+            }
+        }
     }
 }

@@ -1,16 +1,327 @@
-// ◆ Intent only: owed unit cases for Submits_CapturedEvidence; no Fact exists yet.
+// ◆ Unit cases for the non-window submission members over a source-checking scripted intake and controlled time:
+//   producer routing, batch identity, sampling-gap conversion, the shared bound, grants and retirement disclosure.
+//   SubmitWindow/SubmitStill stay owed (Phase 2).
+using System;
+using System.Linq;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence.SubmissionValues;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] Owed: sample batch identity through the declared path. QueueSamples forms each batch once
-    //   (AdmitBatch), and every RecordSamples attempt for it carries that batch's BatchSequence and frozen samples:
-    //   - a lost reply then a retry sends the same sequence and samples; the retry's Existing establishes the batch;
-    //   - the next batch takes the next sequence, so batch A, batch B, then A's retry never re-sends A as new;
-    //   - samples queued while A is in flight join B, never A;
-    //   - a new producer generation starts its own sequence at 0;
-    //   - a refused batch is Degraded; one still unknown after Flush's last attempt is DeliveryUnconfirmed.
-    //   No fixture assigns a BatchSequence of its own.
-    internal sealed class Submits_CapturedEvidenceUnitTest
+    public sealed class Submits_CapturedEvidenceUnitTest
     {
+        private readonly FakeTimeProvider _clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 11, 0, 0, TimeSpan.Zero));
+        private readonly SourceCheckingIntake _intake = new SourceCheckingIntake(3);
+        private readonly EvidenceSubmissionFromRegistrationToRetirement _submission;
+
+        public Submits_CapturedEvidenceUnitTest()
+        {
+            _submission = new EvidenceSubmissionFromRegistrationToRetirement(_intake, null, null, _clock);
+        }
+
+        private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+
+        private SubmissionStatus Register(ProducerRef producer) { return _submission.Register(Grant(producer.Generation), producer, Cut(), CancellationToken.None).Status; }
+
+        private SubmissionAnswer RecordGap(ProducerRef producer, EvidenceGap gap) { return _submission.RecordGap(Grant(3), producer, gap, Cut(), CancellationToken.None); }
+
+        private ProducerRetirement Retire(ProducerRef producer) { return _submission.RetireProducer(Grant(producer.Generation), producer, Cut(), CancellationToken.None); }
+
+        // [Constraint] each formed batch takes the next BatchSequence of ResourceProducer (0 first) and every attempt
+        //   for it carries that sequence and its frozen samples: a lost reply's retry sends batch 1 again and answers
+        //   Existing, samples queued meanwhile join batch 2, never batch 1; each attempt's cut is stamped at its entry
+        //   and bounded by one cadence, under the scope's grant.
+        [Fact]
+        public void SampleBatches_TakeTheNextSequenceUnderResourceProducer_AndRetryWithTheSameIdentity()
+        {
+            SubmissionScope scope = Scope(3, 100);
+            _submission.Begin(scope);
+            Assert.Equal(SubmissionStatus.Done, Register(Resource(3)));
+            long entry = _clock.GetTimestamp();
+            _submission.QueueSamples(One(Sample(1)));
+            _intake.FaultNextSamples(IntakeFault.LoseReply);
+            _clock.Advance(Cadence);
+            _submission.QueueSamples(One(Sample(2)));
+            _submission.QueueSamples(One(Sample(3)));
+            _submission.QueueSamples(One(Sample(4)));
+
+            var sent = _intake.SampleRequests;
+            Assert.Equal(new long[] { 0, 1, 1, 2 }, sent.Select(r => r.BatchSequence).ToArray());
+            Assert.All(sent, r => Assert.True(SourceCheckingIntake.Same(Resource(3), r.Producer), "a batch went under " + r.Producer.Source));
+            Assert.All(sent, r => Assert.Same(scope.Grant, r.Grant));
+            Assert.True(sent[0].Cut.EntryTimestamp == entry && sent[0].Cut.Bound == Cadence, "batch cut");
+            Assert.Equal(sent[1].Samples.ToArray(), sent[2].Samples.ToArray());
+            Assert.Equal(new[] { 1000L + 3, 1000L + 4 }, sent[3].Samples.Select(s => s.Observed.ReceiptTick).ToArray());
+            Assert.Equal(2, _intake.StoredBatch(Resource(3), 2).Samples.Length);
+        }
+
+        // [Constraint] before ResourceProducer's registration is established, samples stay pending and nothing is
+        //   sent; the media producer's registration authorizes nothing for the series, and an unknown resource
+        //   registration neither; once it is established, the first batch is sequence 0 with every pending sample.
+        [Fact]
+        public void SamplesBeforeResourceRegistration_StayPending_AndTheFrameRegistrationAuthorizesNothing()
+        {
+            _submission.Begin(Scope(3, 100));
+            Assert.Equal(SubmissionStatus.Done, Register(Frames(3)));
+            _submission.QueueSamples(One(Sample(1)));
+            _submission.QueueSamples(One(Sample(2)));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
+            Assert.Equal(SubmissionStatus.Owed, Register(Resource(3)));
+            _submission.QueueSamples(One(Sample(3)));
+            Assert.Empty(_intake.SampleRequests);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Resource(3), Gap("resource-gap", EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)).Status);
+            Assert.Empty(_intake.GapRequests);
+
+            Assert.Equal(SubmissionStatus.Done, Register(Resource(3)));
+            _submission.QueueSamples(One(Sample(4)));
+            SamplesRequest first = Assert.Single(_intake.SampleRequests);
+            Assert.Equal(0, first.BatchSequence);
+            Assert.Equal(new[] { 1001L, 1002L, 1003L, 1004L }, first.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
+        }
+
+        // [Constraint] a new resource producer generation, begun once both earlier producers are retired, restarts its
+        //   own sequence at 0; a scope of other producers before that, or a scope whose producers are not their
+        //   sources, is refused.
+        [Fact]
+        public void NewResourceGeneration_RestartsItsSequenceAtZero_OnlyAfterBothProducersRetired()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Frames(3));
+            Register(Resource(3));
+            _submission.QueueSamples(One(Sample(1)));
+            _submission.QueueSamples(One(Sample(2)));
+            Assert.Throws<ArgumentException>(() => _submission.Begin(Scope(4, 100)));
+            Assert.Equal(ProducerRetirementStatus.Retired, Retire(Resource(3)).Status);
+            Assert.Throws<ArgumentException>(() => _submission.Begin(Scope(4, 100)));
+            Assert.Equal(ProducerRetirementStatus.Retired, Retire(Frames(3)).Status);
+            Assert.Throws<ArgumentException>(() => _submission.Begin(new SubmissionScope(Frames(4), Frames(4), 100, EvidenceRequirement.Required, Grant(4), Cadence, null)));
+
+            _intake.LiveEpoch = 4;
+            _submission.Begin(Scope(4, 100));
+            Assert.Equal(SubmissionStatus.Done, Register(Resource(4)));
+            _submission.QueueSamples(One(Sample(3)));
+            SamplesRequest last = _intake.SampleRequests.Last();
+            Assert.True(last.BatchSequence == 0 && SourceCheckingIntake.Same(Resource(4), last.Producer), "generation 4 batch " + last.BatchSequence);
+            Assert.NotNull(_intake.StoredBatch(Resource(3), 1));
+        }
+
+        // [Constraint] QueueSamplingGap converts a fact once into one Degraded gap of the frozen resource-series
+        //   obligation under ResourceProducer, its GapId the declared one, its endpoints unchanged (unknown stays
+        //   null); handing the same fact again adds nothing, and nothing is sent before Flush.
+        [Fact]
+        public void SamplingGap_ConvertsOnceToTheResourceSeriesDegradedGap_UnderResourceProducer()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            var missed = new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, 3, 2, Sample(1).Observed, Sample(2).Observed);
+            var unread = new ResourceSamplingGap(SamplingGapCause.SampleReadUnestablished, 6, 1, null, null);
+            _submission.QueueSamplingGap(missed);
+            _submission.QueueSamplingGap(missed);
+            _submission.QueueSamplingGap(unread);
+            Assert.Empty(_intake.GapRequests);
+
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+            Assert.Equal(2, _intake.GapRequests.Count);
+            GapRequest first = _intake.GapRequests[0];
+            Assert.True(SourceCheckingIntake.Same(Resource(3), first.Producer), "gap producer " + first.Producer.Source);
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.MissedScheduledInterval, 3), first.Gap.GapId);
+            Assert.True(first.Gap.Kind == GapKind.Degraded && first.Gap.Requirement == EvidenceRequirement.Required, first.Gap.Kind + " " + first.Gap.Requirement);
+            Assert.True(first.Gap.Obligation.Source == EvidenceSourceKind.ResourceSeries && first.Gap.Obligation.Requirement == EvidenceRequirement.Required && !first.Gap.Obligation.TriggerClass.HasValue, "obligation");
+            Assert.Equal("MissedScheduledInterval", first.Gap.Stage);
+            Assert.Same(missed.From, first.Gap.From);
+            Assert.Same(missed.Finding, first.Gap.To);
+            GapRequest second = _intake.GapRequests[1];
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SampleReadUnestablished, 6), second.Gap.GapId);
+            Assert.True(second.Gap.From == null && second.Gap.To == null, "an unknown endpoint was invented");
+
+            _submission.QueueSamplingGap(missed);
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+            Assert.Equal(2, _intake.GapRequests.Count);
+        }
+
+        // [Constraint] RecordGap's closed pairing: ResourceSeries gaps under ResourceProducer, FailureVideo and
+        //   VerificationStills gaps and the four final frame-loss summaries in their exact form under FrameProducer;
+        //   every other producer or form is refused with nothing sent; an exact retry of a recorded gap is Done with
+        //   nothing sent, and a lost reply is retried with the same GapId.
+        [Fact]
+        public void RecordGap_PairsEachGapWithItsProducer_AndRefusesEveryOtherForm()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Frames(3));
+            Register(Resource(3));
+            EvidenceGap still = Gap("still-gap", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            EvidenceGap video = Gap("video-gap", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            EvidenceGap series = Gap("series-gap", EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
+            EvidenceGap loss = FrameLoss(Frames(3), FrameLossStage.Provider, FrameLossGroup.Ordinary, EvidenceRequirement.Optional);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), still).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), video).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Resource(3), series).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), loss).Status);
+            Assert.Equal(new[] { EvidenceSourceKind.BrowserFrames, EvidenceSourceKind.BrowserFrames, EvidenceSourceKind.ResourceSeries, EvidenceSourceKind.BrowserFrames }, _intake.GapRequests.Select(r => r.Producer.Source).ToArray());
+
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), Gap("series-under-frames", EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Resource(3), Gap("still-under-series", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(9), Gap("unbound", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), Gap("diagnostics", EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, null)).Status);
+            EvidenceGap arbitrary = new EvidenceGap("frames-gap", new EvidenceObligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional, null), EvidenceRequirement.Optional, GapKind.Degraded, "FrameLoss", null, null, null);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), arbitrary).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), FrameLoss(Frames(3), FrameLossStage.Ingress, FrameLossGroup.Ordinary, EvidenceRequirement.Required)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), FrameLoss(Frames(4), FrameLossStage.Ingress, FrameLossGroup.Ordinary, EvidenceRequirement.Optional)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), FrameLoss(Frames(3), FrameLossStage.Provider, FrameLossGroup.Cutoff, EvidenceRequirement.Optional)).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Resource(3), FrameLoss(Resource(3), FrameLossStage.Ingress, FrameLossGroup.Cutoff, EvidenceRequirement.Optional)).Status);
+            Assert.Equal(4, _intake.GapRequests.Count);
+
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), still).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), loss).Status);
+            Assert.Equal(4, _intake.GapRequests.Count);
+
+            EvidenceGap cutoff = FrameLoss(Frames(3), FrameLossStage.Ingress, FrameLossGroup.Cutoff, EvidenceRequirement.Optional);
+            _intake.FaultNextGap(IntakeFault.LoseReply);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), cutoff).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), cutoff).Status);
+            Assert.Equal(new[] { cutoff.GapId, cutoff.GapId }, _intake.GapRequests.Skip(4).Select(r => r.Gap.GapId).ToArray());
+            Assert.True(_intake.IsRecorded(cutoff.GapId));
+        }
+
+        // [Constraint] the one MaxOwedRecords bound: the oldest pending samples are dropped first and disclosed at
+        //   retirement as one Degraded interval from the earliest to the latest dropped sample; only the samples
+        //   still held form the batch.
+        [Fact]
+        public void SampleOverflow_DropsTheOldestSamples_AndDisclosesThemAtRetirement()
+        {
+            _submission.Begin(Scope(3, 2));
+            for (int n = 1; n <= 4; n++) _submission.QueueSamples(One(Sample(n)));
+            Register(Resource(3));
+            _submission.QueueSamples(One(Sample(5)));
+            SamplesRequest batch = Assert.Single(_intake.SampleRequests);
+            Assert.Equal(new[] { 1004L, 1005L }, batch.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
+
+            Assert.Equal(3, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Dropped);
+            ProducerRetirement retired = Retire(Resource(3));
+            Assert.True(retired.Status == ProducerRetirementStatus.Retired && retired.FinalGaps == 1, retired.Status + " " + retired.FinalGaps);
+            EvidenceGap disclosed = Assert.Single(_intake.Retirements.Single().FinalGaps);
+            Assert.True(disclosed.Kind == GapKind.Degraded && disclosed.Stage == "SamplesNotStored" && disclosed.Obligation.Source == EvidenceSourceKind.ResourceSeries, disclosed.Kind + " " + disclosed.Stage);
+            Assert.Equal(1001L, disclosed.From.ReceiptTick);
+            Assert.Equal(1003L, disclosed.To.ReceiptTick);
+            Assert.Equal("samples 3", disclosed.Diagnostics);
+        }
+
+        // [Constraint] the bound is shared by both producers and keeps Required before Optional: a Required sampling
+        //   gap evicts an Optional media gap, an Optional gap arriving at a full Required bound is dropped itself, and
+        //   each producer discloses its own drops at its own retirement, counted per obligation and requirement.
+        [Fact]
+        public void SharedBound_KeepsRequiredBeforeOptional_AndEachProducerDisclosesItsOwnDrops()
+        {
+            _submission.Begin(Scope(3, 1));
+            EvidenceGap optional = Gap("still-1", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), optional).Status);
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 2, 1, null, null));
+            SubmissionAnswer dropped = RecordGap(Frames(3), Gap("still-2", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null));
+            Assert.True(dropped.Pending == 1 && dropped.Dropped == 2, dropped.Pending + " pending, " + dropped.Dropped + " dropped");
+
+            Retire(Frames(3));
+            Retire(Resource(3));
+            RetireProducerRequest frames = _intake.Retirements[0], resource = _intake.Retirements[1];
+            Assert.True(SourceCheckingIntake.Same(Frames(3), frames.Producer) && SourceCheckingIntake.Same(Resource(3), resource.Producer), "retirement order");
+            EvidenceGap disclosure = Assert.Single(frames.FinalGaps);
+            string key = "VerificationStills||Optional";
+            string expected = ValueDigest.Of(System.Collections.Immutable.ImmutableArray.Create(Execution, "capture", "BrowserFrames", "3", "owed-records-dropped", key, "Optional"));
+            Assert.Equal(expected, disclosure.GapId);
+            Assert.True(disclosure.Stage == "OwedRecordsDropped" && disclosure.Diagnostics == "records 2" && disclosure.Requirement == EvidenceRequirement.Optional, disclosure.Stage + " " + disclosure.Diagnostics);
+            Assert.True(disclosure.Obligation.Source == EvidenceSourceKind.VerificationStills && disclosure.From == null && disclosure.To == null, "disclosure obligation/endpoints");
+            EvidenceGap kept = Assert.Single(resource.FinalGaps);
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 2), kept.GapId);
+        }
+
+        // [Constraint] Flush delivers under the grant it is given: a grant of another execution is refused with
+        //   nothing sent, a stale one ends at its first answer, and the live one registers each owed producer and
+        //   delivers the owed gap with that same grant.
+        [Fact]
+        public void Flush_DeliversUnderTheActualGrant_AndRefusesAForeignOrStaleOne()
+        {
+            _submission.Begin(Scope(3, 100));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, 1, 1, null, null));
+            Assert.Equal(SubmissionStatus.Refused, _submission.Flush(Grant("execution-8", 3), Cut(), CancellationToken.None).Status);
+            Assert.Empty(_intake.Registrations);
+
+            _intake.LiveEpoch = 4;
+            Assert.Equal(SubmissionStatus.StaleAuthority, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+            Assert.Single(_intake.Registrations);
+            Assert.Empty(_intake.GapRequests);
+
+            WriterGrant live = Grant(4);
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(live, Cut(), CancellationToken.None).Status);
+            Assert.Equal(3, _intake.Registrations.Count);
+            Assert.All(_intake.Registrations.Skip(1), r => Assert.Same(live, r.Grant));
+            Assert.Same(live, Assert.Single(_intake.GapRequests).Grant);
+        }
+
+        // [Constraint] RetireProducer fences only the producer it names: with no registration ever established it
+        //   still sends the unflushed sampling gap (same GapId) and the never-stored samples as final gaps; a lost
+        //   reply is retried with the same final gaps and answers Existing, a later call sends nothing more; the other
+        //   producer stays unretired until its own call, and a producer that is not Begin-bound is refused.
+        [Fact]
+        public void RetireProducer_DisclosesUnflushedGapsAndSamples_PerProducer_WithStableRetryIdentity()
+        {
+            _submission.Begin(Scope(3, 100));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
+            Assert.Equal(SubmissionStatus.Owed, Register(Resource(3)));
+            _submission.QueueSamples(One(Sample(1)));
+            _submission.QueueSamples(One(Sample(2)));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SampleReadUnestablished, 2, 1, Sample(2).Observed, null));
+            EvidenceGap still = Gap("still-gap", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), still).Status);
+
+            _intake.FaultNextRetire(IntakeFault.LoseReply);
+            ProducerRetirement lost = Retire(Resource(3));
+            Assert.True(lost.Status == ProducerRetirementStatus.Uncertain && lost.FinalGaps == 2, lost.Status + " " + lost.FinalGaps);
+            RetireProducerRequest first = _intake.Retirements[0];
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SampleReadUnestablished, 2), first.FinalGaps[0].GapId);
+            Assert.True(first.FinalGaps[1].Stage == "SamplesNotStored" && first.FinalGaps[1].From.ReceiptTick == 1001 && first.FinalGaps[1].To.ReceiptTick == 1002, "samples disclosure");
+            Assert.False(_intake.IsRetired(Frames(3)));
+
+            Assert.Equal(ProducerRetirementStatus.Existing, Retire(Resource(3)).Status);
+            Assert.Equal(first.FinalGaps.ToArray(), _intake.Retirements[1].FinalGaps.ToArray());
+            Assert.Equal(ProducerRetirementStatus.Existing, Retire(Resource(3)).Status);
+            Assert.Equal(2, _intake.Retirements.Count);
+            Assert.Empty(_intake.SampleRequests);
+
+            Assert.Equal(ProducerRetirementStatus.Refused, Retire(Frames(9)).Status);
+            Assert.Equal(ProducerRetirementStatus.Retired, Retire(Frames(3)).Status);
+            Assert.Equal(new[] { still }, _intake.Retirements[2].FinalGaps.ToArray());
+        }
+
+        // [Constraint] a definitively refused batch becomes the Degraded interval of its samples; a batch still
+        //   unknown after Flush's one last same-identity attempt becomes DeliveryUnconfirmed (its samples may exist);
+        //   both travel as ResourceProducer's final gaps.
+        [Fact]
+        public void Flush_TurnsAStillUnknownBatchIntoDeliveryUnconfirmed_AndARefusedOneIntoDegraded()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            _intake.FaultNextSamples(IntakeFault.Refuse);
+            _submission.QueueSamples(One(Sample(1)));
+            _intake.FaultNextSamples(IntakeFault.Unavailable);
+            _submission.QueueSamples(One(Sample(2)));
+            _intake.FaultNextSamples(IntakeFault.Unavailable);
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+            Assert.Equal(new long[] { 0, 1, 1 }, _intake.SampleRequests.Select(r => r.BatchSequence).ToArray());
+            Assert.Equal(_intake.SampleRequests[1].Samples.ToArray(), _intake.SampleRequests[2].Samples.ToArray());
+
+            Retire(Resource(3));
+            var finals = _intake.Retirements.Single().FinalGaps;
+            Assert.Equal(2, finals.Length);
+            Assert.True(finals[0].Kind == GapKind.Degraded && finals[0].From.ReceiptTick == 1001 && finals[0].To.ReceiptTick == 1001, "refused batch " + finals[0].Kind);
+            Assert.True(finals[1].Kind == GapKind.DeliveryUnconfirmed && finals[1].Stage == "BatchReplyUnknown" && finals[1].From.ReceiptTick == 1002, "unknown batch " + finals[1].Kind);
+        }
     }
 }

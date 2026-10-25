@@ -2,25 +2,514 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
+    // [Constraint] Owns: one scope's owed records in process memory, under one lock: pending samples, the one formed
+    //   batch, owed gaps of both producers, each producer's registration and retirement standing, its fixed final gaps
+    //   and the coalesced disclosures. Every decision below is one atomic step; no collaborator is called here.
+    // [Constraint] Bound: pending samples, the formed batch's samples and owed gaps of both producers together never
+    //   exceed MaxOwedRecords. To admit a record when full, the victim is the lowest-class record not above the new
+    //   one's class: the oldest pending sample of that class first, else the oldest owed gap of a strictly lower class;
+    //   with none, the new record is the one dropped. A formed batch is never a victim. Every drop is counted and
+    //   disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation and requirement.
     internal sealed class PendingSubmissions
     {
+        private readonly object _sync = new object();
+        private SubmissionScope _scope;
+        private readonly ProducerStanding _frame = new ProducerStanding();
+        private readonly ProducerStanding _resource = new ProducerStanding();
+        private readonly List<OwedSample> _samples = new List<OwedSample>();
+        private readonly List<OwedGap> _gaps = new List<OwedGap>();
+        private readonly List<DroppedGroup> _droppedGaps = new List<DroppedGroup>();
+        private readonly List<RecordedGap> _recorded = new List<RecordedGap>();
+        private readonly SpanBuilder _degraded = new SpanBuilder();
+        private readonly SpanBuilder _unconfirmed = new SpanBuilder();
+        private PendingBatch _batch;
+        private readonly List<long> _batchArrivals = new List<long>();
+        private bool _inFlight;
+        private bool _sampleAuthorityLost;
+        private long _nextSequence;
+        private long _arrivals;
+        private int _dropped;
+
         internal void Add(string submissionId) { throw new NotImplementedException(); }
         internal void Establish(string submissionId) { throw new NotImplementedException(); }
         internal ImmutableArray<string> Owed() { throw new NotImplementedException(); }
+
+        // [Constraint] binds the scope: an equal scope (both producers) is no change; a scope naming other producers
+        //   starts fresh state (BatchSequence 0, nothing owed) only when no scope is bound or every applicable producer
+        //   of the bound one is retired; otherwise false and nothing changes.
+        internal bool Begin(SubmissionScope scope)
+        {
+            lock (_sync)
+            {
+                if (_scope != null)
+                {
+                    if (SameRef(_scope.FrameProducer, scope.FrameProducer) && SameRef(_scope.ResourceProducer, scope.ResourceProducer)) return true;
+                    if (!_resource.Retired || (_scope.FrameProducer != null && !_frame.Retired)) return false;
+                }
+                _scope = scope;
+                _frame.Reset();
+                _resource.Reset();
+                _samples.Clear();
+                _gaps.Clear();
+                _droppedGaps.Clear();
+                _recorded.Clear();
+                _degraded.Reset();
+                _unconfirmed.Reset();
+                _batch = null;
+                _inFlight = false;
+                _sampleAuthorityLost = false;
+                _nextSequence = 0;
+                _arrivals = 0;
+                _dropped = 0;
+                return true;
+            }
+        }
+
+        internal SubmissionScope Scope() { lock (_sync) return _scope; }
+
+        // [Constraint] which Begin-bound producer `producer` exactly is (every ProducerRef field equal); None
+        //   otherwise.
+        internal ScopeProducer Which(ProducerRef producer)
+        {
+            lock (_sync)
+            {
+                if (_scope == null || producer == null) return ScopeProducer.None;
+                if (SameRef(_scope.ResourceProducer, producer)) return ScopeProducer.Resource;
+                if (_scope.FrameProducer != null && SameRef(_scope.FrameProducer, producer)) return ScopeProducer.Frame;
+                return ScopeProducer.None;
+            }
+        }
+
+        internal ProducerRef RefOf(ScopeProducer which)
+        {
+            lock (_sync)
+            {
+                if (_scope == null) return null;
+                if (which == ScopeProducer.Resource) return _scope.ResourceProducer;
+                return which == ScopeProducer.Frame ? _scope.FrameProducer : null;
+            }
+        }
+
+        internal bool Registered(ScopeProducer which) { lock (_sync) return Standing(which).Registered; }
+        internal void MarkRegistered(ScopeProducer which) { lock (_sync) Standing(which).Registered = true; }
+        internal bool Retired(ScopeProducer which) { lock (_sync) return Standing(which).Retired; }
+
+        // [Constraint] the producer is fenced: its owed gaps travelled in its final gaps, so they leave the shared
+        //   bound.
+        internal void MarkRetired(ScopeProducer which)
+        {
+            lock (_sync)
+            {
+                Standing(which).Retired = true;
+                for (int i = _gaps.Count - 1; i >= 0; i--)
+                {
+                    if (_gaps[i].Which == which) _gaps.RemoveAt(i);
+                }
+            }
+        }
+
+        // [Constraint] admits each tick's samples for the resource producer within the bound (oldest first dropped);
+        //   ignored with no scope or once that producer is closed for retirement.
+        internal void QueueSamples(ImmutableArray<MachineSample> samples)
+        {
+            lock (_sync)
+            {
+                if (_scope == null || _resource.Closed || samples.IsDefault) return;
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    MachineSample sample = samples[i];
+                    if (sample == null) continue;
+                    long arrival = ++_arrivals;
+                    if (OwedCount() >= _scope.MaxOwedRecords && !MakeRoom(_scope.Samples))
+                    {
+                        _degraded.Add(arrival, sample.Observed);
+                        _dropped++;
+                        continue;
+                    }
+                    _samples.Add(new OwedSample(arrival, sample));
+                }
+            }
+        }
 
         // [Constraint] forms one sample batch from the pending samples: the next BatchSequence of the scope's
         //   ResourceProducer (0 first, one per formed batch, never wrapped or reused; exhausting it is a defect, never
         //   batch 0 again), with the samples frozen as they are now. The batch is retained, identity and samples
         //   together, until it is established or ends as a gap; it is never derived from time, content, grant or cut.
-        internal PendingBatch AdmitBatch(ImmutableArray<MachineSample> samples) { throw new NotImplementedException(); }
+        //   An already formed batch is returned unchanged; null when none is formed and no sample is pending.
+        internal PendingBatch AdmitBatch()
+        {
+            lock (_sync)
+            {
+                if (_batch != null) return _batch;
+                if (_scope == null || _samples.Count == 0) return null;
+                if (_nextSequence == long.MaxValue) return null;
+                MachineSample[] frozen = new MachineSample[_samples.Count];
+                for (int i = 0; i < frozen.Length; i++) frozen[i] = _samples[i].Sample;
+                _batchArrivals.Clear();
+                for (int i = 0; i < _samples.Count; i++) _batchArrivals.Add(_samples[i].Arrival);
+                _batch = new PendingBatch(_nextSequence, ImmutableArray.Create(frozen));
+                _nextSequence++;
+                _samples.Clear();
+                return _batch;
+            }
+        }
 
         // [Constraint] the formed batch still owed a delivery attempt, unchanged since AdmitBatch; null when none.
-        internal PendingBatch OwedBatch() { throw new NotImplementedException(); }
+        internal PendingBatch OwedBatch() { lock (_sync) return _batch; }
 
-        internal void EstablishBatch(long batchSequence) { throw new NotImplementedException(); }
+        // [Constraint] claims the one attempt in flight for QueueSamples: the owed batch first, else one formed now
+        //   from the pending samples; null while the resource producer is unregistered, closed, its authority was lost,
+        //   an attempt is in flight, or nothing is owed.
+        internal PendingBatch ClaimBatch()
+        {
+            lock (_sync)
+            {
+                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _inFlight) return null;
+                PendingBatch batch = AdmitBatch();
+                if (batch == null) return null;
+                _inFlight = true;
+                return batch;
+            }
+        }
+
+        // [Constraint] claims Flush's last attempt: only an already formed batch, never one formed now.
+        internal PendingBatch ClaimOwedBatch()
+        {
+            lock (_sync)
+            {
+                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _inFlight || _batch == null) return null;
+                _inFlight = true;
+                return _batch;
+            }
+        }
+
+        // [Constraint] ends the claimed attempt; a batch already closed for retirement or another sequence is
+        //   unchanged.
+        internal void SettleBatch(long batchSequence, BatchSettlement settlement)
+        {
+            lock (_sync)
+            {
+                _inFlight = false;
+                if (_batch == null || _batch.BatchSequence != batchSequence) return;
+                switch (settlement)
+                {
+                    case BatchSettlement.Established:
+                        _batch = null;
+                        break;
+                    case BatchSettlement.Refused:
+                        EndBatch(_degraded);
+                        break;
+                    case BatchSettlement.AuthorityLost:
+                        EndBatch(_degraded);
+                        _sampleAuthorityLost = true;
+                        break;
+                    case BatchSettlement.Unconfirmed:
+                        EndBatch(_unconfirmed);
+                        break;
+                }
+            }
+        }
+
+        internal void EstablishBatch(long batchSequence) { SettleBatch(batchSequence, BatchSettlement.Established); }
+
+        // [Constraint] admits one gap record of `which` by its GapId within the shared bound.
+        internal GapAdmission AdmitGap(ScopeProducer which, EvidenceGap gap)
+        {
+            lock (_sync)
+            {
+                ProducerStanding standing = Standing(which);
+                if (_scope == null || which == ScopeProducer.None || standing.Closed || standing.Retired) return GapAdmission.Ignored;
+                if (Has(which, gap.GapId)) return GapAdmission.Recorded;
+                if (FindGap(which, gap.GapId) >= 0) return GapAdmission.AlreadyOwed;
+                if (OwedCount() >= _scope.MaxOwedRecords && !MakeRoom(gap.Requirement))
+                {
+                    DropGap(which, gap);
+                    return GapAdmission.Dropped;
+                }
+                _gaps.Add(new OwedGap(which, gap));
+                return GapAdmission.Admitted;
+            }
+        }
+
+        internal bool IsRecorded(ScopeProducer which, string gapId) { lock (_sync) return Has(which, gapId); }
+
+        // [Constraint] the producer that already holds `gapId`, owed or recorded; None when neither does. A record's
+        //   producer is fixed when first admitted.
+        internal ScopeProducer OwnerOf(string gapId)
+        {
+            lock (_sync)
+            {
+                if (FindGap(ScopeProducer.Resource, gapId) >= 0 || Has(ScopeProducer.Resource, gapId)) return ScopeProducer.Resource;
+                if (FindGap(ScopeProducer.Frame, gapId) >= 0 || Has(ScopeProducer.Frame, gapId)) return ScopeProducer.Frame;
+                return ScopeProducer.None;
+            }
+        }
+
+        // [Constraint] the owed gaps of `which`, Required before Optional, each class in admission order.
+        internal ImmutableArray<EvidenceGap> OwedGaps(ScopeProducer which)
+        {
+            lock (_sync) return OrderedGaps(which);
+        }
+
+        internal void GapRecorded(ScopeProducer which, string gapId)
+        {
+            lock (_sync)
+            {
+                int at = FindGap(which, gapId);
+                if (at >= 0) _gaps.RemoveAt(at);
+                if (!Has(which, gapId)) _recorded.Add(new RecordedGap(which, gapId));
+            }
+        }
+
+        // [Constraint] the gap ended without a record (a definitive refusal or a lost authority); it is not retained.
+        internal void GapEnded(ScopeProducer which, string gapId)
+        {
+            lock (_sync)
+            {
+                int at = FindGap(which, gapId);
+                if (at >= 0) _gaps.RemoveAt(at);
+            }
+        }
+
+        // [Constraint] closes `which` for retirement (idempotent): nothing new is admitted for it. For the resource
+        //   producer the formed batch, sent and still unknown or in flight, becomes DeliveryUnconfirmed, and samples
+        //   that never formed a sent batch become Degraded. Answers its facts for the final gaps.
+        internal RetirementFacts Close(ScopeProducer which)
+        {
+            lock (_sync)
+            {
+                ProducerStanding standing = Standing(which);
+                standing.Closed = true;
+                SampleSpan degraded = null, unconfirmed = null;
+                if (which == ScopeProducer.Resource)
+                {
+                    if (_batch != null) EndBatch(_unconfirmed);
+                    for (int i = 0; i < _samples.Count; i++) _degraded.Add(_samples[i].Arrival, _samples[i].Sample.Observed);
+                    _samples.Clear();
+                    degraded = _degraded.Snapshot();
+                    unconfirmed = _unconfirmed.Snapshot();
+                }
+                int groups = 0;
+                for (int i = 0; i < _droppedGaps.Count; i++)
+                {
+                    if (_droppedGaps[i].Which == which) groups++;
+                }
+                DroppedRecords[] dropped = new DroppedRecords[groups];
+                int at = 0;
+                for (int i = 0; i < _droppedGaps.Count; i++)
+                {
+                    DroppedGroup group = _droppedGaps[i];
+                    if (group.Which == which) dropped[at++] = new DroppedRecords(group.Obligation, group.Requirement, group.Count);
+                }
+                return new RetirementFacts(OrderedGaps(which), degraded, unconfirmed, ImmutableArray.Create(dropped));
+            }
+        }
+
+        // [Constraint] fixes `which`'s final gaps once: the first fixed set is kept and answered for every retry.
+        internal ImmutableArray<EvidenceGap> FixFinal(ScopeProducer which, ImmutableArray<EvidenceGap> finalGaps)
+        {
+            lock (_sync)
+            {
+                ProducerStanding standing = Standing(which);
+                if (standing.Final.IsDefault) standing.Final = finalGaps;
+                return standing.Final;
+            }
+        }
+
+        // [Constraint] the fixed final gaps of `which`; default (missing) until fixed.
+        internal ImmutableArray<EvidenceGap> Final(ScopeProducer which) { lock (_sync) return Standing(which).Final; }
+
+        // [Constraint] records owed now across both producers: pending samples, the formed batch's samples, owed gaps.
+        internal int Pending() { lock (_sync) return OwedCount(); }
+
+        // [Constraint] records dropped for MaxOwedRecords since Begin, each disclosed at its producer's retirement.
+        internal int Dropped() { lock (_sync) return _dropped; }
+
+        private ProducerStanding Standing(ScopeProducer which)
+        {
+            return which == ScopeProducer.Frame ? _frame : _resource;
+        }
+
+        private int OwedCount()
+        {
+            return _samples.Count + (_batch == null ? 0 : _batch.Samples.Length) + _gaps.Count;
+        }
+
+        private void EndBatch(SpanBuilder span)
+        {
+            for (int i = 0; i < _batch.Samples.Length; i++) span.Add(_batchArrivals[i], _batch.Samples[i].Observed);
+            _batch = null;
+        }
+
+        // [Constraint] evicts one record so a record of class `incoming` fits; false when no record may be evicted.
+        private bool MakeRoom(EvidenceRequirement incoming)
+        {
+            int ceiling = Rank(incoming);
+            bool sampleFits = _samples.Count > 0 && Rank(_scope.Samples) <= ceiling;
+            int gapAt = -1;
+            for (int i = 0; i < _gaps.Count && gapAt < 0; i++)
+            {
+                if (Rank(_gaps[i].Gap.Requirement) < ceiling) gapAt = i;
+            }
+            if (sampleFits && (gapAt < 0 || Rank(_scope.Samples) <= Rank(_gaps[gapAt].Gap.Requirement)))
+            {
+                OwedSample oldest = _samples[0];
+                _samples.RemoveAt(0);
+                _degraded.Add(oldest.Arrival, oldest.Sample.Observed);
+                _dropped++;
+                return true;
+            }
+            if (gapAt < 0) return false;
+            OwedGap victim = _gaps[gapAt];
+            _gaps.RemoveAt(gapAt);
+            DropGap(victim.Which, victim.Gap);
+            return true;
+        }
+
+        private void DropGap(ScopeProducer which, EvidenceGap gap)
+        {
+            _dropped++;
+            EvidenceObligation o = gap.Obligation;
+            for (int i = 0; i < _droppedGaps.Count; i++)
+            {
+                DroppedGroup group = _droppedGaps[i];
+                if (group.Which == which && group.Requirement == gap.Requirement && group.Obligation.Source == o.Source
+                    && group.Obligation.Requirement == o.Requirement && SameClass(group.Obligation.TriggerClass, o.TriggerClass))
+                {
+                    group.Count++;
+                    return;
+                }
+            }
+            _droppedGaps.Add(new DroppedGroup(which, o, gap.Requirement));
+        }
+
+        private ImmutableArray<EvidenceGap> OrderedGaps(ScopeProducer which)
+        {
+            int count = 0;
+            for (int i = 0; i < _gaps.Count; i++)
+            {
+                if (_gaps[i].Which == which) count++;
+            }
+            EvidenceGap[] ordered = new EvidenceGap[count];
+            int at = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                EvidenceRequirement wanted = pass == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
+                for (int i = 0; i < _gaps.Count; i++)
+                {
+                    if (_gaps[i].Which == which && _gaps[i].Gap.Requirement == wanted) ordered[at++] = _gaps[i].Gap;
+                }
+            }
+            return ImmutableArray.Create(ordered);
+        }
+
+        private bool Has(ScopeProducer which, string gapId)
+        {
+            for (int i = 0; i < _recorded.Count; i++)
+            {
+                if (_recorded[i].Which == which && string.Equals(_recorded[i].GapId, gapId)) return true;
+            }
+            return false;
+        }
+
+        private int FindGap(ScopeProducer which, string gapId)
+        {
+            for (int i = 0; i < _gaps.Count; i++)
+            {
+                if (_gaps[i].Which == which && string.Equals(_gaps[i].Gap.GapId, gapId)) return i;
+            }
+            return -1;
+        }
+
+        private static int Rank(EvidenceRequirement requirement) { return requirement == EvidenceRequirement.Required ? 1 : 0; }
+
+        private static bool SameClass(TriggerClass? a, TriggerClass? b)
+        {
+            if (a.HasValue != b.HasValue) return false;
+            return !a.HasValue || a.Value == b.Value;
+        }
+
+        private static bool SameRef(ProducerRef a, ProducerRef b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ProducerId, b.ProducerId) && a.Source == b.Source && a.Generation == b.Generation;
+        }
+
+        private sealed class ProducerStanding
+        {
+            internal bool Registered;
+            internal bool Closed;
+            internal bool Retired;
+            internal ImmutableArray<EvidenceGap> Final;
+
+            internal void Reset()
+            {
+                Registered = false;
+                Closed = false;
+                Retired = false;
+                Final = default(ImmutableArray<EvidenceGap>);
+            }
+        }
+
+        private sealed class RecordedGap
+        {
+            internal RecordedGap(ScopeProducer which, string gapId) { Which = which; GapId = gapId; }
+            internal readonly ScopeProducer Which;
+            internal readonly string GapId;
+        }
+
+        private sealed class OwedSample
+        {
+            internal OwedSample(long arrival, MachineSample sample) { Arrival = arrival; Sample = sample; }
+            internal readonly long Arrival;
+            internal readonly MachineSample Sample;
+        }
+
+        private sealed class OwedGap
+        {
+            internal OwedGap(ScopeProducer which, EvidenceGap gap) { Which = which; Gap = gap; }
+            internal readonly ScopeProducer Which;
+            internal readonly EvidenceGap Gap;
+        }
+
+        private sealed class DroppedGroup
+        {
+            internal DroppedGroup(ScopeProducer which, EvidenceObligation obligation, EvidenceRequirement requirement) { Which = which; Obligation = obligation; Requirement = requirement; Count = 1; }
+            internal readonly ScopeProducer Which;
+            internal readonly EvidenceObligation Obligation;
+            internal readonly EvidenceRequirement Requirement;
+            internal int Count;
+        }
+
+        // [Constraint] the earliest and latest arrival seen, with their Observed, and how many.
+        private sealed class SpanBuilder
+        {
+            private int _count;
+            private long _first, _last;
+            private ObservationTime _from, _to;
+
+            internal void Reset()
+            {
+                _count = 0;
+                _from = null;
+                _to = null;
+            }
+
+            internal void Add(long arrival, ObservationTime observed)
+            {
+                if (_count == 0 || arrival < _first) { _first = arrival; _from = observed; }
+                if (_count == 0 || arrival > _last) { _last = arrival; _to = observed; }
+                _count++;
+            }
+
+            internal SampleSpan Snapshot() { return _count == 0 ? null : new SampleSpan(_count, _from, _to); }
+        }
     }
 }

@@ -45,7 +45,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   SourceNeverStarted gap, never a silent exemption.
     // [Constraint] Protocol: every media gap capture records (CaptureMissing, CandidateRefused, Degraded) goes through
     //   IEvidenceSubmission.RecordGap(grant, FrameProducer, gap, cut) with the obligation of the FailureVideo or
-    //   VerificationStills use it concerns; without a FrameProducer no media gap exists. StartCapture answers
+    //   VerificationStills use it concerns; the four final frame-loss summaries go through it once each, under the
+    //   same FrameProducer, in their existing per-run BrowserFrames/Optional form, never relabelled or duplicated per
+    //   use; without a FrameProducer no media gap exists. StartCapture answers
     //   CaptureAnswer.FrameProducer as that media association only (null without media), never as registration truth.
     // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary(phase); false answers Released with
     //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
