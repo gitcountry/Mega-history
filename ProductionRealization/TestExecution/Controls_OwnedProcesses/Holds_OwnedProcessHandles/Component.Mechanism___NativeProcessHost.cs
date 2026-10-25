@@ -50,8 +50,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint LongestWait = 0xFFFFFFFE;
         private const int ErrorInvalidHandle = 6;
         private const int ErrorNotSupported = 50;
-        // [Constraint] Failed with this Win32Error is this host's own failure: a native call failed and Windows set no
-        //   error code, so no OS cause is claimed. Zero is never an observed Win32 failure code.
+        // [Constraint] Failed with this Win32Error is this host's own failure: a native call failed and no error code
+        //   is established for it, so no OS cause is claimed. Zero is never an observed Win32 failure code.
         private const int NoEstablishedCode = 0;
         private const int ErrorInvalidParameter = 87;
 
@@ -73,9 +73,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             {
                 stopped = NotSubmitted(Ended(cut, cancellation));
                 if (stopped != null) return stopped;
-                EnvironmentSnapshot inherited = ReadEnvironment();
-                if (!inherited.Read) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, inherited.HasCode ? inherited.Code : NoEstablishedCode);
-                environment = Overlaid(inherited.Entries, spec.Environment);
+                List<KeyValuePair<string, string>> inherited = ReadEnvironment();
+                if (inherited == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, NoEstablishedCode);
+                environment = Overlaid(inherited, spec.Environment);
             }
             StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
             if (commandLine == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
@@ -302,16 +302,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] One native read of this process's raw environment block, every entry included, hidden ones too
-        //   (names starting with '=', such as the per-drive =X: directories, which the managed API omits). A failed
-        //   read carries the Win32 error only when Windows set one; otherwise HasCode is false and no cause is claimed.
-        private static EnvironmentSnapshot ReadEnvironment()
+        //   (names starting with '=', such as the per-drive =X: directories, which the managed API omits). Null when
+        //   the read fails: a failure of unknown cause, since GetEnvironmentStringsW promises no last-error value and
+        //   on .NET Framework a prior call's last error can still be in place, so none is read.
+        private static List<KeyValuePair<string, string>> ReadEnvironment()
         {
             IntPtr block = GetEnvironmentStrings();
-            if (block == IntPtr.Zero)
-            {
-                int code = Marshal.GetLastWin32Error();
-                return new EnvironmentSnapshot(false, code != 0, code, null);
-            }
+            if (block == IntPtr.Zero) return null;
             var entries = new List<KeyValuePair<string, string>>();
             try
             {
@@ -326,7 +323,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 }
             }
             finally { FreeEnvironmentStrings(block); }
-            return new EnvironmentSnapshot(true, false, 0, entries);
+            return entries;
         }
 
         // [Constraint] The inherited entries with the explicit ones added or replacing by case-insensitive name, sorted
@@ -344,23 +341,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             foreach (KeyValuePair<string, string> variable in merged) text.Append(variable.Key).Append('=').Append(variable.Value).Append('\0');
             text.Append('\0');
             return text.ToString();
-        }
-
-        // [Constraint] The read's result: Read with its entries, or not Read with an error code only when one was set.
-        private struct EnvironmentSnapshot
-        {
-            internal EnvironmentSnapshot(bool read, bool hasCode, int code, List<KeyValuePair<string, string>> entries)
-            {
-                Read = read;
-                HasCode = hasCode;
-                Code = code;
-                Entries = entries;
-            }
-
-            internal bool Read { get; }
-            internal bool HasCode { get; }
-            internal int Code { get; }
-            internal List<KeyValuePair<string, string>> Entries { get; }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -407,7 +387,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
-        [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+        [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW")]
         private static extern IntPtr GetEnvironmentStrings();
 
         [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW")]

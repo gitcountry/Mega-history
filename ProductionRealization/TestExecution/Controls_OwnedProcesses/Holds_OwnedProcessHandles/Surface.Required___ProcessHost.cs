@@ -81,7 +81,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   process the answer is Created (a lapsed cut or a withdrawal after creation does not hide it). Failed, Expired
     //   and Cancelled carry none: this call created no process. Expired: the cut had lapsed before submission;
     //   Cancelled: the caller had withdrawn before submission (elapsed first). Failed carries the observed Win32 error,
-    //   or 0 when a native call failed and Windows set no error code (a failure of unknown cause, never a success).
+    //   or 0 when a native call failed with no established error code (a failure of unknown cause, never a success).
     internal enum NativeLaunchStatus { Created, Failed, Expired, Cancelled }
 
     internal sealed class NativeLaunchOutcome
