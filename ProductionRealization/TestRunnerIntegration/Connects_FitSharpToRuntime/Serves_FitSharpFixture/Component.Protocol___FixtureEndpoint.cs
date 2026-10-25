@@ -19,8 +19,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   resumes its held startup. An answer that names a binding refines the gate (CloseFor). Only Activated or
     //   Existing lets setup or test activity begin; every other outcome fails the test visibly, and cleanup never turns
     //   it into a successful activation.
-    // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame carries the gate's
-    //   current predecessor (Read) with its ActivationAcknowledged unchanged, true or false. When this fixture answers
+    // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
+    //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
+    //   false when the gate was open (never this fixture's own invocation), otherwise the earlier predecessor it held,
+    //   with its latch unchanged, true or false. When this fixture answers
     //   ScriptActivateStatus.Activated for its exact invocation (the runtime answered Activated or Existing naming the
     //   binding, including a successful retry after Uncertain, Unavailable, Expired or a lost reply), it calls
     //   NextTestGate.RecordActivationAcknowledged(that binding) before answering. A binding learned from Failed,
