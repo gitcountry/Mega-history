@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ExecutionRecordOffer offer = _setup.Compose();
             ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
             WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
-            offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
             ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
             CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
 
@@ -38,9 +38,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             IssueResult fresh = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
             Assert.Equal(IssueStatus.FreshIssued, fresh.Status);
             IssueResult again = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
-            Assert.NotEqual(IssueStatus.FreshIssued, again.Status);
+            Assert.Equal(IssueStatus.UncertainIssued, again.Status);
+            Assert.Equal("attempt-1", again.Existing.Issuance.AttemptId);
             IssueResult other = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
-            Assert.NotEqual(IssueStatus.FreshIssued, other.Status);
+            Assert.Equal(IssueStatus.Refused, other.Status);
+            Assert.Equal(RefusalExplanation.Invalid, other.Refusal);
         }
 
         // [Constraint] REQ-021: another attempt on an issued line is permitted only with a repeat reason and a
@@ -52,13 +54,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ExecutionRecordOffer offer = _setup.Compose();
             ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
             WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
-            offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
             ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
             CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
             OperationBinding operation = ExecutionRecordSpecimen.Operation(meaning);
             Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, operation, _setup.Cut()), CancellationToken.None).Status);
             IssueResult unjustified = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.ProvenIdempotent, null, operation, _setup.Cut()), CancellationToken.None);
             Assert.Equal(IssueStatus.Refused, unjustified.Status);
+            Assert.Equal(RefusalExplanation.Invalid, unjustified.Refusal);
             IssueResult repeat = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.ProvenIdempotent, "navigation is idempotent for this target", operation, _setup.Cut()), CancellationToken.None);
             Assert.Equal(IssueStatus.FreshIssued, repeat.Status);
             Assert.Equal("attempt-2", repeat.Issuance.AttemptId);
@@ -79,7 +82,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ExecutionRecordOffer offer = _setup.Compose();
             ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
             WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
-            offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
             ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
             AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
             _setup.Authority.Closed = true;

@@ -1,7 +1,9 @@
 // ◆ Composes this box through its public factory over a test-owned storage root, a controlled clock and the scripted
 //   write authority; owns the root's cleanup.
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -38,20 +40,44 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return grant;
         }
 
-        // [Constraint] fixture damage: inverts one byte in the middle of every history log under the owned root. It
-        //   knows only this box's on-disk file name, never its private field layout.
+        // [Constraint] fixture damage: inverts the last byte of every history log under the owned root, a position that
+        //   does not depend on the root path's length. It knows only this box's on-disk file names (log, head), never
+        //   its private field layout.
         internal int DamageHistoryLogs()
         {
             int damaged = 0;
-            foreach (string log in Directory.GetFiles(RootPath, "log", SearchOption.AllDirectories))
+            foreach (string log in Logs())
             {
                 byte[] bytes = File.ReadAllBytes(log);
-                bytes[bytes.Length / 2] ^= 0xFF;
+                bytes[bytes.Length - 1] ^= 0xFF;
                 File.WriteAllBytes(log, bytes);
                 damaged++;
             }
             return damaged;
         }
+
+        // [Constraint] fixture damage: removes the last `bytes` bytes of every history log, leaving it shorter than its
+        //   published head says.
+        internal int TruncateHistoryLogs(int bytes)
+        {
+            int truncated = 0;
+            foreach (string log in Logs())
+            {
+                using (var stream = new FileStream(log, FileMode.Open, FileAccess.Write, FileShare.Read | FileShare.Delete)) stream.SetLength(stream.Length - bytes);
+                truncated++;
+            }
+            return truncated;
+        }
+
+        // [Constraint] every log and head file under the owned root with its bytes, for an unchanged-bytes oracle.
+        internal SortedDictionary<string, byte[]> HistoryFiles()
+        {
+            var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (string path in Logs().Concat(Directory.GetFiles(RootPath, "head", SearchOption.AllDirectories))) files[path] = File.ReadAllBytes(path);
+            return files;
+        }
+
+        private string[] Logs() { return Directory.GetFiles(RootPath, "log", SearchOption.AllDirectories); }
 
         public void Dispose()
         {
