@@ -36,6 +36,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         internal int MaximumConcurrentCommits { get { lock (_sync) return _maximumActing; } }
         internal HistoryHeadStatus? ReadAnswer { get; set; }
 
+        // [Constraint] controlled delivery: runs inside each head read, before it answers, so a case can move the clock
+        //   or withdraw the call while the read is in progress; it never chooses the read's answer.
+        internal Action DuringHeadRead { get; set; }
+
         internal HistoryHead Head(ExecutionBinding binding) { lock (_sync) { HistoryHead head; return _heads.TryGetValue(binding.ExecutionId, out head) ? head : null; } }
 
         // [Constraint] replaces the execution's durable state behind the committer's back, as another writer would.
@@ -51,6 +55,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         public HistoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
+            Action during = DuringHeadRead;
+            if (during != null) during();
             lock (_sync)
             {
                 _headReads++;
