@@ -112,8 +112,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 {
                     CommandFact existing = decision.Existing;
                     if (existing.Result != null) return new IssueResult(IssueStatus.ExistingResult, existing.Issuance, existing, RefusalExplanation.None);
-                    bool ownIssuance = Own(loaded, existing.Revision) && existing.Issuance != null && string.Equals(existing.Issuance.AttemptId, request.AttemptId) && existing.Uncertainty == UncertaintyKind.None;
-                    return new IssueResult(ownIssuance ? IssueStatus.FreshIssued : IssueStatus.UncertainIssued, existing.Issuance, ownIssuance ? null : existing, RefusalExplanation.None);
+                    bool ownIssuance = Settles(loaded, existing.Revision) && existing.Issuance != null && string.Equals(existing.Issuance.AttemptId, request.AttemptId) && existing.Uncertainty == UncertaintyKind.None;
+                    if (!ownIssuance) return new IssueResult(IssueStatus.UncertainIssued, existing.Issuance, existing, RefusalExplanation.None);
+                    // [Constraint] a new effect permission from a settlement: the presented grant is admitted by the
+                    //   real write tail, then the original cut and withdrawal decide, and only then is the entry
+                    //   consumed. A refused grant or an ended cut leaves the entry for the legitimate holder.
+                    if (_store.AdmitGrant(request.Grant) != BeginTailStatus.Admitted) return new IssueResult(IssueStatus.StaleAuthority, null, null, RefusalExplanation.None);
+                    CutEnd end = End(request.Cut, cancellation);
+                    if (end != CutEnd.None) return new IssueResult(end == CutEnd.Withdrawn ? IssueStatus.Cancelled : IssueStatus.Expired, null, null, RefusalExplanation.None);
+                    Own(loaded, existing.Revision);
+                    return new IssueResult(IssueStatus.FreshIssued, existing.Issuance, null, RefusalExplanation.None);
                 }
                 if (decision.Kind != DecisionKind.Proposed) return new IssueResult(IssueStatus.Refused, null, null, decision.Refusal);
                 long revision = record.Revision + 1;
@@ -401,6 +409,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   storage faults Unavailable.
         private sealed class Loaded
         {
+            internal ExecutionBinding Binding;
             internal HistoryHead Head;
             internal HistoryRecord Record;
             internal bool SettledOwn;
@@ -417,21 +426,40 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return false;
         }
 
-        // [Constraint] the writer's load: settle an own unestablished commit against the published head, then use the
-        //   writer's own folded record only when it was made under this exact grant at exactly this head; otherwise
-        //   traverse and fold the committed region and remember it for this grant.
+        // [Constraint] the writer's load: read the published head and use the writer's own folded record only when it
+        //   was made under this exact grant at exactly this head; otherwise traverse and fold the committed region and
+        //   remember it for this grant. An own unestablished commit is selected only by the grant it was submitted
+        //   under (selection, not authority) and is settled only by a successful head read: a failed read leaves it
+        //   unresolved, a read showing it did not land (or was superseded) removes it, and a read showing it landed
+        //   marks SettledOwn, decided at the original cut after the load and consumed only by the answer it settles.
         private Loaded Load(ExecutionBinding binding, WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
         {
-            UnsettledCommit unsettled = _unsettled.Take(binding);
+            UnsettledCommit unsettled = _unsettled.Find(binding);
             Loaded loaded = ReadHead(binding, cut, cancellation);
+            loaded.Binding = binding;
             if (loaded.Head == null) { _heads.Forget(binding); return loaded; }
-            loaded.SettledOwn = unsettled != null && unsettled.Revision == loaded.Head.Revision && string.Equals(unsettled.Digest, loaded.Head.TailDigest);
+            bool selected = unsettled != null && SameGrant(unsettled.Grant, grant);
+            loaded.SettledOwn = selected && unsettled.Revision == loaded.Head.Revision && string.Equals(unsettled.Digest, loaded.Head.TailDigest);
+            if (selected && !loaded.SettledOwn) _unsettled.Take(binding);
             if (loaded.Head.Revision == 0) { loaded.Failure = Common.Refused; loaded.Refusal = RefusalExplanation.Invalid; return loaded; }
             HistoryRecord known = _heads.Find(binding, grant, loaded.Head);
-            if (known != null) { loaded.Record = known; return loaded; }
-            Traverse(binding, cut, cancellation, loaded);
-            if (loaded.Record != null) _heads.Remember(binding, grant, loaded.Head, loaded.Record);
-            else _heads.Forget(binding);
+            if (known != null) loaded.Record = known;
+            else
+            {
+                Traverse(binding, cut, cancellation, loaded);
+                if (loaded.Record != null) _heads.Remember(binding, grant, loaded.Head, loaded.Record);
+                else _heads.Forget(binding);
+            }
+            if (loaded.SettledOwn && loaded.Record != null)
+            {
+                CutEnd end = End(cut, cancellation);
+                if (end != CutEnd.None)
+                {
+                    loaded.Record = null;
+                    loaded.SettledOwn = false;
+                    loaded.Failure = end == CutEnd.Withdrawn ? Common.Cancelled : Common.Expired;
+                }
+            }
             return loaded;
         }
 
@@ -522,11 +550,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 case HistoryCommitStatus.Committed:
                     _heads.Remember(binding, grant, commit.Head, next);
                     if (End(cut, cancellation) == CutEnd.None) return Common.Committed;
-                    _unsettled.Remember(binding, new UnsettledCommit(commit.Head.Revision, commit.Head.TailDigest));
+                    _unsettled.Remember(binding, new UnsettledCommit(commit.Head.Revision, commit.Head.TailDigest, grant));
                     return Common.Uncertain;
                 case HistoryCommitStatus.EndedUnestablished:
                     _heads.Forget(binding);
-                    _unsettled.Remember(binding, new UnsettledCommit(revision, HistoryFormat.InspectChunks(chunks, revision, previous).TailDigest));
+                    _unsettled.Remember(binding, new UnsettledCommit(revision, HistoryFormat.InspectChunks(chunks, revision, previous).TailDigest, grant));
                     return Common.Uncertain;
                 case HistoryCommitStatus.Conflict:
                     _heads.Forget(binding);
@@ -550,10 +578,23 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         // [Constraint] true when the read settled this process's own unestablished commit and the fact was committed
-        //   by exactly that revision.
-        private static bool Own(Loaded loaded, long factRevision)
+        //   by exactly that revision; nothing is consumed.
+        private static bool Settles(Loaded loaded, long factRevision)
         {
             return loaded.SettledOwn && loaded.Record != null && factRevision == loaded.Record.Revision;
+        }
+
+        // [Constraint] Settles, and then this answer consumes the unsettled entry: it is the settled decision.
+        private bool Own(Loaded loaded, long factRevision)
+        {
+            if (!Settles(loaded, factRevision)) return false;
+            _unsettled.Take(loaded.Binding);
+            return true;
+        }
+
+        private static bool SameGrant(WriterGrant first, WriterGrant second)
+        {
+            return first != null && second != null && SameBinding(first.Binding, second.Binding) && string.Equals(first.Holder, second.Holder) && first.Epoch == second.Epoch && string.Equals(first.Fence, second.Fence) && first.Purpose == second.Purpose;
         }
 
         private bool Withdrawn(MonotonicCut cut, CancellationToken cancellation)

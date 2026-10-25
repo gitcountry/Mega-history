@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private int _chunkReads;
         private int _acting;
         private int _maximumActing;
+        private int _admissions;
 
         internal int Commits { get { lock (_sync) return _commits; } }
         internal int HeadReads { get { lock (_sync) return _headReads; } }
@@ -39,6 +40,17 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         // [Constraint] controlled delivery: runs inside each head read, before it answers, so a case can move the clock
         //   or withdraw the call while the read is in progress; it never chooses the read's answer.
         internal Action DuringHeadRead { get; set; }
+
+        // [Constraint] the answer AdmitGrant gives (unit simulation of the write tail's admission; the Pair proves the
+        //   real one), and how often it was asked.
+        internal BeginTailStatus Admission { get; set; } = BeginTailStatus.Admitted;
+        internal int Admissions { get { lock (_sync) return _admissions; } }
+
+        public BeginTailStatus AdmitGrant(WriterGrant grant)
+        {
+            lock (_sync) _admissions++;
+            return Admission;
+        }
 
         internal HistoryHead Head(ExecutionBinding binding) { lock (_sync) { HistoryHead head; return _heads.TryGetValue(binding.ExecutionId, out head) ? head : null; } }
 

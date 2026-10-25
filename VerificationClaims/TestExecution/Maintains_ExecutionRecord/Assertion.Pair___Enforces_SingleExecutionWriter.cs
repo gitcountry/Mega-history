@@ -280,8 +280,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         // [Constraint] 248 case 2: while the original Live grant is current, a copy with its holder, epoch, fence or
         //   purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
-        //   FreshIssued; it reads the recorded issuance as UncertainIssued and does not consume the holder's pending
-        //   settlement: the original grant's exact retry is then FreshIssued once, then UncertainIssued, no append.
+        //   FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
+        //   consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
+        //   then UncertainIssued, with nothing appended.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToAChangedGrant_AndKeepsItForTheOriginal()
         {
@@ -304,6 +305,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 Assert.Equal(IssueStatus.UncertainIssued, forged.Status);
             }
             lost.AssertNothingAppended();
+            IssueResult unrelated = record.Effects.AuthorizeEffect(new IssueRequest(g, lost.Command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(lost.Meaning), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, unrelated.Status);
+            Assert.Equal(RefusalExplanation.Invalid, unrelated.Refusal);
 
             Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
             Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
