@@ -20,6 +20,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal int Arms { get { lock (_gate) return _arms; } }
 
+        // [Constraint] true once every timer created on this clock is disposed (the loop disposes its one timer as its
+        //   activity ends); a reading only, it closes nothing. False at the watchdog.
+        internal bool AwaitNoTimers()
+        {
+            DateTime limit = DateTime.UtcNow + Watchdog;
+            lock (_gate)
+            {
+                while (_timers.Count > 0)
+                {
+                    TimeSpan left = limit - DateTime.UtcNow;
+                    if (left <= TimeSpan.Zero) return false;
+                    Monitor.Wait(_gate, left);
+                }
+                return true;
+            }
+        }
+
         // [Constraint] true once at least `count` finite armings happened; false at the watchdog.
         internal bool AwaitArms(int count)
         {
@@ -63,7 +80,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        private void Disposed(ManualTimer timer) { lock (_gate) _timers.Remove(timer); }
+        private void Disposed(ManualTimer timer)
+        {
+            lock (_gate)
+            {
+                _timers.Remove(timer);
+                Monitor.PulseAll(_gate);
+            }
+        }
 
         private sealed class ManualTimer : ITimer
         {

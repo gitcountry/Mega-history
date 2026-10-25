@@ -69,7 +69,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   obligation source is never read as a producer kind. The record's producer is fixed with its
         //   immutable gap when first admitted and never changes on retry. An unknown reply is retried with the same
         //   GapId (Existing if it had landed); still unknown at that producer's retirement, it travels as one of its
-        //   final gaps with that GapId and is recorded at most once.
+        //   final gaps with that GapId and is recorded at most once. Once that producer's retirement has fixed its
+        //   final gaps (its first RetireProducer, whatever that answered), a new RecordGap for it is Refused with
+        //   nothing sent or retained.
         SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer. Once

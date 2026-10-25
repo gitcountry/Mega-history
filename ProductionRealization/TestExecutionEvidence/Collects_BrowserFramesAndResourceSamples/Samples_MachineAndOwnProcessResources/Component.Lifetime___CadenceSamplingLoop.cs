@@ -50,6 +50,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private TimeSpan _stopAt;
         private long _t0;
         private long _wakes;
+        private bool _faulted;
 
         internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
         {
@@ -106,13 +107,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                     _wakes++;
                     Monitor.PulseAll(_gate);
                 }
-                return _acting ? SeriesStopAnswer.Owed : SeriesStopAnswer.Stopped;
+                if (_acting) return SeriesStopAnswer.Owed;
+                return _faulted ? SeriesStopAnswer.Faulted : SeriesStopAnswer.Stopped;
             }
         }
 
         // [Constraint] Lifetime: closes admission as Stop does, then returns only once the loop's own activity has
-        //   ended: its acting read and hand-off returned and its final gaps were handed over. It has no bound of its
-        //   own.
+        //   ended: its acting read and hand-off returned and its final gaps were handed over, or it ended Faulted. It
+        //   has no bound of its own and never throws for the activity's fault.
         public void Dispose()
         {
             Stop();
@@ -127,13 +129,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   by one cadence and by what remains of executionCut, so preemption after the decision can neither extend nor
         //   restart a cut. Due times that a tick reaches late, or that arrive while a tick acts, are handled as missed
         //   at the next tick; at exit, those that arrived before admission closed are one final missed interval.
+        // [Constraint] Bound: the activity is its own exception boundary. A hand-off or other fault that throws ends
+        //   the series there as Faulted (no further tick and no exit gap through the faulted submission); it never
+        //   escapes this thread, and the join (acting false) is reported as for a normal end.
+        // [Constraint] Lifetime: the one timer is disposed once, at the end of this activity. Its callback (Wake) only
+        //   counts a wake and pulses the gate, which nothing reads once the activity ended, so a callback still in
+        //   flight at disposal changes no reported standing; it is not joined (the timer offers no join on this
+        //   runtime).
         private void Run(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut, long t0)
         {
             ITimer timer = null;
             MachineSample previous = null;
             long lastHandled = -1;
             long next = 0;
-            bool normal = false;
+            bool faulted = false;
             try
             {
                 timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -170,23 +179,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                     long finished = _time.GetElapsedTime(t0).Ticks / cadence.Ticks;
                     next = finished > tick ? finished + 1 : tick + 1;
                 }
-                normal = true;
+                ExitGap(cadence, executionCut, t0, lastHandled, previous);
+            }
+            catch (Exception)
+            {
+                faulted = true;
             }
             finally
             {
                 try
                 {
-                    if (normal) ExitGap(cadence, executionCut, t0, lastHandled, previous);
-                }
-                finally
-                {
                     if (timer != null) timer.Dispose();
-                    lock (_gate)
-                    {
-                        _acting = false;
-                        _wakes++;
-                        Monitor.PulseAll(_gate);
-                    }
+                }
+                catch (Exception)
+                {
+                    faulted = true;
+                }
+                lock (_gate)
+                {
+                    _faulted = faulted;
+                    _acting = false;
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
                 }
             }
         }

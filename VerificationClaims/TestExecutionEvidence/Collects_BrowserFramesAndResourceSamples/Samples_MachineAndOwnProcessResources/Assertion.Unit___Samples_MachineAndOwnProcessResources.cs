@@ -28,12 +28,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _loop = new CadenceSamplingLoop(_host, _submission, _owned, _clock);
         }
 
+        // [Constraint] cleanup releases any held read, then joins the loop (bounded) before the readers go, so a case
+        //   ends only with its loop quiescent; a loop that does not join fails the case.
         public void Dispose()
         {
             _host.Release();
             _host.Release();
-            _loop.Stop();
-            _host.Dispose();
+            var joined = new ManualResetEventSlim(false);
+            var joiner = new Thread(() => { _loop.Dispose(); joined.Set(); }) { IsBackground = true };
+            joiner.Start();
+            bool quiescent = joined.Wait(Watchdog);
+            if (quiescent) _host.Dispose();
+            Assert.True(quiescent, "the sampling loop did not join at cleanup");
         }
 
         private MonotonicCut ExecutionCut(TimeSpan bound) { return new MonotonicCut(_clock.GetTimestamp(), bound); }
@@ -74,6 +80,104 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
             Assert.Equal(Disposition.Unavailable, _submission.Samples[0].CpuPercent.Disposition);
             Assert.Equal(Disposition.Unavailable, _submission.Samples[1].Own[1].PrivateBytes.Disposition);
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+        }
+
+        // [Constraint] a late wake that passes two due times hands over exactly one missed interval covering both
+        //   (FirstDue 1, DueCount 2), never one gap per due time.
+        [Fact]
+        public void LateWakeAcrossTwoDueTimes_HandsOverOneIntervalCoveringBoth()
+        {
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+            AwaitWaiting(2);
+            _loop.Dispose();
+
+            ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
+            Assert.True(gap.Cause == SamplingGapCause.MissedScheduledInterval && gap.FirstDue == 1 && gap.DueCount == 2, gap.Cause + " " + gap.FirstDue + "+" + gap.DueCount);
+            Assert.Equal(2, _submission.Samples.Count);
+        }
+
+        // [Constraint] a late tick whose owned-process read throws hands over both facts it established: the missed
+        //   interval (no finding) and its own SampleReadUnestablished; no sample, and the loop keeps its cadence.
+        [Fact]
+        public void LateTickWithAFailedMembersRead_HandsOverTheMissedIntervalAndTheUnestablishedRead()
+        {
+            _owned.ThrowAt(1);
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(2));
+            AwaitWaiting(2);
+            Tick(3);
+            _loop.Dispose();
+
+            Assert.Equal(new[] { "sample", "MissedScheduledInterval", "SampleReadUnestablished", "sample" }, _submission.Order.ToArray());
+            ResourceSamplingGap missed = _submission.Gaps[0], unread = _submission.Gaps[1];
+            Assert.True(missed.FirstDue == 1 && missed.DueCount == 1 && missed.Finding == null, "missed " + missed.FirstDue);
+            Assert.True(unread.FirstDue == 2 && unread.DueCount == 1 && unread.Finding == null, "unread " + unread.FirstDue);
+            Assert.Same(_host.Answered[0], _host.Requests[1].Previous);
+        }
+
+        // [Constraint] Stop while the loop waits for its next due time ends the loop by itself: no read follows even
+        //   when time passes that due time and the timer is delivered, and no gap is handed over.
+        [Fact]
+        public void StopWhileWaiting_EndsTheLoop_WithNoFurtherReadOrGap()
+        {
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _loop.Stop();
+            Assert.True(_clock.AwaitNoTimers(), "the waiting loop did not end at Stop");
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Single(_host.Requests);
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] due time 2 arrives while tick 1 is held and before Stop: the loop's exit hands it over as one
+        //   final missed interval (FirstDue 2, no finding) once the held tick returned; due times after Stop are none.
+        [Fact]
+        public void ExitAfterAHeldTick_HandsOverTheDueTimesThatArrivedBeforeStop()
+        {
+            _host.Hold(1);
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _clock.AdvanceAndDeliver(Cadence);
+            Assert.True(_host.AwaitHeld(), "tick 1 never read");
+            _clock.Advance(TimeSpan.FromMilliseconds(1500));
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            _clock.Advance(TimeSpan.FromSeconds(4));
+            _host.Release();
+            _loop.Dispose();
+
+            var answered = _host.Answered;
+            Assert.Equal(2, _host.Requests.Count);
+            ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
+            Assert.True(gap.Cause == SamplingGapCause.MissedScheduledInterval && gap.FirstDue == 2 && gap.DueCount == 1, gap.Cause + " " + gap.FirstDue + "+" + gap.DueCount);
+            Assert.Same(answered[1].Observed, gap.From);
+            Assert.Null(gap.Finding);
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+        }
+
+        // [Constraint] a hand-off that throws (an intake fault the submission propagates) never leaves the sampling
+        //   thread: the series ends there, joined, and Stop answers Faulted; no later tick reads and no gap is handed
+        //   over through the faulted submission; the samples handed over before stand.
+        [Fact]
+        public void HandOffFault_EndsTheSeriesFaulted_AndJoins()
+        {
+            _submission.ThrowOnSamples(1);
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _clock.AdvanceAndDeliver(Cadence);
+            Assert.True(_clock.AwaitNoTimers(), "the faulted loop did not end");
+            Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+            _loop.Dispose();
+
+            Assert.Equal(2, _host.Requests.Count);
+            Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
+            Assert.Empty(_submission.Gaps);
+            Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
         }
 
         // [Constraint] a late wake that reaches due time 2 after due time 1 passed: due time 1 is one
@@ -227,13 +331,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _clock.AdvanceAndDeliver(TimeSpan.FromMilliseconds(250));
             AwaitWaiting(3);
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(10));
-            bool ended = false;
-            for (int i = 0; i < 3000 && !ended; i++)
-            {
-                ended = _loop.Stop() == SeriesStopAnswer.Stopped;
-                if (!ended) Thread.Sleep(10);
-            }
-            Assert.True(ended, "the loop did not end at its execution cut's lapse");
+            Assert.True(_clock.AwaitNoTimers(), "the loop did not end by itself at its execution cut's lapse");
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
 
             var requests = _host.Requests;
             Assert.Equal(3, requests.Count);

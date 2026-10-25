@@ -42,7 +42,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   SamplesRequest.Samples.
     internal sealed class PendingBatch
     {
-        internal PendingBatch(long batchSequence, ImmutableArray<MachineSample> samples) { BatchSequence = batchSequence; Samples = samples; }
+        internal PendingBatch(ProducerRef producer, long batchSequence, ImmutableArray<MachineSample> samples) { Producer = producer; BatchSequence = batchSequence; Samples = samples; }
+        // [Constraint] the ResourceProducer the batch was formed under; every attempt sends it, never a later scope's.
+        internal ProducerRef Producer { get; }
         internal long BatchSequence { get; }
         internal ImmutableArray<MachineSample> Samples { get; }
     }

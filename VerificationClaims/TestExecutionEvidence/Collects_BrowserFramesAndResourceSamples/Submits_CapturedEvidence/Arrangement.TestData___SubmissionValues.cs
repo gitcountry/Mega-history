@@ -28,9 +28,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal static ProducerRef Resource(long generation) { return new ProducerRef(Execution, "capture", EvidenceSourceKind.ResourceSeries, generation); }
         internal static ProducerRef Frames(long generation) { return new ProducerRef(Execution, "capture", EvidenceSourceKind.BrowserFrames, generation); }
 
-        internal static SubmissionScope Scope(long generation, int maxOwedRecords)
+        internal static SubmissionScope Scope(long generation, int maxOwedRecords) { return Scope(generation, maxOwedRecords, EvidenceRequirement.Required); }
+
+        internal static SubmissionScope Scope(long generation, int maxOwedRecords, EvidenceRequirement series)
         {
-            return new SubmissionScope(Frames(generation), Resource(generation), maxOwedRecords, EvidenceRequirement.Required, Grant(generation), Cadence, null);
+            return new SubmissionScope(Frames(generation), Resource(generation), maxOwedRecords, series, Grant(generation), Cadence, null);
         }
 
         internal static MachineSample Sample(int n)

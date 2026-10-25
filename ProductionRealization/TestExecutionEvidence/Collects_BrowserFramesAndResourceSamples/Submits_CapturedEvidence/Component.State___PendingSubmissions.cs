@@ -31,7 +31,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private readonly SpanBuilder _unconfirmed = new SpanBuilder();
         private PendingBatch _batch;
         private readonly List<long> _batchArrivals = new List<long>();
-        private bool _inFlight;
+        private PendingBatch _claimed;
         private bool _sampleAuthorityLost;
         private long _nextSequence;
         private long _arrivals;
@@ -63,7 +63,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 _degraded.Reset();
                 _unconfirmed.Reset();
                 _batch = null;
-                _inFlight = false;
+                _claimed = null;
                 _sampleAuthorityLost = false;
                 _nextSequence = 0;
                 _arrivals = 0;
@@ -154,7 +154,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 for (int i = 0; i < frozen.Length; i++) frozen[i] = _samples[i].Sample;
                 _batchArrivals.Clear();
                 for (int i = 0; i < _samples.Count; i++) _batchArrivals.Add(_samples[i].Arrival);
-                _batch = new PendingBatch(_nextSequence, ImmutableArray.Create(frozen));
+                _batch = new PendingBatch(_scope.ResourceProducer, _nextSequence, ImmutableArray.Create(frozen));
                 _nextSequence++;
                 _samples.Clear();
                 return _batch;
@@ -167,14 +167,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] claims the one attempt in flight for QueueSamples: the owed batch first, else one formed now
         //   from the pending samples; null while the resource producer is unregistered, closed, its authority was lost,
         //   an attempt is in flight, or nothing is owed.
-        internal PendingBatch ClaimBatch()
+        //   The claim answers the scope it was taken under, in the same step, so the attempt's grant, cadence and
+        //   producer (PendingBatch.Producer) never come from a later scope.
+        internal PendingBatch ClaimBatch(out SubmissionScope scope)
         {
             lock (_sync)
             {
-                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _inFlight) return null;
+                scope = _scope;
+                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _claimed != null) return null;
                 PendingBatch batch = AdmitBatch();
                 if (batch == null) return null;
-                _inFlight = true;
+                _claimed = batch;
                 return batch;
             }
         }
@@ -184,20 +187,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         {
             lock (_sync)
             {
-                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _inFlight || _batch == null) return null;
-                _inFlight = true;
+                if (_scope == null || !_resource.Registered || _resource.Closed || _sampleAuthorityLost || _claimed != null || _batch == null) return null;
+                _claimed = _batch;
                 return _batch;
             }
         }
 
-        // [Constraint] ends the claimed attempt; a batch already closed for retirement or another sequence is
-        //   unchanged.
-        internal void SettleBatch(long batchSequence, BatchSettlement settlement)
+        // [Constraint] ends the claim on exactly the batch claimed: a settlement for any other claim (a batch of an
+        //   earlier scope) changes nothing, and a claimed batch already closed for retirement keeps its disclosure.
+        internal void SettleBatch(PendingBatch claimed, BatchSettlement settlement)
         {
             lock (_sync)
             {
-                _inFlight = false;
-                if (_batch == null || _batch.BatchSequence != batchSequence) return;
+                if (_claimed != claimed) return;
+                _claimed = null;
+                if (_batch != claimed) return;
                 switch (settlement)
                 {
                     case BatchSettlement.Established:
@@ -217,7 +221,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        internal void EstablishBatch(long batchSequence) { SettleBatch(batchSequence, BatchSettlement.Established); }
+        // [Constraint] the formed batch of `batchSequence` is established; a claim on it ends.
+        internal void EstablishBatch(long batchSequence)
+        {
+            lock (_sync)
+            {
+                if (_batch == null || _batch.BatchSequence != batchSequence) return;
+                if (_claimed == _batch) _claimed = null;
+                _batch = null;
+            }
+        }
+
+        // [Constraint] `which` is closed for retirement: its final gaps are being or have been fixed.
+        internal bool Closed(ScopeProducer which) { lock (_sync) return Standing(which).Closed; }
 
         // [Constraint] admits one gap record of `which` by its GapId within the shared bound.
         internal GapAdmission AdmitGap(ScopeProducer which, EvidenceGap gap)
@@ -439,7 +455,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private static bool SameRef(ProducerRef a, ProducerRef b)
         {
             if (a == null || b == null) return a == null && b == null;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ProducerId, b.ProducerId) && a.Source == b.Source && a.Generation == b.Generation;
+            return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ProducerId, b.ProducerId) && a.Source == b.Source && a.Generation == b.Generation;
         }
 
         private sealed class ProducerStanding

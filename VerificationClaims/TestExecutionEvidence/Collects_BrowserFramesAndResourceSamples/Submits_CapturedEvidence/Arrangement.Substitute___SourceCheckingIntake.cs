@@ -73,11 +73,44 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        // [Constraint] the next RecordSamples throws before it applies anything, as a faulted intake call would.
+        internal void ThrowNextSamples() { lock (_gate) _throwSamples = true; }
+
+        // [Constraint] the next RecordSamples records its request, then waits (bounded) until ReleaseSamples before it
+        //   applies and answers; AwaitSamplesHeld reports that it is waiting.
+        internal void HoldNextSamples() { lock (_gate) _holdSamples = true; }
+        internal bool AwaitSamplesHeld() { return _samplesHeld.Wait(Watchdog); }
+        internal void ReleaseSamples() { _samplesReleased.Release(); }
+
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
+        private readonly ManualResetEventSlim _samplesHeld = new ManualResetEventSlim(false);
+        private readonly SemaphoreSlim _samplesReleased = new SemaphoreSlim(0);
+        private bool _throwSamples;
+        private bool _holdSamples;
+
         public SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation)
         {
+            bool hold;
             lock (_gate)
             {
-                SampleRequests.Add(request);
+                if (_throwSamples)
+                {
+                    _throwSamples = false;
+                    SampleRequests.Add(request);
+                    throw new InvalidOperationException("scripted evidence intake fault");
+                }
+                hold = _holdSamples;
+                _holdSamples = false;
+                if (hold) SampleRequests.Add(request);
+            }
+            if (hold)
+            {
+                _samplesHeld.Set();
+                if (!_samplesReleased.Wait(Watchdog)) throw new TimeoutException("the case never released the held batch");
+            }
+            lock (_gate)
+            {
+                if (!hold) SampleRequests.Add(request);
                 IntakeFault fault = Next(_sampleFaults);
                 if (request.Grant.Epoch != LiveEpoch) return new SamplesAnswer(AcceptStatus.StaleAuthority, 0, EvidenceRefusal.None);
                 if (fault == IntakeFault.Unavailable) return new SamplesAnswer(AcceptStatus.Unavailable, 0, EvidenceRefusal.None);

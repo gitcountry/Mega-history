@@ -14,6 +14,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private int _calls;
         private int _actAt = -1;
         private Action _act;
+        private int _throwAt = -1;
 
         internal static readonly OwnedScope Scope = new OwnedScope("execution-1", OwnedScopeKind.Execution);
         internal static readonly ProcessRef Self = new ProcessRef(4100, new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero), Scope);
@@ -23,20 +24,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void ActInside(int call, Action act) { lock (_gate) { _actAt = call; _act = act; } }
 
+        // [Constraint] call `call` throws, as an unreadable owned-process read would surface a fault.
+        internal void ThrowAt(int call) { lock (_gate) _throwAt = call; }
+
         internal int Calls { get { lock (_gate) return _calls; } }
 
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
             int call;
             Action act;
-            bool selfless;
+            bool selfless, fail;
             lock (_gate)
             {
                 call = _calls++;
                 act = call == _actAt ? _act : null;
                 selfless = _selfless.Contains(call);
+                fail = call == _throwAt;
             }
             if (act != null) act();
+            if (fail) throw new InvalidOperationException("scripted owned-process read fault");
             return new OwnedMembers(selfless ? null : Self, ImmutableArray.Create(Member));
         }
     }

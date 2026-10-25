@@ -65,7 +65,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             if (scope == null || which == ScopeProducer.None || Foreign(grant, scope) || gap == null || string.IsNullOrEmpty(gap.GapId)
                 || gap.Obligation == null || !Paired(which, scope, gap)) return Answer(SubmissionStatus.Refused);
             ScopeProducer owner = _pending.OwnerOf(gap.GapId);
-            if (_pending.Retired(which) || (owner != ScopeProducer.None && owner != which)) return Answer(SubmissionStatus.Refused);
+            if (_pending.Retired(which) || _pending.Closed(which) || (owner != ScopeProducer.None && owner != which)) return Answer(SubmissionStatus.Refused);
             if (_pending.IsRecorded(which, gap.GapId)) return Answer(SubmissionStatus.Done);
             if (!_pending.Registered(which))
             {
@@ -80,9 +80,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         {
             if (samples.IsDefault || samples.Length == 0) return;
             _pending.QueueSamples(samples);
-            PendingBatch batch = _pending.ClaimBatch();
+            SubmissionScope scope;
+            PendingBatch batch = _pending.ClaimBatch(out scope);
             if (batch == null) return;
-            SubmissionScope scope = _pending.Scope();
             SendBatch(scope.Grant, batch, new MonotonicCut(_time.GetTimestamp(), scope.SampleCadence), CancellationToken.None, false);
         }
 
@@ -131,7 +131,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 SubmissionStatus before = Ended(cut, cancellation);
                 if (before != SubmissionStatus.Done)
                 {
-                    _pending.SettleBatch(batch.BatchSequence, BatchSettlement.Unknown);
+                    _pending.SettleBatch(batch, BatchSettlement.Unknown);
                     return Answer(before);
                 }
                 if (SendBatch(grant, batch, cut, cancellation, true) == BatchSettlement.AuthorityLost) return Answer(SubmissionStatus.StaleAuthority);
@@ -184,7 +184,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         }
 
         // [Constraint] one attempt for one gap record under its producer; an unknown outcome keeps it owed (bounded)
-        //   with its same GapId.
+        //   with its same GapId, unless the producer closed for retirement meanwhile: then nothing is kept and the
+        //   answer is Refused (closed), never an Owed that nothing owes.
         private SubmissionStatus SendGap(WriterGrant grant, ScopeProducer which, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation)
         {
             bool answered = false;
@@ -205,10 +206,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                         _pending.GapEnded(which, gap.GapId);
                         return SubmissionStatus.StaleAuthority;
                     case AcceptStatus.Expired:
-                        _pending.AdmitGap(which, gap);
+                        if (_pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
                         return SubmissionStatus.Expired;
                     default:
-                        _pending.AdmitGap(which, gap);
+                        if (_pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
                         return SubmissionStatus.Owed;
                 }
             }
@@ -225,7 +226,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             BatchSettlement settlement = BatchSettlement.Unknown;
             try
             {
-                SamplesAnswer answer = _intake.RecordSamples(new SamplesRequest(grant, _pending.RefOf(ScopeProducer.Resource), batch.BatchSequence, batch.Samples, cut), cancellation);
+                SamplesAnswer answer = _intake.RecordSamples(new SamplesRequest(grant, batch.Producer, batch.BatchSequence, batch.Samples, cut), cancellation);
                 switch (answer == null ? AcceptStatus.Uncertain : answer.Status)
                 {
                     case AcceptStatus.Accepted:
@@ -238,7 +239,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
             finally
             {
-                _pending.SettleBatch(batch.BatchSequence, settlement);
+                _pending.SettleBatch(batch, settlement);
             }
         }
 

@@ -91,7 +91,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   requests. After them, progress belongs to the sampling loop's and the frame stream's own lifetimes. A start
     //   step still owed never runs after the latch. Open and pending protections stay as they are: their ending
     //   boundaries and RetireCapture decide them. Answer CutoffLatched=true once latched; Stopped only when both
-    //   statuses report joined (SeriesStopAnswer.Stopped, FrameRetireStatus.Retired), otherwise Owed(Series or
+    //   statuses report joined (SeriesStopAnswer.Stopped or Faulted, FrameRetireStatus.Retired; a Faulted series
+    //   ended early at a submission fault and owes its truthful gap, never a silent stop), otherwise Owed(Series or
     //   Frames); a later call repeats the idempotent requests and so re-reads the statuses.
     // [Constraint] Protocol: RetireCapture holds the execution lifecycle's exclusive attempt slot; it first latches
     //   Retiring and, unless StopCaptureSources already latched one, the exact terminal cutoff, then closes all
