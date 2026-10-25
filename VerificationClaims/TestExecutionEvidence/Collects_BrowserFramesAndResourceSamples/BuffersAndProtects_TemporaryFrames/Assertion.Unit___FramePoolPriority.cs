@@ -234,7 +234,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _buffer.Offer(Fresh(1, _t0 + 1 * Second));
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
 
             _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Done);
@@ -242,6 +242,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(16, _buffer.Occupancy().ReservedBytes);
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
             Assert.Equal(1, _store.Count("Delete"));
+        }
+
+        [Fact]
+        public void Offer_ALateDeletionThatWasNeverSubmitted_LeavesItsVictimDeletable_ByALaterEviction()
+        {
+            Begin(Terms(1000000, 2));
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Expired);
+            _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Done);
+
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
+
+            Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(1), "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
+            Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
         }
 
         [Fact]

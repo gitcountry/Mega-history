@@ -1,4 +1,4 @@
-// ◆ Execution-owned temporary frame storage under <temporary root>/<execution id>; every operation holds an
+// ◆ Execution-owned temporary frame storage under <temporary root>/<binding key>; every operation holds an
 //   Enforces_SingleExecutionWriter write tail until its native call returns.
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,14 +11,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   before the native call (NotAdmitted when Enforces_SingleExecutionWriter answers Stale or Closed) and disposes
     //   it only after the native call has returned. Unfinished: the caller's cut lapsed, or the caller withdrew, while
     //   the native call still acts; its tail stays registered until it returns.
+    // [Constraint] Completion report: for a Write, Read or Delete answered Unfinished, once its native call returns and
+    //   still under its tail, the store finishes it (a late Write deletes its own file) and reports the actual return
+    //   once to the buffer's FrameReservations (Completed: Done or AlreadyAbsent when the file's absence is
+    //   established; for a Delete, Expired, Cancelled or NotAdmitted when it was never submitted; otherwise Failed),
+    //   before disposing the tail; no later caller is needed. The later writer's view has no buffer and reports none.
     // [Constraint] Precondition: the directory is the grant binding's key (FrameIdentity.BindingKey: root identity,
     //   ExecutionId by its ASCII-case rule and ActivationId) under the configured root, and the same key keys acting
     //   calls; live, recovery and removal calls derive it from the grant they act under. No other path is ever
     //   touched: only that one directory segment is ever created (never the root), and an execution directory that
     //   is a reparse point is refused (Failed, or Unavailable for RemoveExecution); a directory swapped in between
     //   that check and the native call is a platform limit this does not exclude.
-    // [Constraint] Expired and Cancelled from Write, Read and Delete: the cut lapsed or the caller withdrew before a
-    //   native step, and this call's file does not exist (never created, or created and its deletion established).
+    // [Constraint] Expired and Cancelled from Write and Read: the cut lapsed or the caller withdrew before a native
+    //   step, and this call's file does not exist (never created, or created and its deletion established); from
+    //   Delete: the deletion was not submitted and the file is unchanged.
     //   A native call that returned is answered as established (Done, AlreadyAbsent, Failed), even when it returned
     //   after the cut. Failed: the call returned failure and may have left this frame's file in any state; only a
     //   later established deletion releases it. AlreadyAbsent is only a successful observation of absence beneath

@@ -21,7 +21,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     // [Constraint] Physical completion: when the caller gave up (Unfinished) before the native call returned, the
     //   worker, still under the call's admitted tail, finishes it: a late write deletes its own file; then it reports
     //   the actual return to the received FrameReservations (none for the later writer's view), before disposing the
-    //   tail.
+    //   tail (ITemporaryFrames' completion report).
     internal sealed class TemporaryFrames : ITemporaryFrames
     {
         private const int ErrorFileNotFound = 2;
@@ -185,8 +185,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             if (call.Kind == null) return;
             TemporaryStatus status = call.Status;
-            if (call.Kind == CompletionKind.Write) status = DeleteFile(call.File) || Marshal.GetLastWin32Error() == ErrorFileNotFound ? TemporaryStatus.Done : TemporaryStatus.Failed;
+            if (call.Kind == CompletionKind.Write) status = DeletedOrAbsent(call.File) ? TemporaryStatus.Done : TemporaryStatus.Failed;
             if (_completions != null) _completions.Completed(call.FrameId, call.Kind.Value, status);
+        }
+
+        // [Constraint] established absence: deleted now, not found, or its directory not found beneath the reachable
+        //   root.
+        private bool DeletedOrAbsent(string file)
+        {
+            if (DeleteFile(file)) return true;
+            int error = Marshal.GetLastWin32Error();
+            return error == ErrorFileNotFound || error == ErrorPathNotFound && RootReachable();
         }
 
         private bool Await(Call call, MonotonicCut cut, CancellationToken cancellation)

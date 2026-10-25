@@ -25,12 +25,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   file, then the oldest uncovered, unpinned stored frame; only when that does not suffice and the arrival is
     //   Required, Open Optional protections that claim no pinned frame are displaced, newest first, only as many as
     //   suffice and only when that suffices; they are ended Abandoned and held for TakeDisplaced. Bound: one offer
-    //   makes at most one deletion attempt that fails, does not return or is not submitted; after it the arrival is an
-    //   OverBound loss.
+    //   makes at most one deletion attempt that fails, does not return or is not submitted; after it the arrival is a
+    //   storage loss (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on
+    //   the predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
     // [Constraint] Physical completion: a call that answered Unfinished stays Acting with its reservation (or its read
     //   pin) until the store reports its actual return (Completed): a late write's file is the store's own cleanup,
     //   so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
-    //   deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction.
+    //   deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction; a late
+    //   deletion that was never submitted is Dead again, deletable by a later eviction.
     internal sealed class FrameReservations
     {
         private readonly object _gate = new object();
@@ -170,8 +172,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 }
                 if (status == TemporaryStatus.Unfinished) Abandoned(chosen);
                 else chosen.Phase = status == TemporaryStatus.Failed ? Phase.Residual : Phase.Dead;
-                Drop(arriving, FrameLossReason.OverBound);
-                return Settled(Retention.OverBound);
+                Drop(arriving, FrameLossReason.WriteFailed);
+                return Settled(Retention.Unestablished);
             }
         }
 
@@ -573,6 +575,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private void Settled(Entry entry, TemporaryStatus status)
         {
             if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent) Release(entry);
+            else if (status == TemporaryStatus.Expired || status == TemporaryStatus.Cancelled || status == TemporaryStatus.NotAdmitted) entry.Phase = Phase.Dead;
             else entry.Phase = Phase.Residual;
         }
 

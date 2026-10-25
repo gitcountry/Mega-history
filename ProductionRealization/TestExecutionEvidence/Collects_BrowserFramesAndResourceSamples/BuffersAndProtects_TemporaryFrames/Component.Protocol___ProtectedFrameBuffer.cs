@@ -43,8 +43,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     {
         // [Constraint] Bound: each offer's own finite budgets, stamped where its eviction deletion or its write
         //   begins; a stalled call answers Unfinished at its budget and keeps its write tail. One offer makes at most
-        //   one unsuccessful deletion (FrameReservations), so it holds the delivery activity at most one deletion
-        //   budget plus one write budget.
+        //   one unsuccessful deletion (FrameReservations); successful slow deletions and the write each stay within
+        //   their own budget.
         private static readonly TimeSpan DeletionBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan WriteBudget = TimeSpan.FromSeconds(5);
 

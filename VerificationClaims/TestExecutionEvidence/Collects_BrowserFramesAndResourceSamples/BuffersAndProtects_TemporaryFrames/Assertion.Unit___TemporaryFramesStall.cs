@@ -195,7 +195,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.True(oplock.WaitBreak(TimeSpan.Zero), "the deletion never reached the file");
             Assert.Equal(TemporaryStatus.Unfinished, deleted.Status);
-            Assert.Equal(Retention.OverBound, ledger.Evicted(evict.FrameId, evict.Victim, deleted.Status).Answer);
+            Assert.Equal(Retention.Unestablished, ledger.Evicted(evict.FrameId, evict.Victim, deleted.Status).Answer);
             Assert.Equal(16, ledger.Occupancy().ReservedBytes);
             oplock.Close();
             Assert.True(_tails.WaitQuiet(Watchdog), "the deletion's tail was not disposed after it returned");

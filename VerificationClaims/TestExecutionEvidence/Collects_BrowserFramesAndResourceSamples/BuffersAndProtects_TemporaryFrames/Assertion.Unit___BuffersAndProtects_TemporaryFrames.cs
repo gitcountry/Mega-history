@@ -551,6 +551,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.AlreadyEnded, _buffer.NarrowToWindow(newer, Window("w", _t0, _t0 + Second), 0).Status);
             Assert.Equal(ProtectionStatus.Windowed, _buffer.NarrowToWindow(older, Window("w", _t0, _t0 + Second), 0).Status);
             Assert.Equal(2, _buffer.Occupancy().OpenProtections);
+            Assert.Empty(_buffer.TakeDisplaced());
+            Assert.True(_buffer.End(older, ProtectionEnd.Released).Ended);
+            Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(4, _t0, Span, EvidenceRequirement.Optional)).Status);
         }
 
         [Fact]
@@ -573,10 +576,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void Protect_AnOptionalProtectionCannotUseTheRequiredReserve()
         {
             Begin(Terms(64, 100, 8, 40));
-            Open(9, _t0);
+            FrameProtection required = Open(9, _t0);
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(2, _t0 + 2 * Second)));
 
+            Assert.True(_buffer.End(required, ProtectionEnd.Released).Ended);
             Assert.Equal(ProtectionStatus.OverBound, _buffer.Protect(Request(1, _t0, Span, EvidenceRequirement.Optional)).Status);
             Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(2, _t0, Span)).Status);
         }
@@ -661,17 +665,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
             _store.DeleteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Failed);
 
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
 
             Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(2), "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
-            Assert.Equal(FrameLossReason.WriteFailed | FrameLossReason.OverBound, Assert.Single(_buffer.Losses()).Reasons);
+            Assert.Equal(FrameLossReason.WriteFailed, Assert.Single(_buffer.Losses()).Reasons);
         }
 
         // [Constraint] two stored victims whose deletions would both stall: one offer attempts one deletion only.
         [Fact]
-        public void Offer_StopsEvictingAfterItsFirstUnfinishedDeletion_AsAnOverBoundLoss()
+        public void Offer_StopsEvictingAfterItsFirstUnfinishedDeletion_AsAStorageLoss()
         {
             Begin(Terms(1000000, 2));
             _buffer.Offer(Fresh(1, _t0 + 1 * Second));
@@ -679,22 +683,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
             _store.DeleteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Unfinished);
 
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
 
             Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
             Assert.Equal(0, _store.Count("Write " + FrameIdentity.FrameId(3)));
-            Assert.Equal(FrameLossReason.OverBound, Assert.Single(_buffer.Losses()).Reasons);
+            Assert.Equal(FrameLossReason.WriteFailed, Assert.Single(_buffer.Losses()).Reasons);
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
         }
 
         [Fact]
-        public void Offer_ANeverSubmittedDeletion_LeavesItsVictimDeletable_AndTheArrivalIsOverBound()
+        public void Offer_ANeverSubmittedDeletion_LeavesItsVictimDeletable_AndTheArrivalIsAStorageLoss()
         {
             Begin(Terms(1000000, 2));
             _buffer.Offer(Fresh(1, _t0 + 1 * Second));
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.NotAdmitted);
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Done);
 
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));

@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -250,6 +251,38 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             string[] expected = new[] { "\\" + Key(), "\\" + Key() + "\\f1.jpg", "\\" + Key(Execution, "activation-1", "storage-root-2"), "\\" + Key(Execution, "activation-1", "storage-root-2") + "\\f1.jpg" }.OrderBy(p => p, StringComparer.Ordinal).ToArray();
             Assert.Equal(expected, _root.Snapshot());
             Assert.Equal(Jpeg(3), File.ReadAllBytes(Path.Combine(_root.Path, Key(Execution, "activation-1", "storage-root-2"), "f1.jpg")));
+        }
+
+        // [Constraint] the worker is held after its admitted open while the caller's cut lapses, so the caller answers
+        //   Unfinished and the write then genuinely completes: only the late worker's own deletion can remove the file.
+        [Fact]
+        public void Write_ThatCompletesAfterItsCallerGaveUp_IsDeletedByItsWorker_AndReleasesItsReservation()
+        {
+            var ledger = new FrameReservations();
+            var clock = new CallerLapseClock(4);
+            var store = new TemporaryFrames(_root.Path, _tails, clock, ledger);
+            Assert.Equal(BufferBeginStatus.Begun, ledger.Begin(Scope(), 0, 1));
+            FrameOffer offer = Fresh(1, 1 * Second);
+            OfferPlan plan = ledger.Arrive(offer, FrameIdentity.Bind(offer.Jpeg), 0);
+            string file = Path.Combine(_root.Path, Key(), plan.FrameId + ".jpg");
+            try
+            {
+                TemporaryOutcome written = store.Write(plan.Grant, plan.FrameId, offer.Jpeg, new MonotonicCut(0, TimeSpan.FromMilliseconds(200)), CancellationToken.None);
+
+                Assert.True(clock.WaitHeld(TimeSpan.Zero), "the worker never reached its post-open admission");
+                Assert.Equal(TemporaryStatus.Unfinished, written.Status);
+                Assert.True(File.Exists(file), "the held write had not opened its file");
+                Assert.Equal(Retention.Unestablished, ledger.Written(plan.FrameId, written.Status));
+                Assert.Equal(16, ledger.Occupancy().ReservedBytes);
+            }
+            finally
+            {
+                clock.Release();
+            }
+            Assert.True(_tails.WaitQuiet(TimeSpan.FromSeconds(15)), "the late write's tail was not disposed");
+            Assert.False(clock.HoldTimedOut);
+            Assert.Equal(0, ledger.Occupancy().ReservedBytes);
+            Assert.False(File.Exists(file));
         }
 
         [Fact]
