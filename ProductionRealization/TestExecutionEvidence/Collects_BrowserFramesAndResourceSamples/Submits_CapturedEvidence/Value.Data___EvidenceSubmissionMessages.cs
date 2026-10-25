@@ -28,6 +28,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         public VideoSpecification Video { get; }
     }
 
+    // [Constraint] one formed sample batch: its BatchSequence within the scope's ProducerRef and its frozen samples,
+    //   both sent unchanged by every delivery attempt as SamplesRequest.BatchSequence and SamplesRequest.Samples.
+    internal sealed class PendingBatch
+    {
+        internal PendingBatch(long batchSequence, ImmutableArray<MachineSample> samples) { BatchSequence = batchSequence; Samples = samples; }
+        internal long BatchSequence { get; }
+        internal ImmutableArray<MachineSample> Samples { get; }
+    }
+
     public enum SubmissionStatus { Done, Owed, Refused, StaleAuthority, Expired }
 
     public sealed class SubmissionAnswer
