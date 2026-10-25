@@ -188,7 +188,7 @@ $producerFile = @{}
 foreach ($e in $entries.Values) { $producerFile[[IO.Path]::GetFileName($e.Output).ToLowerInvariant()] = $e }
 $copiesChecked = 0
 foreach ($e in $entries.Values) {
-  foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($e.Output)) -File -Filter '*.dll')) {
+  foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($e.Output)) -File)) {
     $producer = $producerFile[$f.Name.ToLowerInvariant()]
     if (-not $producer -or [IO.Path]::GetFullPath($producer.Output) -eq $f.FullName) { continue }
     $copiesChecked++
