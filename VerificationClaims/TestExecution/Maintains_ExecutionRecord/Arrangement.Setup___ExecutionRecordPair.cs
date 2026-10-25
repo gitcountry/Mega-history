@@ -13,7 +13,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
     // [Constraint] both principals are real: SingleExecutionWriterBox.Create and ExecutionRecordBox.Create, the record
     //   receiving the writer's own IExecutionWriteTail. Nothing here answers for either box. The clock is logical
-    //   (time moves only when a case moves it); native waits are bounded by real-time watchdogs in the cases.
+    //   (time moves only when a case moves it). A case that stalls a native call bounds each wait on it with a
+    //   real-time watchdog; every other call is synchronous and a hang there is bounded by the acceptance launcher.
     internal sealed class ExecutionRecordPairSetup : IDisposable
     {
         private readonly List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>> _grants = new List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>>();
