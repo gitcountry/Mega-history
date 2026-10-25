@@ -17,7 +17,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   and performs nothing. It never repeats a state-changing effect silently. A read-only verification or wait
         //   has a null Attempt, asks for no issuance, and reports EffectIssued false with null Issuance and Issued.
         //   Verification observes and compares until early satisfaction or one soft failure at the original budget's
-        //   expiry; a standalone wait records condition-met or expired without electing the execution outcome.
+        //   expiry; a standalone wait records condition-met or expired without electing the execution outcome. A loss
+        //   that makes the operation's completion unknown (a control disconnect or member exit) is published to
+        //   ReadBoundary before this operation answers, so it is never received after that answer.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
         // [Constraint] InterveneOperation [REQ-021]: By the validated exact current-host execution binding, close

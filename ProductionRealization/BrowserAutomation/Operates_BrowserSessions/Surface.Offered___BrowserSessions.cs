@@ -23,7 +23,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
         // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss or member exit
         //   once, in first-observed order after the caller's sequence, with the time this box received it and the
-        //   source time only when observed; never infer a cause or claim a loss it did not observe.
+        //   source time only when observed; never infer a cause or claim a loss it did not observe. Every observed exit
+        //   and disconnect is reported with the exact session (id and occurrence) whose member or connection it
+        //   concerns, those of a session whose authored EndSession answered Ended included: none is dropped, and this
+        //   box decides no expectation or outcome. Observations are retained in order and stay readable and drainable
+        //   after RetireBrowser, which clears nothing; a reading answers Read from that retained order even after
+        //   retirement.
         BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation);
 
         // [Constraint] RetireBrowser [REQ-023, REQ-014]: Without an authored permission (ending cleanup, not an
@@ -31,7 +36,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   provider/page and owned-Chrome cleanup alongside the pending operation/cancellation/setup/disposal joins
         //   when cleanup enables their progress; no memory gate is held across calls. Answer Owed until every use/tail
         //   is established stopped/joined, including an operation tail with zero PageUsesActing and empty StillOwned.
-        //   Only Status Retired establishes the whole browser retirement.
+        //   Only Status Retired establishes the whole browser retirement. It may be called before the execution's
+        //   terminal is durable, again, or concurrently (the execution lifecycle requests it from its end or deadline
+        //   point without any slot and re-drives it later): the first call closes admission and requests every stop,
+        //   the cleanup it starts progresses without a further call, and each call answers current standing.
         BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation);
     }
 }

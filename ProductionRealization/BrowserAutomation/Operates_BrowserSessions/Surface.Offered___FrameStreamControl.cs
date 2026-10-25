@@ -19,7 +19,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
         // [Constraint] RetireFrames [REQ-027, REQ-047]: Latch the terminal cutoff, refuse new subscriptions, join
         //   provider reservations, callbacks and delivery, then expose final typed loss summaries. Owed remains while
-        //   any of those can act.
+        //   any of those can act. Capture requests it at its early source stop, possibly before RetireBrowser and
+        //   before any terminal: the first cutoff latched holds, no frame after it is delivered, and a stream whose
+        //   provider RetireBrowser already ended answers its join with that actual end, not a failure.
         FrameRetireAnswer RetireFrames(RetireFramesRequest request, CancellationToken cancellation);
     }
 
