@@ -6,21 +6,29 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
+    // [Constraint] a producer is its whole ProducerRef (ExecutionId, ProducerId, Source, Generation); a ref naming
+    //   another execution is Foreign, and a registered producer with any other field is a different producer.
+    //   Producers and gaps carry no per-execution count cap: no declared bound exists (a disclosed hold, E1 Q1.5).
     public interface IIntakeRules
     {
+        // [Constraint] an equal registered producer is NoChange (Existing); a retired one, including one retired
+        //   without ever registering, is Refused(ProducerRetired); a new producer once the handoff is bound is
+        //   Refused(HandoffBound); otherwise Proposed as Registered.
         IntakeDecision Register(IntakeView view, ProducerRef producer);
-        // [Constraint] decides retirement from the view alone: Refused(Conflict) if any final gap's GapId is recorded
-        //   with different content; if the producer is already Retired, Existing when every final gap is recorded with
-        //   equal content, otherwise Refused(Conflict); if Registered, Proposed with the retirement and only the final
-        //   gaps not yet recorded; if the producer was never registered, Proposed with its retirement and the final
-        //   gaps, so a registration still arriving later is refused ProducerRetired (a registration whose answer was
-        //   lost is fenced either way). The first proposal carries view.RequesterPurpose as RetiredBy; an Existing
-        //   retry preserves the recorded origin, never upgrades a lost/unfinalized producer to Live merely because a
-        //   different caller retries.
-        RetirementDecision Retire(ProducerRetirementView view, ImmutableArray<EvidenceGap> finalGaps);
+        // [Constraint] decides retirement of `producer` from the view alone (view.Producer is its recorded summary,
+        //   null when never registered): Refused(Conflict) if any final gap's GapId is recorded with different content;
+        //   if the producer is already Retired, Existing when every final gap is recorded with equal content, otherwise
+        //   Refused(Conflict); if Registered, Proposed with the retirement and only the final gaps not yet recorded; if
+        //   the producer was never registered, Proposed with its retirement and the final gaps, so a registration still
+        //   arriving later is refused ProducerRetired (a registration whose answer was lost is fenced either way). The
+        //   first proposal carries view.RequesterPurpose as RetiredBy; an Existing retry preserves the recorded origin,
+        //   never upgrades a lost/unfinalized producer to Live merely because a different caller retries. Missing
+        //   (default) final gaps, or one GapId twice with different content, is Refused(Invalid).
+        RetirementDecision Retire(ProducerRetirementView view, ProducerRef producer, ImmutableArray<EvidenceGap> finalGaps);
         // [Constraint] Precondition: `qualified` was obtained before the gate, in this same operation, for exactly
         //   InventoryCommitter's snapshot of the request bytes; the rule accepts only when its binding equals the
-        //   request's and current producer and bound facts allow.
+        //   request's and current producer and bound facts allow. Absent or different (kind, length, digest):
+        //   Refused(QualificationRefused).
         // [Constraint] identity is (producer, Occurrence.OccurrenceId), never the digest. No recorded occurrence:
         //   Proposed with a new item (NewPayload) carrying this one use, bytes and frame bounds charged once. A
         //   recorded occurrence with equal binding and capture time: an equal use already recorded is NoChange
@@ -33,11 +41,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   FailureVideo requirement of its TriggerClass in `terms` (no such obligation: Refused(Invalid)); for an
         //   AdmittedStill, the VerificationStills obligation of its TriggerClass (null: the per-run one; none:
         //   Refused(Invalid)).
+        // [Constraint] Bound: only Jpeg VideoInput and AdmittedStill uses are admitted here; a Diagnostic, Lifecycle or
+        //   VideoOutput use or another kind is Refused(Invalid) (no frozen text bound or requirement rule exists; a
+        //   VideoOutput arrives only through RecordWorkProgress). A new payload is OverBound when it exceeds
+        //   Capture.MaxJpegBytes, would take AcceptedFrames past Capture.MaxExecutionFrames or AcceptedBytes past
+        //   Capture.EvidenceByteBound, or, for an Optional use, into the last Capture.RequiredReserveBytes of it
+        //   (REQ-045 priority). VideoInput uses of one item are at most Capture.MaxWindows, one per WindowId (the same
+        //   WindowId with other use content is Refused(Conflict)); AdmittedStill uses carry no numeric cap beyond their
+        //   distinct (command, class) identity (no still count is frozen, E1 Q1.3).
+        // [Constraint] an equal retry is NoChange even after the producer retired; a new item or use after that is
+        //   Refused(ProducerRetired), an unregistered producer Refused(Invalid). NoChange and Proposed carry the item.
         IntakeDecision Accept(IntakeView view, PolicyTerms terms, CandidateRequest request, QualifiedRepresentation qualified);
         // [Constraint] NoChange (answered Existing) when the gap's GapId is recorded with equal content;
         //   Refused(Conflict) when it is recorded with different content; Refused(ProducerRetired) after the producer
-        //   is retired.
-        IntakeDecision Gap(IntakeView view, EvidenceGap gap);
-        IntakeDecision Samples(IntakeView view, PolicyTerms terms, int count);
+        //   is retired; an unregistered producer is Refused(Invalid).
+        IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap);
+        // [Constraint] owed: the series bound is not yet declared (E1 Q1.4).
+        IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count);
     }
 }
