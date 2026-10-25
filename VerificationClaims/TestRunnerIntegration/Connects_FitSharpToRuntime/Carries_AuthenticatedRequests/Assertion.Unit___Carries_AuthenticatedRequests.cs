@@ -7,6 +7,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   before all callbacks/transport work join; concurrent Stop exact-once disposal; failed setup retires a
     //   still-connected peer, while healthy serving retirement closes nothing until peer end. Assert healthy
     //   start/dispatch/stop progress as well as these refusals.
+    // [Constraint] Owed payload cases for the predecessor's ActivationAcknowledged in the existing Activate frame:
+    //   true and false each reach RunActivationRequest.Predecessor unchanged through the actual payload encoding and
+    //   the server's decode, checked against independently written literal payload vectors, not the subject's own
+    //   round trip; a payload missing the field, or truncated before it, is answered refused and never dispatched as
+    //   false; the client carries the payload bytes unchanged. A wrong body whose decode defaults a missing field to
+    //   false, or whose encoding drops the field, must fail these cases when the body lands.
     internal sealed class Carries_AuthenticatedRequestsUnitTest
     {
     }

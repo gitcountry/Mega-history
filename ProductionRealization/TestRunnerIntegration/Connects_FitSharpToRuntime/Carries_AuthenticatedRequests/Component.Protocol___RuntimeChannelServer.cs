@@ -18,6 +18,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   cut from that receipt timestamp and the exchange budget (never restamped; a request is dispatched once), call
     //   IRunControl for the frame's kind (Activate supplies this server as IScriptStop), then
     //   OutstandingRequests.TryAnswerFirst(id, reply, that cut).
+    // [Constraint] Protocol: decoding. An Activate payload decodes into RunActivationRequest with its Predecessor
+    //   field for field, ActivationAcknowledged unchanged (true stays true, false stays false). A payload missing a
+    //   required field, that one included, or truncated before it is malformed: it is answered refused, never
+    //   dispatched to IRunControl and never decoded with a defaulted false.
     // [Constraint] Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
     //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued; AlreadyAnswered or
     //   NoOutstanding answer NoOutstanding; ChannelGone answers ChannelGone. It never waits for the blocked dispatch or
