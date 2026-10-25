@@ -26,7 +26,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public void Begin(SubmissionScope scope) { throw new NotImplementedException(); }
         public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public SubmissionAnswer RecordGap(WriterGrant grant, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public void QueueSamples(ImmutableArray<MachineSample> samples) { throw new NotImplementedException(); }
         public void QueueSamplingGap(ResourceSamplingGap gap) { throw new NotImplementedException(); }

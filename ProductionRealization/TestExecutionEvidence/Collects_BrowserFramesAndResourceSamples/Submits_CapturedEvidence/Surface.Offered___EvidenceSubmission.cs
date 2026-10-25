@@ -58,11 +58,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   delivery. Submitted under the scope's FrameProducer; a scope without one submits no still.
         SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] records a gap with its own GapId under the producer of its obligation's source: ResourceSeries
-        //   under ResourceProducer, any other source under FrameProducer (Refused, nothing sent, when the scope has
-        //   none). An unknown reply is retried with the same GapId (Existing if it had landed); still unknown at that
-        //   producer's retirement, it travels as one of its final gaps with that GapId and is recorded at most once.
-        SubmissionAnswer RecordGap(WriterGrant grant, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] records a gap with its own GapId under `producer`, which the caller names explicitly: one of the
+        //   Begin-bound identities, in a closed pairing with the gap's obligation source: ResourceProducer for a
+        //   ResourceSeries obligation, FrameProducer for a FailureVideo or VerificationStills obligation. Any other
+        //   producer or pairing (another or unsupported obligation source included) is Refused with nothing sent or
+        //   retained; an obligation source is never read as a producer kind. The record's producer is fixed with its
+        //   immutable gap when first admitted and never changes on retry. An unknown reply is retried with the same
+        //   GapId (Existing if it had landed); still unknown at that producer's retirement, it travels as one of its
+        //   final gaps with that GapId and is recorded at most once.
+        SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer. Once
         //   that producer's registration is established, it sends the pending samples as one RecordSamples batch under

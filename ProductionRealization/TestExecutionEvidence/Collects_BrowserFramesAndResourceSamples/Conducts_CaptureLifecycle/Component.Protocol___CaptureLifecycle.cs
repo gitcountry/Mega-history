@@ -43,6 +43,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   StartCapture answers Degraded("policy") for every such kind; boundaries answer Released and RetireCapture
     //   answers Retired with nothing owed, so automation never waits. The missing series is the seal's Required
     //   SourceNeverStarted gap, never a silent exemption.
+    // [Constraint] Protocol: every media gap capture records (CaptureMissing, CandidateRefused, Degraded) goes through
+    //   IEvidenceSubmission.RecordGap(grant, FrameProducer, gap, cut) with the obligation of the FailureVideo or
+    //   VerificationStills use it concerns; without a FrameProducer no media gap exists. StartCapture answers
+    //   CaptureAnswer.FrameProducer as that media association only (null without media), never as registration truth.
     // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary(phase); false answers Released with
     //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
     //   protection already opened stays admitted until RetireCapture closes ending admission; its window and still use
