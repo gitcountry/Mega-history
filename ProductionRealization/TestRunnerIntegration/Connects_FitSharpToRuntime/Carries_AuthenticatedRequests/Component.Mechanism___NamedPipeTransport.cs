@@ -17,6 +17,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   process's creation time): the fixture's credential frame (raw UTF-16LE code units, at most HandshakeBytes),
     //   then the host's one-byte answer frame, 1 accepted or 0 refused. A credential frame of odd length or over the
     //   bound is a malformed shape: Refused. Any other answer frame (empty, longer, another byte) is Disconnected.
+    // [Constraint] Provider limit: the peer PID (and the start time read for it) is the named-pipe provider's
+    //   attribution of the connected endpoint, not proof of every later writer's identity; the credential match stays
+    //   an independent check.
     // [Constraint] Every native operation is overlapped with its own event and has exactly one recorder, which reads
     //   its result and frees its memory: the submitting caller when it sees the completion within its cut and token,
     //   otherwise one completer thread the caller hands it to, so a held operation needs no later call. The handle is

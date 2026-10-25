@@ -9,6 +9,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   an int32 little-endian byte count (-1 for a missing payload) and its bytes unchanged; nothing follows. Decoding
     //   answers null for an unknown kind or status, any other negative count, a truncated field or trailing bytes,
     //   never a defaulted field. The payload's own fields are its owners' format, opaque here.
+    // [Constraint] Wire direction: a host reply's tag is Answered or OverBound only (a command's timeout or result
+    //   travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local outcomes, so a
+    //   received reply carrying one of them is malformed (null).
     internal static class ChannelEnvelope
     {
         private const int HeadBytes = 1 + 4 + 4;
@@ -33,7 +36,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal static ChannelReply DecodeReply(byte[] bytes)
         {
             int payloadAt = PayloadAt(bytes);
-            if (payloadAt < 0 || bytes[0] > (byte)ChannelReplyStatus.Cancelled) return null;
+            if (payloadAt < 0 || (bytes[0] != (byte)ChannelReplyStatus.Answered && bytes[0] != (byte)ChannelReplyStatus.OverBound)) return null;
             return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), Payload(bytes, payloadAt));
         }
 

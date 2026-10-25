@@ -23,6 +23,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         public ImmutableArray<byte> Payload { get; }
     }
 
+    // [Constraint] Answered and OverBound (Busy refusal) are what a host writes; Disconnected, Expired and Cancelled
+    //   are only the client's own local wait or transport outcomes, never received from a host.
     public enum ChannelReplyStatus { Answered, Disconnected, OverBound, Expired, Cancelled }
 
     // [Constraint] Closed: the transport answered Closed (released, no native operation acting, or no connection made).

@@ -3,7 +3,8 @@
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     // [Constraint] Owed server retirement cases: failed setup retires a still-connected peer, while healthy serving
-    //   retirement closes nothing until peer end.
+    //   retirement closes nothing until peer end. Owed wake cases: onRequest and AnswerTimeout call
+    //   IRunnerConnection.NotifyReplyQueued after TryAnswerFirst answered First, and only then.
     // [Constraint] Owed payload cases for the predecessor's ActivationAcknowledged in the existing Activate frame:
     //   true and false each reach RunActivationRequest.Predecessor unchanged through the actual payload encoding and
     //   the server's decode, checked against independently written literal payload vectors, not the subject's own

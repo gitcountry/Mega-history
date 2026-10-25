@@ -17,6 +17,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         // [Constraint] Answered (0), id "r1", payload 5A: the harness server's own answer, written out by hand.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] AnsweredR2 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
+        private static readonly byte[] AnsweredR3 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] TimedOutR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7E };
         private static readonly byte[] RefusedR2 = { 0x02, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x00, 0x00, 0x00, 0x00 };
         private static readonly byte[] RefusedR3 = { 0x02, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00 };
@@ -258,18 +259,65 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 var timedOut = new ChannelReply(ChannelReplyStatus.Answered, "r1", ImmutableArray.Create<byte>(0x7E));
                 var timeoutCut = new MonotonicCut(h.Clock.GetTimestamp(), TimeSpan.FromSeconds(3));
                 Assert.Equal(AnswerAdmission.First, h.Requests.TryAnswerFirst("r1", timedOut, timeoutCut));
+                Thread.Sleep(300);
+                Assert.Empty(h.Transport.Written);
+                h.Subject.NotifyReplyQueued();
                 Assert.True(h.Transport.AwaitWrites(1));
                 Assert.Equal(TimedOutR1, h.Transport.Written[0]);
                 Assert.Equal(TimeSpan.FromSeconds(3), h.Transport.WriteCuts[0].Bound);
                 Assert.False(h.DispatchReturned.IsSet);
+                h.Transport.QueueRead(TransportStatus.Done, Request('2'));
+                Assert.True(h.Transport.AwaitWrites(2));
+                Assert.Equal(RefusedR2, h.Transport.Written[1]);
+                Assert.Single(h.Dispatched);
                 h.DispatchGate.Set();
                 Assert.True(h.DispatchReturned.Wait(ScriptedTransport.Watchdog));
                 Assert.Equal(AnswerAdmission.AlreadyAnswered, h.Answers[0]);
                 h.DispatchReturned.Reset();
+                h.Transport.QueueRead(TransportStatus.Done, Request('3'));
+                Assert.True(h.Transport.AwaitWrites(3));
+                Assert.Equal(AnsweredR3, h.Transport.Written[2]);
+                Assert.Equal(2, h.Dispatched.Count);
+                Assert.Equal("r3", h.Dispatched[1].Frame.RequestId);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_IsWokenByAReplyQueuedBetweenItsEmptyLookAndItsWait_WhileTheDispatchIsHeld()
+        {
+            var idleOnce = new ManualResetEventSlim(false);
+            Harness h = null;
+            int armed = 0;
+            int fired = 0;
+            AnswerAdmission raced = AnswerAdmission.NoOutstanding;
+            Action writerIdle = () =>
+            {
+                if (Volatile.Read(ref armed) == 0 || Interlocked.Exchange(ref fired, 1) != 0) return;
+                var answer = new ChannelReply(ChannelReplyStatus.Answered, "r1", ImmutableArray.Create<byte>(0x7E));
+                raced = h.Requests.TryAnswerFirst("r1", answer, new MonotonicCut(h.Clock.GetTimestamp(), TimeSpan.FromSeconds(3)));
+                h.Subject.NotifyReplyQueued();
+                idleOnce.Set();
+            };
+            using (h = new Harness(thread => thread.Start(), writerIdle))
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                Volatile.Write(ref armed, 1);
+                h.Subject.NotifyReplyQueued();
+                Assert.True(idleOnce.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(AnswerAdmission.First, raced);
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(TimedOutR1, h.Transport.Written[0]);
+                Assert.False(h.DispatchReturned.IsSet);
+                h.DispatchGate.Set();
+                Assert.True(h.DispatchReturned.Wait(ScriptedTransport.Watchdog));
+                h.DispatchReturned.Reset();
                 h.Transport.QueueRead(TransportStatus.Done, Request('2'));
                 Assert.True(h.Transport.AwaitWrites(2));
                 Assert.Equal(AnsweredR2, h.Transport.Written[1]);
-                Assert.Equal(2, h.Dispatched.Count);
                 Assert.True(h.StopWithin().Joined);
             }
         }
@@ -446,8 +494,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         // [Constraint] One connection over the scripted transport. Its onRequest plays the server's answer: one reply
         //   (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
-        //   dispatch gate opens. Dispose releases every hold and stops within the watchdog without throwing, so a
-        //   primary failure is never masked; each case asserts its own join.
+        //   dispatch gate opens, then NotifyReplyQueued when that answer was First, as the server's Constraint says.
+        //   Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is never
+        //   masked; each case asserts its own join.
         private sealed class Harness : IDisposable
         {
             internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);
@@ -470,9 +519,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Subject = new RunnerConnection(Transport, Requests, 4096, Clock);
             }
 
-            internal Harness(Action<Thread> startActivity)
+            internal Harness(Action<Thread> startActivity, Action writerIdle = null)
             {
-                Subject = new RunnerConnection(Transport, Requests, 4096, Clock, startActivity);
+                Subject = new RunnerConnection(Transport, Requests, 4096, Clock, startActivity, writerIdle);
             }
 
             internal ConnectionStart Start()
@@ -540,6 +589,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     }
                     var reply = new ChannelReply(ChannelReplyStatus.Answered, frame.RequestId, ImmutableArray.Create<byte>(0x5A));
                     AnswerAdmission answered = Requests.TryAnswerFirst(frame.RequestId, reply, new MonotonicCut(receipt, ExchangeBudget));
+                    if (answered == AnswerAdmission.First) Subject.NotifyReplyQueued();
                     lock (_gate) _answers.Add(answered);
                 }
                 finally

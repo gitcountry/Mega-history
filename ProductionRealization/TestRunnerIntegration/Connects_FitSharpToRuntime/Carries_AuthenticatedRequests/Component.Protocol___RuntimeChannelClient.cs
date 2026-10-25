@@ -17,7 +17,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
     //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them. A transport
     //   Expired answers Expired, OverBound OverBound, and any other end Cancelled when the caller's token was
-    //   cancelled, otherwise Disconnected; an undecodable reply answers Disconnected and ends later Sends.
+    //   cancelled, otherwise Disconnected; an undecodable reply (a host-forbidden tag included) answers Disconnected
+    //   and ends later Sends.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;

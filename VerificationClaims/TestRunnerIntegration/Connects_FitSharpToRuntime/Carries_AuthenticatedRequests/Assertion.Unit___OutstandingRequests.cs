@@ -86,9 +86,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             QueuedReply taken;
             requests.TryAnswerFirst("a", Reply("a", 1), AnswerCut);
             requests.TryDequeueSend(out taken);
-            requests.Open("b", RefusalCut);
+            requests.FinishDispatch("a");
+            Assert.Equal(RequestAdmission.Admitted, requests.Open("b", RefusalCut));
             requests.TryAnswerFirst("b", Reply("b", 2), TimeoutCut);
             Assert.False(requests.TryBeginDispatch("b"));
+        }
+
+        [Fact]
+        public void Open_StaysBusyUntilTheTakenAnswersBegunDispatchReturns_ButAnUndispatchedAnswerFreesItAtOnce()
+        {
+            var requests = new OutstandingRequests();
+            QueuedReply taken;
+            requests.Open("a", RefusalCut);
+            Assert.True(requests.TryBeginDispatch("a"));
+            Assert.Equal(AnswerAdmission.First, requests.TryAnswerFirst("a", Reply("a", 1), TimeoutCut));
+            Assert.True(requests.TryDequeueSend(out taken));
+            Assert.Equal(RequestAdmission.Busy, requests.Open("b", RefusalCut));
+            Assert.Equal(AnswerAdmission.AlreadyAnswered, requests.TryAnswerFirst("a", Reply("a", 2), AnswerCut));
+            requests.FinishDispatch("other");
+            requests.TryDequeueSend(out taken);
+            Assert.Equal(RequestAdmission.Busy, requests.Open("c", RefusalCut));
+            Assert.True(requests.TryDequeueSend(out taken));
+            Assert.Equal("c", taken.Reply.RequestId);
+            requests.FinishDispatch("a");
+            Assert.Equal(RequestAdmission.Admitted, requests.Open("d", RefusalCut));
+            Assert.Equal(AnswerAdmission.First, requests.TryAnswerFirst("d", Reply("d", 3), TimeoutCut));
+            Assert.True(requests.TryDequeueSend(out taken));
+            Assert.Equal("d", taken.Reply.RequestId);
+            Assert.False(requests.TryBeginDispatch("d"));
+            Assert.Equal(RequestAdmission.Admitted, requests.Open("e", RefusalCut));
         }
 
         [Fact]

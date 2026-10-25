@@ -8,11 +8,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] under this State's own short lock: at most one open request; exactly one answer per open request id
     //   (the first to arrive, whether the dispatch's reply or the timeout answer), queued with its own cut; a send
     //   queue of fixed capacity two (the open request's answer and one refusal); and a closed flag after peer loss or
-    //   failed initial serving setup, after which nothing is admitted and answers are ChannelGone. Each written
-    //   answer's outcome is recorded, so delivery facts never come from a queue entry alone.
-    // [Constraint] A request stays open from its admission until the writer takes its winning answer, so the peer can
-    //   never receive that answer while its next request would still be refused Busy. An answer that wins before the
-    //   request's dispatch began means it is never dispatched (TryBeginDispatch answers false).
+    //   failed initial serving setup, after which nothing is admitted and answers are ChannelGone. The most recent
+    //   write's outcome is kept as a bounded diagnostic only (a refusal's write can replace it); it is no delivery
+    //   ledger, and its absence never means Undeliverable: Delivered is established only by the runner's
+    //   reported-terminal acknowledgment (AwaitRelease, RecordDelivery), never by a queued reply or a Done write.
+    // [Constraint] A request occupies admission from Open until the writer has taken its winning answer and any
+    //   dispatch begun for it has returned (FinishDispatch), so a later request is answered Busy at once instead of
+    //   waiting unseen behind a callback still acting. An answer that wins before the request's dispatch began means it
+    //   is never dispatched (TryBeginDispatch answers false) and owes no dispatch return.
     internal sealed class OutstandingRequests
     {
         private readonly object _gate = new object();
@@ -21,6 +24,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private string _openId;
         private bool _answered;
         private bool _dispatchBegun;
+        private bool _answerTaken;
+        private bool _dispatchReturned;
         private bool _hasLastAnswered;
         private string _lastAnsweredId;
         private QueuedReply _answer;
@@ -48,6 +53,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     _openId = requestId;
                     _answered = false;
                     _dispatchBegun = false;
+                    _answerTaken = false;
+                    _dispatchReturned = false;
                     return RequestAdmission.Admitted;
                 }
                 if (_refusal != null) return RequestAdmission.Full;
@@ -65,6 +72,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 if (_closed || !_open || _answered || _dispatchBegun || !string.Equals(_openId, requestId)) return false;
                 _dispatchBegun = true;
                 return true;
+            }
+        }
+
+        // [Constraint] the begun dispatch of requestId has returned; it frees admission once its answer was taken too.
+        internal void FinishDispatch(string requestId)
+        {
+            lock (_gate)
+            {
+                if (!_open || !_dispatchBegun || !string.Equals(_openId, requestId)) return;
+                _dispatchReturned = true;
+                ReleaseIfSettled();
             }
         }
 
@@ -88,8 +106,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] the earliest queued entry, for the one writer; taking the open request's answer ends that
-        //   request. Nothing after Close.
+        // [Constraint] the earliest queued entry, for the one writer; taking the open request's answer settles that
+        //   request's answer. Nothing after Close.
         internal bool TryDequeueSend(out QueuedReply reply)
         {
             lock (_gate)
@@ -101,8 +119,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     reply = _answer;
                     _answer = null;
-                    _open = false;
-                    _openId = null;
+                    _answerTaken = true;
+                    ReleaseIfSettled();
                 }
                 else if (_refusal != null)
                 {
@@ -114,6 +132,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 _takenId = reply.Reply.RequestId;
                 return true;
             }
+        }
+
+        // [Constraint] Under _gate: frees admission once the answer was taken and no begun dispatch still acts.
+        private void ReleaseIfSettled()
+        {
+            if (!_answerTaken || (_dispatchBegun && !_dispatchReturned)) return;
+            _open = false;
+            _openId = null;
         }
 
         // [Constraint] the outcome of writing the entry the writer last took (requestId names it).

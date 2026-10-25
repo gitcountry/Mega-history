@@ -155,6 +155,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
+        // [Constraint] Expired (3), id "r1", empty payload: a tag only the client itself may produce, written by hand.
+        [Fact]
+        public void Send_AnswersDisconnectedNotExpired_WhenTheHostWritesTheClientsLocalOutcomeTag()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.Done, new byte[] { 0x03, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00 });
+            Assert.Equal(ChannelReplyStatus.Disconnected, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(ChannelReplyStatus.Disconnected, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Single(transport.Written);
+        }
+
         [Fact]
         public void Close_MapsTransportClosedAndActing_ObservesAgain_AndEndsSends()
         {

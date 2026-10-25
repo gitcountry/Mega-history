@@ -26,11 +26,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply
     //   write are not losses. A frame that is OverBound or undecodable, or a transport end, is TransportLost. A loss
     //   is reported only while Stop has not been asked.
-    // [Workaround] Missing wake path: the server answers (AnswerTimeout included) through OutstandingRequests
-    //   directly, and a State cannot signal, so the writer also rechecks the queue every SendPoll (20 ms, a wall-clock
-    //   Monitor wait, not the received clock), besides waking at once after a dispatch returns, a refusal is queued or
-    //   Stop. Cost: a timeout answer may wait up to SendPoll, and the writer wakes that often while the connection
-    //   lives. Remove it when a declared wake reaches this Lifetime (Root question R4).
+    // [Constraint] The writer waits on the connection's one wake generation and never polls: a queued answer wakes it
+    //   through NotifyReplyQueued, a queued refusal through the reader, and Stop. It reads the generation before it
+    //   looks at the queue and waits only while the generation is unchanged, so a wake that lands between an empty
+    //   look and the wait is never lost.
     // [Constraint] An exception from onRequest or onLoss is contained in its activity, which continues; a request the
     //   server left unanswered stays open (later requests answer Busy) until the peer's channel ends. An exception
     //   from a transport call or the envelope ends its activity as TransportLost (reader) or WriteFailed (writer).
@@ -38,13 +37,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     {
         private static readonly TimeSpan ReadWaitBudget = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan RefusalWriteBudget = TimeSpan.FromSeconds(5);
-        private static readonly TimeSpan SendPoll = TimeSpan.FromMilliseconds(20);
 
         private readonly ITransport _transport;
         private readonly OutstandingRequests _requests;
         private readonly int _maxFrameBytes;
         private readonly TimeProvider _time;
         private readonly Action<Thread> _startActivity;
+        private readonly Action _writerIdle;
         private readonly object _gate = new object();
         private long _wakes;
         private bool _started;
@@ -71,19 +70,30 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private long _pendingReceipt;
 
         internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time)
-            : this(transport, requests, maxFrameBytes, time, StartThread)
+            : this(transport, requests, maxFrameBytes, time, StartThread, null)
         {
         }
 
         // [Constraint] startActivity starts each created activity's thread; a throw is that activity's failed start,
-        //   and a thread it did start before throwing stays this owner's work to join.
-        internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity)
+        //   and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied, runs on
+        //   the writer after it found the queue empty and before it decides to wait.
+        internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity, Action writerIdle)
         {
             _transport = transport;
             _requests = requests;
             _maxFrameBytes = maxFrameBytes;
             _time = time;
             _startActivity = startActivity;
+            _writerIdle = writerIdle;
+        }
+
+        public void NotifyReplyQueued()
+        {
+            lock (_gate)
+            {
+                _wakes++;
+                Monitor.PulseAll(_gate);
+            }
         }
 
         public ConnectionStart Start(Action<ChannelFrame, long> onRequest, Action<ConnectionLoss> onLoss)
@@ -436,11 +446,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     if (!_requests.TryBeginDispatch(frame.RequestId)) continue;
                     try { onRequest(frame, receipt); }
                     catch (Exception) { }
-                    lock (_gate)
-                    {
-                        _wakes++;
-                        Monitor.PulseAll(_gate);
-                    }
+                    finally { _requests.FinishDispatch(frame.RequestId); }
                 }
             }
             finally
@@ -476,9 +482,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         Lose(ConnectionLossKind.WriteFailed, _time.GetTimestamp());
                         return;
                     }
+                    if (_writerIdle != null) _writerIdle();
                     lock (_gate)
                     {
-                        if (_wakes == seen && !_stopRequested) Monitor.Wait(_gate, SendPoll);
+                        if (_wakes == seen && !_stopRequested) Monitor.Wait(_gate);
                     }
                 }
             }

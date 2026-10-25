@@ -77,12 +77,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void DecodeReply_ReadsLiteralVector_AndRefusesUnknownStatus()
         {
-            ChannelReply reply = ChannelEnvelope.DecodeReply(new byte[] { 0x03, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x02 });
-            Assert.Equal(ChannelReplyStatus.Expired, reply.Status);
+            ChannelReply reply = ChannelEnvelope.DecodeReply(new byte[] { 0x02, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x02 });
+            Assert.Equal(ChannelReplyStatus.OverBound, reply.Status);
             Assert.Equal("x", reply.RequestId);
             Assert.Equal(new byte[] { 0x01, 0x02 }, reply.Payload.ToArray());
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x05, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }));
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
+        }
+
+        // [Constraint] Disconnected (1), Expired (3) and Cancelled (4) tags, id "x", payload 01, written by hand: these
+        //   are the client's local outcomes, so a host reply carrying one is malformed.
+        [Fact]
+        public void DecodeReply_RefusesTheClientsLocalOutcomeTags_FromTheWire()
+        {
+            Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x01, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 }));
+            Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x03, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 }));
+            Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x04, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 }));
+            ChannelReply answered = ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01 });
+            Assert.Equal(ChannelReplyStatus.Answered, answered.Status);
         }
     }
 }
