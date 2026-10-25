@@ -55,7 +55,7 @@ Production catalogue/effect rules, plus the shared runtime/native declaration pr
 - sources only from the two roots and the project's own generated fragments;
 - exact membership: every source compiles once, and `TestData` never compiles;
 - an acyclic box graph;
-- **reference closure** (repair 63): every reference the compiler received is a .NET Framework 4.7.2 reference assembly, one of the five package files the shared targets name at their exact cache paths, or the fresh output or generated reference assembly of a compilation in **this** build whose PE identity is that producer's name; anything else fails, whatever its file or assembly name (violation c14; replay `stale`). Assembly and box edges come from these bindings, not file names;
+- **reference closure**: every compiler reference is a .NET Framework 4.7.2 reference assembly, a shared compile-only reference matching its declared pinned hash, a selected compile asset from the project's fresh NuGet restore, or a fresh producer's output/reference assembly from **this** build with that producer's PE identity. Package admission binds evaluated declarations, defining imports, restore context and actual asset bytes; direct pins must equal normalized selected versions, and transitive assets must be reachable in NuGet's already-selected target graph. Normal runtime copies must match their distinct selected runtime assets; first-party copies must match their fresh producer. Cache location alone grants nothing (violation c14; replay `stale`). Assembly and box edges still come from fresh producer bindings;
 - each `Assertion.Pair` validated against a used edge;
 - derived facts.
 

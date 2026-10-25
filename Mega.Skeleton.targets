@@ -103,8 +103,8 @@
 
   <!-- Rehearsal 87 profile P1 (scratch only): test arrangements execute, so their runtime comes from pinned PackageReferences restored
        from the existing global package folder as the only source (no network, no install). NuGet's normal closure decides the runtime
-       set; the declaration's compile-only xUnit HintPaths are replaced by the same packages for test projects. Production projects keep
-       the compile-only, Private=false profile of their three package References above; their ProjectReferences are copy-local (below). -->
+       set; the declaration's compile-only xUnit HintPaths are replaced by the same packages for test projects. Production retains the
+       shared compile-only profile above; explicit pinned PackageReferences use normal resolved copies. ProjectReferences are copy-local. -->
   <PropertyGroup Condition="'$(MegaIsTest)' == 'true'">
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- A normal owned .config prevents the SDK testhost's unrelated global redirects from deciding this assembly's runtime.
@@ -132,7 +132,7 @@
        DisableTransitiveProjectReferences stays on and the compiler is given only the declared references; a transitive assembly
        copied beside the output is runtime presence, never a compile reference (boundary guard MEGA002 still refuses a test project
        that declares a unit). build.ps1 requires every copy of a producer's output, in any project's folder, to be byte-identical to that
-       producer's fresh output. A production folder is a build-route closure of Mega assemblies only; package loading and packaging stay owed. -->
+       producer's fresh output. Explicit pinned PackageReferences use normal resolved runtime copies; shipping packaging and deployment proof remain owed. -->
   <ItemDefinitionGroup>
     <ProjectReference>
       <Private>true</Private>
