@@ -29,9 +29,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
         }
 
-        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0)
+        // [Constraint] a line that is not an authored EndSession unless endSessionId or endedSession is given: both
+        //   reach the CommandOutcome constructor explicitly, as null by default only in this arrangement.
+        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, string endSessionId = null, ObservedSession endedSession = null)
         {
-            return new CommandOutcome(sequence, classification, stage, result, softFailureCount);
+            return new CommandOutcome(sequence, classification, stage, result, softFailureCount, endSessionId, endedSession);
         }
 
         internal static CommandOutcomeView Commands(params CommandOutcome[] commands)

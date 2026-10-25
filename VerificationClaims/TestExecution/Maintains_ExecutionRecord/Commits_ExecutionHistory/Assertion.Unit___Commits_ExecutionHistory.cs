@@ -1,12 +1,15 @@
 // ◆ Unit cases for HistoryCommitter's freeze, read and writer-memory protocol over a held IHistoryStore (G2) and
 //   controlled time; the command and lifecycle cases that need the real decision units are box cases.
 using System;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
+using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
@@ -457,6 +460,39 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             var freeze = new ActivationFreeze(HistorySpecimen.Grant(otherActivation, 7), HistorySpecimen.Activation(_binding, "meaning-a", 7), Cut(30));
             Assert.Equal(ActivationCommitStatus.StaleAuthority, committer.Freeze(freeze, CancellationToken.None).Status);
             Assert.Equal(0, _store.Commits);
+        }
+
+        // [Constraint] CommandOutcome.EndSessionId and EndedSession come from the committed fact only: the first for an
+        //   authored EndSession at any stage, the second only for a Completed Succeeded EndSession whose answer named a
+        //   session, never for another intent, a failed or unobservable end, or one still unfinished.
+        [Fact]
+        public void Outcomes_CarryEndSessionIdAtAnyStage_AndEndedSessionOnlyForASucceededCompletedEndSession()
+        {
+            var main2 = new ObservedSession("main", 2);
+            ImmutableArray<CommandFact> lines = ImmutableArray.Create(
+                Line(1, CommandIntent.EndSession, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2),
+                Line(2, CommandIntent.EndSession, CommandStage.Completed, ObjectiveResultKind.Succeeded, null),
+                Line(3, CommandIntent.EndSession, CommandStage.Completed, ObjectiveResultKind.Failed, new ObservedSession("main", 3)),
+                Line(4, CommandIntent.EndSession, CommandStage.Issued, null, null),
+                Line(5, CommandIntent.EndSession, CommandStage.Completed, ObjectiveResultKind.Unobservable, main2),
+                Line(6, CommandIntent.Navigate, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2),
+                Line(7, CommandIntent.EstablishSession, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2));
+            var record = new HistoryRecord(_binding, 9, HistorySpecimen.Activation(_binding, "meaning-a", 7), lines, 7, ImmutableArray<LifecycleFact>.Empty, null, null);
+
+            ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
+
+            Assert.Equal(7, outcomes.Length);
+            Assert.Equal(new[] { "main", "main", "main", "main", "main", null, null }, outcomes.Select(o => o.EndSessionId).ToArray());
+            Assert.Same(main2, outcomes[0].EndedSession);
+            for (int i = 1; i < outcomes.Length; i++) Assert.Null(outcomes[i].EndedSession);
+        }
+
+        private CommandFact Line(long sequence, CommandIntent intent, CommandStage stage, ObjectiveResultKind? kind, ObservedSession session)
+        {
+            var meaning = new ProtectedCommandMeaning("line-" + sequence, (int)sequence, intent, "cmd", "target", "group", "main", "digest", WaitIntent.NotAWait, "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
+            ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, TimeSpan.Zero, HistorySpecimen.Time(6));
+            var admission = new CommandAdmission(new CommandReference(_binding.ExecutionId, "adm-" + sequence, sequence), meaning, EffectiveClassification.Blocking, HistorySpecimen.Time(8), sequence);
+            return new CommandFact(admission, stage, null, result, UncertaintyKind.None, ContinuationKind.Continue, 0, sequence);
         }
     }
 }

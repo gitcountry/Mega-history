@@ -32,13 +32,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
     }
 
     // [Constraint] one committed command as the outcome rules see it, derived only from the committed CommandFact
-    //   (HistoryRevision.Outcomes). The first form is a line that is not an authored EndSession (EndSessionId and
-    //   EndedSession null). The second form adds the two typed facts that tell an expected session stop from a
-    //   necessary loss: no time order, closure flag or caller assertion supplies them.
+    //   (HistoryRevision.Outcomes). There is one constructor and EndSessionId and EndedSession are explicit
+    //   arguments, null for a line that is not an authored EndSession, so no caller can omit the two typed facts that
+    //   tell an expected session stop from a necessary loss. No time order, closure flag or caller assertion supplies
+    //   them.
     public sealed class CommandOutcome
     {
-        public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount)
-        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndSessionId = null; EndedSession = null; }
         public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, string endSessionId, ObservedSession endedSession)
         { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndSessionId = endSessionId; EndedSession = endedSession; }
         public long Sequence { get; }
