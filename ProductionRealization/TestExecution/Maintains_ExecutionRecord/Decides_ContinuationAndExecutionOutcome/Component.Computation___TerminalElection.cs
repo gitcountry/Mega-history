@@ -7,6 +7,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
+    // [Constraint] Owed: the necessary-loss election, the expected session stop and the recovery Succeeded condition
+    //   are declared on IOutcomeRules, CommandOutcome and LifecycleFact and not yet realised here; OnLifecycle still
+    //   elects on any established required-boundary loss and never reads LifecycleFact.Session or EndedSession.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)
@@ -59,7 +62,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             ObservationTime unavailable = new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
             LifecycleFact lost = new LifecycleFact("live-authority-ended:" + tenure.LiveEpoch.ToString(CultureInfo.InvariantCulture) + ":" + tenure.GrantEpoch.ToString(CultureInfo.InvariantCulture),
                 LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
-                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null,
+                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null, null,
                 new LiveAuthorityEnd(tenure.LiveEpoch, tenure.GrantEpoch), ending.Revision + 1);
             TerminalOutcome outcome = HasSupportedFailure(ending, commands) ? TerminalOutcome.Failed : TerminalOutcome.Interrupted;
             return Elect(ending, lost, outcome);
@@ -161,7 +164,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                     && SameProcess(recorded.Participant, fact.Participant) && SameCommand(recorded.Command, fact.Command)
                     && SameTime(recorded.Observed, fact.Observed) && SameTime(recorded.Source, fact.Source)
                     && SameTime(recorded.OwnClosureBegan, fact.OwnClosureBegan) && recorded.ClosureScope == fact.ClosureScope
-                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
+                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameSession(recorded.Session, fact.Session) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
                 return same ? EqualContent : ChangedContent;
             }
             return NoContent;
