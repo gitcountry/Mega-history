@@ -177,7 +177,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _port.Processes = requested => ImmutableArray.Create(HostSpecimen.Row(own, ProcessState.Alive, TimeSpan.FromSeconds(10)));
             MachineSample before = observation.SampleMachine(new MachineSampleRequest("C:\\root", ImmutableArray.Create(own), null, Cut()), CancellationToken.None).Sample;
 
-            var otherBoot = new RawClock(HostSpecimen.Now, 20, HostSpecimen.Now, HostSpecimen.Domain + "-next", HostSpecimen.Boot);
+            var otherBoot = new RawClock(HostSpecimen.Now, 20, HostSpecimen.Now, HostSpecimen.Domain + "-next");
             _port.Machine = new CounterSnapshot(true, TimeSpan.FromSeconds(650), TimeSpan.FromSeconds(1200), false, 0, 0, false, 0, otherBoot);
             _port.Processes = requested => ImmutableArray.Create(new ProcessCounter(HostSpecimen.Standing(own, ProcessState.Alive, 5), true, TimeSpan.FromSeconds(20), false, 0, false, 0, 0));
             MachineSample after = observation.SampleMachine(new MachineSampleRequest("C:\\root", ImmutableArray.Create(own), before, Cut()), CancellationToken.None).Sample;
@@ -242,31 +242,26 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] ReadClock keeps the tick (persisted units of the received timestamp) and the boot domain, and
-        //   makes only UTC Unavailable when UTC went backward inside the read or precedes this boot; with the boot
-        //   unresolved, the domain is empty and only the in-read step is checked.
+        //   makes only UTC Unavailable when a backward step is detected inside the one read; an equal pair of reads is
+        //   no step, and an unresolved (empty) domain is passed through.
         [Fact]
-        public void ReadClock_MakesOnlyUtcUnavailable_ForABackwardStepInsideTheRead_OrAUtcBeforeTheBoot()
+        public void ReadClock_MakesOnlyUtcUnavailable_ForABackwardStepInsideTheRead()
         {
             HostObservation observation = NewObservation();
-            _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(7), HostSpecimen.Domain, HostSpecimen.Boot);
+            _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(7), HostSpecimen.Domain);
             ClockReading usable = observation.ReadClock();
             Assert.Equal(Disposition.Observed, usable.UtcDisposition);
             Assert.Equal(HostSpecimen.Now, usable.Utc);
             Assert.Equal(ObservedDuration.ToPersistedUnits(12345, _clock.TimestampFrequency), usable.MonotonicTick);
             Assert.Equal(HostSpecimen.Domain, usable.BootDomain);
 
-            _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain, HostSpecimen.Boot);
+            _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain);
             ClockReading backward = observation.ReadClock();
             Assert.Equal(Disposition.Unavailable, backward.UtcDisposition);
             Assert.Equal(usable.MonotonicTick, backward.MonotonicTick);
             Assert.Equal(HostSpecimen.Domain, backward.BootDomain);
 
-            _port.Clock = new RawClock(HostSpecimen.Boot.AddTicks(-1), 12345, HostSpecimen.Boot.AddTicks(-1), HostSpecimen.Domain, HostSpecimen.Boot);
-            Assert.Equal(Disposition.Unavailable, observation.ReadClock().UtcDisposition);
-            _port.Clock = new RawClock(HostSpecimen.Boot, 12345, HostSpecimen.Boot, HostSpecimen.Domain, HostSpecimen.Boot);
-            Assert.Equal(Disposition.Observed, observation.ReadClock().UtcDisposition);
-
-            _port.Clock = new RawClock(HostSpecimen.Boot.AddYears(-1), 12345, HostSpecimen.Boot.AddYears(-1), "", default(DateTimeOffset));
+            _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now, "");
             ClockReading unresolved = observation.ReadClock();
             Assert.Equal(Disposition.Observed, unresolved.UtcDisposition);
             Assert.Equal("", unresolved.BootDomain);
@@ -300,7 +295,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 ClockCoordinates.Exit(finding, frequency, start, start.AddTicks(-1), resolution),
                 ClockCoordinates.Exit(finding, frequency, start, HostSpecimen.Now.AddTicks(1), resolution),
                 ClockCoordinates.Exit(finding, frequency, start, exit, TimeSpan.Zero),
-                ClockCoordinates.Exit(new RawClock(HostSpecimen.Now, 777, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain, HostSpecimen.Boot), frequency, start, exit, resolution),
+                ClockCoordinates.Exit(new RawClock(HostSpecimen.Now, 777, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain), frequency, start, exit, resolution),
             };
             foreach (ObservationTime time in unrelated)
             {

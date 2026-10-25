@@ -60,14 +60,20 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return rows.MoveToImmutable();
         }
 
+        // [Constraint] the domain is named only when the TimeProvider's timestamp is the system performance counter:
+        //   its frequency equals QueryPerformanceFrequency and the timestamp lies between two QueryPerformanceCounter
+        //   reads taken around it. Any other provider's ticks get an empty domain.
         public RawClock ReadClock()
         {
-            DateTimeOffset bootUtc;
-            string domain = BootDomain(out bootUtc);
+            string domain = BootDomain();
+            long counterBefore, counterAfter, counterFrequency;
             DateTimeOffset before = _time.GetUtcNow();
+            bool counterRead = QueryPerformanceCounter(out counterBefore);
             long timestamp = _time.GetTimestamp();
+            counterRead = QueryPerformanceCounter(out counterAfter) && counterRead;
             DateTimeOffset after = _time.GetUtcNow();
-            return new RawClock(before, timestamp, after, domain, bootUtc);
+            bool performanceCounter = counterRead && QueryPerformanceFrequency(out counterFrequency) && counterFrequency == _time.TimestampFrequency && counterBefore <= timestamp && timestamp <= counterAfter;
+            return new RawClock(before, timestamp, after, performanceCounter ? domain : "");
         }
 
         // [Constraint] the exact process: opened, its creation time equal to the reference's start time, then a zero
@@ -143,17 +149,20 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return GetSystemTimeAdjustment(out adjustment, out increment, out disabled) ? new TimeSpan(increment) : TimeSpan.Zero;
         }
 
-        // [Constraint] this boot's start: the kernel boot time less its accumulated time-change bias (equal to the boot
-        //   instant whatever later clock steps did); empty domain when unreadable.
-        private static string BootDomain(out DateTimeOffset bootUtc)
+        // [Constraint] the source is NtQuerySystemInformation(SystemTimeOfDayInformation), the 48-byte layout
+        //   BootTime, CurrentTime, TimeZoneBias, TimeZoneId, Reserved, BootTimeBias, SleepTimeBias (FILETIME units).
+        //   The boot start is BootTime less BootTimeBias, the time-change correction the kernel has applied to
+        //   BootTime. Any failure, other returned length or implausible value (a non-positive start, or a start after
+        //   CurrentTime) leaves the domain empty. It names a boot, not a machine.
+        private static string BootDomain()
         {
-            bootUtc = default(DateTimeOffset);
             TimeOfDay day;
             int returned;
-            if (NtQuerySystemInformation(SystemTimeOfDayInformation, out day, Marshal.SizeOf(typeof(TimeOfDay)), out returned) != 0) return "";
+            int length = Marshal.SizeOf(typeof(TimeOfDay));
+            if (length != 48 || NtQuerySystemInformation(SystemTimeOfDayInformation, out day, length, out returned) != 0 || returned != length) return "";
+            if (day.BootTimeBias > long.MaxValue) return "";
             long boot = day.BootTime - (long)day.BootTimeBias;
-            if (boot <= 0) return "";
-            bootUtc = new DateTimeOffset(boot + FileTimeEpochTicks, TimeSpan.Zero);
+            if (boot <= 0 || boot > day.CurrentTime) return "";
             return BootDomainPrefix + boot.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
@@ -247,6 +256,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetSystemTimeAdjustment(out uint adjustment, out uint increment, [MarshalAs(UnmanagedType.Bool)] out bool disabled);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryPerformanceCounter(out long counter);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool QueryPerformanceFrequency(out long frequency);
 
         [DllImport("ntdll.dll")]
         private static extern int NtQuerySystemInformation(int informationClass, out TimeOfDay information, int length, out int returned);

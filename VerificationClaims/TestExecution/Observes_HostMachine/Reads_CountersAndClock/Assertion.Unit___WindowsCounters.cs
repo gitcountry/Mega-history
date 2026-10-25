@@ -158,20 +158,35 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(absent.CpuReadable && absent.MemoryReadable);
         }
 
-        // [Constraint] the boot domain names this boot: stable between reads, its boot start no later than the read's
-        //   UTC, and within one second of the boot time Windows Management reports to a separate process.
+        // [Constraint] with the system performance counter as the clock, the boot domain is the same in this process
+        //   and in two independent processes of this boot running the subject, stable between reads, and its boot start
+        //   is within one second of the boot time Windows Management reports to another process (a source cross-check).
         [Fact]
-        public void ReadClock_NamesThisBoot_AsWindowsManagementReportsItToAnotherProcess()
+        public void ReadClock_NamesOneBootDomain_InIndependentProcessesOfThisBoot()
         {
             var counters = new WindowsCounters(TimeProvider.System);
             RawClock first = counters.ReadClock();
             RawClock second = counters.ReadClock();
             Assert.StartsWith("windows-qpc-boot-", first.BootDomain);
             Assert.Equal(first.BootDomain, second.BootDomain);
-            Assert.True(first.BootUtc <= first.UtcBefore && first.UtcBefore <= first.UtcAfter);
+            Assert.Equal(first.BootDomain, ClockChildSetup.Run());
+            Assert.Equal(first.BootDomain, ClockChildSetup.Run());
             DateTimeOffset? reported = BootTimeOracle.Read();
             Assert.True(reported.HasValue, "Windows Management did not report a boot time");
-            Assert.InRange((first.BootUtc - reported.Value).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(1));
+            var named = new DateTimeOffset(DateTime.FromFileTimeUtc(long.Parse(first.BootDomain.Substring("windows-qpc-boot-".Length), System.Globalization.CultureInfo.InvariantCulture)), TimeSpan.Zero);
+            Assert.InRange((named - reported.Value).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        }
+
+        // [Constraint] a clock whose timestamps are not the system performance counter gets an empty (unresolved)
+        //   domain with its UTC and tick still given; the twin above, the system clock, is named.
+        [Fact]
+        public void ReadClock_LeavesTheDomainEmpty_ForAClockThatIsNotThePerformanceCounter()
+        {
+            var controlled = new Mega.Tests.TestFacilities.Controls_TestTime.UndeliveredTimerClock();
+            RawClock clock = new WindowsCounters(controlled).ReadClock();
+            Assert.Equal("", clock.BootDomain);
+            Assert.Equal(controlled.GetTimestamp(), clock.Timestamp);
+            Assert.Equal(controlled.GetUtcNow(), clock.UtcBefore);
         }
 
         // [Constraint] every native step of a live process's reading is preceded by an original-cut check: a lapse at

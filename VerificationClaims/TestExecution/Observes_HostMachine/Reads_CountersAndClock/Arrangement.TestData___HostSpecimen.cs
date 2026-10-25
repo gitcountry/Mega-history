@@ -10,14 +10,13 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     internal static class HostSpecimen
     {
         internal const string Domain = "windows-qpc-boot-133000000000000000";
-        internal static readonly DateTimeOffset Boot = new DateTimeOffset(2026, 10, 1, 8, 0, 0, TimeSpan.Zero);
         internal static readonly DateTimeOffset Now = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
 
         internal static readonly OwnedScope Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
 
         internal static ProcessRef Process(int pid, int startSecond) { return new ProcessRef(pid, new DateTimeOffset(2026, 10, 24, 11, 0, startSecond, TimeSpan.Zero), Scope); }
 
-        internal static RawClock Clock(long timestamp) { return new RawClock(Now, timestamp, Now, Domain, Boot); }
+        internal static RawClock Clock(long timestamp) { return new RawClock(Now, timestamp, Now, Domain); }
 
         internal static ObservationTime Finding(long tick) { return new ObservationTime(Domain, false, 0, tick, Disposition.Observed, Now, Now, TimeShape.Point, new TimeSpan(1)); }
 

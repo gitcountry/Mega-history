@@ -7,13 +7,10 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     internal static class ClockCoordinates
     {
-        // [Constraint] UTC is usable only when the read after the timestamp is not earlier than the read before it (no
-        //   backward step inside the read) and, when this boot is resolved, the first read is not before the boot.
-        internal static bool UtcUsable(RawClock clock)
-        {
-            if (clock.UtcAfter < clock.UtcBefore) return false;
-            return string.IsNullOrEmpty(clock.BootDomain) || clock.UtcBefore >= clock.BootUtc;
-        }
+        // [Constraint] UTC is usable only when the read after the timestamp is not earlier than the read before it: a
+        //   backward or discontinuous step detected inside this one read. It is no continuous clock monitor; a step
+        //   between two reads is the caller's comparison of their ticks and UTC.
+        internal static bool UtcUsable(RawClock clock) { return clock.UtcAfter >= clock.UtcBefore; }
 
         // [Constraint] the timestamp in persisted units (ObservedDuration), and its uncertainty: never finer than one
         //   unit or one timestamp period.

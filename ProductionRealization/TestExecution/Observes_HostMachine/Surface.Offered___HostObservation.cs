@@ -20,7 +20,9 @@ namespace Mega.TestExecution.Observes_HostMachine
         MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation);
 
         // [Constraint] ReadClock [REQ-025]: Return UTC with its disposition, the monotonic tick in persisted units and
-        //   the boot domain; backward UTC makes only UTC Unavailable.
+        //   the boot domain. UTC alone is Unavailable when a backward or discontinuous step is detected within this one
+        //   read; the tick and domain stay usable. It is no continuous clock monitor: a step between two reads is the
+        //   caller's comparison of their ticks and UTC.
         ClockReading ReadClock();
     }
 }
