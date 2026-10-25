@@ -1,8 +1,118 @@
-// ◆ Intent only: owed unit cases for Validates_DeployedSettingsFile; no Fact exists yet.
+// ◆ Unit cases for SettingsResolution's protocol over a scripted settings-file port on controlled time: one read
+//   with the original cut and token, classification of every non-read outcome, and the final elapsed-first answer.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    internal sealed class Validates_DeployedSettingsFileUnitTest
+    public sealed class Validates_DeployedSettingsFileUnitTest
     {
+        private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan OneTick = TimeSpan.FromTicks(1);
+
+        // [Constraint] the protocol reads once, with exactly the request's cut and the caller's token.
+        [Fact]
+        public void ResolvePolicy_ReadsOnce_WithTheOriginalCutAndToken()
+        {
+            var clock = new UndeliveredTimerClock();
+            var file = new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent));
+            PolicyResolutionRequest request = Request(clock);
+            using (var caller = new CancellationTokenSource())
+            {
+                new SettingsResolution(file, clock).ResolvePolicy(request, caller.Token);
+                Assert.Equal(1, file.Reads);
+                Assert.Equal(request.Cut.EntryTimestamp, file.LastCut.EntryTimestamp);
+                Assert.Equal(request.Cut.Bound, file.LastCut.Bound);
+                Assert.Equal(caller.Token, file.LastToken);
+            }
+        }
+
+        // [Constraint] each non-read outcome keeps its own typed answer with no digest and no terms: no deployed file
+        //   is NoConfiguredCoverage, a replacement in progress or a failed query is Unavailable, an over-ceiling file
+        //   is Invalid(Malformed), a read that ran out of time is Expired.
+        [Fact]
+        public void ResolvePolicy_ClassifiesEveryNonReadOutcome_WithoutTermsOrDigest()
+        {
+            AssertAnswer(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Absent)));
+            AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.TornReplacement)));
+            AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Unavailable)));
+            AssertAnswer(PolicyResolutionStatus.Invalid, InvalidSettingsReason.Malformed, Resolve(Snapshot(SettingsReadStatus.OverBound)));
+            AssertAnswer(PolicyResolutionStatus.Expired, InvalidSettingsReason.None, Resolve(Snapshot(SettingsReadStatus.Expired)));
+            AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(new SettingsSnapshot(SettingsReadStatus.Read, null)));
+            AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(null));
+        }
+
+        // [Constraint] the elapsed check after the read: a lapse exactly at the bound once the read returned is Expired
+        //   whatever the read found; one tick less keeps the classification.
+        [Fact]
+        public void ResolvePolicy_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
+        {
+            foreach (SettingsReadStatus status in new[] { SettingsReadStatus.Absent, SettingsReadStatus.OverBound, SettingsReadStatus.Unavailable })
+            {
+                var clock = new UndeliveredTimerClock();
+                var file = new ScriptedSettingsFile(Snapshot(status)) { AfterRead = () => clock.Advance(Bound) };
+                AssertAnswer(PolicyResolutionStatus.Expired, InvalidSettingsReason.None, new SettingsResolution(file, clock).ResolvePolicy(Request(clock), CancellationToken.None));
+            }
+            var twinClock = new UndeliveredTimerClock();
+            var twin = new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent)) { AfterRead = () => twinClock.Advance(Bound - OneTick) };
+            AssertAnswer(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None, new SettingsResolution(twin, twinClock).ResolvePolicy(Request(twinClock), CancellationToken.None));
+        }
+
+        // [Constraint] a withdrawal after the read answers Cancelled; withdrawn and lapsed together is Expired (elapsed
+        //   first); a withdrawal never turns into a typed classification.
+        [Fact]
+        public void ResolvePolicy_AnswersCancelled_WhenWithdrawnAfterTheRead_AndExpiredWhenAlsoLapsed()
+        {
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                var clock = new UndeliveredTimerClock();
+                var file = new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent)) { AfterRead = () => withdrawn.Cancel() };
+                AssertAnswer(PolicyResolutionStatus.Cancelled, InvalidSettingsReason.None, new SettingsResolution(file, clock).ResolvePolicy(Request(clock), withdrawn.Token));
+            }
+            using (var both = new CancellationTokenSource())
+            {
+                var clock = new UndeliveredTimerClock();
+                var file = new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent)) { AfterRead = () => { both.Cancel(); clock.Advance(Bound); } };
+                AssertAnswer(PolicyResolutionStatus.Expired, InvalidSettingsReason.None, new SettingsResolution(file, clock).ResolvePolicy(Request(clock), both.Token));
+            }
+        }
+
+        [Fact]
+        public void ResolvePolicy_RefusesANullRequest_AsACallerDefect()
+        {
+            var clock = new UndeliveredTimerClock();
+            Assert.Throws<ArgumentNullException>(() => new SettingsResolution(new ScriptedSettingsFile(Snapshot(SettingsReadStatus.Absent)), clock).ResolvePolicy(null, CancellationToken.None));
+        }
+
+        private static PolicyResolutionResult Resolve(SettingsSnapshot snapshot)
+        {
+            var clock = new UndeliveredTimerClock();
+            return new SettingsResolution(new ScriptedSettingsFile(snapshot), clock).ResolvePolicy(Request(clock), CancellationToken.None);
+        }
+
+        private static SettingsSnapshot Snapshot(SettingsReadStatus status)
+        {
+            return new SettingsSnapshot(status, null);
+        }
+
+        private static PolicyResolutionRequest Request(TimeProvider clock)
+        {
+            return new PolicyResolutionRequest("1", ImmutableArray<string>.Empty, new MonotonicCut(clock.GetTimestamp(), Bound));
+        }
+
+        private static void AssertAnswer(PolicyResolutionStatus status, InvalidSettingsReason reason, PolicyResolutionResult result)
+        {
+            Assert.NotNull(result);
+            Assert.Equal(status, result.Status);
+            Assert.Equal(reason, result.InvalidReason);
+            Assert.Null(result.Digest);
+            Assert.Null(result.Terms);
+        }
     }
 }
