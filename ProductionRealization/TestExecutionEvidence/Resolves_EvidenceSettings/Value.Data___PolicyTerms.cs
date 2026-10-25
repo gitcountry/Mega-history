@@ -22,10 +22,12 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public EvidenceSourceKind Source { get; }
         public EvidenceRequirement Requirement { get; }
         // [Constraint] the trigger class this obligation applies to; null for a per-run obligation, which no trigger
-        //   class scopes (frames, the series). A FailureVideo obligation for a class is what requests footage for its
-        //   triggers; a class with only diagnostic or lifecycle obligations requests none. The resource series is not
-        //   optional media: O75 makes it a Required per-run obligation of every run (Expected adds it whatever the file
-        //   or resolution says).
+        //   class scopes. Per run is supported for VerificationStills, BrowserDiagnostics, LifecycleObservations and
+        //   the resource series; FailureVideo is class-scoped only (a FailureVideo obligation for a class is what
+        //   requests footage for its triggers, and v1 settings refuse a per-run one), and BrowserFrames is supported
+        //   in no scope. A class with only diagnostic or lifecycle obligations requests no footage, and no class's
+        //   requirement upgrades another's. The resource series is not optional media: O75 makes it a Required
+        //   per-run obligation of every run (Expected adds it whatever the file or resolution says).
         public TriggerClass? TriggerClass { get; }
     }
 
@@ -38,12 +40,17 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int FrameHeight { get; }
         public int JpegQuality { get; }
         public long MaxJpegBytes { get; }
+        // [Constraint] the video lead-in before an operation starts (REQ-027, REQ-045): exactly ten seconds in v1.
         public TimeSpan LeadIn { get; }
+        // [Constraint] the active-operation part of protection, excluding LeadIn: at least the 90-second maximum
+        //   authored polling budget. A protected span is LeadIn plus an active part of at most this, so a 10-second
+        //   lead-in and a 90-second active part protect 100 seconds.
         public TimeSpan ActiveProtectionMaximum { get; }
         public int MaxFramesPerWindow { get; }
         public int MaxWindows { get; }
         public int MaxExecutionFrames { get; }
         public long EvidenceByteBound { get; }
+        // [Constraint] zero is a deliberate choice of no additional reserve, not an omitted setting.
         public long RequiredReserveBytes { get; }
         public TimeSpan SampleCadence { get; }
         // [Constraint] the most still, gap and sample-batch records capture may hold owed at once (REQ-007, REQ-045);
@@ -72,6 +79,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int StartBelowCpuPercent { get; }
         public int PauseAtCpuPercent { get; }
         public string ExclusionScope { get; }
+        // [Constraint] how long the shared worker lingers after a clean census with nothing owed before it censuses
+        //   once more and exits; zero means no linger (that second census at once), never an unbounded service.
         public TimeSpan WorkerIdleBound { get; }
     }
 

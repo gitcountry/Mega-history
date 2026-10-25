@@ -44,10 +44,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class SettlementRequest
     {
-        public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; OriginalHost = originalHost; Cut = cut; }
-        // [Constraint] the predecessor's binding; when its activation reads definitively Absent the NeverActivated
-        //   basis applies, otherwise its records are expected and one that cannot be found is Unavailable.
+        public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, bool activationAcknowledged, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; ActivationAcknowledged = activationAcknowledged; OriginalHost = originalHost; Cut = cut; }
+        // [Constraint] the predecessor's binding. Its activation is expected when ActivationAcknowledged is true or a
+        //   terminal was reported; an expected activation whose record cannot be found is Unavailable, never
+        //   NeverActivated. With neither expectation, the activation counts as never frozen only when a history read
+        //   made after the exact OriginalHost was observed exited finds it definitively Absent (the NeverActivated
+        //   basis). An inventory an unpinned read positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
+        // [Constraint] a past acknowledgement of this exact predecessor's activation: true only when its Activate was
+        //   answered Activated. False means unknown, never that it did not activate. It does not replace any settlement
+        //   fact: an acknowledged execution whose record is present settles through its own facts.
+        public bool ActivationAcknowledged { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor (StartRuntimeAnswer.Host); null
         //   when unknown.
         public ProcessRef OriginalHost { get; }
@@ -59,8 +66,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum SettlementStatus { Settled, Owed, Unavailable, Expired, Cancelled }
     // [Constraint] Discharged: the activated execution's live obligation is durably discharged. NeverActivated: no
-    //   activation was frozen and none can be: the activation reads definitively Absent and the exact original host was
-    //   observed exited.
+    //   activation was frozen and none can be: no activation was expected (none acknowledged, no terminal reported),
+    //   the exact original host was observed exited and a later read finds the activation definitively Absent.
     public enum SettlementBasis { None, Discharged, NeverActivated }
     public enum SettlementBlocker { TerminalNotDurable, TerminalMismatch, WritersNotRetired, CleanupNotObserved, HandoffNotBound, BindingTenureActive, OriginalHostNotExited }
 
