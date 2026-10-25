@@ -11,7 +11,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         // [Constraint] the write authority with its lock-file store Adapter, offered as authority, read and write tail.
         public static void Create(StorageRoot root, TimeProvider time, out IExecutionAuthority authority, out IAuthorityRead read, out IExecutionWriteTail writeTail)
         {
-            WriteAuthority lease = new WriteAuthority(new AuthorityStore(root, time), time);
+            WriteAuthority lease = new WriteAuthority(root, new AuthorityStore(root, time), time);
             authority = lease;
             read = lease;
             writeTail = lease;
