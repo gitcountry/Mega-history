@@ -22,7 +22,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   field for field, ActivationAcknowledged unchanged (true stays true, false stays false). A payload missing a
     //   required field, that one included, or truncated before it is malformed: it is answered
     //   RunActivationStatus.Refused with RefusalExplanation.Invalid, never dispatched to IRunControl and never decoded
-    //   with a defaulted false.
+    //   with a defaulted false. An Execute payload decodes into ExecuteRequest and its typed AuthoredLine field for
+    //   field. A payload missing a required field (Intent, WaitIntent and OperationTimeout, present or null, included)
+    //   or truncated before it is malformed: it is answered LineStatus.Refused, never dispatched to IRunControl and
+    //   never decoded with a defaulted value.
     // [Constraint] Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
     //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued; AlreadyAnswered or
     //   NoOutstanding answer NoOutstanding; ChannelGone answers ChannelGone. It never waits for the blocked dispatch or

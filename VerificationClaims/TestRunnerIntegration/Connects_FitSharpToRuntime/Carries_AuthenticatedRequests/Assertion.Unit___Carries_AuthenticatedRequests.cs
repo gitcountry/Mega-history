@@ -13,8 +13,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   round trip; a payload missing the field, or truncated before it, is answered RunActivationStatus.Refused with
     //   RefusalExplanation.Invalid exactly (any other status or explanation fails the case) and is never dispatched as
     //   false; the client carries the payload bytes unchanged. An Execute payload missing a typed line field (Intent,
-    //   WaitIntent or OperationTimeout) is likewise malformed, never defaulted. A wrong body whose decode defaults a
-    //   missing field, or whose encoding drops one, must fail these cases when the body lands.
+    //   WaitIntent or OperationTimeout), or truncated before it, is answered LineStatus.Refused exactly (any other
+    //   status fails the case), never dispatched and never defaulted. A wrong body whose decode defaults a missing
+    //   field, or whose encoding drops one, must fail these cases when the body lands.
     internal sealed class Carries_AuthenticatedRequestsUnitTest
     {
     }
