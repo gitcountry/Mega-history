@@ -660,5 +660,46 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(reads, readsWhileUnreadable);
             Assert.Equal(AcceptStatus.Accepted, readable.Status);
         }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryCancelled_WhenTheCallerWithdrewBeforeIt_WithoutQualifying()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            int qualified = _box.Qualification.Calls;
+            var withdrawn = new CancellationTokenSource();
+            withdrawn.Cancel();
+
+            AcceptAnswer cancelled = offer.Intake.AcceptCandidate(_box.Candidate(Frame), withdrawn.Token);
+            AcceptAnswer timely = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Cancelled, cancelled.Status);
+            Assert.Null(cancelled.Item);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+            Assert.Equal(AcceptStatus.Existing, timely.Status);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryCancelled_WhenTheCallerWithdrawsWhileItsDurableReadIsHeld()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            int qualified = _box.Qualification.Calls;
+            var withdrawn = new CancellationTokenSource();
+            MonotonicCut holding = _box.Cut(60);
+            AcceptAnswer answer;
+            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "head")))
+            {
+                Task<AcceptAnswer> retry = Task.Factory.StartNew(() => offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: holding), withdrawn.Token), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the retry never reached the record");
+                withdrawn.Cancel();
+                oplock.Close();
+                Assert.True(retry.Wait(Watchdog));
+                answer = retry.Result;
+            }
+
+            Assert.Equal(AcceptStatus.Cancelled, answer.Status);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+        }
     }
 }

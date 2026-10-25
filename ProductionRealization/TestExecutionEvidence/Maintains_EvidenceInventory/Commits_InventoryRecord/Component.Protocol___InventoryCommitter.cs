@@ -233,9 +233,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] the durable exact retry, recognized before any history read or qualification: under the own gate
         //   the current record and IIntakeRules.Recorded name the recorded item, whose stored qualification identity is
-        //   this unit's JPEG v1 rule; after the gate the request bytes must hash to the recorded binding. Then Existing
-        //   from the record, under any grant, writing nothing and calling no other box. A failed read answers its own
-        //   status; anything not recognized (null) takes the full candidate path.
+        //   this unit's JPEG v1 rule; after the gate the request bytes must have the recorded length (checked before
+        //   any copy) and hash to the recorded digest. Then, with the original cut classified elapsed-first at the
+        //   answer itself (Expired or Cancelled once reached during the equality work), Existing from the record, under
+        //   any grant, writing nothing and calling no other box. A failed read answers its own status; anything not
+        //   recognized (null) takes the full candidate path.
         private AcceptAnswer RecordedRetry(CandidateRequest request, ExecutionBinding binding, ImmutableArray<byte> snapshot, CancellationToken cancellation)
         {
             if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
@@ -254,9 +256,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _gate.Exit(binding);
             }
             EvidenceReference item = decision.Proposal.Item.Item;
+            if (snapshot.Length != item.Length) return null;
             byte[] bytes = new byte[snapshot.Length];
             for (int i = 0; i < bytes.Length; i++) bytes[i] = snapshot[i];
-            if (bytes.Length != item.Length || !string.Equals(InventoryFormat.Sha256Hex(bytes), item.Sha256)) return null;
+            if (!string.Equals(InventoryFormat.Sha256Hex(bytes), item.Sha256)) return null;
+            Outcome late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required);
             return new AcceptAnswer(AcceptStatus.Existing, item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
         }
 
