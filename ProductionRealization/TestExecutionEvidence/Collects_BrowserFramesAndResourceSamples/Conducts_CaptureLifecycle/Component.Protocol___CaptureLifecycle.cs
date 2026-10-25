@@ -73,23 +73,29 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   MaxWindows/protected-byte budget; immutable still/gap records, once transferred, consume MaxOwedRecords at
     //   submission.
     // [Constraint] Protocol: StopCaptureSources, without the execution lifecycle's attempt slot and concurrently with
-    //   any call: validate the binding; LatchCutoff(the request's cutoff) unless a cutoff is already latched (the
-    //   first holds); then request ISeriesControl.Stop and IFrameStreamControl.RetireFrames(the latched cutoff), each
-    //   once per attempt and the second even if the first is Owed, without waiting for their joins, for an admitted
-    //   boundary, for a StartCapture or RetireCapture still acting, or for storage. A start step still owed never runs
-    //   after the latch. Open and pending protections stay as they are: their ending boundaries and RetireCapture
-    //   decide them. Answer CutoffLatched=true once latched; Stopped only when both source joins are established,
-    //   otherwise Owed(Series or Frames); a later call re-reads and re-requests what is still owed.
+    //   any call, is a nonblocking request and status: validate the binding; LatchCutoff(the request's cutoff) unless
+    //   a cutoff is already latched (the first holds); then call ISeriesControl.Stop() and
+    //   IFrameStreamControl.RetireFrames(the latched cutoff), both nonblocking request/status operations, the second
+    //   even if the first answers Owed. No gate is held across either call, and neither waits for a source join, a
+    //   sample read or hand-off, a provider callback, an admitted boundary, a StartCapture or RetireCapture still
+    //   acting (an A32 store call included) or storage, so a held one delays none of it; no cut or token can skip the
+    //   requests. After them, progress belongs to the sampling loop's and the frame stream's own lifetimes. A start
+    //   step still owed never runs after the latch. Open and pending protections stay as they are: their ending
+    //   boundaries and RetireCapture decide them. Answer CutoffLatched=true once latched; Stopped only when both
+    //   statuses report joined (SeriesStopAnswer.Stopped, FrameRetireStatus.Retired), otherwise Owed(Series or
+    //   Frames); a later call repeats the idempotent requests and so re-reads the statuses.
     // [Constraint] Protocol: RetireCapture holds the execution lifecycle's exclusive attempt slot; it first latches
     //   Retiring and, unless StopCaptureSources already latched one, the exact terminal cutoff, then closes all
     //   boundary admission (CloseEndingAdmission). Later boundary calls answer Released with no effect; pending Start
     //   cannot publish/restart a source. Answer CutoffLatched=true on EVERY subsequent answer, whatever its Status
-    //   (including Expired/Cancelled). Request CadenceSamplingLoop.Stop and RetireFrames(cutoff) in the same attempt
-    //   even if one is Owed, unless StopCaptureSources requested them; then only join them. Both stops precede waiting
-    //   for their joins or for
-    //   admitted boundary calls: a held call may require provider shutdown to return. Neither stop does new storage
-    //   work on this thread before requesting the other. ExecutionLifecycle issues browser/provider retirement whenever
-    //   CutoffLatched, regardless of Status. Observe both actual source joins and CaptureStanding.BoundariesActing ==
+    //   (including Expired/Cancelled). Call ISeriesControl.Stop() and RetireFrames(cutoff), both nonblocking, in the
+    //   same attempt even if one answers Owed (after StopCaptureSources a repeat only re-reads their status). Both
+    //   requests precede any wait for admitted boundary calls: a held call may require provider shutdown to return.
+    //   Neither request does storage work on this thread. ExecutionLifecycle issues browser/provider retirement
+    //   whenever CutoffLatched, regardless of Status. Read both actual source joins from those statuses, never by a
+    //   waiting join: Owed(Series or Frames) while either is unjoined, and a later attempt re-reads it, while the
+    //   source's own lifetime makes the progress; RetireCapture's own Expired or Cancelled never withdraws a requested
+    //   source stop. Observe CaptureStanding.BoundariesActing ==
     //   0. While any admitted boundary still acts, Owed(CaptureCalls): no Flush, producer fence, unresolved End or
     //   Finish, even when that call holds no claim yet. Once all three joins are established, boundary admission stays
     //   closed and the lifecycle slot excludes another Start/Retire driver. Decide EVERY remaining Open protection with
@@ -123,6 +129,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         public CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request) { throw new NotImplementedException(); }
     }
 }

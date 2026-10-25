@@ -87,19 +87,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] the early source stop: the execution's binding, the exact frozen cutoff observation (the normal
-    //   end's receipt, the deadline lapse, the loss election's or the runner-loss latch's observation) and this call's
-    //   own cut. No grant: the stop writes nothing.
+    // [Constraint] the early source stop: the execution's binding and the exact frozen cutoff observation (the normal
+    //   end's receipt, the deadline lapse, the loss election's or the runner-loss latch's observation). No cut: the
+    //   stop is a nonblocking request whose progress the sources own, so nothing the caller holds can skip or bound
+    //   it. No grant: the stop writes nothing.
     public sealed class StopCaptureSourcesRequest
     {
-        public StopCaptureSourcesRequest(ExecutionBinding binding, ObservationTime cutoff, MonotonicCut cut) { Binding = binding; Cutoff = cutoff; Cut = cut; }
+        public StopCaptureSourcesRequest(ExecutionBinding binding, ObservationTime cutoff) { Binding = binding; Cutoff = cutoff; }
         public ExecutionBinding Binding { get; }
         public ObservationTime Cutoff { get; }
-        public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] Refused: another execution's binding; nothing latched. Cancelled: withdrawn before the latch.
-    public enum CaptureStopStatus { Stopped, Owed, Refused, Cancelled }
+    // [Constraint] Refused: another execution's binding; nothing latched. No Cancelled: no lapse or withdrawal of the
+    //   caller skips or cancels the latch and the stop requests.
+    public enum CaptureStopStatus { Stopped, Owed, Refused }
 
     public sealed class CaptureStopAnswer
     {

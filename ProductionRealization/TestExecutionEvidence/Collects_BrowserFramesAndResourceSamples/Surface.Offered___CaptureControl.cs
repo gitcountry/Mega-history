@@ -7,8 +7,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     //   its single lifecycle attempt slot, held until every actual call returns (A32 included): neither overlaps itself
     //   or the other. RecordCommandBoundary may run concurrently with either; capture owns its admission and join.
     //   StopCaptureSources is called by the execution lifecycle owner at its normal end, deadline, loss election or
-    //   runner loss without that slot, concurrently with any call here (one still acting included), and never waits
-    //   for one.
+    //   runner loss without that slot, concurrently with any call here (one still acting included); it is a
+    //   nonblocking request and status and never waits for one.
     public interface ICaptureControl
     {
         // [Constraint] StartCapture [REQ-030, REQ-027, REQ-016]: Register the producer, start frames and the resource
@@ -29,21 +29,25 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   abandoned.
         BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation);
 
-        // [Constraint] StopCaptureSources [REQ-016, REQ-027, REQ-047]: The early source stop. Latch the exact source
-        //   cutoff once (a retry or a later RetireCapture never moves it), close new protection and source admission,
-        //   and request the series stop and RetireFrames(cutoff) before returning; never wait for their joins, an
-        //   acting call, storage or the lifecycle attempt slot. An already opened protection keeps its ending admission
-        //   until RetireCapture: a late EndSucceeded, EndFailed or NotPerformed of admitted work is accepted with its
-        //   own frozen endpoint, clamped to the cutoff. No frame or sample after the cutoff is admitted, nothing
-        //   already accepted is erased, and an acting tick, callback or call is never counted joined. It needs no
-        //   terminal, decides no protection and writes no storage. Stopped once both sources are joined; otherwise Owed
-        //   with the stage.
-        CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request, CancellationToken cancellation);
+        // [Constraint] StopCaptureSources [REQ-016, REQ-027, REQ-047]: The early source stop, a nonblocking request and
+        //   status. Latch the exact source cutoff once (a retry or a later RetireCapture never moves it), close new
+        //   protection and source admission, and request the series stop and RetireFrames(cutoff) before returning,
+        //   only through their nonblocking request/status operations (ISeriesControl.Stop and
+        //   IFrameStreamControl.RetireFrames), so it never waits for their joins, a sample read, a provider callback,
+        //   an acting call, storage or the lifecycle attempt slot, and no cut or token can skip it or cancel the owned
+        //   cleanup; each source's own lifetime drives its progress. An already opened protection keeps its ending
+        //   admission until RetireCapture: a late EndSucceeded, EndFailed or NotPerformed of admitted work is accepted
+        //   with its own frozen endpoint, clamped to the cutoff. No frame or sample after the cutoff is admitted,
+        //   nothing already accepted is erased, and an acting tick, callback or call is never counted joined. It needs
+        //   no terminal, decides no protection and writes no storage. Stopped once both sources report joined;
+        //   otherwise Owed with the stage.
+        CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request);
 
         // [Constraint] RetireCapture [REQ-017, REQ-047, REQ-016]: Close boundary admission, request both source stops
-        //   unless StopCaptureSources already did (its cutoff then holds and the stops are only joined), join
-        //   already-admitted boundary calls and sources, then end or window every remaining open protection,
-        //   re-drive each pending boundary still-before-window after the source joins, give each owed window one last
+        //   unless StopCaptureSources already did (its cutoff then holds), read both sources' joins from their
+        //   nonblocking status (Owed with the stage while either is unjoined; never a waiting join), join
+        //   already-admitted boundary calls, then end or window every remaining open protection, re-drive each
+        //   pending boundary still-before-window after the source joins, give each owed window one last
         //   delivery attempt within the cut (never waiting for evidence recovery), retire the producer with the final
         //   gaps, and only after that fence end each window whose delivery is still unknown as Unresolved (never
         //   claimed refused or abandoned; the inventory's record decides what was accepted), then finish the temporary
