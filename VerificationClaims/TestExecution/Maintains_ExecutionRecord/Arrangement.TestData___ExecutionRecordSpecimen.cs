@@ -50,7 +50,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, ObservedEffect effect, long tick)
         {
-            return new LifecycleFact(identity, kind, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Time(tick), null, null, OwnClosureScope.Execution, null, null, 0);
+            return new LifecycleFact(identity, kind, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Time(tick), null, null, OwnClosureScope.Execution, null, null, null, 0);
         }
     }
 }

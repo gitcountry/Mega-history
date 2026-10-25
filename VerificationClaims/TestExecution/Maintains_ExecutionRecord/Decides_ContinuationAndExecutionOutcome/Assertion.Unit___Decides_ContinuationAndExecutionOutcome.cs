@@ -17,6 +17,32 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
     //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
     //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
+    // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
+    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session:
+    //   1. Every established loss of each required boundary, with every non-Neutral result already Completed and no
+    //      supported failure, is Appended with the fact unchanged and elects nothing; the same view then elects
+    //      Succeeded at NormalEnd. Twins: an unfinished (Admitted, Issued, Uncertain) command of any classification,
+    //      Neutral wait included, and a non-Neutral Unobservable result, each elect Interrupted from the same loss; a
+    //      Completed Neutral WaitExpired or Unobservable result does not. A generic Unknown or Ambiguous observation
+    //      never elects. Seam, no case until a typed dependency exists: a member stop of a session the unfinished
+    //      command does not use (CommandOutcome lacks the command's authored SessionId), which is today necessary.
+    //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
+    //      elects Failed with the loss as basis, whatever else is unfinished, including an unfinished Neutral wait; a
+    //      terminal already elected is kept and the loss is appended after it. A fact under one Identity whose
+    //      Session differs (missing, other id, other occurrence) is Refused(Conflict); an equal one is NoChange.
+    //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
+    //      Appended with the fact unchanged and elects nothing while another command is unfinished; the same stop with
+    //      the other occurrence, a null Session, a RuntimeHost one, or a stop of the current session each elect
+    //      Interrupted. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan before,
+    //      after or absent, change nothing. A stop of a session whose EndSession line is still unfinished elects
+    //      Interrupted, since that line is an unresolved Blocking command.
+    //   4. NormalEnd after a recorded unnecessary or expected loss follows only the command rules, so it can be
+    //      Succeeded; the fact is not an input.
+    //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
+    //      view, including a clean one, a closed recording and a recorded unnecessary loss; Succeeded only with a
+    //      committed NormalEnd fact in the events.
+    //   Revise when the body is realised: the ElectsFromARequiredBoundaryLoss Fact no longer expects Interrupted for
+    //   the empty command view.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
@@ -600,6 +626,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
+        // [Constraint] encodes the held pre-260 election rule: any established required-boundary loss elects, Failed
+        //   only with a supported failure and otherwise Interrupted, including for an empty command view. Its pass is
+        //   evidence for the current TerminalElection body only, not for the IOutcomeRules necessary-loss rule, and it
+        //   is revised against that rule when the body is realised.
         [Fact]
         public void OnLifecycle_ElectsFromARequiredBoundaryLoss_FailedOnlyWhenAnEstablishedFailureExists()
         {
@@ -890,6 +920,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 { "ClosureTarget missing", s => s.HasTarget = false },
                 { "ClosureTarget id", s => s.TargetId = "session-2" },
                 { "ClosureTarget occurrence", s => s.TargetOccurrence = 2 },
+                { "Session missing", s => s.HasSession = false },
+                { "Session id", s => s.SessionId = "session-4" },
+                { "Session occurrence", s => s.SessionOccurrence = 3 },
                 { "AuthorityEnd missing", s => s.HasEnd = false },
                 { "AuthorityEnd original epoch", s => s.OriginalEpoch = 4 },
                 { "AuthorityEnd superseding epoch", s => s.SupersedingEpoch = 6 },

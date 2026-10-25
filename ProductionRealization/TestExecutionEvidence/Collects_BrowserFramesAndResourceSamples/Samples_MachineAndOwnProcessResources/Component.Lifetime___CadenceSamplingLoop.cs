@@ -1,6 +1,5 @@
 // ◆ Samples at the frozen cadence and queues samples for submission; a missed tick is a gap, never a block.
 using System;
-using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
@@ -28,14 +27,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   times that will not come are no gap (an intentionally closed future window is not missing evidence).
     // [Constraint] Protocol: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
     //   IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
-    //   returns, its late result kept, and is never reported joined. Joining, the final hand-off to
-    //   Submits_CapturedEvidence, its flush, final gaps and producer retirement stay with Stop and the capture
-    //   lifecycle. The loop enforces executionCut itself, independently of storage or ending progress.
+    //   returns, its late result kept, and is never reported joined. Stop only closes admission and reports: the
+    //   loop's own lifetime joins the acting tick and makes the final hand-off to Submits_CapturedEvidence by itself;
+    //   its flush, final gaps and producer retirement stay with the capture lifecycle. The loop enforces executionCut
+    //   itself, independently of storage or ending progress.
     internal sealed class CadenceSamplingLoop : ISeriesControl, IDisposable
     {
         internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time) { throw new NotImplementedException(); }
         public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut) { throw new NotImplementedException(); }
-        public SeriesStopAnswer Stop(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public SeriesStopAnswer Stop() { throw new NotImplementedException(); }
         public void Dispose() { throw new NotImplementedException(); }
     }
 }

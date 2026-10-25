@@ -16,6 +16,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   identically. Terminal Open protection decided after frame retirement, or a pre-latch boundary reaching its mark
     //   late, still includes all eligible admitted frames through the immutable final mark; retries identical; no-media
     //   mark0 invents no gap.
+    // [Constraint] Owed early source stop cases, each with its healthy twin: StopCaptureSources while a StartCapture,
+    //   RetireCapture or boundary call is still acting (A32) latches the cutoff and requests the series Stop and
+    //   RetireFrames at once, without the slot or waiting; a start step still owed never runs after it. It returns at
+    //   once, answering Owed(Series or Frames), while a sample read or its hand-off, a provider frame callback, an old
+    //   store call and the lifecycle slot are each held; with nothing released and no further call, both requests are
+    //   already made, and once the held items end each source's own lifetime reaches its join, so a later call answers
+    //   Stopped. With history stuck, no tick or frame after the cutoff is admitted while every accepted sample, the
+    //   acting tick's late one included, is kept and an acting tick keeps the stop Owed. A late EndSucceeded/EndFailed
+    //   of an opened protection after the cutoff is admitted with its own endpoint clamped to the cutoff, while a new
+    //   Start is Released. A later RetireCapture keeps the earlier cutoff, reads the requested stops' joins from their
+    //   status (Owed while unjoined, never a waiting join; its own Expired or Cancelled withdraws no source stop) and
+    //   decides remaining protections by the terminal basis/class. A StopCaptureSources, or the series Stop, arriving
+    //   before StartCapture or ISeriesControl.Start has bound the series, or before StartFrames has bound the stream,
+    //   answers Stopped (Retired for the stream), and a later StartCapture, Start or StartFrames never opens it: that
+    //   source stays never opened. Twin: no early
+    //   stop, so RetireCapture latches and requests both stops itself. Note, not a defect: a line admitted just before
+    //   the cutoff whose Start boundary arrives after it is Released, so its frames from start minus lead-in up to the
+    //   cutoff stay unprotected: an evidence gap, with no false fact.
     internal sealed class Conducts_CaptureLifecycleUnitTest
     {
     }

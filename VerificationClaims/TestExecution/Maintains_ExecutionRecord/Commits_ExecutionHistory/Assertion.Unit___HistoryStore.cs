@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
@@ -572,6 +573,34 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.NotEqual(binding.Root.Identity, otherRoot.Root.Identity);
             Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, otherRoot).Status);
             Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, binding).Status);
+        }
+
+        // [Constraint] LifecycleFact.Session survives real storage: committed through the store as a version 2 revision
+        //   and read back by a fresh store and fold with its exact id and occurrence, distinct from the closure target;
+        //   a fact with no Session stays null. The log's frames and head are version 2.
+        [Fact]
+        public void ReadAll_KeepsAFactsSession_ThroughRealStorageAndAFreshStore()
+        {
+            ExecutionBinding binding = Binding("exec-session");
+            var withSession = new LifecycleFact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.StopObserved, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, null,
+                HistorySpecimen.Time(5), HistorySpecimen.Time(6), HistorySpecimen.Time(7), OwnClosureScope.Session, new ObservedSession("main", 1), new ObservedSession("other", 2), null, 2);
+            var without = new LifecycleFact("loss-2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, null,
+                HistorySpecimen.Time(8), null, null, OwnClosureScope.None, null, null, null, 3);
+            HistoryHead head = CommitAll(NewStore(), binding, HistorySpecimen.ActivationDelta(binding, "m"), new HistoryDelta(null, null, 0, withSession, null, null), new HistoryDelta(null, null, 0, without, null, null));
+
+            HistoryHeadRead read = NewStore().ReadHead(binding, Cut(), CancellationToken.None);
+            HistoryFold fold = ReadAll(NewStore(), binding, read.Head);
+
+            Assert.Equal(HistoryHeadStatus.Found, read.Status);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(2, fold.Record.Events.Length);
+            Assert.Equal("other", fold.Record.Events[0].Session.SessionId);
+            Assert.Equal(2, fold.Record.Events[0].Session.Occurrence);
+            Assert.Equal("main", fold.Record.Events[0].ClosureTarget.SessionId);
+            Assert.Null(fold.Record.Events[1].Session);
+            Assert.Equal(2, BitConverter.ToInt32(File.ReadAllBytes(LogPath(binding)), 8));
+            Assert.Equal(2, BitConverter.ToInt32(File.ReadAllBytes(HeadPath(binding)), 8));
+            Assert.True(HistoryFormat.SameHead(head, read.Head));
         }
     }
 

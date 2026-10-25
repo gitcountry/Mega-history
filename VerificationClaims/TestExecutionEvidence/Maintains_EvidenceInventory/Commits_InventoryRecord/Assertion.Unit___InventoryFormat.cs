@@ -3,8 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Security.Cryptography;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord;
 using Xunit;
@@ -315,12 +317,64 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(executionId: "exec-2")));
         }
 
-        // [Constraint] the specimen's digest written out: it pins the canonical Version 1 bytes, the codec version and
-        //   the ExecutionId written beside the shared body, so any change to them is a reviewed format change.
+        // [Constraint] the specimen's digests written out, one per format version: they pin each version's canonical
+        //   bytes, the codec version and the ExecutionId written beside the shared body, so any change to them is a
+        //   reviewed format change. The Version 1 value is the one FREEZE 6b recorded, unchanged.
         [Fact]
-        public void ManifestDigest_OfTheSpecimen_IsItsGoldenValue()
+        public void ManifestDigest_OfTheSpecimen_IsItsGoldenValue_UnderEachFormatVersion()
         {
-            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest()));
+            SourceManifest plain = SealSpecimen.Manifest();
+            SourceManifest withSession = SealSpecimen.Manifest(session: new ObservedSession("session-9", 4));
+
+            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(plain, 1));
+            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(withSession, 1));
+            Assert.Equal("88e1012315b52f1cc35b86e060c860d81c03692bb72ba7adacb96a3415715832", InventoryFormat.ManifestDigestOf(withSession));
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain), InventoryFormat.ManifestDigestOf(withSession));
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain, 1), InventoryFormat.ManifestDigestOf(plain));
+        }
+
+        [Fact]
+        public void ARealVersion1SealFrame_FoldsAsWritten_WithEverySessionNull_AndItsStoredDigestStillMeasuresTheSame()
+        {
+            byte[] old = OldSealFrame.Bytes();
+            InventoryFold fold = FoldOne(old);
+            SourceManifest seal = fold.Record.Seal;
+            var cleanup = new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
+                InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), null, null, ImmutableArray.Create(InventorySpecimen.Duty(true)));
+            byte[] next = InventoryFormat.EncodeFrame(Binding, 2, cleanup, InventoryFormat.FrameDigest(old));
+            var both = new List<byte[]> { old, next };
+
+            Assert.Equal(OldSealFrame.Length, old.Length);
+            Assert.Equal(1, BitConverter.ToInt32(old, 8));
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(OldSealFrame.ManifestDigest, seal.ManifestDigest);
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 1));
+            Assert.NotEqual(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 2));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
+            Assert.All(seal.Execution.Events.Where(e => e != null), e => Assert.Null(e.Session));
+            Assert.Equal(2, BitConverter.ToInt32(next, 8));
+            Assert.Equal(InventoryFrameStatus.Valid, FoldAll(both).Status);
+            Assert.Equal(OldSealFrame.ManifestDigest, FoldAll(both).Record.Seal.ManifestDigest);
+        }
+
+        [Fact]
+        public void AVersion2SealFrame_KeepsANonNullSessionExactly_AndItsDigestMeasuresTheSame()
+        {
+            SourceManifest seal = InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0, session: new ObservedSession("session-9", 4)), 1);
+            var delta = new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
+                InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), SealSpecimen.Handoff(), seal, InventorySpecimen.None<CleanupDuty>());
+            byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, delta, InventoryFormat.GenesisDigest);
+
+            InventoryFold fold = FoldOne(frame);
+            ObservedSession kept = fold.Record.Seal.Execution.Events[0].Session;
+
+            Assert.Equal(2, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
+            Assert.Equal("session-9", kept.SessionId);
+            Assert.Equal(4, kept.Occurrence);
+            Assert.Null(fold.Record.Seal.Execution.Events[1].Session);
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal));
         }
 
         [Fact]
@@ -504,31 +558,37 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private const string BindingBytes = "01 01 01 02000000 5200 3A00 01 01000000 6500 01 01000000 6100";
 
         [Fact]
-        public void TheVersion1FrameOfAnEmptyDelta_IsExactlyItsLiteralBytes_AndFoldsFromThem()
+        public void TheVersion1FrameOfAnEmptyDelta_StillFoldsFromItsLiteralBytes_AndTheWriterEmitsTheSameBodyAtVersion2()
         {
             var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
             string body = BindingBytes + " 01 00000000 01 00000000 01 00000000 01 00000000 00000000 01 00000000 00 00 01 00000000";
             byte[] literal = WithDigest(Hex("454E56494E46524D 01000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+            byte[] literal2 = WithDigest(Hex("454E56494E46524D 02000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
 
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal, encoded);
+            Assert.Equal(literal2, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal2, new InventoryHead(1, literal2.Length, InventoryFormat.FrameDigest(literal2)), binding).Status);
         }
 
         [Fact]
-        public void TheVersion1Head_IsExactlyItsLiteralBytes_AndDecodesFromThem()
+        public void TheVersion1Head_StillDecodesFromItsLiteralBytes_AndTheWriterEmitsTheSameHeadAtVersion2()
         {
             var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
             string tail = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
             byte[] literal = WithDigest(Hex("454E564948454144 01000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            byte[] literal2 = WithDigest(Hex("454E564948454144 02000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
 
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
+            HeadDecoding decoded2 = InventoryFormat.DecodeHead(literal2, binding);
 
-            Assert.Equal(literal, encoded);
+            Assert.Equal(literal2, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
+            Assert.Equal(InventoryFrameStatus.Valid, decoded2.Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 03000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
         }
 
         [Fact]

@@ -66,9 +66,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 new ObjectiveResult(ObjectiveResultKind.WaitExpired, false, true, null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.NotCollected, default(ImmutableArray<ResultPoll>), null, null, TimeSpan.Zero, null),
                 UncertaintyKind.None, ContinuationKind.Continue, 0, 0);
             var events = ImmutableArray.Create(
-                Fact("fact-none", OwnClosureScope.None, null, null, 9001, null),
-                Fact("fact-session", OwnClosureScope.Session, new ObservedSession("session-1", 3), Time(9), 9002, new ParticipantIdentity(-9003, new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromMinutes(-150)).AddTicks(9004), "BrowserMember")),
-                Fact("fact-execution", OwnClosureScope.Execution, null, Time(10), long.MaxValue - 12, null));
+                Fact("fact-none", OwnClosureScope.None, null, null, 9001, null, null),
+                Fact("fact-session", OwnClosureScope.Session, new ObservedSession("session-1", 3), Time(9), 9002, new ParticipantIdentity(-9003, new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromMinutes(-150)).AddTicks(9004), "BrowserMember"), new ObservedSession("session-2" + EmbeddedNul, 4)),
+                Fact("fact-execution", OwnClosureScope.Execution, null, Time(10), long.MaxValue - 12, null, new ObservedSession(LowSurrogateAlone, int.MaxValue)));
             var terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Interrupted, long.MaxValue - 13, long.MaxValue - 14, Time(11), new TerminalBasis(BasisKind.Lifecycle, "fact-session"));
             return new HistoryRecord(binding, revision, activation, ImmutableArray.Create(full, sparse), long.MaxValue - 15, events, terminal, new CommandRecordingClosure(long.MaxValue - 16, Time(12)));
         }
@@ -116,14 +116,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         // [Constraint] a lifecycle fact delta whose identity text has the given length, to size a revision exactly.
         internal static HistoryDelta FactDelta(string identity, long revision)
         {
-            return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, revision), null, null);
+            return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, null, revision), null, null);
         }
 
-        private static LifecycleFact Fact(string identity, OwnClosureScope scope, ObservedSession target, ObservationTime closureBegan, long revision, ParticipantIdentity participant)
+        private static LifecycleFact Fact(string identity, OwnClosureScope scope, ObservedSession target, ObservationTime closureBegan, long revision, ParticipantIdentity participant, ObservedSession session)
         {
             return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown, TerminalDeliveryStanding.Undeliverable,
                 "participant-" + identity, participant, new CommandReference("exec", identity, revision - 1), Time((int)(revision % 1000) + 20), closureBegan == null ? null : Time((int)(revision % 1000) + 40), closureBegan, scope, target,
-                new LiveAuthorityEnd(revision - 2, revision - 3), revision);
+                session, new LiveAuthorityEnd(revision - 2, revision - 3), revision);
         }
     }
 }
