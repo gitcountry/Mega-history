@@ -61,12 +61,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             using (var child = new LockHolderChild(Path.Combine(_directory, "run.lock")))
             {
                 Assert.Equal(DispatchHoldStatus.Busy, exclusion.TryTake(DispatchLock.Run, Cut(), CancellationToken.None).Status);
-                Assert.Equal(DispatchHoldStatus.Held, exclusion.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None).Status);
+                DispatchHold waiter = exclusion.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+                Assert.Equal(DispatchHoldStatus.Held, waiter.Status);
                 Assert.True(child.StopAndAwaitExit(), "the lock holder did not exit with confirmed cleanup");
                 DispatchHold run = exclusion.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
                 Assert.Equal(DispatchHoldStatus.Held, run.Status);
                 exclusion.Close(run);
-                exclusion.Close(new DispatchHold(DispatchHoldStatus.Held, DispatchLock.Waiter));
+                exclusion.Close(waiter);
             }
         }
 
@@ -96,6 +97,70 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchHold held = created.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
             Assert.True(held.Status == DispatchHoldStatus.Held && File.Exists(Path.Combine(fresh, "run.lock")), "healthy take: " + held.Status);
             created.Close(held);
+        }
+
+        // [Constraint] Close releases only the exact hold it issued: after take A, close A, take B, a stale close of A
+        //   (and a Held hold another instance issued) leaves B held, so a second instance stays Busy until B closes.
+        [Fact]
+        public void Close_ReleasesOnlyTheExactHoldItIssued()
+        {
+            var first = new DispatchExclusion(_directory, TimeProvider.System);
+            var second = new DispatchExclusion(_directory, TimeProvider.System);
+            DispatchHold a = first.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            first.Close(a);
+            DispatchHold b = first.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            DispatchHold foreign = second.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+            try
+            {
+                Assert.True(a.Status == DispatchHoldStatus.Held && b.Status == DispatchHoldStatus.Held && foreign.Status == DispatchHoldStatus.Held);
+                first.Close(a);
+                first.Close(new DispatchHold(DispatchHoldStatus.Held, DispatchLock.Run));
+                Assert.Equal(DispatchHoldStatus.Busy, second.TryTake(DispatchLock.Run, Cut(), CancellationToken.None).Status);
+                first.Close(foreign);
+                Assert.Equal(DispatchHoldStatus.Busy, first.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None).Status);
+            }
+            finally
+            {
+                first.Close(b);
+                second.Close(foreign);
+            }
+            DispatchHold after = second.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Held, after.Status);
+            second.Close(after);
+        }
+
+        // [Constraint] the cut is checked between the native steps and after the open: a lapse after the directory step
+        //   answers Expired with the directory present and no lock file opened; a lapse during the open answers Expired
+        //   and closes the handle again, so another instance takes the lock.
+        [Fact]
+        public void TryTake_AnswersExpired_WhenTheCutLapsesBetweenOrAfterItsNativeSteps()
+        {
+            var beforeOpen = new ReadingLapseClock(1);
+            DispatchHold lapsed = new DispatchExclusion(_directory, beforeOpen).TryTake(DispatchLock.Run, new MonotonicCut(beforeOpen.Entry, TimeSpan.FromSeconds(30)), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Expired, lapsed.Status);
+            Assert.True(Directory.Exists(_directory) && !File.Exists(Path.Combine(_directory, "run.lock")), "a lock file was opened after the lapse");
+
+            var afterOpen = new ReadingLapseClock(2);
+            DispatchHold late = new DispatchExclusion(_directory, afterOpen).TryTake(DispatchLock.Run, new MonotonicCut(afterOpen.Entry, TimeSpan.FromSeconds(30)), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Expired, late.Status);
+            Assert.True(afterOpen.Readings == 3, "read the cut " + afterOpen.Readings + " times");
+            var other = new DispatchExclusion(_directory, TimeProvider.System);
+            DispatchHold taken = other.TryTake(DispatchLock.Run, Cut(), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Held, taken.Status);
+            other.Close(taken);
+        }
+
+        // [Constraint] only another holder's handle is Busy: a directory standing at the lock path fails the open for
+        //   another reason and answers Unavailable, while the independent lock still takes.
+        [Fact]
+        public void TryTake_IsUnavailable_WhenTheOpenFailsForAnotherReason()
+        {
+            Directory.CreateDirectory(Path.Combine(_directory, "run.lock"));
+            var exclusion = new DispatchExclusion(_directory, TimeProvider.System);
+            Assert.Equal(DispatchHoldStatus.Unavailable, exclusion.TryTake(DispatchLock.Run, Cut(), CancellationToken.None).Status);
+            DispatchHold waiter = exclusion.TryTake(DispatchLock.Waiter, Cut(), CancellationToken.None);
+            Assert.Equal(DispatchHoldStatus.Held, waiter.Status);
+            exclusion.Close(waiter);
         }
     }
 }
