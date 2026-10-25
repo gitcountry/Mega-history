@@ -13,9 +13,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         internal ImmutableArray<string> Owed() { throw new NotImplementedException(); }
 
         // [Constraint] forms one sample batch from the pending samples: the next BatchSequence of the scope's
-        //   ProducerRef (0 first, one per formed batch, never wrapped or reused; exhausting it is a defect, never batch
-        //   0 again), with the samples frozen as they are now. The batch is retained, identity and samples together,
-        //   until it is established or ends as a gap; it is never derived from time, content, grant or cut.
+        //   ResourceProducer (0 first, one per formed batch, never wrapped or reused; exhausting it is a defect, never
+        //   batch 0 again), with the samples frozen as they are now. The batch is retained, identity and samples
+        //   together, until it is established or ends as a gap; it is never derived from time, content, grant or cut.
         internal PendingBatch AdmitBatch(ImmutableArray<MachineSample> samples) { throw new NotImplementedException(); }
 
         // [Constraint] the formed batch still owed a delivery attempt, unchanged since AdmitBatch; null when none.
