@@ -204,7 +204,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         // [Constraint] the buffer over the real store on the system clock: a still read answered Unfinished keeps its
-        //   frame pinned; once Windows returns the read, the frame becomes evictable with no later caller.
+        //   frame pinned (the read answers elapsed first: Expired, as its cut lapsed while the call acted); once
+        //   Windows returns the read, the frame becomes evictable with no later caller.
         [Fact]
         public void Read_UnfinishedThenReturned_ReleasesItsPin_SoTheFrameIsEvictedNext()
         {
@@ -220,7 +221,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             FramesRead still = buffer.ReadStill(protection, Point(2 * Second), 1, ShortCut(), CancellationToken.None);
 
             Assert.True(oplock.WaitBreak(TimeSpan.Zero), "the read's open never reached the file");
-            Assert.Equal(FramesReadStatus.Unavailable, still.Status);
+            Assert.Equal(FramesReadStatus.Expired, still.Status);
             Assert.Equal(SinkAnswer.OverBound, buffer.Offer(Fresh(2, 2 * Second)));
             oplock.Close();
             Assert.True(_tails.WaitQuiet(Watchdog), "the read's tail was not disposed after its open returned");
