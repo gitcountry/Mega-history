@@ -89,6 +89,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   buffer/index/SourceOccurrence. This is a real Mega-local sampled occurrence, never a generic rule inferring
         //   external event time from receipt. A later sample of an old image remains a distinct Held occurrence, not a
         //   claim that a fresh image was produced.
+        // [Constraint] ClockDomain is the host's producing clock context (IHostObservation.ReadClock().ClockDomain,
+        //   read at the session's first stamp, never at construction); a stored, copied or worker-read frame keeps it,
+        //   so two frames of one source stay comparable in any reader.
         public ObservationTime Source { get; }
     }
 

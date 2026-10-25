@@ -15,6 +15,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   declared process-exit order. A held native tail stays owned/alive and Owed is disclosed; no finite native
     //   completion or fabricated release is claimed. Arguments carry only the digest, not the fixture's private
     //   credential. Actual provider/deployment proof remains due.
+    // [Constraint] With the one process TimeProvider it acquires the producing clock context once, through
+    //   HostMachineBox.CreateClockContextSource().Acquire(), and passes both into HostMachineOptions; never from
+    //   configuration, environment, its arguments or a parent. A failed acquisition or composition is a startup
+    //   failure.
     internal static class LiveRuntimeEntry
     {
         internal static int Run(string[] arguments) { throw new NotImplementedException(); }

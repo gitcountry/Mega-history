@@ -8,10 +8,16 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the host observation with its Windows counters Adapter.
-        public static IHostObservation Create(TimeProvider time)
+        // [Constraint] the host observation with its Windows counters Adapter, in the producing clock context of time
+        //   and context.
+        public static IHostObservation Create(TimeProvider time, Guid context)
         {
-            return new HostObservation(new WindowsCounters(time), time);
+            return new HostObservation(new WindowsCounters(time, context), time);
+        }
+
+        public static IClockContextSource CreateClockContextSource()
+        {
+            return new ClockContextSource();
         }
     }
 }

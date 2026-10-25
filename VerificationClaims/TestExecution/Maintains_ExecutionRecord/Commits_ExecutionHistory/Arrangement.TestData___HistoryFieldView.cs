@@ -122,7 +122,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             if (Present(lines, path + ".deadline", value.Deadline))
             {
                 Add(lines, path + ".deadline.tick", value.Deadline.ArmedMonotonicTick);
-                Text(lines, path + ".deadline.bootDomain", value.Deadline.BootDomain);
+                Text(lines, path + ".deadline.clockDomain", value.Deadline.ClockDomain);
                 Add(lines, path + ".deadline.duration", value.Deadline.Duration);
             }
             Time(lines, path + ".activated", value.Activated);
