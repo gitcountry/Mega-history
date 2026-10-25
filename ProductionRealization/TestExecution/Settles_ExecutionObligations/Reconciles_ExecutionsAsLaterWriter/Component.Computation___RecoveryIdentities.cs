@@ -16,18 +16,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         internal const string ProducerLostStage = "producer-lost";
         internal const string ProducerLostDiagnostics = "final producer reports unavailable";
 
-        // [Constraint] one adoption scope per cohort: the Recovery epoch and this process's cohort number for the
-        //   binding, so a scope closed by Retire is never reached again by a later cohort.
+        // [Constraint] one adoption scope per cohort: the ASCII-lower execution id, the Recovery epoch and this
+        //   process's cohort number for the binding, so a scope closed by Retire is never reached again by a later
+        //   cohort. Only new scopes are named here; a retained scope keeps its exact id until retired.
         internal static OwnedScope AdoptionScope(string executionId, long epoch, long cohort)
         {
-            return new OwnedScope(executionId + "/recovery-" + epoch.ToString(CultureInfo.InvariantCulture) + "-" + cohort.ToString(CultureInfo.InvariantCulture), OwnedScopeKind.Execution);
+            return new OwnedScope(AsciiLower(executionId) + "/recovery-" + epoch.ToString(CultureInfo.InvariantCulture) + "-" + cohort.ToString(CultureInfo.InvariantCulture), OwnedScopeKind.Execution);
         }
 
-        // [Constraint] the key of one execution binding: its root identity, execution id and activation id, length
-        //   delimited.
+        // [Constraint] the key of one execution binding: its exact root identity, ASCII-lower execution id and exact
+        //   activation id, length delimited.
         internal static string BindingKey(ExecutionBinding binding)
         {
-            return ValueDigest.Of(ImmutableArray.Create(binding.Root == null ? null : binding.Root.Identity, binding.ExecutionId, binding.ActivationId));
+            return ValueDigest.Of(ImmutableArray.Create(binding.Root == null ? null : binding.Root.Identity, AsciiLower(binding.ExecutionId), binding.ActivationId));
         }
 
         // [Constraint] one Cleanup fact identity per Recovery epoch and effect: an equal retry names the same fact
@@ -38,21 +39,36 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         // [Constraint] the final gap a later writer records when it retires a producer whose host can no longer report:
-        //   every field derives from the exact ProducerRef alone, so a retry after a lost reply and any other later
-        //   writer present equal content. GapId follows the producer prefix of EvidenceGap's frame-loss convention
+        //   every field derives from the ProducerRef alone (its execution id in ASCII-lower spelling, every other value
+        //   exact), so a retry after a lost reply, an alias spelling and any other later writer present equal content.
+        //   GapId follows the producer prefix of EvidenceGap's frame-loss convention
         //   with the kind token "producer-lost"; Optional per-run obligation of the producer's source, since the loss
         //   of its unreported state claims no missing Required item (the seal judges Required coverage from accepted
         //   items); From and To unestablished. It discloses provenance only: it never downgrades a Required fact and
         //   never satisfies the O75 baseline. Stage and Diagnostics are persisted identity vocabulary (SameGap).
         internal static EvidenceGap ProducerLost(ProducerRef producer)
         {
-            string gapId = ValueDigest.Of(ImmutableArray.Create(producer.ExecutionId, producer.ProducerId, SourceName(producer.Source), producer.Generation.ToString(CultureInfo.InvariantCulture), "producer-lost"));
+            string gapId = ValueDigest.Of(ImmutableArray.Create(AsciiLower(producer.ExecutionId), producer.ProducerId, SourceName(producer.Source), producer.Generation.ToString(CultureInfo.InvariantCulture), "producer-lost"));
             var obligation = new EvidenceObligation(producer.Source, EvidenceRequirement.Optional, null);
             return new EvidenceGap(gapId, obligation, EvidenceRequirement.Optional, GapKind.ProducerLost, ProducerLostStage, null, null, ProducerLostDiagnostics);
         }
 
         // [Constraint] the declared enum names, spelled out: they are persisted identity text, so a later rename of a
         //   member never silently changes an identity.
+        // [Constraint] ExecutionIds differing only in ASCII case name one execution: identities derived from one use
+        //   its ASCII-lower spelling. Root and activation ids, scope ids already issued and stored bytes keep theirs.
+        internal static string AsciiLower(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+            }
+            return new string(folded);
+        }
+
         private static string SourceName(EvidenceSourceKind source)
         {
             switch (source)
