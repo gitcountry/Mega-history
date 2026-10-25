@@ -25,7 +25,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   ISeriesControl.Start(cadence, sample root, scope, that held cut unchanged), never a call's own cut or a new
     //   duration. An owed series start retried from any call (StartCapture, a boundary, a submission or Flush) passes
     //   the same held cut, so after its lapse it admits no tick. Media only when requested: when the frozen terms
-    //   hold a frame-consuming obligation (FailureVideo or VerificationStills), ProtectedFrameBuffer.Begin(execution, terms, live grant) and
+    //   hold a frame-consuming obligation
+    //   (FailureVideo or VerificationStills), ProtectedFrameBuffer.Begin(execution, terms, live grant) and
     //   StartFrames(sink); otherwise neither runs, no protection is ever opened and no media gap is recorded (nothing
     //   was requested). Raw full-run frames are not a supported retained source. Each established step is recorded
     //   (CaptureStartSteps). A step that fails or is not established within the cut (an unreadable activation, a
