@@ -125,6 +125,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             for (int i = 0; i < unsupported.Length; i++)
             {
                 QualificationResult result = Decide(unsupported[i]);
+                Assert.NotNull(result);
                 Assert.True(result.Status == QualificationStatus.Refused && result.Refusal == QualificationRefusal.UnsupportedLayout, "specimen " + i + " answered " + result.Status + "/" + result.Refusal);
                 Assert.Null(result.Qualified);
             }
@@ -152,6 +153,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)
         {
+            Assert.NotNull(result);
             Assert.Equal(QualificationStatus.Refused, result.Status);
             Assert.Equal(refusal, result.Refusal);
             Assert.Null(result.Qualified);

@@ -151,6 +151,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)
         {
+            Assert.NotNull(result);
             Assert.Equal(QualificationStatus.Refused, result.Status);
             Assert.Equal(refusal, result.Refusal);
             Assert.Null(result.Qualified);
@@ -158,6 +159,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         private static void AssertAnswer(QualificationStatus status, QualificationResult result)
         {
+            Assert.NotNull(result);
             Assert.Equal(status, result.Status);
             Assert.Equal(QualificationRefusal.None, result.Refusal);
             Assert.Null(result.Qualified);
