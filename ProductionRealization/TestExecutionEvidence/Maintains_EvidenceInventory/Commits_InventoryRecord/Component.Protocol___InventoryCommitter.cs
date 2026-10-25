@@ -66,15 +66,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   later cleanup/retirement/progress never changes it.
     // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
     //   derives from it alone.
-    // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound
-    //   handoff answers Existing with its bound value (same terminal) or Refused(Conflict); outside the gate one
-    //   current history read establishes the terminal's durability (IObligationRules-independent, checked explicitly:
-    //   the requested terminal on this activation, else Conflict or Owed(TerminalNotDurable)); re-entering the gate,
+    // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound handoff
+    //   answers Existing with its bound value (same terminal) or Refused(Conflict); outside the gate one current
+    //   history read establishes the terminal's durability (IObligationRules-independent, checked explicitly: the
+    //   requested terminal on this activation, else Conflict or Owed(TerminalNotDurable)); re-entering the gate,
     //   IObligationRules.HandoffWork on the current record decides the work, the committer stamps the commit revision
     //   and the grant's epoch, and one commit binds it with its TemporaryFrames CleanupDuty unless the request
-    //   establishes their removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an equal retry is
-    //   Existing), Remaining keeps it owed; allowed after seal and publication; it never names an accepted payload, so
-    //   no accepted byte is touched.
+    //   establishes their removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an
+    //   equal retry is Existing), Remaining keeps it owed; allowed after seal and publication; it never names an
+    //   accepted payload, so no accepted byte is touched.
     // [Constraint] Protocol: RetireProducer: enter the gate (no store operation holds it once its native work has
     //   returned, so no admitted write of this producer can still act); settle own uncertain commits by re-reading;
     //   build ProducerRetirementView from the record (the producer's summary, recorded gaps sharing the final GapIds,
@@ -794,14 +794,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] the original-cut lapse a failed gate entry stands for: Cancelled when withdrawn, otherwise Expired.
+        // [Constraint] the original-cut lapse a failed gate entry stands for: Cancelled when withdrawn, otherwise
+        //   Expired.
         private Outcome Lapse(MonotonicCut cut, CancellationToken cancellation)
         {
             return Late(cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired;
         }
 
-        // [Constraint] an already bound handoff: the same terminal answers Existing with the bound value unchanged; another
-        //   terminal is Refused(Conflict) and binds nothing.
+        // [Constraint] an already bound handoff: the same terminal answers Existing with the bound value unchanged;
+        //   another terminal is Refused(Conflict) and binds nothing.
         private static HandoffAnswer BoundAlready(Handoff handoff, string terminalIdentity)
         {
             return string.Equals(handoff.TerminalIdentity, terminalIdentity) ? HandoffOf(HandoffStatus.Existing, handoff, HandoffOwedReason.None, EvidenceRefusal.None)
@@ -810,9 +811,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] the terminal's durability from one current history read, checked explicitly: a Found snapshot of
         //   this binding naming the requested terminal establishes it (null: proceed); a Found snapshot of another
-        //   activation, or naming another terminal, is Refused(Conflict); a Found snapshot without a terminal, Absent or
-        //   Changing leaves durability unestablished, Owed(TerminalNotDurable), which never claims that no terminal was
-        //   durable; any other answer is Unavailable.
+        //   activation, or naming another terminal, is Refused(Conflict); a Found snapshot without a terminal, Absent
+        //   or Changing leaves durability unestablished, Owed(TerminalNotDurable), which never claims that no terminal
+        //   was durable; any other answer is Unavailable.
         private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
         {
             if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
@@ -841,7 +842,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot proceed.
+        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot
+        //   proceed.
         private static bool Prerequisites(InventoryRecord record)
         {
             if (record.Handoff == null) return false;
