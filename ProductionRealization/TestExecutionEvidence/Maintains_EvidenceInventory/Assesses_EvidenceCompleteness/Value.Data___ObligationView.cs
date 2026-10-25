@@ -42,6 +42,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     //   payload.
     public enum PayloadAssessment { Present, Retired, ConfirmedAbsent, ConfirmedMismatch, Unreadable }
 
+    // [Constraint] the store's observation of the view's pinned series (its exact count, chain digest and revision):
+    //   Present only when that accepted prefix was verified; ConfirmedAbsent or ConfirmedMismatch from a successful
+    //   read; Unreadable for a failed, expired or uncertain read. Trailing bytes past the pinned end never count.
+    public enum SeriesAssessment { Present, ConfirmedAbsent, ConfirmedMismatch, Unreadable }
+
     public sealed class PayloadCheck
     {
         public PayloadCheck(EvidenceReference item, PayloadAssessment assessment) { Item = item; Assessment = assessment; }

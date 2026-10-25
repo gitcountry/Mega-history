@@ -186,10 +186,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         [Fact]
         public void Fold_RefusesCorrupt_WhenADeltaBreaksAFoldRule_AndAcceptsItsLegalTwin()
         {
-            InventoryDelta first = InventorySpecimen.Delta(gaps: ImmutableArray.Create(InventorySpecimen.Gap("gap-1")), samples: int.MaxValue);
+            InventoryDelta first = InventorySpecimen.Delta(gaps: ImmutableArray.Create(InventorySpecimen.Gap("gap-1")), samples: int.MaxValue, series: InventorySpecimen.Step(1));
             InventoryDelta repeatedGap = InventorySpecimen.Delta(gaps: ImmutableArray.Create(InventorySpecimen.Gap("gap-1")));
             InventoryDelta newGap = InventorySpecimen.Delta(gaps: ImmutableArray.Create(InventorySpecimen.Gap("gap-3")));
-            InventoryDelta overflow = InventorySpecimen.Delta(samples: 1);
+            InventoryDelta overflow = InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(2));
             InventoryDelta negative = InventorySpecimen.Delta(samples: -1);
             InventoryDelta missing = new InventoryDelta(default(ImmutableArray<ProducerSummary>), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
                 InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), null, null, InventorySpecimen.None<CleanupDuty>());
@@ -207,7 +207,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         [Fact]
         public void Fold_ReachesTheSampleCountExactlyAtTheIntegerBound()
         {
-            InventoryFold fold = FoldAll(Frames(Binding, new[] { InventorySpecimen.Delta(samples: int.MaxValue - 1), InventorySpecimen.Delta(samples: 1) }));
+            InventoryFold fold = FoldAll(Frames(Binding, new[] { InventorySpecimen.Delta(samples: int.MaxValue - 1, series: InventorySpecimen.Step(1)), InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(2)) }));
 
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal(int.MaxValue, fold.Record.Samples);
@@ -550,6 +550,31 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFieldView.Of(FoldAll(frames).Record), InventoryFieldView.Of(underAlias.Record));
             Assert.Equal(InventoryFrameStatus.Valid, mixedFrames.Status);
             Assert.Equal(InventoryFrameStatus.Foreign, otherActivation.Status);
+        }
+        [Fact]
+        public void Fold_TakesASeriesStepOnlyWithPositiveSamples_AndAnEndPastTheAcceptedOne_AndCountsTheBatches()
+        {
+            InventoryDelta first = InventorySpecimen.Delta(samples: 3, series: InventorySpecimen.Step(100));
+            InventoryDelta later = InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(140));
+            InventoryDelta noStep = InventorySpecimen.Delta(samples: 1);
+            InventoryDelta stepWithoutSamples = InventorySpecimen.Delta(series: InventorySpecimen.Step(140));
+            InventoryDelta sameEnd = InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(100));
+            InventoryDelta badDigest = InventorySpecimen.Delta(samples: 1, series: new SeriesStep(140, "ABC"));
+            InventoryRecord once = InventoryRevision.Apply(null, Binding, 1, first);
+
+            InventoryFold fold = FoldAll(Frames(Binding, new[] { first, InventorySpecimen.Delta(), later }));
+
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(4, fold.Record.Samples);
+            Assert.Equal(140, fold.Record.Series.End);
+            Assert.Equal(2, fold.Record.Series.Batches);
+            Assert.Equal(3, fold.Record.Series.Revision);
+            Assert.Equal(InventorySpecimen.Step(140).Digest, fold.Record.Series.Digest);
+            Assert.Null(InventoryRevision.Apply(once, Binding, 2, noStep));
+            Assert.Null(InventoryRevision.Apply(once, Binding, 2, stepWithoutSamples));
+            Assert.Null(InventoryRevision.Apply(once, Binding, 2, sameEnd));
+            Assert.Null(InventoryRevision.Apply(once, Binding, 2, badDigest));
+            Assert.Null(InventoryRevision.Apply(null, Binding, 1, InventorySpecimen.Delta()).Series);
         }
     }
 }

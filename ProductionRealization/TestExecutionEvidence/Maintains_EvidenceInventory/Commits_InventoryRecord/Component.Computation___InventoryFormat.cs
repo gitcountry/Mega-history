@@ -5,8 +5,10 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -25,6 +27,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
+    // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
+    //   keeps its earlier bytes. The private series file is a chain of batch records: magic, Version, the revision
+    //   that pins the batch, its batch index, its first sample index, its sample count, the previous record's digest
+    //   (SeriesGenesis before the first), the body length, the body (producer, BatchSequence and samples) and the
+    //   SHA-256 of all the record's preceding bytes. That digest is the chain digest: SampleSeriesReference.Sha256 is
+    //   the digest of the last record of the pinned prefix, so with its Count and Revision it commits to every byte,
+    //   order, count, batch identity and the binding of that prefix. It is not the file's digest.
     internal static class InventoryFormat
     {
         internal const int Version = 1;
@@ -35,6 +44,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private const long HeadMagic = 0x4441454849564E45;
         private const int DigestBytes = 32;
         private const int FrameHeaderBytes = 8 + 4 + 8 + DigestBytes + 4;
+        private const long SeriesMagic = 0x5352455349564E45;
+        private const int SeriesHeaderBytes = 8 + 4 + 8 + 8 + 8 + 4 + DigestBytes + 4;
         private const string Hex = "0123456789abcdef";
         // [Constraint] the platform calendar's last tick (DateTime.MaxValue.Ticks); the first is 0.
         private const long MaxCalendarTicks = 3155378975999999999;
@@ -259,6 +270,171 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ActivationId, b.ActivationId);
         }
 
+        // [Constraint] a lowercase 64-digit hex digest.
+        internal static bool ValidDigest(string digest)
+        {
+            if (digest == null || digest.Length != DigestBytes * 2) return false;
+            for (int i = 0; i < digest.Length; i++)
+            {
+                char c = digest[i];
+                if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) return false;
+            }
+            return true;
+        }
+
+        // [Constraint] the bytes of a series record header, which carries the whole record's length.
+        internal const int SeriesHeaderLength = SeriesHeaderBytes;
+
+        // [Constraint] the digest a series chain starts from: SHA-256 of the series magic, Version, the root identity,
+        //   the execution id's ASCII-lower key and the activation id. A chain names its binding; an alias names the
+        //   same.
+        internal static string SeriesGenesis(ExecutionBinding binding)
+        {
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            {
+                writer.Write(SeriesMagic);
+                writer.Write(Version);
+                WriteText(writer, binding == null || binding.Root == null ? null : binding.Root.Identity);
+                WriteText(writer, binding == null ? null : ExecutionKey(binding.ExecutionId));
+                WriteText(writer, binding == null ? null : binding.ActivationId);
+                writer.Flush();
+                return Sha256Hex(stream.ToArray());
+            }
+        }
+
+        // [Constraint] the identity of a batch within a binding: SHA-256 of the whole ProducerRef, its execution id as
+        //   its ASCII-lower key (an alias names the same producer), and the BatchSequence.
+        internal static string SeriesIdentity(ProducerRef producer, long sequence)
+        {
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            {
+                WriteProducer(writer, producer == null ? null : new ProducerRef(ExecutionKey(producer.ExecutionId), producer.ProducerId, producer.Source, producer.Generation));
+                writer.Write(sequence);
+                writer.Flush();
+                return Sha256Hex(stream.ToArray());
+            }
+        }
+
+        // [Constraint] the canonical body of one batch: the producer, the BatchSequence, then the samples, every field
+        //   lossless by the rules above. Null for no samples, a negative sequence, a null sample, or a value that would
+        //   not decode back (an enum out of range, an unrepresentable moment), so no unreadable batch is ever written.
+        internal static byte[] EncodeSeriesBody(ProducerRef producer, long sequence, ImmutableArray<MachineSample> samples)
+        {
+            if (producer == null || sequence < 0 || samples.IsDefault || samples.Length == 0) return null;
+            for (int i = 0; i < samples.Length; i++) if (samples[i] == null) return null;
+            byte[] body;
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            {
+                WriteProducer(writer, producer);
+                writer.Write(sequence);
+                writer.Write(samples.Length);
+                for (int i = 0; i < samples.Length; i++) WriteSample(writer, samples[i]);
+                writer.Flush();
+                body = stream.ToArray();
+            }
+            return ReadBody(body, 0, body.Length, samples.Length, true) == null ? null : body;
+        }
+
+        // [Constraint] the record of one batch, chained to `previousDigest`.
+        internal static byte[] EncodeSeriesRecord(long revision, long batch, long firstSample, int count, string previousDigest, byte[] body)
+        {
+            byte[] content;
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            {
+                writer.Write(SeriesMagic);
+                writer.Write(Version);
+                writer.Write(revision);
+                writer.Write(batch);
+                writer.Write(firstSample);
+                writer.Write(count);
+                WriteDigest(writer, previousDigest);
+                writer.Write(body.Length);
+                writer.Write(body);
+                writer.Flush();
+                content = stream.ToArray();
+            }
+            return Sealed(content);
+        }
+
+        // [Constraint] the whole length of the series record whose header starts at `offset`, or -1 when fewer than a
+        //   header's bytes remain, the magic differs or the body length is negative; nothing else is checked here.
+        internal static long SeriesRecordLength(byte[] bytes, int offset)
+        {
+            if (bytes == null || offset < 0 || bytes.Length - offset < SeriesHeaderBytes || ReadInt64(bytes, offset) != SeriesMagic) return -1;
+            int body = ReadInt32(bytes, offset + SeriesHeaderBytes - 4);
+            return body < 0 ? -1 : (long)SeriesHeaderBytes + body + DigestBytes;
+        }
+
+        // [Constraint] true when `record` is exactly one record of this version for `revision` by its header; its
+        //   digest and chain are checked by readers, against the pinned prefix.
+        internal static bool SeriesRecordFor(byte[] record, long revision)
+        {
+            return record != null && SeriesRecordLength(record, 0) == record.Length && ReadInt32(record, 8) == Version && ReadInt64(record, 12) == revision;
+        }
+
+        // [Constraint] the record at `offset` of `bytes` when it is one intact record of this version, chained to
+        //   `previous`, with batch index `batch`, first sample index `firstSample`, a revision after `afterRevision`,
+        //   a positive count and a body that decodes exactly; otherwise null. It hashes the record and its body.
+        internal static SeriesRecord InspectSeriesRecord(byte[] bytes, int offset, string previous, long batch, long firstSample, long afterRevision)
+        {
+            long length = SeriesRecordLength(bytes, offset);
+            if (length < 0 || length > bytes.Length - offset) return null;
+            long revision = ReadInt64(bytes, offset + 12);
+            int count = ReadInt32(bytes, offset + 36);
+            if (ReadInt32(bytes, offset + 8) != Version || revision <= afterRevision || ReadInt64(bytes, offset + 20) != batch || ReadInt64(bytes, offset + 28) != firstSample || count <= 0) return null;
+            if (!string.Equals(HexOf(bytes, offset + 40), previous)) return null;
+            int content = (int)length - DigestBytes;
+            byte[] hash;
+            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(bytes, offset, content); }
+            for (int i = 0; i < DigestBytes; i++) if (hash[i] != bytes[offset + content + i]) return null;
+            int bodyLength = content - SeriesHeaderBytes;
+            BodyIdentity identity = ReadBody(bytes, offset + SeriesHeaderBytes, bodyLength, count, false);
+            if (identity == null) return null;
+            byte[] body;
+            using (var sha = new SHA256Managed()) { body = sha.ComputeHash(bytes, offset + SeriesHeaderBytes, bodyLength); }
+            return new SeriesRecord((int)length, revision, count, HexOf(bytes, offset + content), SeriesIdentity(identity.Producer, identity.Sequence), HexOf(body, 0));
+        }
+
+        // [Constraint] the samples of a record InspectSeriesRecord found at `offset`, or default when its body does not
+        //   decode to exactly its count with no byte left over.
+        internal static ImmutableArray<MachineSample> SeriesSamples(byte[] bytes, int offset, SeriesRecord record)
+        {
+            BodyIdentity decoded = ReadBody(bytes, offset + SeriesHeaderBytes, record.Length - SeriesHeaderBytes - DigestBytes, record.Count, true);
+            return decoded == null ? default(ImmutableArray<MachineSample>) : decoded.Samples;
+        }
+
+        // [Constraint] the digest of a whole series record as the next record and the record's series step name it.
+        internal static string SeriesRecordDigest(byte[] record)
+        {
+            return HexOf(record, record.Length - DigestBytes);
+        }
+
+        // [Constraint] a batch body decoded whole (every sample read, nothing left over), or null; the samples are kept
+        //   only when `keep`.
+        private static BodyIdentity ReadBody(byte[] bytes, int offset, int length, int count, bool keep)
+        {
+            try
+            {
+                using (var stream = new MemoryStream(bytes, offset, length, false))
+                using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
+                {
+                    ProducerRef producer = ReadProducer(stream, reader);
+                    long sequence = reader.ReadInt64();
+                    if (producer == null || sequence < 0 || reader.ReadInt32() != count || count > stream.Length - stream.Position) return null;
+                    MachineSample[] samples = new MachineSample[count];
+                    for (int i = 0; i < count; i++) samples[i] = ReadSample(stream, reader);
+                    if (stream.Position != stream.Length) return null;
+                    return new BodyIdentity(producer, sequence, keep ? ImmutableArray.Create(samples) : default(ImmutableArray<MachineSample>));
+                }
+            }
+            catch (EndOfStreamException) { return null; }
+            catch (ArgumentException) { return null; }
+        }
+
         private static InventoryFold ApplyBody(InventoryRecord prior, long revision, byte[] region, int offset, int length, ExecutionBinding binding)
         {
             try
@@ -288,6 +464,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!d.Qualifications.IsDefault) for (int i = 0; i < d.Qualifications.Length; i++) WriteQualification(w, d.Qualifications[i]);
             WriteGaps(w, d.Gaps);
             w.Write(d.Samples);
+            if (d.Samples > 0)
+            {
+                if (d.Series == null) throw new ArgumentException("inventory bytes");
+                w.Write(d.Series.End);
+                WriteDigest(w, d.Series.Digest);
+            }
             WriteJobs(w, d.Jobs);
             WriteHandoff(w, d.Handoff);
             WriteSeal(w, d.Seal);
@@ -303,11 +485,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<ItemQualification> qualifications = ReadQualifications(s, r);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
             int samples = r.ReadInt32();
+            SeriesStep series = null;
+            if (samples > 0)
+            {
+                long end = r.ReadInt64();
+                series = new SeriesStep(end, ReadDigest(r));
+            }
             ImmutableArray<JobSummary> jobs = ReadJobs(s, r);
             Handoff handoff = ReadHandoff(s, r);
             SourceManifest seal = ReadSeal(s, r);
             ImmutableArray<CleanupDuty> cleanup = ReadCleanups(s, r);
-            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup);
+            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup, series);
         }
 
         private static ImmutableArray<ProducerSummary> ReadProducerSummaries(MemoryStream s, BinaryReader r)
@@ -1794,6 +1982,121 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             DateTimeOffset after = ReadMoment(r);
             TimeShape shape = (TimeShape)ReadEnum(r, (int)TimeShape.Interval);
             return new ObservationTime(domain, known, sourceTick, receiptTick, utc, before, after, shape, new TimeSpan(r.ReadInt64()));
+        }
+
+        private static void WriteSample(BinaryWriter w, MachineSample m)
+        {
+            WriteMeasured(w, m.CpuPercent);
+            WriteMeasured(w, m.CpuBusyTime);
+            WriteMeasured(w, m.CpuCapacityTime);
+            WriteMeasured(w, m.MemoryInUseBytes);
+            WriteMeasured(w, m.MemoryAvailableBytes);
+            WriteMeasured(w, m.FreeDiskBytes);
+            WriteArrayFlag(w, m.Own.IsDefault, m.Own.IsDefault ? 0 : m.Own.Length);
+            if (!m.Own.IsDefault) for (int i = 0; i < m.Own.Length; i++) WriteOwn(w, m.Own[i]);
+            WriteTime(w, m.Observed);
+        }
+
+        private static MachineSample ReadSample(MemoryStream s, BinaryReader r)
+        {
+            Measured<double> cpu = ReadMeasuredDouble(r);
+            Measured<TimeSpan> busy = ReadMeasuredSpan(r);
+            Measured<TimeSpan> capacity = ReadMeasuredSpan(r);
+            Measured<long> inUse = ReadMeasuredLong(r);
+            Measured<long> available = ReadMeasuredLong(r);
+            Measured<long> freeDisk = ReadMeasuredLong(r);
+            int count = ReadArrayCount(s, r);
+            ImmutableArray<OwnProcessSample> own = default(ImmutableArray<OwnProcessSample>);
+            if (count >= 0)
+            {
+                OwnProcessSample[] values = new OwnProcessSample[count];
+                for (int i = 0; i < count; i++) values[i] = ReadOwn(s, r);
+                own = ImmutableArray.Create(values);
+            }
+            return new MachineSample(cpu, busy, capacity, inUse, available, freeDisk, own, ReadTime(s, r));
+        }
+
+        private static void WriteOwn(BinaryWriter w, OwnProcessSample o)
+        {
+            WriteFlag(w, o != null);
+            if (o == null) return;
+            WriteFlag(w, o.Process != null);
+            if (o.Process != null)
+            {
+                w.Write(o.Process.Pid);
+                WriteMoment(w, o.Process.StartTime);
+                WriteFlag(w, o.Process.Scope != null);
+                if (o.Process.Scope != null)
+                {
+                    WriteText(w, o.Process.Scope.ScopeId);
+                    w.Write((int)o.Process.Scope.Kind);
+                }
+            }
+            WriteMeasured(w, o.CpuPercentOfMachine);
+            WriteMeasured(w, o.ProcessorTime);
+            WriteMeasured(w, o.PrivateBytes);
+            WriteMeasured(w, o.IoReadBytes);
+            WriteMeasured(w, o.IoWriteBytes);
+        }
+
+        private static OwnProcessSample ReadOwn(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            ProcessRef process = null;
+            if (ReadFlag(r))
+            {
+                int pid = r.ReadInt32();
+                DateTimeOffset start = ReadMoment(r);
+                OwnedScope scope = null;
+                if (ReadFlag(r))
+                {
+                    string id = ReadText(s, r);
+                    scope = new OwnedScope(id, (OwnedScopeKind)ReadEnum(r, (int)OwnedScopeKind.SharedWorker));
+                }
+                process = new ProcessRef(pid, start, scope);
+            }
+            Measured<double> cpu = ReadMeasuredDouble(r);
+            Measured<TimeSpan> time = ReadMeasuredSpan(r);
+            Measured<long> privateBytes = ReadMeasuredLong(r);
+            Measured<long> read = ReadMeasuredLong(r);
+            return new OwnProcessSample(process, cpu, time, privateBytes, read, ReadMeasuredLong(r));
+        }
+
+        // [Constraint] a double keeps its exact IEEE 754 bits, NaN payloads and negative zero included.
+        private static void WriteMeasured(BinaryWriter w, Measured<double> m)
+        {
+            w.Write((int)m.Disposition);
+            w.Write(m.Value);
+        }
+
+        private static void WriteMeasured(BinaryWriter w, Measured<TimeSpan> m)
+        {
+            w.Write((int)m.Disposition);
+            w.Write(m.Value.Ticks);
+        }
+
+        private static void WriteMeasured(BinaryWriter w, Measured<long> m)
+        {
+            w.Write((int)m.Disposition);
+            w.Write(m.Value);
+        }
+
+        private static Measured<double> ReadMeasuredDouble(BinaryReader r)
+        {
+            Disposition disposition = (Disposition)ReadEnum(r, (int)Disposition.Unavailable);
+            return new Measured<double>(disposition, r.ReadDouble());
+        }
+
+        private static Measured<TimeSpan> ReadMeasuredSpan(BinaryReader r)
+        {
+            Disposition disposition = (Disposition)ReadEnum(r, (int)Disposition.Unavailable);
+            return new Measured<TimeSpan>(disposition, new TimeSpan(r.ReadInt64()));
+        }
+
+        private static Measured<long> ReadMeasuredLong(BinaryReader r)
+        {
+            Disposition disposition = (Disposition)ReadEnum(r, (int)Disposition.Unavailable);
+            return new Measured<long>(disposition, r.ReadInt64());
         }
 
         private static void WriteMoment(BinaryWriter w, DateTimeOffset value)
