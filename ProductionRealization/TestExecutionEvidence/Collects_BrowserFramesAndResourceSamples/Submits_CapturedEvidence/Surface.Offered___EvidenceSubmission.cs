@@ -58,20 +58,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         SubmissionAnswer RecordGap(WriterGrant grant, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] called by the sampling thread with each tick's sample. Once the registration is established, it
-        //   sends every pending sample as one RecordSamples batch on that thread, under the scope's live grant, with a
-        //   cut stamped once from this owner's process TimeProvider at the batch's entry and bounded by one sample
-        //   cadence (never restamped: a batch is never resent), at most one batch in flight; so the series is stored as
-        //   the run goes, never held to retirement. Before registration, or while a batch is in flight, samples stay
-        //   pending within MaxOwedRecords (the oldest dropped and counted as a Degraded interval). An unknown reply
-        //   makes that batch's interval DeliveryUnconfirmed (never resent: its samples may exist); a definitive refusal
-        //   makes it Degraded. Each sample keeps its own CPU interval, which runs from the loop's previous sample
-        //   whether or not that one was stored; the gaps say which intervals are stored.
+        //   sends the pending samples as one RecordSamples batch on that thread, under the scope's live grant, with a
+        //   cut stamped once from this owner's process TimeProvider at each attempt's entry and bounded by one sample
+        //   cadence, at most one batch in flight; so the series is stored as the run goes, never held to retirement.
+        //   Before registration, or while a batch is in flight, samples stay pending within MaxOwedRecords (the oldest
+        //   dropped and counted as a Degraded interval). A batch is formed once (PendingSubmissions.AdmitBatch): its
+        //   samples are frozen and it takes the next BatchSequence of the scope's ProducerRef. Every delivery attempt
+        //   of that batch sends the same BatchSequence and the same samples, so an attempt whose earlier reply was lost
+        //   answers Existing when it had landed; samples queued later never join it. A definitive refusal makes the
+        //   batch's interval Degraded. Each sample keeps its own CPU interval, which runs from the loop's previous
+        //   sample whether or not that one was stored; the gaps say which intervals are stored. Missed ticks are gaps
+        //   of the sampling loop, never a property of the BatchSequence.
         void QueueSamples(ImmutableArray<MachineSample> samples);
 
-        // [Constraint] one last attempt for every owed still and gap within the cut, required before optional. Sample
-        //   batches are never retried: a batch whose reply was lost becomes a DeliveryUnconfirmed interval (its samples
-        //   may exist), and a batch that never left becomes a Degraded interval; both travel as final gaps, coalesced
-        //   (O75: samples never block).
+        // [Constraint] one last attempt for every owed still and gap within the cut, required before optional. A
+        //   sample batch whose reply is unknown gets one last attempt with its same BatchSequence and samples; one
+        //   still unknown after it becomes a DeliveryUnconfirmed interval (its samples may exist), and samples that
+        //   never formed a sent batch become a Degraded interval; both travel as final gaps, coalesced (O75: samples
+        //   never block).
         SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Protocol: last call, after Flush. Sends RetireProducer with the final gaps (definitive refusals,
