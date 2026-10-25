@@ -12,7 +12,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   original cut and token, when no other acquisition acts and root retirement has not begun. Busy or Closed
         //   otherwise: nothing submitted, nothing started, the caller keeps its reservation. A Begin that loses to
         //   retirement never starts an activity. A failure to create or start the activity is thrown with the slot
-        //   unchanged and nothing submitted; the caller keeps its reservation.
+        //   unchanged and nothing submitted; the caller keeps its reservation. A started acquisition is submitted only
+        //   if, at the activity's last check before the native call, its cut has not ended, its caller has not
+        //   withdrawn and root retirement has not begun; otherwise nothing is submitted for it.
         AcquisitionStart BeginCreate(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
         AcquisitionStart BeginPin(Reservation reservation, int pid, MonotonicCut cut, CancellationToken cancellation);
         AcquisitionStart BeginIndependent(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);

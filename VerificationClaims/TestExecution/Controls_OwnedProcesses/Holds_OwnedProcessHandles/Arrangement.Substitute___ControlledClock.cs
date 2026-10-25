@@ -55,9 +55,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal void HoldNextReadingOf(Thread thread)
         {
+            HoldNextReadingOf(thread.ManagedThreadId);
+        }
+
+        internal void HoldNextReadingOf(int managedThreadId)
+        {
             lock (_gate)
             {
-                _holdThread = thread.ManagedThreadId;
+                _holdThread = managedThreadId;
                 _held = false;
                 _resumed = false;
             }

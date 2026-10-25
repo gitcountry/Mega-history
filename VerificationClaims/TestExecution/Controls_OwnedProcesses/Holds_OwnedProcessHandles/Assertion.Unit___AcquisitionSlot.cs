@@ -306,6 +306,94 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
+        // [Constraint] Root retirement reaches a course the activity has picked up but not yet submitted: the
+        //   activity's last reading before submission is held while the case retires the root. Nothing is submitted,
+        //   the waiting caller answers Unknown, the reservation ends and the activity is joined. The exactly permitted
+        //   twin, the same course resumed without retirement, submits its Create and launches.
+        [Fact]
+        public void RootRetirement_BeforeTheActivitySubmitsAnAdmittedCourse_SubmitsNothing_WhileTheSameCourseUnretiredLaunches()
+        {
+            var closed = new ControlledOwnedProcesses();
+            var open = new ControlledOwnedProcesses();
+
+            AcquisitionRetirementStatus whileHeld = AcquisitionRetirementStatus.Retired;
+            LaunchResult unknown = LaunchWithHeldSubmission(closed, () => whileHeld = RetireWithdrawn(closed));
+            LaunchResult launched = LaunchWithHeldSubmission(open, () => { });
+
+            Assert.Equal(AcquisitionRetirementStatus.Owed, whileHeld);
+            Assert.Equal(LaunchStatus.Unknown, unknown.Status);
+            Assert.Null(unknown.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, closed.Quiesce());
+            Assert.Equal(1, closed.Host.Count("Create"));
+            Assert.Equal(1, closed.Processes.ReadMembers(closed.Scope).Members.Length);
+            Assert.Equal(RetireOwnedStatus.Retired, closed.Retire().Status);
+            Assert.Single(closed.Host.Released);
+            Assert.Equal(LaunchStatus.Launched, launched.Status);
+            Assert.Equal(2, open.Host.Count("Create"));
+            Assert.Equal(2, open.Processes.ReadMembers(open.Scope).Members.Length);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, open.Quiesce());
+        }
+
+        // [Constraint] The handoff's order when both have happened before the caller decides: the cut lapses while
+        //   Create or Pin is held and root retirement then wakes the parked caller, whose elapsed-first check answers
+        //   Expired (Launch, Register, and the independent launch with Creation Unknown), never the closure snapshot.
+        //   A withdrawal whose wake is still being read when closure arrives answers Cancelled. The closure-only twins
+        //   are the RootRetirement cases above (Unknown, Unavailable).
+        [Fact]
+        public void RootRetirement_AfterTheCutLapsedOrTheCallerWithdrew_WhileCreateOrPinIsHeld_AnswersExpiredOrCancelledFirst()
+        {
+            var launch = new ControlledOwnedProcesses();
+            var create = new HeldCall();
+            launch.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(launch.Host.NewProcess()));
+            LaunchResult launchExpired = LapsedThenRetired(launch, create, () => launch.Unbounded.Launch(launch.Launch(launch.Cut()), CancellationToken.None));
+
+            var register = new ControlledOwnedProcesses();
+            var pin = new HeldCall();
+            register.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Process(pid));
+            RegisterResult registerExpired = LapsedThenRetired(register, pin, () => register.Unbounded.Register(register.Register(77, ScriptedProcessHost.StartOf, register.Cut()), CancellationToken.None));
+
+            var independent = new ControlledOwnedProcesses(ControlledOwnedProcesses.Image);
+            var independentCreate = new HeldCall();
+            independent.Host.OnCreate = (spec, cut, token) => independentCreate.Hold(ScriptedProcessHost.Created(independent.Host.NewProcess()));
+            IndependentLaunchResult independentExpired = LapsedThenRetired(independent, independentCreate, () => independent.Unbounded.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, independent.Cut()), CancellationToken.None));
+
+            var withdrawn = new ControlledOwnedProcesses();
+            var withdrawnCreate = new HeldCall();
+            withdrawn.Host.OnCreate = (spec, cut, token) => withdrawnCreate.Hold(ScriptedProcessHost.Created(withdrawn.Host.NewProcess()));
+            LaunchResult cancelled;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                Caller<LaunchResult> caller = Parked(withdrawn, withdrawnCreate, () => withdrawn.Unbounded.Launch(withdrawn.Launch(withdrawn.Cut()), withdrawal.Token));
+                withdrawn.Clock.HoldNextReadingOf(caller.Thread);
+                withdrawal.Cancel();
+                Assert.True(withdrawn.Clock.AwaitHeld(), "the withdrawal did not wake the caller");
+                Assert.Equal(AcquisitionRetirementStatus.Owed, RetireWithdrawn(withdrawn));
+                withdrawn.Clock.Resume();
+                cancelled = caller.Answer();
+            }
+            withdrawnCreate.Release();
+
+            Assert.Equal(LaunchStatus.Expired, launchExpired.Status);
+            Assert.Null(launchExpired.Process);
+            Assert.Equal(RegisterStatus.Expired, registerExpired.Status);
+            Assert.Null(registerExpired.Process);
+            Assert.Equal(IndependentLaunchDisposition.Expired, independentExpired.Disposition);
+            Assert.Equal(IndependentCreation.Unknown, independentExpired.Creation);
+            Assert.Equal(LaunchStatus.Cancelled, cancelled.Status);
+            Assert.Null(cancelled.Process);
+            foreach (ControlledOwnedProcesses o in new[] { launch, register, independent, withdrawn })
+            {
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            }
+            Assert.Equal(1, launch.Host.Count("Terminate"));
+            Assert.Equal(1, register.Host.Count("Release", 77));
+            Assert.Equal(0, register.Host.Count("Terminate"));
+            Assert.Single(independent.Host.Released);
+            Assert.Equal(0, independent.Host.Count("Terminate"));
+            Assert.Equal(1, withdrawn.Host.Count("Terminate"));
+        }
+
         // [Constraint] The caller's wait cannot be set up (the clock refuses its timer): the failure reaches the
         //   caller, the acquisition stays the slot's duty, and the slot settles it (the late process cleaned up once,
         //   the reservation ended), so no reservation is orphaned and the activity is joined.
@@ -340,6 +428,41 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(answered.Elapsed < TimeSpan.FromSeconds(2), "the withdrawn retirement waited");
                 return status;
             }
+        }
+
+        // [Constraint] A first launch starts the activity and names its thread; the activity's next clock reading is
+        //   then its last check before submitting the second course, held while the case acts and resumed after.
+        private static LaunchResult LaunchWithHeldSubmission(ControlledOwnedProcesses o, Action whileHeld)
+        {
+            Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
+            o.Clock.HoldNextReadingOf(o.Host.Calls.Single(call => call.Name == "Create").Thread);
+            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            caller.Start();
+            Assert.True(o.Clock.AwaitHeld(), "the activity's check before submission was never held");
+            whileHeld();
+            o.Clock.Resume();
+            return caller.Answer();
+        }
+
+        // [Constraint] Starts the call on its own thread and returns once its native call is held and the caller is
+        //   parked in its handoff wait with its timer armed.
+        private static Caller<T> Parked<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
+        {
+            var caller = new Caller<T>(call);
+            caller.Start();
+            Assert.True(held.AwaitEntered());
+            Assert.True(Eventually(() => o.Clock.PendingTimers == 1 && (caller.Thread.ThreadState & ThreadState.WaitSleepJoin) != 0), "the caller never parked");
+            return caller;
+        }
+
+        private static T LapsedThenRetired<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
+        {
+            Caller<T> caller = Parked(o, held, call);
+            o.Lapse();
+            Assert.Equal(AcquisitionRetirementStatus.Owed, RetireWithdrawn(o));
+            T answer = caller.Answer();
+            held.Release();
+            return answer;
         }
 
         private static bool Eventually(Func<bool> condition)

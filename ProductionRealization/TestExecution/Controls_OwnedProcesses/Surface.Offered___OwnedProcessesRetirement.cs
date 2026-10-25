@@ -9,7 +9,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         // [Constraint] RetireAcquisitions [REQ-034]: from the first call no new acquisition is admitted (Launch,
         //   Register and LaunchIndependent answer Refused with AcquisitionClosed, nothing submitted), and a caller
         //   still waiting for an earlier acquisition is answered at once with a bounded snapshot (Unknown, or
-        //   Unavailable for a registration); its late result is settled by this box, never admitted. Retired only once
+        //   Unavailable for a registration); its late result is settled by this box, never admitted, and an earlier
+        //   acquisition not yet submitted when the call closes admission is never submitted. Retired only once
         //   no acquisition acts and the box's acquisition activity has ended and been joined, or never started: the
         //   physical quiescence of this box's Create and Pin calls and of each late result's settlement (an unpublished
         //   cleanup, a never-owned release, an independent creation's temporary pin release). Owed while one still

@@ -45,7 +45,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Kill is the only intervention. Intervene and Retire act through the claimed entry's retained
     //   capability; Retire and ReleaseExited release a pin only after the port answered Exited for it, and Intervene
     //   never releases. ExitObserved carries the port's observation instant as a UTC point with no clock domain (this
-    //   box reads no boot domain), so it orders nothing by itself.
+    //   box names no producing clock), so it orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         private readonly IProcessHost _host;

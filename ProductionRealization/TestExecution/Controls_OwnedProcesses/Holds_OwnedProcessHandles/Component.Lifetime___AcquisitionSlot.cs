@@ -12,9 +12,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   lapse, its withdrawal or root closure, settled here. The native result stays this owner's until the caller's
     //   own handoff check passes; only then may the caller admit or publish. The handoff, admission to the slot and
     //   closure are memory steps under one monitor; no native, cancellation, timer, thread or disposal call runs under
-    //   it. Root retirement closes admission for good, releases waiting callers, and the activity ends once idle and
-    //   is joined. A background thread never keeps a host alive by accident: the root decides process exit from
-    //   Retired or Owed.
+    //   it. Root retirement closes admission for good, releases waiting callers, keeps a course it reaches before
+    //   submission from being submitted, and the activity ends once idle and is joined. A background thread never
+    //   keeps a host alive by accident: the root decides process exit from Retired or Owed.
     internal sealed class AcquisitionSlot : IAcquisitionSlot, IOwnedProcessesRetirement
     {
         // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
@@ -218,10 +218,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new AcquisitionStart(AcquisitionStartStatus.Started, new AcquisitionTicket(course.Number));
         }
 
-        // [Constraint] The activity: take the one started course, run its native call outside the monitor, publish the
-        //   result and keep it until the caller takes delivery (which frees the slot in the same monitor step) or
-        //   abandons it; an abandoned result is settled here before the slot is freed, so the slot stays busy while
-        //   that settlement acts. It ends once root retirement closed admission and no course is left.
+        // [Constraint] The activity: take the one started course, run its native call outside the monitor unless the
+        //   last check before submission refuses it, publish the result and keep it until the caller takes delivery
+        //   (which frees the slot in the same monitor step) or abandons it; an abandoned result is settled here before
+        //   the slot is freed, so the slot stays busy while that settlement acts. It ends once root retirement closed
+        //   admission and no course is left.
         private void Run()
         {
             while (true)
@@ -251,14 +252,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             NativeLaunchOutcome created = null;
             PinnedProcess pinned = null;
             Exception fault = null;
-            try
+            if (Submittable(course))
             {
-                if (course.Kind == CourseKind.Pin) pinned = _host.Pin(course.Pid, course.Cut, course.Token);
-                else created = _host.Create(course.Spec, course.Cut, course.Token);
-            }
-            catch (Exception failure)
-            {
-                fault = failure;
+                try
+                {
+                    if (course.Kind == CourseKind.Pin) pinned = _host.Pin(course.Pid, course.Cut, course.Token);
+                    else created = _host.Create(course.Spec, course.Cut, course.Token);
+                }
+                catch (Exception failure)
+                {
+                    fault = failure;
+                }
             }
             bool abandoned;
             lock (_gate)
@@ -286,6 +290,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     Monitor.PulseAll(_gate);
                 }
             }
+        }
+
+        // [Constraint] The last check before a native submission: the caller's cut is read outside the monitor,
+        //   elapsed first, then the monitor decides. A course whose caller already lost (cut ended or withdrawn), or
+        //   that root closure reached before this point, is not submitted: it is published ready with no result and
+        //   settles by ending its reservation. Only a closure after this check finds the call already submitted, then
+        //   acting at closure.
+        private bool Submittable(Course course)
+        {
+            CutEnd end = Ended(course.Cut, course.Token);
+            lock (_gate) return end == CutEnd.None && !_closed;
         }
 
         // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
