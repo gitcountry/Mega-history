@@ -21,6 +21,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal int Lapses { get; private set; }
 
+        internal void Advance(TimeSpan by) { lock (_sync) _now += (long)(by.TotalSeconds * TimestampFrequency); }
+
         // [Constraint] arms one jump of `jump` for the publication that writes and then renames `temporaryHead`.
         internal void ArmLapseAfterPublication(string temporaryHead, TimeSpan jump)
         {

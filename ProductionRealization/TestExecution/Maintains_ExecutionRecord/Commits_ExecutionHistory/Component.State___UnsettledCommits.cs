@@ -6,7 +6,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     // [Constraint] touched only by the holder of the execution's history gate, so a read-back and the settlement it
-    //   decides are one step. Process memory only: a later process settles nothing of an earlier one, it reads.
+    //   decides are one step. Process memory only: a later process settles nothing of an earlier one, it reads. An
+    //   entry stays until a successful read-back settles it; a failed read leaves it unresolved.
     internal sealed class UnsettledCommits
     {
         private readonly object _sync = new object();
@@ -15,6 +16,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal void Remember(ExecutionBinding binding, UnsettledCommit commit)
         {
             lock (_sync) { _pending[Key(binding)] = commit; }
+        }
+
+        // [Constraint] the execution's unsettled commit, or null, left in place.
+        internal UnsettledCommit Find(ExecutionBinding binding)
+        {
+            lock (_sync)
+            {
+                UnsettledCommit commit;
+                return _pending.TryGetValue(Key(binding), out commit) ? commit : null;
+            }
         }
 
         // [Constraint] removes and returns the execution's unsettled commit, or null; the caller settles it from a read
