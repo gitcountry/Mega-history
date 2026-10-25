@@ -368,6 +368,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Write_ThatExpiresBehindAHeldWrite_IsNeverSubmitted()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazyecho"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                byte[] first = Pattern(1024 * 1024);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(first), Cut(0.5), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create<byte>(7, 7, 7), Cut(0.3), CancellationToken.None).Status);
+                child.Order("read");
+                TransportRead echoedFirst = transport.Read(4 * 1024 * 1024, Cut(20), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, echoedFirst.Status);
+                Assert.Equal(first, echoedFirst.Frame);
+                Echoes(transport, new byte[] { 9 });
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
         public void Close_EndsAHeldRead_AndAnswersClosed()
         {
             string endpoint = Endpoint();
