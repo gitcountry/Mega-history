@@ -185,7 +185,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   then IBrowserEffects.Intervene for an outstanding operation, which makes its closure and stop request first
     //   and returns with its observation, never waiting for a provider callback; then IBrowserSessions.RetireBrowser,
     //   which makes its closure and stop requests before it waits, then Controls_OwnedProcesses Retire; the last two
-    //   are the first calls that may wait, only to observe joins, each within its own cut. No step-2 call takes the
+    //   are the first calls that may wait, only to observe joins, each within its own cut. By design the forced
+    //   owned-process kill comes after RetireBrowser's wait (graceful close first), so "before any wait" holds for
+    //   every capture and browser stop request, not for that kill. No step-2 call takes the
     //   slot, storage or a source's gate across a collaborator, so a sample read or its hand-off, a provider callback,
     //   an old store call (A32) or the slot, each held elsewhere, delays none of these requests, and step 2 never
     //   waits for a line in progress, whose provider stop it may need; on a store call's return the slot holder
