@@ -1,15 +1,15 @@
-// ◆ Owed setup arrangement for Resolves_EvidenceSettings: nothing is built yet; nameof subjects are compile-bound
-//   intent, not coverage.
+// ◆ Composes this box through its public factory over a settings location the case owns.
+using System;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    // [Constraint] every case gets a fresh box over its own owned location; nothing is shared between cases.
     internal static class ResolvesEvidenceSettingsSetup
     {
-        internal static void Compose()
+        internal static IPolicyResolutionRead Compose(string settingsLocation)
         {
-            _ = nameof(global::Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceSettingsBox);
-            throw new global::System.NotImplementedException("owed");
+            return EvidenceSettingsBox.Create(new EvidenceSettingsOptions(settingsLocation, TimeProvider.System));
         }
     }
 }
