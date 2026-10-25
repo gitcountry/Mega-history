@@ -33,7 +33,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   still Admitted, whose answer's EndedByLoss names a loss records uncertainty ProviderLost with a null attempt
     //   and no issuance, whatever its classification, never Unobservable, a Completed neutral result it did not reach
     //   or a missing fact; a read-only line unknown without one records no result (a generic unknown stays unknown).
-    //   A local setting is no provider operation and never records ProviderLost. The line's full CommandReference as
+    //   Pending Root's decision: for a loss-ended verification line (VerifyProperty, VerifyCollection, a Verification
+    //   wait), ProviderLost versus Completed Unobservable (CR:11-15, which keeps its polls, cells and diagnostics);
+    //   this text keeps ProviderLost until Root rules, and no body follows before then. A local setting is no provider
+    //   operation and never records ProviderLost. The line's full CommandReference as
     //   its admission answered it and that EndedByLoss are kept as the one attribution pair (AttributedCommand). Each
     //   process the answer reports in Members is recorded once as a Participant lifecycle fact (exact PID and start
     //   time) before the result. Nothing

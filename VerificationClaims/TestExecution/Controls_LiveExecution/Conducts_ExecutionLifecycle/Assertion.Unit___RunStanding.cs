@@ -226,7 +226,31 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(releasedLine);
             Assert.False(releasedLoss);
             Assert.Equal(RunPhase.Released, standing.Phase);
-            Assert.Equal(0, standing.NormalEndReceipt);
+            Assert.Null(standing.NormalEndReceipt);
+        }
+
+        // [Constraint] A host released with nothing acquired (host retirement before any startup) never starts one:
+        //   TryBeginStartup, the loss latch and the attempt slot all answer false. Twin: a fresh host starts.
+        [Fact]
+        public void Released_WithNothingAcquired_RefusesAnyLaterStartup()
+        {
+            var clock = new WakeClock();
+            var released = new RunStanding(clock);
+            var fresh = new RunStanding(clock);
+            ExecutionBinding binding = Binding();
+            released.MarkReleased();
+
+            bool startup = released.TryBeginStartup(Invocation, binding, Grant(binding), Runner());
+            bool loss = released.TryLatchRunnerLoss(Invocation, Observed());
+            bool attempt = released.TryBeginLifecycleAttempt();
+            bool freshStartup = fresh.TryBeginStartup(Invocation, binding, Grant(binding), Runner());
+
+            Assert.False(startup);
+            Assert.False(loss);
+            Assert.False(attempt);
+            Assert.Null(released.Startup);
+            Assert.Equal(RunPhase.Released, released.Phase);
+            Assert.True(freshStartup);
         }
 
         [Fact]
@@ -307,12 +331,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             Assert.True(received);
             Assert.False(again);
-            Assert.Equal(expected, early.NormalEndReceipt);
+            Assert.Equal((long?)expected, early.NormalEndReceipt);
             Assert.Equal(RunStanding.NormalEndCause, early.EndingCause);
             Assert.Equal(RunPhase.Ending, early.Phase);
             Assert.False(atLapse);
             Assert.Equal(RunPhase.Admitting, lapsedPhase);
-            Assert.Equal(0, lapsed.NormalEndReceipt);
+            Assert.Null(lapsed.NormalEndReceipt);
             Assert.True(d1);
             Assert.Equal("deadline", lapsed.EndingCause);
         }
@@ -328,8 +352,27 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             bool received = standing.TryReceiveEnd();
 
             Assert.False(received);
-            Assert.Equal(0, standing.NormalEndReceipt);
+            Assert.Null(standing.NormalEndReceipt);
             Assert.Equal("deadline", standing.EndingCause);
+        }
+
+        // [Constraint] "Not held" is explicit: on a clock whose readings start at 0, an End received at reading 0
+        //   holds a receipt of 0, while before any receipt it reads null.
+        [Fact]
+        public void NormalEndReceipt_OnAClockStartingAtZero_HoldsAReceiptOfZero()
+        {
+            var clock = new WakeClock();
+            clock.Advance(TimeSpan.FromTicks(-clock.GetTimestamp()));
+            var standing = new RunStanding(clock);
+            Admit(standing, clock);
+            long? before = standing.NormalEndReceipt;
+
+            bool received = standing.TryReceiveEnd();
+
+            Assert.Equal(0, clock.GetTimestamp());
+            Assert.Null(before);
+            Assert.True(received);
+            Assert.Equal((long?)0, standing.NormalEndReceipt);
         }
 
         // [Constraint] End is paused at its receipt reading, inside the gate. D1 started then cannot latch: it blocks
@@ -347,7 +390,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.True(race.D1BlockedWhileEndHeld);
             Assert.True(race.EndAnswer);
             Assert.False(race.D1Answer);
-            Assert.Equal(expected, standing.NormalEndReceipt);
+            Assert.Equal((long?)expected, standing.NormalEndReceipt);
             Assert.Equal(RunStanding.NormalEndCause, standing.EndingCause);
             Assert.Equal(RunPhase.Ending, standing.Phase);
         }
@@ -367,7 +410,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.True(race.D1BlockedWhileEndHeld);
             Assert.False(race.EndAnswer);
             Assert.True(race.D1Answer);
-            Assert.Equal(0, standing.NormalEndReceipt);
+            Assert.Null(standing.NormalEndReceipt);
             Assert.Equal("deadline", standing.EndingCause);
         }
 

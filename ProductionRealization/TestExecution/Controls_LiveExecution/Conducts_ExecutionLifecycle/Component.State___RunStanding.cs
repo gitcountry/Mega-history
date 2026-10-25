@@ -39,7 +39,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private AbandonCause? _abandoned;
         private bool _endedFromStarting;
         private string _endingCause;
-        private long _normalEndReceipt;
+        private long? _normalEndReceipt;
         private bool _lineInProgress;
         private bool _attemptInProgress;
         private TerminalDeliveryStanding _delivery = TerminalDeliveryStanding.None;
@@ -200,7 +200,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] the cause the first ending latched (NormalEndCause for TryReceiveEnd, else the one D1 or the
-        //   loss election passed); null until then, and for an abandonment from Starting.
+        //   loss election passed); null until then, and for an abandonment from Starting. A string for now; owed: a
+        //   typed cause once the ending course maps causes to terminal classes, so no spelling can drift.
         internal string EndingCause { get { lock (_gate) return _endingCause; } }
 
         // [Constraint] the normal end's receipt, class L like D1 (no slot, no storage), End's first act. Inside the
@@ -226,8 +227,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] the frozen receipt timestamp of the normal end (the NormalEnd fact's Observed and the capture
-        //   cutoff are built from it), 0 unless TryReceiveEnd held; never replaced by a later reading or commit time.
-        internal long NormalEndReceipt { get { lock (_gate) return _normalEndReceipt; } }
+        //   cutoff are built from it); null unless TryReceiveEnd held, so a clock whose readings start at 0 still
+        //   holds a receipt of 0; never replaced by a later reading or commit time.
+        internal long? NormalEndReceipt { get { lock (_gate) return _normalEndReceipt; } }
 
         // [Constraint] the lifecycle attempt slot. At most one lifecycle attempt runs at a time: a whole startup
         //   attempt (S1 to S4: acquisition, deadline stamp and arming, policy resolution and held inputs, Activate,

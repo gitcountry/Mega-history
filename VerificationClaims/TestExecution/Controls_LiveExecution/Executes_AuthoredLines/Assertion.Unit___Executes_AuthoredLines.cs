@@ -27,7 +27,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   - a read-only verification or a Neutral or verification wait, still Admitted, with EndedByLoss n records
     //     uncertainty ProviderLost with a null attempt and no issuance, never Unobservable, WaitExpired or no fact
     //     (twins: without one, no result; a completed expiry records WaitExpired; a local setting never records
-    //     ProviderLost);
+    //     ProviderLost). For a verification line this row is pending Root's decision between ProviderLost and
+    //     Completed Unobservable;
     //   - AttributedCommand(n) answers that line's full reference (execution id, admission id and sequence as its
     //     admission answered them) once it returned, and null for another sequence, for 0 and while it is in progress
     //     (twin: an auxiliary exit with EndedByLoss 0 leaves it null).
