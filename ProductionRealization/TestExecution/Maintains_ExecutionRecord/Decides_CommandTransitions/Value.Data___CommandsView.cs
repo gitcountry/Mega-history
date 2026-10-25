@@ -19,8 +19,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
     public sealed class CutView
     {
-        public CutView(bool terminalElected, long cutSequence) { TerminalElected = terminalElected; CutSequence = cutSequence; }
+        public CutView(bool terminalElected) { TerminalElected = terminalElected; }
         public bool TerminalElected { get; }
-        public long CutSequence { get; }
     }
 }

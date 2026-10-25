@@ -326,7 +326,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             if (!Present(lines, path, value)) return;
             Text(lines, path + ".identity", value.Identity);
             Kind(lines, path + ".outcome", value.Outcome);
-            Add(lines, path + ".commandCut", value.CommandCut);
+            Add(lines, path + ".admittedThroughSequence", value.AdmittedThroughSequence);
             Add(lines, path + ".revision", value.Revision);
             Time(lines, path + ".observed", value.Observed);
             if (Present(lines, path + ".basis", value.Basis))
