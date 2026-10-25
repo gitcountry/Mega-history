@@ -38,6 +38,21 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return grant;
         }
 
+        // [Constraint] fixture damage: inverts one byte in the middle of every history log under the owned root. It
+        //   knows only this box's on-disk file name, never its private field layout.
+        internal int DamageHistoryLogs()
+        {
+            int damaged = 0;
+            foreach (string log in Directory.GetFiles(RootPath, "log", SearchOption.AllDirectories))
+            {
+                byte[] bytes = File.ReadAllBytes(log);
+                bytes[bytes.Length / 2] ^= 0xFF;
+                File.WriteAllBytes(log, bytes);
+                damaged++;
+            }
+            return damaged;
+        }
+
         public void Dispose()
         {
             if (!Directory.Exists(RootPath)) return;

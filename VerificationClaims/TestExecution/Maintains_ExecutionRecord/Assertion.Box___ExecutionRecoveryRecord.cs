@@ -1,5 +1,5 @@
 // ◆ Box cases for ExecutionRecoveryRecord through the public box factory with the real decision units: controlled box
-//   evidence with the scripted write authority, not the M1 join. Owed until the decision units are integrated.
+//   evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Linq;
 using System.Threading;

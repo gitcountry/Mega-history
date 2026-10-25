@@ -35,7 +35,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal static ObjectiveResult Result(ObjectiveResultKind kind, long tick)
         {
-            return new ObjectiveResult(kind, true, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(tick), TimeSpan.FromMilliseconds(250), Time(tick + 2));
+            return Result(kind, tick, null);
+        }
+
+        internal static ObjectiveResult Result(ObjectiveResultKind kind, long tick, string providerCode)
+        {
+            return new ObjectiveResult(kind, true, true, providerCode,ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(tick), TimeSpan.FromMilliseconds(250), Time(tick + 2));
         }
 
         internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, ObservedEffect effect, long tick)

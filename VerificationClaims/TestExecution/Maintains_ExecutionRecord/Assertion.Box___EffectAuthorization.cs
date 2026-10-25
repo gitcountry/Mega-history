@@ -1,5 +1,5 @@
 // ◆ Box cases for EffectAuthorization through the public box factory with the real decision units: controlled box
-//   evidence with the scripted write authority, not the M1 join. Owed until the decision units are integrated.
+//   evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -41,6 +41,54 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.NotEqual(IssueStatus.FreshIssued, again.Status);
             IssueResult other = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
             Assert.NotEqual(IssueStatus.FreshIssued, other.Status);
+        }
+
+        // [Constraint] REQ-021: another attempt on an issued line is permitted only with a repeat reason and a
+        //   recorded justification, and the record then names that attempt; once a result is established every
+        //   further request answers ExistingResult with that result, never a fresh effect.
+        [Fact]
+        public void AuthorizeEffect_PermitsAJustifiedRepeatOnly_AndAnswersExistingResultAfterCompletion()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            OperationBinding operation = ExecutionRecordSpecimen.Operation(meaning);
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, operation, _setup.Cut()), CancellationToken.None).Status);
+            IssueResult unjustified = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.ProvenIdempotent, null, operation, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, unjustified.Status);
+            IssueResult repeat = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.ProvenIdempotent, "navigation is idempotent for this target", operation, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.FreshIssued, repeat.Status);
+            Assert.Equal("attempt-2", repeat.Issuance.AttemptId);
+
+            ResultAnswer result = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-2", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, result.Status);
+            IssueResult after = _setup.Compose().Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.First, null, operation, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.ExistingResult, after.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, after.Existing.Result.Kind);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] an authority that answers Closed admits no tail: the request answers StaleAuthority and nothing
+        //   is committed; the line stays Admitted for a fresh reader.
+        [Fact]
+        public void AuthorizeEffect_AnswersStaleAuthority_WhenTheAuthorityIsClosed()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            _setup.Authority.Closed = true;
+            Assert.Equal(IssueStatus.StaleAuthority, offer.Effects.AuthorizeEffect(new IssueRequest(grant, admitted.Admission.Reference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands[0].Stage);
+            Assert.Equal(0, _setup.Authority.Held);
         }
     }
 }
