@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
     <ProjectReference Include="..\..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
