@@ -776,5 +776,82 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 File.SetAttributes(target, FileAttributes.Normal);
             }
         }
+
+        [Fact]
+        public void AHeldArrangement_ReportsIncompleteCleanupBesideTheInjectedFailure_WhenItsActivityOutlivesTheBound()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            InventoryStore store = NewStore();
+            var injected = new InvalidOperationException("injected assertion failure");
+            Task<InventoryCommit> commit = null;
+            Exception thrown = null;
+            bool stillHeldAfterTheBound = false;
+
+            FileOpenOplock logHold = FileOpenOplock.Open(LogPath(binding));
+            Exception outer = null;
+            try
+            {
+                try
+                {
+                    Exception primary = null;
+                    FileOpenOplock headHold = FileOpenOplock.Open(HeadPath(binding));
+                    try
+                    {
+                        commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), Cut(60), CancellationToken.None), TaskCreationOptions.LongRunning);
+                        Assert.True(headHold.WaitBreak(Watchdog), "the commit's head read never reached the file");
+                        throw injected;
+                    }
+                    catch (Exception e) { primary = e; throw; }
+                    finally { HeldRelease.End(headHold, TimeSpan.FromMilliseconds(300), primary, commit); }
+                }
+                catch (Exception e) { thrown = e; }
+                Assert.True(logHold.WaitBreak(Watchdog), "the released commit never reached the log");
+                stillHeldAfterTheBound = !commit.IsCompleted;
+            }
+            catch (Exception e) { outer = e; throw; }
+            finally { HeldRelease.End(logHold, Watchdog, outer, commit); }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            Assert.Same(injected, reported.InnerExceptions[0]);
+            Assert.Contains(reported.InnerExceptions, e => e.Message.StartsWith("cleanup incomplete", StringComparison.Ordinal));
+            Assert.True(stillHeldAfterTheBound);
+            Assert.Equal(InventoryCommitStatus.Committed, commit.Result.Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AHeldArrangement_ReportsAFaultOfItsStartedActivity_EvenWhenTheCaseItselfDidNotFail()
+        {
+            ExecutionBinding binding = Binding();
+            CommitAll(NewStore(), binding, 1);
+            InventoryStore store = NewStore();
+            var fault = new InvalidOperationException("injected activity fault");
+            Task<InventoryHeadRead> read = null;
+            Exception thrown = null;
+
+            try
+            {
+                Exception primary = null;
+                FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(binding));
+                try
+                {
+                    read = Task.Factory.StartNew<InventoryHeadRead>(() =>
+                    {
+                        store.ReadHead(binding, Cut(60), CancellationToken.None);
+                        throw fault;
+                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    Assert.True(oplock.WaitBreak(Watchdog), "the head read never reached the file");
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { HeldRelease.End(oplock, Watchdog, primary, read); }
+            }
+            catch (Exception e) { thrown = e; }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            var observed = Assert.IsType<AggregateException>(Assert.Single(reported.InnerExceptions));
+            Assert.Same(fault, Assert.Single(observed.InnerExceptions));
+            Assert.True(read.IsFaulted);
+        }
     }
 }
