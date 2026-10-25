@@ -47,10 +47,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             throw new InvalidOperationException("the held store does not simulate write-tail admission");
         }
 
-        internal HistoryHead Head(ExecutionBinding binding) { lock (_sync) { HistoryHead head; return _heads.TryGetValue(binding.ExecutionId, out head) ? head : null; } }
+        // [Constraint] one history per execution as the real store keeps it: its directory is named by the lower ASCII
+        //   spelling of the id, so every spelling of an execution reaches the same head and log.
+        private static string Key(ExecutionBinding binding)
+        {
+            char[] folded = binding.ExecutionId.ToCharArray();
+            for (int i = 0; i < folded.Length; i++) if (folded[i] >= 'A' && folded[i] <= 'Z') folded[i] = (char)(folded[i] + 32);
+            return new string(folded);
+        }
+
+        internal HistoryHead Head(ExecutionBinding binding) { lock (_sync) { HistoryHead head; return _heads.TryGetValue(Key(binding), out head) ? head : null; } }
 
         // [Constraint] replaces the execution's durable state behind the committer's back, as another writer would.
-        internal void Replace(ExecutionBinding binding, HistoryHead head, byte[] log) { lock (_sync) { _heads[binding.ExecutionId] = head; _logs[binding.ExecutionId] = log; } }
+        internal void Replace(ExecutionBinding binding, HistoryHead head, byte[] log) { lock (_sync) { _heads[Key(binding)] = head; _logs[Key(binding)] = log; } }
 
         // [Constraint] the next commit answers this status; apply says whether its revision is published anyway (an
         //   unestablished publication that in fact happened).
@@ -69,7 +78,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 _headReads++;
                 if (ReadAnswer.HasValue) return new HistoryHeadRead(ReadAnswer.Value, null);
                 HistoryHead head;
-                return _heads.TryGetValue(binding.ExecutionId, out head) ? new HistoryHeadRead(HistoryHeadStatus.Found, head) : new HistoryHeadRead(HistoryHeadStatus.Absent, null);
+                return _heads.TryGetValue(Key(binding), out head) ? new HistoryHeadRead(HistoryHeadStatus.Found, head) : new HistoryHeadRead(HistoryHeadStatus.Absent, null);
             }
         }
 
@@ -79,7 +88,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             {
                 _chunkReads++;
                 byte[] log;
-                if (!_logs.TryGetValue(binding.ExecutionId, out log) || log.Length < head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                if (!_logs.TryGetValue(Key(binding), out log) || log.Length < head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
                 byte[] content = new byte[head.EndOffset - fromOffset];
                 Array.Copy(log, fromOffset, content, 0, content.Length);
                 return new HistoryChunks(HistoryChunksStatus.Found, content, head.EndOffset);
@@ -106,7 +115,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 }
                 lock (_sync)
                 {
-                    string key = binding.ExecutionId;
+                    string key = Key(binding);
                     HistoryHead current;
                     _heads.TryGetValue(key, out current);
                     bool atHead = HistoryFormat.SameHead(current, expected);

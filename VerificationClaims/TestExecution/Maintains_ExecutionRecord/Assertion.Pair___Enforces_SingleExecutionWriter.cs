@@ -18,6 +18,53 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: with
+        //   the actual authority and record, an alias spelling is the same holder's tenure, the same real directories
+        //   and the same history from a fresh composition, and writes no second fact.
+        [Fact]
+        public void ExecutionRecord_TreatsAnAliasSpellingAsOneExecution_AcrossTheRealAuthorityAndAFreshComposition()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            ExecutionBinding binding = record.Activation.BindInvocation("inv-alias");
+            var alias = new ExecutionBinding(binding.Root, binding.ExecutionId.ToUpperInvariant(), binding.ActivationId);
+            AcquireResult acquired = _setup.Acquire(writer, binding, "live-holder", GrantPurpose.Live);
+            Assert.Equal(AcquireStatus.Acquired, acquired.Status);
+            WriterGrant live = acquired.Grant;
+            var aliasGrant = new WriterGrant(alias, live.Holder, live.Epoch, live.Fence, live.Purpose);
+
+            AcquireResult again = _setup.Acquire(writer, alias, "live-holder", GrantPurpose.Live);
+            Assert.Equal(AcquireStatus.Existing, again.Status);
+            Assert.Same(live, again.Grant);
+            Assert.Equal(AuthorityStanding.Valid, writer.Read.ReadAuthority(new ReadAuthorityRequest(alias, live, _setup.Cut()), CancellationToken.None).Standing);
+            Assert.Equal(AuthorityStanding.Valid, writer.Read.ReadAuthority(new ReadAuthorityRequest(binding, aliasGrant, _setup.Cut()), CancellationToken.None).Standing);
+
+            Assert.Equal(ActivateStatus.Accepted, record.Activation.Activate(ExecutionRecordSpecimen.Activation(aliasGrant, "inv-alias", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(aliasGrant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            var aliasCommand = new CommandReference(alias.ExecutionId, admitted.Admission.Reference.AdmissionId, admitted.Admission.Reference.Sequence);
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(new IssueRequest(live, aliasCommand, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            ResultRequest resultRequest = new ResultRequest(aliasGrant, aliasCommand, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut());
+            ResultAnswer result = record.History.RecordCommandResult(resultRequest, CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, result.Status);
+            byte[] log = File.ReadAllBytes(_setup.HistoryFile(binding, "log"));
+            byte[] head = File.ReadAllBytes(_setup.HistoryFile(binding, "head"));
+
+            SingleExecutionWriterOffer restartedWriter = _setup.ComposeWriter();
+            ExecutionRecordOffer restarted = _setup.ComposeRecord(restartedWriter);
+            ReadExecutionResult read = restarted.Read.ReadExecution(new ReadExecutionRequest(alias, result.Receipt.Revision, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(binding.ExecutionId, read.Snapshot.Activation.Binding.ExecutionId);
+            Assert.Equal(ResultStatus.Existing, record.History.RecordCommandResult(resultRequest, CancellationToken.None).Status);
+            Assert.Equal(log, File.ReadAllBytes(_setup.HistoryFile(binding, "log")));
+            Assert.Equal(head, File.ReadAllBytes(_setup.HistoryFile(binding, "head")));
+            Assert.Equal(new[] { ".catalog", binding.ExecutionId }, Directory.GetDirectories(_setup.RootPath).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, aliasGrant).Status);
+            Assert.Equal(AdmitStatus.StaleAuthority, record.History.AdmitCommand(new AdmitRequest(aliasGrant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3500), _setup.Cut()), CancellationToken.None).Status);
+        }
+
+
         // [Constraint] REQ-034/010/042: activate, write a line and read it under a real Live grant; after the real
         //   release a fresh writer and record (new instances, same durable root, nothing carried in memory) read the
         //   same revision; the ended Live grant is refused StaleAuthority by both compositions and commits nothing; a

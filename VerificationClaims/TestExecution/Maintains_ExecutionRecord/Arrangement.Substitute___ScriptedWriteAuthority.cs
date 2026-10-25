@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             WriterGrant g = request.Grant;
             WriterGrant c = Current;
             bool equal = g != null && c != null && g.Holder == c.Holder && g.Epoch == c.Epoch && g.Fence == c.Fence && g.Purpose == c.Purpose
-                && g.Binding != null && c.Binding != null && g.Binding.ExecutionId == c.Binding.ExecutionId && g.Binding.ActivationId == c.Binding.ActivationId
+                && g.Binding != null && c.Binding != null && string.Equals(g.Binding.ExecutionId, c.Binding.ExecutionId, System.StringComparison.OrdinalIgnoreCase) && g.Binding.ActivationId == c.Binding.ActivationId
                 && g.Binding.Root != null && c.Binding.Root != null && g.Binding.Root.Identity == c.Binding.Root.Identity;
             if (!equal) return BeginTailStatus.Stale;
             Interlocked.Increment(ref _held);

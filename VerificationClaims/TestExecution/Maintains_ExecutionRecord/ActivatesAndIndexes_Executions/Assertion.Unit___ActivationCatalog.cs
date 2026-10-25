@@ -163,5 +163,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(ActivateStatus.Expired, _subject.Activate(ActivationSpecimen.Request(Grant("inv-1", 3), "inv-1", cut), CancellationToken.None).Status);
             Assert.Empty(_calls);
         }
+
+        // [Constraint] a grant naming the invocation's execution under an alias spelling is that execution's grant; the
+        //   activation id and the invocation stay exact.
+        [Fact]
+        public void Activate_AcceptsAGrantNamingTheExecutionUnderAnAliasSpelling_ButNotAnotherActivationId()
+        {
+            ExecutionBinding bound = _subject.BindInvocation("inv-1");
+            var alias = new ExecutionBinding(Root, bound.ExecutionId.ToUpperInvariant(), bound.ActivationId);
+            var otherActivation = new ExecutionBinding(Root, bound.ExecutionId, bound.ActivationId.ToUpperInvariant());
+
+            Assert.Throws<FreezeReached>(() => _subject.Activate(ActivationSpecimen.Request(ActivationSpecimen.Grant(alias, 4), "inv-1", Cut()), CancellationToken.None));
+            Assert.Equal(new[] { "history.read", "catalog.append", "history.freeze" }, _calls);
+            _calls.Clear();
+            ActivateResult refused = _subject.Activate(ActivationSpecimen.Request(ActivationSpecimen.Grant(otherActivation, 4), "inv-1", Cut()), CancellationToken.None);
+            Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+            Assert.Empty(_calls);
+        }
     }
 }

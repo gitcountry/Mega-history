@@ -167,10 +167,24 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return NoContent;
         }
 
+        // [Constraint] the same command: the ExecutionId ignores ASCII case, the admission id and sequence stay exact.
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return a == null && b == null;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+        }
+
+        // [Constraint] the terminal identity of an execution is derived from its ASCII-lower ExecutionId, so every case
+        //   spelling of one execution elects the same terminal.
+        private static string TerminalName(string executionId)
+        {
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return "terminal-" + new string(folded);
         }
 
         private static bool SameEnd(LiveAuthorityEnd a, LiveAuthorityEnd b)
@@ -195,13 +209,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         private static EndingDecision Elect(EndingView ending, LifecycleFact fact, TerminalOutcome outcome)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(fact, terminal, null), ContinuationKind.Stop, 0, RefusalExplanation.None);
         }
 
         private static EndingDecision ElectFromCommand(EndingView ending, CommandAdmission admission, ObjectiveResult result, int softFailureCount)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(null, terminal, null), ContinuationKind.Stop, softFailureCount, RefusalExplanation.None);
         }
 

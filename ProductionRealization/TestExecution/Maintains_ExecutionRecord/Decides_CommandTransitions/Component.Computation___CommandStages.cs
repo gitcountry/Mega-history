@@ -1,4 +1,5 @@
 // ◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
+using System;
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -109,12 +110,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         // [Constraint] execution, sequence and admission must all name the recorded command.
         private static CommandFact Find(CommandsView commands, CommandReference command)
         {
-            if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId)) return null;
+            if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return null;
             for (int i = 0; i < commands.Facts.Length; i++)
             {
                 CommandReference recorded = commands.Facts[i].Admission.Reference;
                 if (string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
-                    && string.Equals(recorded.ExecutionId, command.ExecutionId)) return commands.Facts[i];
+                    && string.Equals(recorded.ExecutionId, command.ExecutionId, StringComparison.OrdinalIgnoreCase)) return commands.Facts[i];
             }
             return null;
         }
@@ -124,7 +125,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         private static RefusalExplanation Unmatched(CommandsView commands, CommandReference command)
         {
             if (command == null) return RefusalExplanation.Invalid;
-            if (!string.Equals(command.ExecutionId, commands.ExecutionId)) return RefusalExplanation.Foreign;
+            if (!string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return RefusalExplanation.Foreign;
             for (int i = 0; i < commands.Facts.Length; i++)
             {
                 if (string.Equals(commands.Facts[i].Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;

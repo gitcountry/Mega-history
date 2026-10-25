@@ -143,9 +143,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         }
 
         // [Constraint] Committed here means the entry file is observed absent (its open reports file not found);
-        //   Existing equal bytes; Conflict a valid entry of this key with different content; an entry that cannot be
-        //   read, or does not decode as a valid entry of this root and key, is Unavailable: never repaired, rewritten
-        //   or reported as conflicting reuse.
+        //   Existing equal bytes or the same fact under another spelling of the id; Conflict a valid entry of this key
+        //   with different content; an entry that cannot be read, or does not decode as a valid entry of this root and
+        //   key, is Unavailable: never repaired, rewritten or reported as conflicting reuse.
         private static CatalogWriteStatus Compare(string path, StorageRoot root, string key, byte[] content)
         {
             byte[] existing;
@@ -167,10 +167,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             catch (FileNotFoundException) { return CatalogWriteStatus.Committed; }
             catch (IOException) { return CatalogWriteStatus.Unavailable; }
             catch (UnauthorizedAccessException) { return CatalogWriteStatus.Unavailable; }
-            if (CatalogEntryFormat.Decode(existing, root, key) == null) return CatalogWriteStatus.Unavailable;
-            if (existing.Length != content.Length) return CatalogWriteStatus.Conflict;
-            for (int i = 0; i < existing.Length; i++) if (existing[i] != content[i]) return CatalogWriteStatus.Conflict;
-            return CatalogWriteStatus.Existing;
+            CatalogItem stored = CatalogEntryFormat.Decode(existing, root, key);
+            if (stored == null) return CatalogWriteStatus.Unavailable;
+            bool equal = existing.Length == content.Length;
+            for (int i = 0; equal && i < existing.Length; i++) if (existing[i] != content[i]) equal = false;
+            if (equal) return CatalogWriteStatus.Existing;
+            return CatalogEntryFormat.SameFact(stored, CatalogEntryFormat.Decode(content, root, key)) ? CatalogWriteStatus.Existing : CatalogWriteStatus.Conflict;
         }
 
         // [Constraint] true only when the root's attributes are read and name a directory; a read fault is not absence.
@@ -243,9 +245,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return path;
         }
 
-        // [Constraint] the canonical execution id the single-writer authority also accepts, already folded: 1-96 of
-        //   [a-z0-9._-], no leading or trailing '.', and no reserved device name before its first '.'. A non-canonical
-        //   key is refused, never folded, so every owner resolves one name; Bind's 64 lowercase hex characters fit it.
+        // [Constraint] the key is the ASCII-lower ExecutionId (KeyOf), so it must be the canonical name the
+        //   single-writer authority also accepts: 1-96 of [a-z0-9._-], no leading or trailing '.', and no reserved
+        //   device name before its first '.'. Any other key is refused, so every owner resolves one name; Bind's 64
+        //   lowercase hex characters fit it.
         private static bool PlainSegment(string key)
         {
             if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key[0] == '.' || key[key.Length - 1] == '.') return false;
@@ -269,7 +272,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
         {
             if (first == null || second == null || first.Root == null || second.Root == null) return false;
-            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.ActivationId, second.ActivationId);
+            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(first.ActivationId, second.ActivationId);
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

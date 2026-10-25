@@ -368,5 +368,95 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(1, _store.Commits);
         }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: reads
+        //   and retries under an alias spelling find the committed fact and add none, from a fresh committer too; the
+        //   activation id stays exact.
+        [Fact]
+        public void ReadAndFreeze_UnderAnAliasSpelling_FindTheCommittedActivation_AndWriteNoSecondFact()
+        {
+            HistoryCommitter committer = NewCommitter();
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            var alias = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId);
+            var otherActivation = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId.ToUpperInvariant());
+
+            foreach (HistoryCommitter reader in new[] { committer, NewCommitter() })
+            {
+                ReadExecutionResult read = reader.ReadExecution(new ReadExecutionRequest(alias, 0, "", Cut(30)), CancellationToken.None);
+                Assert.Equal(ReadExecutionStatus.Found, read.Status);
+                Assert.Equal("exec-1", read.Snapshot.Activation.Binding.ExecutionId);
+                Assert.Equal(ActivationCommitStatus.Existing, reader.Freeze(new ActivationFreeze(HistorySpecimen.Grant(alias, 7), HistorySpecimen.Activation(alias, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
+            }
+            Assert.Equal(1, _store.Commits);
+            Assert.NotEqual(ReadExecutionStatus.Found, committer.ReadExecution(new ReadExecutionRequest(otherActivation, 0, "", Cut(30)), CancellationToken.None).Status);
+            Assert.NotEqual(ActivationCommitStatus.Existing, committer.Freeze(new ActivationFreeze(HistorySpecimen.Grant(otherActivation, 7), HistorySpecimen.Activation(otherActivation, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        [Fact]
+        public void Freeze_UnderAnAliasSpelling_WaitsBehindTheSameExecutionGate()
+        {
+            HistoryCommitter committer = NewCommitter();
+            var alias = new ExecutionBinding(_binding.Root, "Exec-1", _binding.ActivationId);
+            _store.HoldNext();
+            Task<ActivationCommitAnswer> first = Task.Run(() => committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None));
+            try
+            {
+                Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+                int reads = _store.HeadReads;
+                ActivationFreeze second = new ActivationFreeze(HistorySpecimen.Grant(alias, 7), HistorySpecimen.Activation(alias, "meaning-a", 7), Cut(5));
+                Task<ActivationCommitAnswer> waiting = Task.Run(() => committer.Freeze(second, CancellationToken.None));
+
+                Assert.False(waiting.Wait(100), "the alias spelling must wait behind the same execution's gate");
+                _clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.True(waiting.Wait(Watchdog), "the waiting freeze did not answer at its cut");
+                Assert.Equal(ActivationCommitStatus.Expired, waiting.Result.Status);
+                Assert.Equal(reads, _store.HeadReads);
+            }
+            finally
+            {
+                _store.Release();
+            }
+            Assert.True(first.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Committed, first.Result.Status);
+        }
+
+        // [Constraint] the writer's unsettled commit is one slot per execution: an Uncertain freeze retried under an
+        //   alias spelling settles that commit (Committed, one store commit), not a second one.
+        [Fact]
+        public void Freeze_UnderAnAliasSpelling_SettlesTheUnsettledCommitOfTheSameExecution()
+        {
+            HistoryCommitter committer = NewCommitter();
+            var alias = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId);
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(alias, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        // [Constraint] the writer's own head memory is one entry per execution: after a commit, an alias spelling of
+        //   the same execution answers from that memory and reads no chunk.
+        [Fact]
+        public void Freeze_UnderAnAliasSpelling_UsesTheWritersHeadMemory_AndTraversesNoChunk()
+        {
+            HistoryCommitter committer = NewCommitter();
+            var alias = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            int traversals = _store.ChunkReads;
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(alias, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(traversals, _store.ChunkReads);
+        }
+
+        // [Constraint] a grant whose activation id differs from the binding's only in case is another activation's
+        //   grant: StaleAuthority, nothing committed.
+        [Fact]
+        public void Freeze_AnswersStaleAuthority_ForAGrantWhoseActivationIdDiffersOnlyInCase()
+        {
+            HistoryCommitter committer = NewCommitter();
+            var otherActivation = new ExecutionBinding(_binding.Root, _binding.ExecutionId, _binding.ActivationId.ToUpperInvariant());
+            var freeze = new ActivationFreeze(HistorySpecimen.Grant(otherActivation, 7), HistorySpecimen.Activation(_binding, "meaning-a", 7), Cut(30));
+            Assert.Equal(ActivationCommitStatus.StaleAuthority, committer.Freeze(freeze, CancellationToken.None).Status);
+            Assert.Equal(0, _store.Commits);
+        }
     }
 }

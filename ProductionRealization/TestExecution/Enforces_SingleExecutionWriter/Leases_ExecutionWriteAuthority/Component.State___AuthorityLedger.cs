@@ -1,4 +1,5 @@
 // ◆ One tenure per execution: grant, epoch, fence, admission-closed and acting count, under one lock.
+using System;
 using System.Collections.Generic;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
@@ -214,9 +215,11 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return SameBinding(held.Binding, presented.Binding) && held.Holder == presented.Holder && held.Epoch == presented.Epoch && held.Fence == presented.Fence && held.Purpose == presented.Purpose;
         }
 
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so only
+        //   the ExecutionId ignores case; Root and ActivationId stay exact.
         private static bool SameBinding(ExecutionBinding held, ExecutionBinding presented)
         {
-            return held.Root.Identity == presented.Root.Identity && held.ExecutionId == presented.ExecutionId && held.ActivationId == presented.ActivationId;
+            return held.Root.Identity == presented.Root.Identity && string.Equals(held.ExecutionId, presented.ExecutionId, StringComparison.OrdinalIgnoreCase) && held.ActivationId == presented.ActivationId;
         }
     }
 }
