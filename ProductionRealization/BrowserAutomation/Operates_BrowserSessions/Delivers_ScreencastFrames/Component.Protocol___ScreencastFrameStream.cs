@@ -1,6 +1,8 @@
 // ◆ Binds the sink, admits frames to the received queue and retires delivery after joining in-flight callbacks.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
@@ -19,15 +21,115 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   ReadAdmitted retains that immutable mark after retirement and on every retry: only never-bound/foreign binding
     //   answers0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
     //   Sequence even when its own store refuses.
+    // [Constraint] StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
+    //   cadence), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
+    //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Nothing is bound
+    //   unless Started, except when retirement stops delivery between Bind and its start (SessionClosed).
+    // [Constraint] RetireFrames does not compare its binding with the bound one: retirement before any StartFrames
+    //   must answer Retired. Owed(Callbacks) carries Delivered 0: the delivered count is read only from the
+    //   delivery's Stop, which is requested only after the queue is sealed.
     internal sealed class ScreencastFrameStream : IFrameStreamControl, IFrameIngress, IFrameSubscription
     {
-        internal ScreencastFrameStream(FrameIngressQueue queue, IFrameDelivery delivery, TimeProvider time) { throw new NotImplementedException(); }
-        public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public FrameRetireAnswer RetireFrames(RetireFramesRequest request) { throw new NotImplementedException(); }
-        public long ReadAdmitted(ExecutionBinding binding) { throw new NotImplementedException(); }
-        public bool BeginSubscription() { throw new NotImplementedException(); }
-        public void EndSubscription() { throw new NotImplementedException(); }
-        public IngressAnswer Enqueue(FrameEvent frame) { throw new NotImplementedException(); }
-        public FrameSubscriptionReading Read(string executionId) { throw new NotImplementedException(); }
+        private readonly FrameIngressQueue _queue;
+        private readonly IFrameDelivery _delivery;
+        private readonly TimeProvider _time;
+
+        internal ScreencastFrameStream(FrameIngressQueue queue, IFrameDelivery delivery, TimeProvider time)
+        {
+            if (queue == null) throw new ArgumentNullException(nameof(queue));
+            if (delivery == null) throw new ArgumentNullException(nameof(delivery));
+            if (time == null) throw new ArgumentNullException(nameof(time));
+            _queue = queue;
+            _delivery = delivery;
+            _time = time;
+        }
+
+        public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
+        {
+            if (request == null || sink == null || !Valid(request.Binding) || !Valid(request.Bounds)) return Refused(BrowserRefusal.Invalid);
+            MonotonicCut cut = request.Cut;
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return new FrameControlAnswer(FrameControlStatus.Expired, BrowserRefusal.None);
+            if (end == CutEnd.Withdrawn) return new FrameControlAnswer(FrameControlStatus.Cancelled, BrowserRefusal.None);
+            BindAnswer bound = _queue.Bind(request.Binding, request.Bounds);
+            if (bound == BindAnswer.Closed) return Refused(BrowserRefusal.SessionClosed);
+            if (bound == BindAnswer.AlreadyBound) return Refused(BrowserRefusal.ActiveSessionExists);
+            if (bound == BindAnswer.OtherExecution) return Refused(BrowserRefusal.Foreign);
+            FrameDeliveryStart started = _delivery.Start(sink, request.Bounds);
+            if (started == FrameDeliveryStart.Stopped) return Refused(BrowserRefusal.SessionClosed);
+            if (started == FrameDeliveryStart.AlreadyStarted) return Refused(BrowserRefusal.ActiveSessionExists);
+            return new FrameControlAnswer(FrameControlStatus.Started, BrowserRefusal.None);
+        }
+
+        public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (request.CaptureCutoff == null) throw new ArgumentException("RetireFrames needs its capture cutoff", nameof(request));
+            _queue.BeginClosing(request.CaptureCutoff);
+            _queue.Close();
+            if (!_queue.IsClosed) return new FrameRetireAnswer(FrameRetireStatus.Owed, 0, _queue.Discarded, FrameOwedStage.Callbacks, default(ImmutableArray<FrameLoss>));
+            FrameDeliveryStop stop = _delivery.Stop();
+            if (!stop.Joined) return new FrameRetireAnswer(FrameRetireStatus.Owed, stop.Delivered, _queue.Discarded, FrameOwedStage.Delivery, default(ImmutableArray<FrameLoss>));
+            return new FrameRetireAnswer(FrameRetireStatus.Retired, stop.Delivered, _queue.Discarded, FrameOwedStage.None, _queue.Losses());
+        }
+
+        public long ReadAdmitted(ExecutionBinding binding)
+        {
+            return _queue.AdmittedFor(binding);
+        }
+
+        public bool BeginSubscription()
+        {
+            return _queue.BeginSubscription();
+        }
+
+        public void EndSubscription()
+        {
+            _queue.EndSubscription();
+            Settle();
+        }
+
+        public IngressAnswer Enqueue(FrameEvent frame)
+        {
+            if (frame == null) throw new ArgumentNullException(nameof(frame));
+            _queue.EnterCallback();
+            try
+            {
+                IngressAnswer answer = _queue.TryEnqueue(frame);
+                if (answer == IngressAnswer.Accepted && frame.Kind != FrameEventKind.Degradation) _delivery.Notify();
+                return answer;
+            }
+            finally
+            {
+                _queue.ExitCallback();
+                Settle();
+            }
+        }
+
+        public FrameSubscriptionReading Read(string executionId)
+        {
+            return _queue.Reading(executionId);
+        }
+
+        // [Constraint] the call that seals the queue at provider quiescence requests the delivery stop itself.
+        private void Settle()
+        {
+            if (_queue.Close()) _delivery.Stop();
+        }
+
+        private static FrameControlAnswer Refused(BrowserRefusal refusal)
+        {
+            return new FrameControlAnswer(FrameControlStatus.Refused, refusal);
+        }
+
+        private static bool Valid(ExecutionBinding binding)
+        {
+            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.Root.Identity) && !string.IsNullOrEmpty(binding.ExecutionId);
+        }
+
+        private static bool Valid(FrameBounds bounds)
+        {
+            return bounds != null && bounds.MaxBytes > 0 && bounds.MaxWidth > 0 && bounds.MaxHeight > 0 && bounds.Cadence > TimeSpan.Zero;
+        }
     }
 }
