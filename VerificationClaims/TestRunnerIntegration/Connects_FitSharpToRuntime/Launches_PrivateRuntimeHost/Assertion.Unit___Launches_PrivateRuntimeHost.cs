@@ -179,10 +179,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         public void FailedKnownCreation_RetiresOnlyItsEndpointScopeWithFreshPacedCuts()
         {
             using (var test = new LaunchCase())
+            using (var cancellation = new CancellationTokenSource())
             {
-                test.Host.Status = LaunchStatus.Cancelled;
+                test.Host.AfterLaunch = cancellation.Cancel;
                 test.Host.ScopeSettled = false;
-                Assert.Equal(RuntimeLaunchStatus.Cancelled, test.Start().Status);
+                Assert.Equal(RuntimeLaunchStatus.Cancelled,
+                    test.Subject.Start("label", test.Bootstrap, test.Cut(), cancellation.Token).Status);
                 LaunchCase.Until(() => test.Clock.Arms > 0, "first owed cleanup pace");
                 var first = test.Host.RetireCuts[0];
                 test.Clock.Advance(TimeSpan.FromMilliseconds(500));

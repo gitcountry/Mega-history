@@ -63,13 +63,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         {
             Request = request;
             Interlocked.Increment(ref _launchCalls);
-            LaunchEntered.Set();
-            if (!AllowLaunch.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("launch hold was not released");
             ReturnedHost = UnknownIdentity || Status == LaunchStatus.Unknown || Status == LaunchStatus.Failed || Status == LaunchStatus.Refused
                 ? null : new ProcessRef(3141, new DateTimeOffset(2026, 1, 2, 8, 0, 0, TimeSpan.Zero), request.Scope);
+            var answer = new LaunchResult(Status, ReturnedHost, Status == LaunchStatus.Failed ? 5 : 0, Refusal);
+            LaunchEntered.Set();
+            if (!AllowLaunch.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("launch hold was not released");
             if (AfterLaunch != null) AfterLaunch();
             if (ThrowLaunch) throw new InvalidOperationException("controlled launch fault after possible creation");
-            return new LaunchResult(Status, ReturnedHost, Status == LaunchStatus.Failed ? 5 : 0, Refusal);
+            return answer;
         }
 
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
