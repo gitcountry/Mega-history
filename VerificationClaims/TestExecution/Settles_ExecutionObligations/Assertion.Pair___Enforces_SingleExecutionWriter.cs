@@ -47,7 +47,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             SingleExecutionWriterOffer first = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(root, _clock));
             var history = new LapsingHistory(_clock);
             var record = new ExecutionRecordOffer(null, null, null, null, null, history);
-            var options = new ExecutionObligationsOptions(new WorkerLaunchTerms(System.Collections.Immutable.ImmutableArray<string>.Empty, TimeSpan.FromSeconds(5)), Path.Combine(_root, "dispatch"), _clock);
+            var options = new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), Path.Combine(_root, "dispatch"), _clock);
             ExecutionObligationsOffer obligations = ExecutionObligationsBox.Create(options, record, first, new EvidenceInventoryOffer(null, null, null, null), null, new SealedReviewBundlesOffer(null, null), null, null, null, null);
 
             ReconcileAnswer answer = obligations.Recovery.ReconcileExecution(new ReconcileRequest(binding, new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);

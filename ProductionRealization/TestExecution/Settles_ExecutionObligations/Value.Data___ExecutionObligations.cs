@@ -10,13 +10,20 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] the shared worker's launch arguments (the kicked binding is appended) and the bound of one launch
-    //   attempt, stamped once when the attempt is admitted. The image is the process owner's configured independent
-    //   image, never chosen here.
+    // [Constraint] the shared worker's startup vector and the bound of one launch attempt, stamped once when the
+    //   attempt is admitted. The image is the process owner's configured independent image, never chosen here.
+    // [Constraint] Vector: the shared-worker process receives exactly four arguments after its executable name, in
+    //   order: SharedWorkerMode, then the kicked binding's Root.Identity, ExecutionId and ActivationId, each unchanged
+    //   as its own argument (native quoting is the process owner's); nothing follows them. The kick produces exactly
+    //   this vector and the shared-worker Entry accepts only it: a missing, extra or empty field, an unknown mode,
+    //   untransportable data (NUL) or a root that differs from the Entry's configured root is refused visibly
+    //   (diagnostic, exit code 2) before any dispatch, census or reconciliation; there is no census-only fallback, and
+    //   the accepted work stays pending for a later activation or explicit recovery.
     public sealed class WorkerLaunchTerms
     {
-        public WorkerLaunchTerms(ImmutableArray<string> arguments, TimeSpan launchBudget) { Arguments = arguments; LaunchBudget = launchBudget; }
-        public ImmutableArray<string> Arguments { get; }
+        public const string SharedWorkerMode = "--mega-shared-worker";
+
+        public WorkerLaunchTerms(TimeSpan launchBudget) { LaunchBudget = launchBudget; }
         public TimeSpan LaunchBudget { get; }
     }
 
@@ -126,13 +133,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class RunDispatchRequest
     {
-        // [Constraint] Kicked is the execution named by the kick that launched this worker (from its launch arguments),
-        //   reconciled once before the census; null for a census-only run.
-        public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; Kicked = kicked; }
+        // [Constraint] Kicked is the execution named by the kick that launched this worker (decoded from the
+        //   WorkerLaunchTerms vector), reconciled once before the census; null only for a directly composed census-only
+        //   run, never a fallback for a malformed vector.
+        public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, TimeSpan reconciliationBudget, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; ReconciliationBudget = reconciliationBudget; Kicked = kicked; }
         public StorageRoot Root { get; }
         public ExecutionBinding Kicked { get; }
         public TimeSpan IdleBound { get; }
         public TimeSpan WaiterBound { get; }
+        // [Constraint] the required positive finite budget of one reconciliation attempt, from the shared-worker
+        //   Entry's typed deployment configuration (no default). One cut is stamped from it at each attempt's start and
+        //   passed unchanged through that whole attempt; a later attempt gets its own. An attempt that ends Expired,
+        //   Cancelled or Unfinished fails, completes, gaps or drops nothing: its work stays owed.
+        public TimeSpan ReconciliationBudget { get; }
     }
 
     public enum DispatchExit { Idle, WaiterAlreadyPresent, WaiterBoundElapsed, Cancelled, Unavailable }
