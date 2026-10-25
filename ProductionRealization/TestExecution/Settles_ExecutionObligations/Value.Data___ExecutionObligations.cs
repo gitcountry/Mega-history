@@ -24,9 +24,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         public LiveHandoffRequest(WriterGrant grant, bool temporaryFramesRemoved, MonotonicCut cut) { Grant = grant; TemporaryFramesRemoved = temporaryFramesRemoved; Cut = cut; }
         public WriterGrant Grant { get; }
-        // [Constraint] true only when RetireCapture answered Retired with no deferred temporary file and no temporary
-        //   operation still acting (its Finish removed the directory); passed to BindHandoff, which otherwise records a
-        //   TemporaryFrames duty.
+        // [Constraint] true only when RetireCapture's RetireCaptureAnswer has Status Retired, TemporaryFilesDeferred 0
+        //   and TemporaryOperationsActing 0 (its temporary buffer finished with nothing deferred or still acting);
+        //   passed to BindHandoff, which otherwise records a TemporaryFrames duty.
         public bool TemporaryFramesRemoved { get; }
         public MonotonicCut Cut { get; }
     }
