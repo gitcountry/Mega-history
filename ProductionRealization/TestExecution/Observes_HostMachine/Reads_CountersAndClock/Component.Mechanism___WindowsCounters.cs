@@ -50,7 +50,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 diskReadable = GetDiskFreeSpaceEx(storageRoot, out toCaller, out total, out totalFree);
                 if (diskReadable) freeDisk = (long)toCaller;
             }
-            return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
+            return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, Finding(cut, cancellation));
         }
 
         public ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation)
@@ -74,6 +74,16 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             DateTimeOffset after = _time.GetUtcNow();
             bool performanceCounter = counterRead && QueryPerformanceFrequency(out counterFrequency) && counterFrequency == _time.TimestampFrequency && counterBefore <= timestamp && timestamp <= counterAfter;
             return new RawClock(before, timestamp, after, performanceCounter ? domain : "");
+        }
+
+        // [Constraint] a reading's finding clock: the native clock reads only while the original cut and token are
+        //   open; otherwise just the TimeProvider's UTC and timestamp, with an empty domain.
+        private RawClock Finding(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (Open(cut, cancellation)) return ReadClock();
+            DateTimeOffset before = _time.GetUtcNow();
+            long timestamp = _time.GetTimestamp();
+            return new RawClock(before, timestamp, _time.GetUtcNow(), "");
         }
 
         // [Constraint] the exact process: opened, its creation time equal to the reference's start time, then a zero
@@ -116,14 +126,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                     }
                 }
             }
-            RawClock finding = ReadClock();
+            RawClock finding = Finding(cut, cancellation);
             long frequency = _time.TimestampFrequency;
             Measured<int> exitCode;
             ObservationTime source;
             if (state == ProcessState.Exited)
             {
                 exitCode = codeRead ? new Measured<int>(Disposition.Observed, unchecked((int)code)) : new Measured<int>(Disposition.Unavailable, 0);
-                source = exit > 0 ? ClockCoordinates.Exit(finding, frequency, process.StartTime, new DateTimeOffset(exit + FileTimeEpochTicks, TimeSpan.Zero), ExitResolution()) : ClockCoordinates.Unestablished(finding, frequency);
+                source = exit > 0 ? ClockCoordinates.Exit(finding, frequency, process.StartTime, new DateTimeOffset(exit + FileTimeEpochTicks, TimeSpan.Zero), Open(cut, cancellation) ? ExitResolution() : TimeSpan.Zero) : ClockCoordinates.Unestablished(finding, frequency);
             }
             else
             {

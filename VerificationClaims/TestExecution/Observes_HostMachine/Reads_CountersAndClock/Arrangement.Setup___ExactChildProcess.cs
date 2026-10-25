@@ -12,14 +12,17 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] child protocol over files in a control directory this case owns: the child writes "<pid> <creation
-    //   filetime utc>" beside the ready file and renames it into place, then waits (at most 60 s) for the stop file and
-    //   exits with ExitCode. The case's own handle keeps the exited process object, so its exit stays observable; the
-    //   owned Job retires the child if the case fails. Every wait is bounded by a real-time watchdog.
+    // [Constraint] child protocol over files in a control directory this case owns. With a workload the child first
+    //   commits 256 MiB it never touches (private bytes, not working set) and writes then reads an 8 MiB file
+    //   (transfer bytes in few operations). Then it writes "<pid> <creation filetime utc>" beside the ready file and
+    //   renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The case's own handle
+    //   keeps the exited process object, so its exit stays observable; the owned Job retires the child if the case
+    //   fails. Every wait is bounded by a real-time watchdog.
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
-            "param($control, $code)\r\n" +
+            "param($control, $code, $work)\r\n" +
+            "if ($work -eq 1) { $global:held = [Runtime.InteropServices.Marshal]::AllocHGlobal(256MB); $f = Join-Path $control 'io.bin'; [IO.File]::WriteAllBytes($f, (New-Object byte[] (8MB))); $null = [IO.File]::ReadAllBytes($f) }\r\n" +
             "$p = [Diagnostics.Process]::GetCurrentProcess()\r\n" +
             "[IO.File]::WriteAllText((Join-Path $control 'ready.tmp'), \"$($p.Id) $($p.StartTime.ToUniversalTime().ToFileTimeUtc())\")\r\n" +
             "Move-Item (Join-Path $control 'ready.tmp') (Join-Path $control 'ready')\r\n" +
@@ -34,13 +37,13 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private Exception _failure;
         private Process _held;
 
-        internal ExactChildProcess(int exitCode)
+        internal ExactChildProcess(int exitCode, bool workload = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_control);
             string script = Path.Combine(_control, "child.ps1");
             File.WriteAllText(script, Script);
-            string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode;
+            string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode + (workload ? " 1" : " 0");
             string stdout = Path.Combine(_control, "stdout.txt"), stderr = Path.Combine(_control, "stderr.txt");
             _launcher = new Thread(() =>
             {
@@ -55,6 +58,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         // [Constraint] the child's exact identity as it reported it (PID and creation time), confirmed against the
         //   process this case opened; null when it never got ready.
         internal ProcessRef Reference { get; }
+
+        // [Constraint] .NET's private-bytes reading of the held child, an independent oracle for the subject's value.
+        internal long PrivateBytesOracle { get { _held.Refresh(); return _held.PrivateMemorySize64; } }
 
         internal void Stop() { File.WriteAllText(Path.Combine(_control, "stop"), "stop"); }
 

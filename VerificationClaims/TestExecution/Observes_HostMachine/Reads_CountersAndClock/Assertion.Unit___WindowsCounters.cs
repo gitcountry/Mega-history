@@ -177,6 +177,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.InRange((named - reported.Value).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(1));
         }
 
+
         // [Constraint] a clock whose timestamps are not the system performance counter gets an empty (unresolved)
         //   domain with its UTC and tick still given; the twin above, the system clock, is named.
         [Fact]
@@ -189,21 +190,143 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(controlled.GetUtcNow(), clock.UtcBefore);
         }
 
-        // [Constraint] every native step of a live process's reading is preceded by an original-cut check: a lapse at
-        //   reading k+1 stops before that step (k = 0 open, 1 wait, 2 times, 3 memory, 4 I/O; 5 none). Literal rows:
-        //   state, which values were read, and the exact number of clock readings (the finding reads once more).
+        // [Constraint] an exited process named with another start time (as after PID reuse while the old object is
+        //   still held) is Unknown with nothing read, and the exact reference to the same object is Exited.
+        [Fact]
+        public void ReadProcesses_AnswersUnknown_ForAnExitedProcessNamedWithAnotherStartTime()
+        {
+            var counters = new WindowsCounters(TimeProvider.System);
+            using (var child = new ExactChildProcess(5))
+            {
+                Assert.NotNull(child.Reference);
+                child.Stop();
+                Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
+                var other = new ProcessRef(child.Reference.Pid, child.Reference.StartTime.AddTicks(1), child.Reference.Scope);
+                ProcessCounter mismatched = ReadOne(counters, TimeProvider.System, other);
+                Assert.Equal(ProcessState.Unknown, mismatched.Standing.State);
+                Assert.Equal(Disposition.Unavailable, mismatched.Standing.ExitCode.Disposition);
+                Assert.False(mismatched.ProcessorReadable || mismatched.MemoryReadable || mismatched.IoReadable);
+                Assert.Equal(ProcessState.Exited, ReadOne(counters, TimeProvider.System, child.Reference).Standing.State);
+            }
+        }
+
+        // [Constraint] the exit time's UTC interval is as wide as the system time's update interval, the resolution at
+        //   which Windows records it (at least one millisecond, at most a few dozen), never a single tick.
+        [Fact]
+        public void ReadProcesses_GivesTheExitTimeAtTheSystemTimeResolution()
+        {
+            using (var child = new ExactChildProcess(0))
+            {
+                Assert.NotNull(child.Reference);
+                child.Stop();
+                Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
+                ObservationTime source = ReadOne(new WindowsCounters(TimeProvider.System), TimeProvider.System, child.Reference).Standing.SourceTime;
+                Assert.Equal(Disposition.Observed, source.UtcDisposition);
+                Assert.InRange(source.UtcAfter - source.UtcBefore, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(50));
+            }
+        }
+
+        // [Constraint] the values are the named quantities, against independent oracles: a child holding 256 MiB it
+        //   committed but never touched reports at least that in private bytes, as .NET reads them (not its working
+        //   set); its 8 MiB written and read back appear as transfer bytes (not operation counts).
+        [Fact]
+        public void ReadProcesses_ReadsPrivateBytesAndTransferBytes_OfAChildWithAKnownWorkload()
+        {
+            const long Committed = 256L * 1024 * 1024, Transferred = 8L * 1024 * 1024;
+            using (var child = new ExactChildProcess(0, true))
+            {
+                Assert.NotNull(child.Reference);
+                ProcessCounter row = ReadOne(new WindowsCounters(TimeProvider.System), TimeProvider.System, child.Reference);
+                long oracle = child.PrivateBytesOracle;
+                Assert.True(row.MemoryReadable && row.IoReadable);
+                Assert.True(row.PrivateBytes >= Committed, "private bytes " + row.PrivateBytes);
+                Assert.InRange(row.PrivateBytes, oracle - 32L * 1024 * 1024, oracle + 32L * 1024 * 1024);
+                Assert.True(row.IoWriteBytes >= Transferred, "written " + row.IoWriteBytes);
+                Assert.True(row.IoReadBytes >= Transferred, "read " + row.IoReadBytes);
+            }
+        }
+
+        // [Constraint] the test process's processor time is kernel plus user: it lies between .NET's total processor
+        //   time read just before and just after it.
+        [Fact]
+        public void ReadProcesses_ReadsKernelPlusUserProcessorTime()
+        {
+            using (Process self = Process.GetCurrentProcess())
+            {
+                TimeSpan before = self.TotalProcessorTime;
+                ProcessCounter row = ReadOne(new WindowsCounters(TimeProvider.System), TimeProvider.System, Own());
+                self.Refresh();
+                TimeSpan after = self.TotalProcessorTime;
+                Assert.True(row.ProcessorReadable);
+                Assert.InRange(row.ProcessorTime, before, after);
+            }
+        }
+
+        // [Constraint] machine values against independent oracles: processor capacity grows by about the wall time
+        //   times the logical processor count (kernel time includes idle, so idle is not added again); available memory
+        //   is nearer the OS "Available Bytes" counter than in-use memory is; free disk is the bytes free to the caller
+        //   on the root's volume as DriveInfo reads them.
+        [Fact]
+        public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
+        {
+            var counters = new WindowsCounters(TimeProvider.System);
+            string root = Path.GetTempPath();
+            Stopwatch wall = Stopwatch.StartNew();
+            CounterSnapshot first = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
+            Thread.Sleep(1000);
+            CounterSnapshot second = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
+            double expected = wall.Elapsed.Ticks * (double)Environment.ProcessorCount;
+            double ratio = (second.CapacityTime - first.CapacityTime).Ticks / expected;
+            Assert.InRange(ratio, 0.8, 1.25);
+
+            float availableCounter;
+            using (var available = new PerformanceCounter("Memory", "Available Bytes", true)) availableCounter = available.NextValue();
+            Assert.True(Math.Abs(second.MemoryAvailable - availableCounter) < Math.Abs(second.MemoryInUse - availableCounter), "available " + second.MemoryAvailable + " in use " + second.MemoryInUse + " counter " + availableCounter);
+
+            long drive = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
+            Assert.InRange(second.FreeDisk, drive - 256L * 1024 * 1024, drive + 256L * 1024 * 1024);
+        }
+
+        // [Constraint] every opened process handle is closed, also when the cut ends right after the open: hundreds of
+        //   reads leave the test process's handle count where it was.
+        [Fact]
+        public void ReadProcesses_ClosesEveryHandleItOpens_AlsoWhenTheCutEndsAfterTheOpen()
+        {
+            ProcessRef own = Own();
+            var counters = new WindowsCounters(TimeProvider.System);
+            ReadOne(counters, TimeProvider.System, own);
+            using (Process self = Process.GetCurrentProcess())
+            {
+                int before = self.HandleCount;
+                for (int i = 0; i < 300; i++) ReadOne(counters, TimeProvider.System, own);
+                for (int i = 0; i < 300; i++)
+                {
+                    var clock = new LapsingClock(1);
+                    Assert.Equal(ProcessState.Unknown, new WindowsCounters(clock).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(clock.Entry, Bound), CancellationToken.None)[0].Standing.State);
+                }
+                self.Refresh();
+                Assert.InRange(self.HandleCount - before, -50, 50);
+            }
+        }
+
+        // [Constraint] every native step of a live process's reading, the finding clock included, is preceded by an
+        //   original-cut check: a lapse at reading k+1 stops before that step (k = 0 open, 1 wait, 2 times, 3 memory,
+        //   4 I/O, 5 the finding's native clock reads, 6 the finding's timestamp; 7 none). Literal rows: state, what
+        //   was read, and the exact number of clock readings, which pins where each check sits.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForALiveProcess()
         {
             ProcessRef own = Own();
             var rows = new[]
             {
-                new { State = ProcessState.Unknown, Processor = false, Memory = false, Io = false, Readings = 2L },
                 new { State = ProcessState.Unknown, Processor = false, Memory = false, Io = false, Readings = 3L },
                 new { State = ProcessState.Unknown, Processor = false, Memory = false, Io = false, Readings = 4L },
-                new { State = ProcessState.Alive, Processor = true, Memory = false, Io = false, Readings = 6L },
-                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = false, Readings = 6L },
-                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = true, Readings = 6L },
+                new { State = ProcessState.Unknown, Processor = false, Memory = false, Io = false, Readings = 5L },
+                new { State = ProcessState.Alive, Processor = true, Memory = false, Io = false, Readings = 7L },
+                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = false, Readings = 7L },
+                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = true, Readings = 7L },
+                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = true, Readings = 7L },
+                new { State = ProcessState.Alive, Processor = true, Memory = true, Io = true, Readings = 7L },
             };
             for (int k = 0; k < rows.Length; k++)
             {
@@ -216,9 +339,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the same for an exited child (k = 0 open, 1 wait, 2 times, 3 exit code, 4 memory, 5 I/O, 6
-        //   none): once the exit is established it stays Exited even when the cut lapses before its code is read
-        //   (k = 3: code Unavailable), and the code is Observed only when read.
+        // [Constraint] the same for an exited child (k = 0 open, 1 wait, 2 times, 3 exit code, 4 memory, 5 I/O, 6 the
+        //   finding's native clock reads, 7 the finding's timestamp, 8 the exit-time resolution; 9 none): once the exit
+        //   is established it stays Exited even when the cut lapses before its code is read (k = 3: code Unavailable),
+        //   and its UTC is related only when the resolution was read.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForAnExitedProcess()
         {
@@ -229,13 +353,16 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
                 var rows = new[]
                 {
-                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Readings = 2L },
-                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Readings = 3L },
-                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Readings = 4L },
-                    new { State = ProcessState.Exited, Code = Disposition.Unavailable, Memory = false, Io = false, Readings = 7L },
-                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = false, Io = false, Readings = 7L },
-                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = false, Readings = 7L },
-                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = true, Readings = 7L },
+                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Utc = Disposition.Unavailable, Readings = 3L },
+                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Utc = Disposition.Unavailable, Readings = 4L },
+                    new { State = ProcessState.Unknown, Code = Disposition.Unavailable, Memory = false, Io = false, Utc = Disposition.Unavailable, Readings = 5L },
+                    new { State = ProcessState.Exited, Code = Disposition.Unavailable, Memory = false, Io = false, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = false, Io = false, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = false, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = true, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = true, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = true, Utc = Disposition.Unavailable, Readings = 9L },
+                    new { State = ProcessState.Exited, Code = Disposition.Observed, Memory = true, Io = true, Utc = Disposition.Observed, Readings = 9L },
                 };
                 for (int k = 0; k < rows.Length; k++)
                 {
@@ -246,13 +373,42 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                     Assert.True(rows[k].Code == row.Standing.ExitCode.Disposition, at + " code " + row.Standing.ExitCode.Disposition);
                     if (rows[k].Code == Disposition.Observed) Assert.Equal(5, row.Standing.ExitCode.Value);
                     Assert.True(rows[k].Memory == row.MemoryReadable && rows[k].Io == row.IoReadable, at + " readable " + row.MemoryReadable + "/" + row.IoReadable);
+                        Assert.True(rows[k].Utc == row.Standing.SourceTime.UtcDisposition, at + " exit utc " + row.Standing.SourceTime.UtcDisposition);
                     Assert.True(rows[k].Readings == clock.Readings, at + " read the clock " + clock.Readings + " times");
                 }
             }
         }
 
+        // [Constraint] the finding's native clock reads are admitted like every other native step: withdrawn at the
+        //   finding's check, the reading names no domain (no native clock read was submitted), while withdrawn one
+        //   reading later, after those reads, it names this boot. The clock readings count the cut's own stamp first,
+        //   so the live process's finding check is reading 7 and the machine's reading 5.
+        [Fact]
+        public void Finding_SubmitsNoNativeClockRead_OnceTheCallIsWithdrawn()
+        {
+            ProcessRef own = Own();
+            var processRows = new[] { new { WithdrawAt = 7L, Named = false }, new { WithdrawAt = 8L, Named = true } };
+            foreach (var row in processRows)
+            {
+                using (var clock = new WithdrawingClock(row.WithdrawAt))
+                {
+                    ProcessCounter read = new WindowsCounters(clock).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(clock.GetTimestamp(), Bound), clock.Token)[0];
+                    Assert.True(row.Named == (read.Standing.Observed.ClockDomain.Length > 0), "withdrawn at " + row.WithdrawAt + ": domain '" + read.Standing.Observed.ClockDomain + "'");
+                }
+            }
+            var machineRows = new[] { new { WithdrawAt = 5L, Named = false }, new { WithdrawAt = 6L, Named = true } };
+            foreach (var row in machineRows)
+            {
+                using (var clock = new WithdrawingClock(row.WithdrawAt))
+                {
+                    CounterSnapshot snapshot = new WindowsCounters(clock).ReadMachine(Path.GetTempPath(), new MonotonicCut(clock.GetTimestamp(), Bound), clock.Token);
+                    Assert.True(row.Named == (snapshot.Clock.BootDomain.Length > 0), "withdrawn at " + row.WithdrawAt + ": domain '" + snapshot.Clock.BootDomain + "'");
+                }
+            }
+        }
+
         // [Constraint] the machine reading checks the original cut before each native step (k = 0 processor times,
-        //   1 memory, 2 free disk; 3 none) and then reads its finding clock once.
+        //   1 memory, 2 free disk, 3 the finding's native clock reads; 4 none) and reads its finding timestamp once.
         [Fact]
         public void ReadMachine_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
@@ -263,6 +419,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 new { Cpu = true, Memory = false, Disk = false },
                 new { Cpu = true, Memory = true, Disk = false },
                 new { Cpu = true, Memory = true, Disk = true },
+                new { Cpu = true, Memory = true, Disk = true },
             };
             for (int k = 0; k < rows.Length; k++)
             {
@@ -270,7 +427,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 CounterSnapshot snapshot = new WindowsCounters(clock).ReadMachine(root, new MonotonicCut(clock.Entry, Bound), CancellationToken.None);
                 string at = "k=" + k;
                 Assert.True(rows[k].Cpu == snapshot.CpuReadable && rows[k].Memory == snapshot.MemoryReadable && rows[k].Disk == snapshot.DiskReadable, at + " readable " + snapshot.CpuReadable + "/" + snapshot.MemoryReadable + "/" + snapshot.DiskReadable);
-                Assert.True(clock.Readings == 4, at + " read the clock " + clock.Readings + " times");
+                Assert.True(clock.Readings == 5, at + " read the clock " + clock.Readings + " times");
             }
         }
     }
