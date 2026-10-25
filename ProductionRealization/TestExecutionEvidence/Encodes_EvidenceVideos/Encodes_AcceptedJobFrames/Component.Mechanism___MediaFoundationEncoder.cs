@@ -31,11 +31,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   Busy.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
-    //   EncodeTimeline.Compare states); overlapping or disjoint windows are concatenated, never merged. A gap interval
-    //   shows a striped no-footage card; a held frame keeps an amber border; any interval, gap card included, that a
-    //   known Missing extent of its window overlaps (compared at ReceiptTick), and every interval of a window with an
-    //   unestablished extent or missing (default) extents, carries a red top band; the first interval of every window
-    //   after the first carries a blue bottom band. No text, no fabricated image.
+    //   EncodeTimeline.Compare states). Windows follow in their given order, never merged: an established gap between
+    //   them is its own Between sample (a plain near-black card, never a stretched image and never marked missing),
+    //   and an overlap simply starts the next window. A Gap interval shows a striped no-footage card; a held frame
+    //   keeps an amber border; any Frame or Gap interval that a known Missing extent of its window overlaps (compared
+    //   at ReceiptTick), and every such interval of a window with an unestablished extent or missing (default)
+    //   extents, carries a red top band; the first Frame or Gap interval of every window after the first carries a
+    //   blue bottom band, the visible boundary between windows. No text, no fabricated image.
     // [Constraint] Scratch: a locator must be a full path strictly under the scratch root; anything else is refused
     //   before a native call. Only the given locator's file is ever written or removed; the sink writes the MPEG-4
     //   container there directly, and an abandoned or failed partial file stays for RemoveScratch.
@@ -533,7 +535,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private const int MaximumReason = 256;
             private readonly MediaFoundationEncoder _owner;
             private readonly ImmutableArray<TimelineInterval> _timeline;
-            private readonly int[] _windowOf;
             private readonly bool[] _firstOf;
             private IMFSinkWriter _writer;
             private Bitmap _surface;
@@ -551,18 +552,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 Key = key;
                 Path = System.IO.Path.GetFullPath(job.ScratchLocator);
                 _timeline = timeline;
-                _windowOf = new int[timeline.Length];
                 _firstOf = new bool[timeline.Length];
-                int at = 0;
-                for (int w = 0; w < job.Windows.Length; w++)
-                {
-                    int count = EncodeTimeline.Represented(ImmutableArray.Create(job.Windows[w])).Length;
-                    for (int i = 0; i < count && at < timeline.Length; i++, at++)
-                    {
-                        _windowOf[at] = w;
-                        _firstOf[at] = i == 0;
-                    }
-                }
+                for (int i = 1; i < timeline.Length; i++)
+                    _firstOf[i] = timeline[i].Segment != TimelineSegment.Between && (timeline[i - 1].Window != timeline[i].Window || timeline[i - 1].Segment == TimelineSegment.Between);
             }
 
             internal EncodeJob Job { get; }
@@ -808,14 +800,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private enum Composed { Done, Transient, Failed }
 
-            // [Constraint] Fills `pixels` (top-down BGRA) for one interval, then draws its disclosures.
+            // [Constraint] Fills `pixels` (top-down BGRA) for one interval, then draws its disclosures: a Between
+            //   segment is a plain near-black card with no Missing band (unrequested time is not lost footage); a Gap
+            //   is the striped card; the window's Missing band and the boundary band apply within windows only.
             private Composed Compose(TimelineInterval interval, byte[] pixels, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 failure = null;
                 VideoSpecification video = Job.Specification;
                 int width = video.Width, height = video.Height;
-                JobWindow window = Job.Windows[_windowOf[_written]];
-                if (interval.Frame < 0) Card(pixels, width, height);
+                JobWindow window = Job.Windows[interval.Window];
+                if (interval.Segment == TimelineSegment.Between)
+                {
+                    Fill(pixels, width, height, 0x14);
+                    return Composed.Done;
+                }
+                if (interval.Segment == TimelineSegment.Gap) Card(pixels, width, height);
                 else
                 {
                     Composed read = FrameImage(window.Frames[interval.Frame], pixels, width, height, cut, cancellation, out failure);
@@ -823,8 +822,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 if (interval.Held) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
                 if (MissingOver(window, interval)) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);
-                if (_written > 0 && _firstOf[_written]) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
+                if (_firstOf[_written]) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
                 return Composed.Done;
+            }
+
+            private static void Fill(byte[] pixels, int width, int height, byte shade)
+            {
+                for (int at = 0; at < width * height * 4; at += 4) Paint(pixels, at, shade, shade, shade);
             }
 
             // [Constraint] The accepted frame, decoded by GDI+ and drawn aspect-preserved and centred on black at the

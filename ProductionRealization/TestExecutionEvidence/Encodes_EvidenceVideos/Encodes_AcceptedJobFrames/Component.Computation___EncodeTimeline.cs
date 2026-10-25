@@ -11,13 +11,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         // [Constraint] each window clipped to [From, To]; frames ordered by ReceiptTick; each shown until the next
         //   frame's ReceiptTick, the last until To; lead-in gaps, empty and duplicate windows preserved; no fabricated
         //   occurrence and no trailing footage.
-        // [Constraint] Windows stay in the given order, each tiling its own [From, To] exactly: a gap interval (Frame
-        //   -1) from From to the first represented frame when that frame starts later, or over the whole window when no
-        //   frame falls in it; a frame received before From is shown from From until the next frame; frames at or
-        //   after To, and frames whose clipped interval is empty (an equal next ReceiptTick), are not shown. Bounds and
-        //   frames are compared at their ReceiptTick, the represented sample point, all in one nonempty clock domain.
-        //   Missing (default) answers inputs that cannot be represented: missing windows or frames, a null window,
-        //   bound or occurrence, mixed or empty domains, or To before From. No windows gives Empty.
+        // [Constraint] Windows stay in the given order, each tiling its own [From, To] exactly: a Gap from From to the
+        //   first represented frame when that frame starts later, or over the whole window when no frame falls in it;
+        //   a frame received before From is shown from From until the next frame; frames at or after To, and frames
+        //   whose clipped interval is empty (an equal next ReceiptTick), are not shown. Between successive windows: a
+        //   positive interval from the earlier window's To to the next window's From that exceeds the two bounds'
+        //   combined Precision (an established order, ObservedDuration) is its own Between segment with that actual
+        //   span; an overlap, a touching pair or an unestablished order adds nothing, so no time is invented, merged or
+        //   rewound and each window keeps its own duration. Bounds and frames are compared at their ReceiptTick, the
+        //   represented sample point, all in one nonempty clock domain. Missing (default) answers inputs that cannot be
+        //   represented: missing windows or frames, a null window, bound or occurrence, mixed or empty domains, or To
+        //   before From. No windows gives Empty.
         internal static ImmutableArray<TimelineInterval> Represented(ImmutableArray<JobWindow> windows)
         {
             if (windows.IsDefault) return default(ImmutableArray<TimelineInterval>);
@@ -33,7 +37,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     JobFrame frame = window.Frames[f];
                     if (frame == null || frame.Occurrence == null || frame.Occurrence.Captured == null || !InDomain(domain, frame.Occurrence.Captured)) return default(ImmutableArray<TimelineInterval>);
                 }
-                capacity += window.Frames.Length + 1;
+                capacity += window.Frames.Length + 2;
             }
             var built = new TimelineInterval[capacity];
             int count = 0;
@@ -42,6 +46,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 JobWindow window = windows[w];
                 long from = window.From.ReceiptTick;
                 long to = window.To.ReceiptTick;
+                if (w > 0)
+                {
+                    ObservationTime earlier = windows[w - 1].To;
+                    long tolerance = earlier.Precision.Ticks + window.From.Precision.Ticks;
+                    if (from - earlier.ReceiptTick > tolerance) built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Between, -1, earlier.ReceiptTick, from, false);
+                }
                 int[] order = ByReceipt(window.Frames);
                 bool shown = false;
                 for (int i = 0; i < order.Length; i++)
@@ -52,11 +62,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     long start = received < from ? from : received;
                     long end = next > to ? to : next;
                     if (end <= start) continue;
-                    if (!shown && start > from) built[count++] = new TimelineInterval(window.WindowId, -1, from, start, false);
-                    built[count++] = new TimelineInterval(window.WindowId, order[i], start, end, frame.Occurrence.Held);
+                    if (!shown && start > from) built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Gap, -1, from, start, false);
+                    built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Frame, order[i], start, end, frame.Occurrence.Held);
                     shown = true;
                 }
-                if (!shown && to > from) built[count++] = new TimelineInterval(window.WindowId, -1, from, to, false);
+                if (!shown && to > from) built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Gap, -1, from, to, false);
             }
             var exact = new TimelineInterval[count];
             for (int i = 0; i < count; i++) exact[i] = built[i];
@@ -68,13 +78,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   different interior timing is TimingDiffers. No tolerance or grid is invented here.
         // [Constraint] The observed sink rule (MediaFoundationEncoderUnitTest.Sink_RoundsEachSampleDurationHalfUp):
         //   each sample lasts round-half-up(d_i x TimescaleHz / 10^7), d_i its represented duration in 100 ns units,
-        //   and presents at the sum of the earlier samples' rounded durations. Observation scope: this host's software
-        //   H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200), timescale 1000 per
-        //   frame per second at 1, 4, 10 and 30 fps, 320x200 and 960x600, intervals from below one timescale unit to
-        //   1.2 s. Known exception: at 1 fps several consecutive sub-unit intervals were observed to carry their
-        //   remainder into the next sample (334 where this rule gives 333), so such a correct encode answers
-        //   TimingDiffers; other hosts, encoders and rates are unobserved. A disagreement can only make the verdict
-        //   TimingDiffers or CountDiffers, never a false Matches.
+        //   and presents at the sum of the earlier samples' rounded durations. Observation scope, profile by profile
+        //   and nothing beyond it: this one host's software H.264 baseline encoder with NV12 input into the MPEG-4 sink
+        //   (Windows 11 10.0.26200), timescale 1000 per frame per second, exercised at 4 fps 320x200 and 960x600 and
+        //   at 1, 10 and 30 fps 320x200, intervals from below one timescale unit to 1.2 s. Known exception: at 1 fps
+        //   several consecutive sub-unit intervals were observed to carry their remainder into the next sample (334
+        //   where this rule gives 333), so such a correct encode answers TimingDiffers. Every other host, encoder,
+        //   size and rate remains owed. A disagreement can only make the verdict TimingDiffers or CountDiffers, never
+        //   a false Matches.
         //   Decoded samples are compared in order on both presentation and duration. ExcessSamples answers an
         //   ExcessSamples decode; a missing timeline, a decode that is not Decoded, a non-positive timescale, or a
         //   sample or decoded frame count unequal to the intervals answers CountDiffers; any differing sample answers

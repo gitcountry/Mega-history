@@ -9,8 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Every expected interval is written out as (window, frame index or -1 for a gap, start, end, held) in
-    //   persisted units; none is computed from the subject's arithmetic.
+    // [Constraint] Every expected interval is written out as (window index, window id, segment, frame index or -1,
+    //   start, end, held) in persisted units; none is computed from the subject's arithmetic. Bounds carry a
+    //   Precision of one unit unless a case names another.
     public sealed class EncodeTimelineUnitTest
     {
         private const string Domain = "mega-clock-timeline";
@@ -20,7 +21,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             JobWindow window = Window("w1", 100, 1000, Frame(200, false), Frame(500, true));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
-                I("w1", -1, 100, 200, false), I("w1", 0, 200, 500, false), I("w1", 1, 500, 1000, true));
+                G(0, "w1", 100, 200), F(0, "w1", 0, 200, 500, false), F(0, "w1", 1, 500, 1000, true));
         }
 
         [Fact]
@@ -28,7 +29,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             JobWindow window = Window("w1", 100, 1000, Frame(700, false), Frame(300, true), Frame(100, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
-                I("w1", 2, 100, 300, false), I("w1", 1, 300, 700, true), I("w1", 0, 700, 1000, false));
+                F(0, "w1", 2, 100, 300, false), F(0, "w1", 1, 300, 700, true), F(0, "w1", 0, 700, 1000, false));
         }
 
         [Fact]
@@ -36,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             JobWindow window = Window("w1", 100, 1000, Frame(20, false), Frame(60, false), Frame(400, false), Frame(1000, false), Frame(1200, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
-                I("w1", 1, 100, 400, false), I("w1", 2, 400, 1000, false));
+                F(0, "w1", 1, 100, 400, false), F(0, "w1", 2, 400, 1000, false));
         }
 
         [Fact]
@@ -46,7 +47,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow instant = Window("instant", 950, 950);
             JobWindow beyond = Window("beyond", 1000, 1500, Frame(1500, false), Frame(1600, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(empty, instant, beyond)),
-                I("empty", -1, 100, 900, false), I("beyond", -1, 1000, 1500, false));
+                G(0, "empty", 100, 900), B(1, "instant", 900, 950), B(2, "beyond", 950, 1000), G(2, "beyond", 1000, 1500));
         }
 
         [Fact]
@@ -56,9 +57,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
             JobWindow overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(first, again, overlapping)),
-                I("w1", 0, 100, 300, false), I("w1", 1, 300, 600, false),
-                I("w1", 0, 100, 300, false), I("w1", 1, 300, 600, false),
-                I("w2", 0, 250, 300, false), I("w2", 1, 300, 500, false));
+                F(0, "w1", 0, 100, 300, false), F(0, "w1", 1, 300, 600, false),
+                F(1, "w1", 0, 100, 300, false), F(1, "w1", 1, 300, 600, false),
+                F(2, "w2", 0, 250, 300, false), F(2, "w2", 1, 300, 500, false));
+        }
+
+        // [Constraint] The explicit-gap decision: a positive established gap between successive windows is its own
+        //   Between segment of exactly that span; an overlap, a touching pair and a gap within the bounds' combined
+        //   Precision add nothing and keep each window's own duration.
+        [Fact]
+        public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapTouchingAndUnestablishedAddNothing()
+        {
+            JobWindow a = Window("a", 0, 1000, Frame(0, false));
+            JobWindow b = Window("b", 1500, 2000, Frame(1500, false));
+            JobWindow c = Window("c", 1800, 2500, Frame(1800, false));
+            JobWindow d = Window("d", 2500, 2600);
+            JobWindow e = new JobWindow("e", Point(Domain, 2610, 10), Point(Domain, 2700, 10), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty);
+            JobWindow f = Window("f", 2712, 2800);
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c, d, e, f)),
+                F(0, "a", 0, 0, 1000, false), B(1, "b", 1000, 1500), F(1, "b", 0, 1500, 2000, false),
+                F(2, "c", 0, 1800, 2500, false), G(3, "d", 2500, 2600), G(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
         }
 
         [Fact]
@@ -67,8 +85,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow shorter = Window("a", 0, 700, Frame(0, false), Frame(400, false));
             JobWindow longer = Window("b", 0, 1300, Frame(0, false), Frame(400, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(shorter, longer)),
-                I("a", 0, 0, 400, false), I("a", 1, 400, 700, false),
-                I("b", 0, 0, 400, false), I("b", 1, 400, 1300, false));
+                F(0, "a", 0, 0, 400, false), F(0, "a", 1, 400, 700, false),
+                F(1, "b", 0, 0, 400, false), F(1, "b", 1, 400, 1300, false));
         }
 
         [Fact]
@@ -76,7 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             JobWindow window = Window("w1", 0, 1000, Frame(300, false), Frame(300, true));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
-                I("w1", -1, 0, 300, false), I("w1", 1, 300, 1000, true));
+                G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
         }
 
         [Fact]
@@ -133,7 +151,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             long at = 5000;
             for (int i = 0; i < durations.Length; i++)
             {
-                built[i] = new TimelineInterval("w", -1, at, at + durations[i], false);
+                built[i] = new TimelineInterval(i, "w" + i, TimelineSegment.Gap, -1, at, at + durations[i], false);
                 at += durations[i];
             }
             return ImmutableArray.Create(built);
@@ -154,18 +172,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             {
                 TimelineInterval e = expected[i];
                 TimelineInterval a = actual[i];
-                Assert.True(e.WindowId == a.WindowId && e.Frame == a.Frame && e.Start == a.Start && e.End == a.End && e.Held == a.Held, "interval " + i + ": expected " + Describe(ImmutableArray.Create(expected)) + " got " + Describe(actual));
+                Assert.True(e.Window == a.Window && e.WindowId == a.WindowId && e.Segment == a.Segment && e.Frame == a.Frame && e.Start == a.Start && e.End == a.End && e.Held == a.Held, "interval " + i + ": expected " + Describe(ImmutableArray.Create(expected)) + " got " + Describe(actual));
             }
         }
 
         private static string Describe(ImmutableArray<TimelineInterval> intervals)
         {
             var text = new System.Text.StringBuilder("[");
-            foreach (TimelineInterval i in intervals) text.Append(" (").Append(i.WindowId).Append(',').Append(i.Frame).Append(',').Append(i.Start).Append(',').Append(i.End).Append(i.Held ? ",held" : "").Append(')');
+            foreach (TimelineInterval i in intervals) text.Append(" (").Append(i.Window).Append(',').Append(i.WindowId).Append(',').Append(i.Segment).Append(',').Append(i.Frame).Append(',').Append(i.Start).Append(',').Append(i.End).Append(i.Held ? ",held" : "").Append(')');
             return text.Append(" ]").ToString();
         }
 
-        private static TimelineInterval I(string window, int frame, long start, long end, bool held) { return new TimelineInterval(window, frame, start, end, held); }
+        private static TimelineInterval F(int window, string id, int frame, long start, long end, bool held) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, held); }
+
+        private static TimelineInterval G(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false); }
+
+        private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false); }
 
         private static JobWindow Window(string id, long from, long to, params JobFrame[] frames)
         {
@@ -180,9 +202,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobFrame(Reference(), new SourceOccurrence("occ-" + receipt, null, captured, held, new ContentBinding(10, "ab")));
         }
 
-        private static ObservationTime Point(string domain, long tick)
+        private static ObservationTime Point(string domain, long tick, long precision = 1)
         {
-            return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+            return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
         }
 
         private static EvidenceReference Reference() { return new EvidenceReference("exec-1", "item", 1, "g1", 10, "ab"); }

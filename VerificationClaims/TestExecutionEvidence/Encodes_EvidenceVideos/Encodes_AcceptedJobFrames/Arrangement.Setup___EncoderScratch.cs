@@ -123,7 +123,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] The product profile's video (PRODUCT "Video": 960 x 600, 4 fps, 700000 bit/s).
         internal static VideoSpecification ProductVideo() { return new VideoSpecification(960, 600, 4, 700000, 100663296, 64, 64000000, 4); }
 
-        // [Constraint] Gap-only windows of the given durations (100 ns), each its own window with a 777-unit pause.
+        // [Constraint] Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
+        //   no Between segment is added and each window is exactly one sample.
         internal static JobWindow[] Durations(params long[] durations)
         {
             var windows = new JobWindow[durations.Length];
@@ -131,7 +132,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             for (int i = 0; i < durations.Length; i++)
             {
                 windows[i] = Window("w" + i, at, at + durations[i]);
-                at += durations[i] + 777;
+                at += durations[i];
             }
             return windows;
         }
