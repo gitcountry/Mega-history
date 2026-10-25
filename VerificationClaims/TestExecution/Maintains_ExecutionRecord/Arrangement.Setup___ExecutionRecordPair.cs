@@ -34,6 +34,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal ExecutionRecordOffer ComposeRecord(SingleExecutionWriterOffer writer) { return ExecutionRecordBox.Create(new ExecutionRecordOptions(Root, Clock), writer.WriteTail); }
 
+        // [Constraint] a record over a decorated tail that forwards to the real writer (controlled delivery only).
+        internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail) { return ExecutionRecordBox.Create(new ExecutionRecordOptions(Root, Clock), tail); }
+
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
         // [Constraint] a history file of one execution by its on-disk name (head, head.tmp, log); no field layout.

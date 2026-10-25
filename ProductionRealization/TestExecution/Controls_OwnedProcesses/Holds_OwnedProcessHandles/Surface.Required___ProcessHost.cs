@@ -12,7 +12,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   handle), even when the ordinary start-identity read fails: then StartTime is null and no identity is
         //   invented. Its other temporary native resources close on its normal exit course; an identity-read failure
         //   never becomes a post-creation throw or a Failed.
+        // [Constraint] Environment: an empty array means the parent's environment unchanged; explicit entries are
+        //   applied over the inherited entries, adding or replacing by case-insensitive name, and nothing is ever
+        //   deleted. A default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null
+        //   value) or two entries whose names differ only by case are Failed with ERROR_INVALID_PARAMETER before any
+        //   submission.
         NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] A capability for control: one handle with SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION and
+        //   PROCESS_TERMINATE on the exact process, bound to the start time read through that same handle; never
+        //   ALL_ACCESS and never a later reopen by pid. Null, with nothing left open, when those rights cannot be
+        //   acquired or the start time cannot be established, so a process that cannot be controlled is never adopted
+        //   and its target is never terminated.
         PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] acts through the capability's retained handle only, with or without an established start
         //   identity; never by pid.
@@ -68,9 +78,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     }
 
     // [Constraint] Created always carries the process capability, identified or not, and once this call created a
-    //   process the answer is Created (a lapsed cut after creation does not hide it). Failed and Expired carry none:
-    //   this call created no process.
-    internal enum NativeLaunchStatus { Created, Failed, Expired }
+    //   process the answer is Created (a lapsed cut or a withdrawal after creation does not hide it). Failed, Expired
+    //   and Cancelled carry none: this call created no process. Expired: the cut had lapsed before submission;
+    //   Cancelled: the caller had withdrawn before submission (elapsed first). Failed carries the observed Win32 error,
+    //   or 0 when a native call failed with no established error code (a failure of unknown cause, never a success).
+    internal enum NativeLaunchStatus { Created, Failed, Expired, Cancelled }
 
     internal sealed class NativeLaunchOutcome
     {
