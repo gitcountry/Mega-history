@@ -459,6 +459,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         }
 
         [Fact]
+        public void Accept_AdmitsANewStill_WhenNoWindowIsFrozen_BecauseOnlyWindowUsesCountAgainstTheWindowBound()
+        {
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()));
+
+            IntakeDecision still = rules.Accept(view, IntakeValues.Terms(maxWindows: 0), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still()), IntakeValues.Qualified());
+
+            Assert.Equal(IntakeDecisionKind.Proposed, still.Kind);
+            Assert.True(still.Proposal.NewPayload);
+        }
+
+        [Fact]
         public void Accept_AnswersExisting_ForAnEqualRetryOnAnItemMarkedOrDeletedForRetirement()
         {
             ImmutableArray<ItemUse> uses = ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required));

@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\..\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
+    <ProjectReference Include="..\..\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\Assesses_EvidenceCompleteness\Assesses_EvidenceCompleteness.csproj" />
     <ProjectReference Include="..\Decides_EvidenceIntake\Decides_EvidenceIntake.csproj" />
     <ProjectReference Include="..\Decides_InputRetention\Decides_InputRetention.csproj" />
