@@ -23,7 +23,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   keeps the stop Owed. A late EndSucceeded/EndFailed of an opened protection after the cutoff is admitted with
     //   its own endpoint clamped to the cutoff, while a new Start is Released. A later RetireCapture keeps the earlier
     //   cutoff, joins the requested stops and decides remaining protections by the terminal basis/class. Twin: no early
-    //   stop, so RetireCapture latches and requests both stops itself.
+    //   stop, so RetireCapture latches and requests both stops itself. Note, not a defect: a line admitted just before
+    //   the cutoff whose Start boundary arrives after it is Released, so its frames from start minus lead-in up to the
+    //   cutoff stay unprotected: an evidence gap, with no false fact.
     internal sealed class Conducts_CaptureLifecycleUnitTest
     {
     }
