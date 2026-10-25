@@ -87,6 +87,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         public void Dispose()
         {
             Host.AllowLaunch.Set();
+            Host.AllowRead.Set();
             Host.AllowRelease.Set();
             Host.Exited = true;
             Host.ScopeSettled = true;

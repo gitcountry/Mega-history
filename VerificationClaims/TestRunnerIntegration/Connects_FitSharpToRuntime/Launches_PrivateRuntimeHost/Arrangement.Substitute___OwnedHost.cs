@@ -18,6 +18,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         private int _releaseCalls;
         private int _interveneCalls;
         internal readonly ManualResetEventSlim LaunchEntered = new ManualResetEventSlim();
+        internal readonly ManualResetEventSlim ReadEntered = new ManualResetEventSlim();
+        internal readonly ManualResetEventSlim AllowRead = new ManualResetEventSlim(true);
         internal readonly ManualResetEventSlim AllowLaunch = new ManualResetEventSlim(true);
         internal readonly ManualResetEventSlim ReleaseEntered = new ManualResetEventSlim();
         internal readonly ManualResetEventSlim AllowRelease = new ManualResetEventSlim(true);
@@ -49,6 +51,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
             ReadScope = scope;
+            ReadEntered.Set();
+            if (!AllowRead.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("Self read hold was not released");
             if (ThrowRead) throw new InvalidOperationException("controlled Self read fault");
             return new OwnedMembers(SelfAvailable ? new ProcessRef(2718,
                 new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(-4)), scope) : null,
@@ -105,6 +109,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal void Dispose()
         {
             LaunchEntered.Dispose();
+            ReadEntered.Dispose();
+            AllowRead.Dispose();
             AllowLaunch.Dispose();
             ReleaseEntered.Dispose();
             AllowRelease.Dispose();

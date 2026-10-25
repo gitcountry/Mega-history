@@ -28,6 +28,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         }
 
         [Fact]
+        public void Start_ElapsedCallerPrecedesLateUnavailableSelf_WithoutCreatingAChild()
+        {
+            using (var test = new LaunchCase())
+            {
+                test.Host.SelfAvailable = false;
+                test.Host.AllowRead.Reset();
+                StartCall caller = test.BeginStart(test.Cut(), CancellationToken.None);
+                Assert.True(test.Host.ReadEntered.Wait(TimeSpan.FromSeconds(10)));
+                test.Clock.Advance(TimeSpan.FromSeconds(11));
+                test.Host.AllowRead.Set();
+                RuntimeLaunchAnswer answer = caller.Answer();
+                Assert.Equal(RuntimeLaunchStatus.Expired, answer.Status);
+                Assert.Null(answer.Host);
+                Assert.Null(answer.Binding);
+                Assert.Equal(0, test.Host.LaunchCalls);
+                Assert.Equal(0, test.Host.RetireCalls);
+            }
+        }
+
+        [Fact]
         public void Start_PublishesActualHostWithExactBootstrapArgumentsAndOriginalCut()
         {
             using (var test = new LaunchCase())

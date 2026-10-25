@@ -25,8 +25,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     //   finalizer, assumed Dispose hook or next-fixture opportunism owns the last cleanup. A live/unknown host retains
     //   its pin; this never gates durable release or the next test. The host's own lifecycle decides its exit.
     //   Runner-process exit ends these local resources without asserting the host's outcome.
-    // [Constraint] Protocol: Self comes from read.ReadMembers(this launch scope).Self; unavailable => Failed, no child
-    //   launched. Bootstrap is the Entry's immutable input, not platform randomness drawn here. Launch arguments are
+    // [Constraint] Protocol: Self comes from read.ReadMembers(this launch scope).Self; while the caller remains
+    //   eligible, unavailable => Failed, no child launched. Elapsed/withdrawn precedes that no-child answer.
+    //   Bootstrap is the Entry's immutable input, not platform randomness drawn here. Launch arguments are
     //   exactly LaunchBootstrap's argument vector (its ArgumentCount positions: endpoint, invariant runner PID/start
     //   ticks and Bootstrap.AuthenticationDigest computed by its Entry), filled by those named positions. The unique
     //   per-launch endpoint supplies the launch scope key, never a reused external script label. Started returns
@@ -92,6 +93,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 if (bootstrap == null || string.IsNullOrEmpty(bootstrap.Endpoint)) return Answer(RuntimeLaunchStatus.Failed);
                 var scope = new OwnedScope(bootstrap.Endpoint, OwnedScopeKind.Execution);
                 OwnedMembers members = _read.ReadMembers(scope);
+                CutEnd observed = Ended(cut, cancellation);
+                if (observed != CutEnd.None) return EndAnswer(observed);
                 if (members == null || members.Self == null) return Answer(RuntimeLaunchStatus.Failed);
                 var arguments = new string[LaunchBootstrap.ArgumentCount];
                 arguments[LaunchBootstrap.ArgumentEndpoint] = bootstrap.Endpoint;
