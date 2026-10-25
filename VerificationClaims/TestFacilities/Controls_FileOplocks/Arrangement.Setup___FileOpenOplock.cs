@@ -1,5 +1,5 @@
-// ◆ Own-unit real Windows fixture. Holds a file-open break until Close; no Mega behavior or outcome is scripted
-//   here.
+// ◆ Neutral real Windows fixture. Holds a file-open break until Close; no Mega behavior or outcome is implemented
+//   or scripted here.
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -7,13 +7,13 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
-namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
+namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
     // [Constraint] A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open.
     //   Another open of that file breaks it, and Windows holds that open inside CreateFile until the break is
     //   acknowledged; this fixture never acknowledges, so the open stays held until Close closes the oplock handle.
     //   WaitBreak observes the break notification, the positive sign that a real open has arrived and is held.
-    internal sealed class FileOpenOplockSetup : IDisposable
+    public sealed class FileOpenOplock : IDisposable
     {
         private const uint GenericRead = 0x80000000;
         private const uint ShareAll = 0x1 | 0x2 | 0x4;
@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private readonly IntPtr _memory;
         private bool _closed;
 
-        private FileOpenOplockSetup(SafeFileHandle handle, ManualResetEvent broken, IntPtr memory)
+        private FileOpenOplock(SafeFileHandle handle, ManualResetEvent broken, IntPtr memory)
         {
             _handle = handle;
             _broken = broken;
@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         // [Constraint] A grant can be refused while another handle (a scanner, say) briefly has the file open, so
         //   acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
-        internal static FileOpenOplockSetup Open(string path)
+        public static FileOpenOplock Open(string path)
         {
             Exception last = null;
             for (int attempt = 0; attempt < 40; attempt++)
@@ -52,14 +52,16 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             throw new InvalidOperationException("no read-write-handle oplock was granted on " + path, last);
         }
 
-        internal bool WaitBreak(TimeSpan timeout)
+        // [Constraint] Before Close only: true once another open has broken the oplock, false when none arrived
+        //   within the timeout.
+        public bool WaitBreak(TimeSpan timeout)
         {
             return _broken.WaitOne(timeout);
         }
 
         // [Constraint] Closing the oplock handle completes the break, releasing the held open; the request's memory is
         //   freed only once Windows has completed it (its event is set), and is otherwise left allocated.
-        internal void Close()
+        public void Close()
         {
             if (_closed) return;
             _closed = true;
@@ -73,7 +75,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Close();
         }
 
-        private static FileOpenOplockSetup TryOpen(string path)
+        private static FileOpenOplock TryOpen(string path)
         {
             SafeFileHandle handle = CreateFile(path, GenericRead, ShareAll, IntPtr.Zero, OpenExisting, FileFlagOverlapped, IntPtr.Zero);
             if (handle.IsInvalid)
@@ -109,7 +111,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 Marshal.FreeHGlobal(memory);
                 throw new Win32Exception(requested);
             }
-            return new FileOpenOplockSetup(handle, broken, memory);
+            return new FileOpenOplock(handle, broken, memory);
         }
 
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]

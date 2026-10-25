@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
@@ -26,7 +27,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private static readonly TimeSpan Prompt = TimeSpan.FromSeconds(5);
         private readonly TimeProvider _clock = TimeProvider.System;
         private readonly List<AuthorityRootSetup> _roots = new List<AuthorityRootSetup>();
-        private readonly List<FileOpenOplockSetup> _oplocks = new List<FileOpenOplockSetup>();
+        private readonly List<FileOpenOplock> _oplocks = new List<FileOpenOplock>();
         private readonly List<Task> _stalled = new List<Task>();
         private readonly List<KeyValuePair<AuthorityStore, ExecutionBinding>> _holds = new List<KeyValuePair<AuthorityStore, ExecutionBinding>>();
         private readonly AuthorityRootSetup _root;
@@ -43,7 +44,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             AuthorityStore store = Store();
             ExecutionBinding held = Binding("exec-stalled");
             ExecutionBinding other = Binding("exec-other");
-            FileOpenOplockSetup oplock = OplockOn(store, held);
+            FileOpenOplock oplock = OplockOn(store, held);
             Task<ExclusionStatus> stalled = Stall(store, held);
 
             Assert.Equal(ExclusionStatus.Held, Promptly(() => Take(store, other)));
@@ -62,7 +63,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             ExecutionBinding held = Binding("exec-stalled");
             ExecutionBinding other = Binding("exec-other");
             Assert.Equal(ExclusionStatus.Held, Take(store, other));
-            FileOpenOplockSetup oplock = OplockOn(store, held);
+            FileOpenOplock oplock = OplockOn(store, held);
             Task<ExclusionStatus> stalled = Stall(store, held);
 
             Assert.Equal(ExclusionStatus.Released, Promptly(() => store.ReleaseExclusion(other, Cut(), CancellationToken.None).Status));
@@ -79,7 +80,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         {
             AuthorityStore store = Store();
             ExecutionBinding held = Binding("exec-stalled");
-            FileOpenOplockSetup oplock = OplockOn(store, held);
+            FileOpenOplock oplock = OplockOn(store, held);
             Task<ExclusionStatus> stalled = Stall(store, held);
 
             Assert.Equal(ExclusionStatus.Unavailable, Promptly(() => Take(store, held)));
@@ -139,7 +140,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, seed.WriteEpoch(binding, 1, "seed", 0, Cut(), CancellationToken.None).Status);
             string record = Directory.GetFiles(directory).Except(before).Single();
             Assert.Equal(ExclusionStatus.Released, seed.ReleaseExclusion(binding, Cut(), CancellationToken.None).Status);
-            FileOpenOplockSetup oplock = FileOpenOplockSetup.Open(record);
+            FileOpenOplock oplock = FileOpenOplock.Open(record);
             _oplocks.Add(oplock);
             var clock = new UndeliveredTimerClock();
             var root = new StorageRoot(_root.Path);
@@ -161,7 +162,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void Dispose()
         {
             var problems = new List<string>();
-            foreach (FileOpenOplockSetup oplock in _oplocks) oplock.Close();
+            foreach (FileOpenOplock oplock in _oplocks) oplock.Close();
             foreach (Task stalled in _stalled)
             {
                 if (!stalled.Wait(Watchdog)) problems.Add("a stalled store call did not end after its oplock closed");
@@ -181,7 +182,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         // [Constraint] The lock file is the only file a take and release add under a fresh execution's directory; the
         //   oplock is placed on it while nothing holds it.
-        private FileOpenOplockSetup OplockOn(AuthorityStore store, ExecutionBinding binding)
+        private FileOpenOplock OplockOn(AuthorityStore store, ExecutionBinding binding)
         {
             var before = new HashSet<string>(Directory.GetDirectories(_root.Path), StringComparer.OrdinalIgnoreCase);
             Assert.Equal(ExclusionStatus.Held, store.TakeExclusion(binding, Cut(), CancellationToken.None).Status);
@@ -191,14 +192,14 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.NotNull(directory);
             string[] files = Directory.GetFiles(directory);
             Assert.Single(files);
-            FileOpenOplockSetup oplock = FileOpenOplockSetup.Open(files[0]);
+            FileOpenOplock oplock = FileOpenOplock.Open(files[0]);
             _oplocks.Add(oplock);
             return oplock;
         }
 
         private Task<ExclusionStatus> Stall(AuthorityStore store, ExecutionBinding binding)
         {
-            FileOpenOplockSetup oplock = _oplocks[_oplocks.Count - 1];
+            FileOpenOplock oplock = _oplocks[_oplocks.Count - 1];
             Task<ExclusionStatus> stalled = Task.Factory.StartNew(() => Take(store, binding), TaskCreationOptions.LongRunning);
             _stalled.Add(stalled);
             Assert.True(oplock.WaitBreak(Watchdog), "the take never reached its native open");
