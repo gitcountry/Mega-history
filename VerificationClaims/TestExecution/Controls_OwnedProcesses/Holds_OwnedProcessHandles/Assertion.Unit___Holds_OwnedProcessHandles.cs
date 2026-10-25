@@ -414,6 +414,29 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("True", report["released"]);
         }
 
+        // [Constraint] With an overlay, Create reads the clock on entry, before the environment read, before
+        //   CreateProcess and before the start-time read. A lapse on the fourth reading leaves the creation Created
+        //   without a start time, held and killable; without the environment read's own check that reading would never
+        //   come and the creation would be identified.
+        [Fact]
+        public void Create_WithAnOverlay_ChecksBeforeItsEnvironmentRead_AndStillHoldsALateUnidentifiedCreation()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("overlay-");
+            NativeLaunchSpec spec = LaunchedChild.Overlay(ImmutableArray.Create("worker", root.Path), new EnvironmentEntry("MEGA_B1_ADDED", "added"));
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 4);
+
+            NativeLaunchOutcome late = host.Create(spec, cut, CancellationToken.None);
+
+            Assert.Equal(NativeLaunchStatus.Created, late.Status);
+            PinnedProcess pin = Track(host, late.Process, fresh);
+            Assert.Null(pin.StartTime);
+            AssertRunsAndDiesByKill(host, pin, root, fresh);
+        }
+
         [Fact]
         public void Create_ExpiredOrCancelledBeforeSubmission_StartsNoProcess_InTheOwnedJob()
         {
@@ -428,6 +451,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("Expired NotCreated", report["independent"]);
             Assert.Equal("Cancelled process=none", report["withdrawn"]);
             Assert.Equal("Cancelled NotCreated", report["independentWithdrawn"]);
+            Assert.Equal("Expired process=none", report["readLapsed"]);
+            Assert.Equal("Cancelled process=none", report["readWithdrawn"]);
             Assert.False(File.Exists(Path.Combine(worker.Path, "pid.txt")));
         }
 
