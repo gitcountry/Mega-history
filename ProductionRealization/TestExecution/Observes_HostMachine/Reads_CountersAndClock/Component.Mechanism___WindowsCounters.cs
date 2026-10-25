@@ -41,7 +41,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         {
             bool cpuReadable = false, memoryReadable = false, diskReadable = false;
             long idle = 0, kernel = 0, user = 0, inUse = 0, available = 0, freeDisk = 0;
-            if (Open(cut, cancellation)) cpuReadable = GetSystemTimes(out idle, out kernel, out user);
+            ushort groups = 0;
+            if (Open(cut, cancellation)) groups = GetActiveProcessorGroupCount();
+            if (Open(cut, cancellation) && CoversTheWholeMachine(groups)) cpuReadable = GetSystemTimes(out idle, out kernel, out user);
             if (Open(cut, cancellation))
             {
                 var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
@@ -60,6 +62,11 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
             return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
         }
+
+        // [Constraint] GetSystemTimes covers every logical processor only when the host has one active processor
+        //   group; with more it covers the calling thread's primary group alone, and 0 is a failed group read. Only
+        //   one group makes its processor times the whole machine's.
+        internal static bool CoversTheWholeMachine(ushort activeProcessorGroups) { return activeProcessorGroups == 1; }
 
         public ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -190,6 +197,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             public ulong WriteTransferCount;
             public ulong OtherTransferCount;
         }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern ushort GetActiveProcessorGroupCount();
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

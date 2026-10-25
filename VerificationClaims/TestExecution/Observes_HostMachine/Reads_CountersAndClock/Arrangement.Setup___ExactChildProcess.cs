@@ -41,8 +41,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] malformedReadiness makes the child report an unparsable creation time, so setup fails after the
         //   child started: the arrangement then stops the child, joins its launcher, closes what it opened, removes its
-        //   directory and rethrows the setup failure, recording on it the child's PID and whether the owned Job confirmed
-        //   cleanup with no live member (cleanup problems never replace the setup failure).
+        //   directory and rethrows the setup failure, recording on it the child's PID and whether the owned Job
+        //   confirmed cleanup with no live member (cleanup problems never replace the setup failure).
         internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));

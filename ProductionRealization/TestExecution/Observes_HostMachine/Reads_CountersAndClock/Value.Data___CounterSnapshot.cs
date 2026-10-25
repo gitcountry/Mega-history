@@ -9,7 +9,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         internal CounterSnapshot(bool cpuReadable, TimeSpan idleTime, TimeSpan capacityTime, bool memoryReadable, long memoryInUse, long memoryAvailable, bool diskReadable, long freeDisk, RawClock clock)
         { CpuReadable = cpuReadable; IdleTime = idleTime; CapacityTime = capacityTime; MemoryReadable = memoryReadable; MemoryInUse = memoryInUse; MemoryAvailable = memoryAvailable; DiskReadable = diskReadable; FreeDisk = freeDisk; Clock = clock; }
         // [Constraint] GetSystemTimes summed over all logical processors since boot: idle, and capacity as kernel plus
-        //   user (Windows kernel time includes idle). CpuReadable is false when they could not be read.
+        //   user (Windows kernel time includes idle). CpuReadable is false when they could not be read, and also when
+        //   the host's one active processor group was not established (several groups, or the count unreadable),
+        //   because the times would then cover only a part of the machine.
         internal bool CpuReadable { get; }
         internal TimeSpan IdleTime { get; }
         internal TimeSpan CapacityTime { get; }

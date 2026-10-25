@@ -280,11 +280,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] machine values against independent oracles: processor capacity grows by about the wall time
-        //   times the logical processor count (kernel time includes idle, so idle is not added again); available memory
-        //   is within 512 MiB of the OS performance counter Memory, Available Bytes (an English counter name), and,
-        //   whenever in-use and available memory differ by more than twice that, in-use memory is not; free disk is
-        //   the bytes free to the caller on the root's volume as DriveInfo reads them.
+        // [Constraint] machine values against independent oracles: on this one-group host, processor capacity grows by
+        //   about the wall time times the logical processor count (kernel time includes idle, so idle is not added
+        //   again); available memory is within 512 MiB of the OS performance counter Memory, Available Bytes (an
+        //   English counter name), and, whenever in-use and available memory differ by more than twice that, in-use
+        //   memory is not; free disk is the bytes free to the caller on the root's volume as DriveInfo reads them.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {
@@ -400,14 +400,16 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the machine reading checks the original cut before each native step (k = 0 processor times,
-        //   1 memory, 2 free disk; 3 none) and reads its finding timestamp once, in the context's domain.
+        // [Constraint] the machine reading checks the original cut before each native step (k = 0 processor group
+        //   count, 1 processor times, 2 memory, 3 free disk; 4 none) and reads its finding timestamp once, in the
+        //   context's domain. This host has one active processor group, so processor times are read at k >= 2.
         [Fact]
         public void ReadMachine_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
             string root = Path.GetTempPath();
             var rows = new[]
             {
+                new { Cpu = false, Memory = false, Disk = false },
                 new { Cpu = false, Memory = false, Disk = false },
                 new { Cpu = true, Memory = false, Disk = false },
                 new { Cpu = true, Memory = true, Disk = false },
@@ -420,8 +422,20 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 string at = "k=" + k;
                 Assert.True(rows[k].Cpu == snapshot.CpuReadable && rows[k].Memory == snapshot.MemoryReadable && rows[k].Disk == snapshot.DiskReadable, at + " readable " + snapshot.CpuReadable + "/" + snapshot.MemoryReadable + "/" + snapshot.DiskReadable);
                 Assert.Equal(Domain, snapshot.Clock.ClockDomain);
-                Assert.True(clock.Readings == 4, at + " read the clock " + clock.Readings + " times");
+                Assert.True(clock.Readings == 5, at + " read the clock " + clock.Readings + " times");
             }
+        }
+
+        // [Constraint] processor times are whole-machine only with exactly one active processor group: a failed group
+        //   read (0) and several groups (primary-group coverage only) both leave machine CPU unreadable.
+        [Fact]
+        public void CoversTheWholeMachine_OnlyWithExactlyOneActiveProcessorGroup()
+        {
+            Assert.False(WindowsCounters.CoversTheWholeMachine(0));
+            Assert.True(WindowsCounters.CoversTheWholeMachine(1));
+            Assert.False(WindowsCounters.CoversTheWholeMachine(2));
+            Assert.False(WindowsCounters.CoversTheWholeMachine(4));
+            Assert.False(WindowsCounters.CoversTheWholeMachine(ushort.MaxValue));
         }
     }
 }

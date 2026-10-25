@@ -17,6 +17,9 @@ namespace Mega.TestExecution.Observes_HostMachine
         //   process's share of the machine cover the one interval since the caller's Previous sample, Unavailable when
         //   there is no valid interval; never wait beyond the cut, except that the free-disk query on the storage
         //   volume is a storage call that can return late (A32); the final status is still decided elapsed-first.
+        //   Machine CPU is read only on a host with exactly one active processor group, where the Windows processor
+        //   times cover the whole machine. With several groups or an unreadable group count, machine CPU and each own
+        //   process's share are Unavailable (never zero load): this reader supplies no whole-machine CPU there.
         MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation);
 
         // [Constraint] ReadClock [REQ-025]: Return UTC with its disposition, the monotonic tick in persisted units and
