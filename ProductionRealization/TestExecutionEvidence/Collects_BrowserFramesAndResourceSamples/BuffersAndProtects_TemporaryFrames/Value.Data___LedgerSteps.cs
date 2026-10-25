@@ -8,13 +8,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal enum OfferStep { Answer, Evict, Write }
 
+    // [Constraint] an offer's settled retention: Retained (stored as promised), OverBound (the pool's capacity or
+    //   admission bound refused it), Unestablished (storage retention failed, was refused or did not return; cause in
+    //   the TemporaryStorage summary), Closed (a discard: before Begin, another execution, after Finish).
+    internal enum Retention { Retained, OverBound, Unestablished, Closed }
+
+    // [Constraint] which native call physically returned after its caller had answered Unfinished.
+    internal enum CompletionKind { Write, Read, Delete }
+
     // [Constraint] Answer: the offer has settled with Answer. Evict: delete Victim under Grant, then report it. Write:
     //   write FrameId under Grant, then report it.
     internal sealed class OfferPlan
     {
-        internal OfferPlan(OfferStep step, SinkAnswer answer, WriterGrant grant, string frameId, string victim) { Step = step; Answer = answer; Grant = grant; FrameId = frameId; Victim = victim; }
+        internal OfferPlan(OfferStep step, Retention answer, WriterGrant grant, string frameId, string victim) { Step = step; Answer = answer; Grant = grant; FrameId = frameId; Victim = victim; }
         internal OfferStep Step { get; }
-        internal SinkAnswer Answer { get; }
+        internal Retention Answer { get; }
         internal WriterGrant Grant { get; }
         internal string FrameId { get; }
         internal string Victim { get; }

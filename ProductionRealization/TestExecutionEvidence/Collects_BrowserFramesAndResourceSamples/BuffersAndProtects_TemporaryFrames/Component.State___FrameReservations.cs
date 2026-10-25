@@ -1,4 +1,5 @@
-// ◆ Byte reservations, protection standing (Open, Windowed, ended) and ring order (disk I/O happens outside it).
+// ◆ The execution's temporary pool: reservations, ring order, bounded protection claims and standing, displaced
+//   protections awaiting hand-back and physical completion of native calls (disk I/O happens outside it).
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,30 +12,32 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Bound: the temporary store holds at most terms.EvidenceByteBound bytes and terms.MaxExecutionFrames
-    //   files, counting every reservation: a frame being written, stored or being deleted, and a file whose deletion
-    //   is not established (a failed or unfinished write or deletion). A reservation is released only after an
-    //   established deletion (Done or AlreadyAbsent) or when its write was never submitted (Expired, Cancelled,
-    //   NotAdmitted). A frame larger than the whole bound is lost at once.
-    // [Constraint] Eviction makes room for an arriving frame in ring (arrival) order: first a file whose write failed,
-    //   then the oldest stored frame that no un-ended protection covers and no read pins. A chosen stored frame leaves
-    //   membership at once and is folded into the run's eviction envelope; a deletion that failed or did not return
-    //   keeps its reservation and is never chosen again, and one never submitted is retried as a failed write.
-    //   Bound: one offer makes at most one deletion attempt that fails, does not return or is not submitted; after it
-    //   the arrival is an OverBound loss, so one offer holds the delivery activity for at most one stalled deletion.
-    // [Constraint] Bound: Protect admits a protection while un-ended protections, it included, number at most
-    //   terms.MaxWindows and the frames covered by any of them (being written or stored) total at most
-    //   terms.MaxExecutionFrames and terms.EvidenceByteBound bytes, less terms.RequiredReserveBytes for an Optional
-    //   one. A Required one that does not fit displaces Open Optional protections, newest first, only as many as make
-    //   it fit and only when that suffices; a Windowed one is being delivered and is never displaced.
-    // [Constraint] Coverage: an Open protection covers frames whose represented sample point lies in From..From+Cap; a
-    //   Windowed one covers frames with Sequence at/below its mark whose point lies in its window.
+    // [Constraint] Pool (IFrameProtection's Bound): every reservation counts against terms.EvidenceByteBound and
+    //   terms.MaxExecutionFrames: a frame being written, stored or deleted, a failed write's possible file, a call
+    //   still acting and a residual file whose deletion failed. A reservation is released only after an established
+    //   deletion (Done or AlreadyAbsent) or when its write was never submitted (Expired, Cancelled, NotAdmitted).
+    // [Constraint] Claims: a protection claims the frames in its span (Open: From..From+Cap; Windowed: its window,
+    //   Sequence at/below its mark) at their admission, at most terms.MaxFramesPerWindow; a frame beyond that bound is
+    //   not its member and folds into its own storage envelope as OverBound. A frame is covered while an un-ended
+    //   protection that claimed it still spans it; covered frames, and frames a read pins, are never evicted.
+    // [Constraint] Arrival priority: a frame some un-ended Required protection would claim may fill the whole pool; any
+    //   other may not spend terms.RequiredReserveBytes. Room is made by eviction in ring order: first a failed write's
+    //   file, then the oldest uncovered, unpinned stored frame; only when that does not suffice and the arrival is
+    //   Required, Open Optional protections that claim no pinned frame are displaced, newest first, only as many as
+    //   suffice and only when that suffices; they are ended Abandoned and held for TakeDisplaced. Bound: one offer
+    //   makes at most one deletion attempt that fails, does not return or is not submitted; after it the arrival is an
+    //   OverBound loss.
+    // [Constraint] Physical completion: a call that answered Unfinished stays Acting with its reservation (or its read
+    //   pin) until the store reports its actual return (Completed): a late write's file is the store's own cleanup,
+    //   so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
+    //   deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction.
     internal sealed class FrameReservations
     {
         private readonly object _gate = new object();
         private readonly List<Entry> _ring = new List<Entry>();
         private readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>();
         private readonly List<Guard> _guards = new List<Guard>();
+        private readonly List<FrameProtection> _displaced = new List<FrameProtection>();
         private CaptureScope _scope;
         private BeginReading _begin;
         private bool _closed;
@@ -49,12 +52,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private LossEnvelope _unstored;
         private LossEnvelope _evicted;
 
-        // [Constraint] Dead: a failed write or a deletion never submitted, deletable by eviction. Retained: a failed
-        //   or unfinished deletion or an unfinished write; it waits for Finish.
-        private enum Phase { Arriving, Writing, Stored, Evicting, Dead, Retained }
+        // [Constraint] Dead: a failed write or a deletion never submitted, deletable by eviction. Acting: a write or
+        //   deletion whose native call has not returned. Residual: a file whose deletion returned failure.
+        private enum Phase { Arriving, Writing, Stored, Evicting, Dead, Acting, Residual }
 
         private sealed class Entry
         {
+            internal ImmutableArray<long> Claims = ImmutableArray<long>.Empty;
             internal string FrameId;
             internal ObservedSession Session;
             internal ContentBinding Binding;
@@ -66,6 +70,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal long Bytes;
             internal Phase Phase;
             internal int Readers;
+            internal bool Returned;
+            internal TemporaryStatus ReturnedStatus;
         }
 
         private sealed class Guard
@@ -80,6 +86,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal long Mark;
             internal bool Ended;
             internal bool Excluded;
+            internal int Claimed;
             internal LossEnvelope Evicted;
             internal LossEnvelope Unstored;
             internal bool Frozen;
@@ -87,9 +94,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal ImmutableArray<FrameWindow> Missing;
         }
 
-        // [Constraint] Unavailable: a scope that is incomplete, names a grant of another execution or a non-Live grant,
-        //   or terms that bound nothing (a non-positive byte, frame or window bound, or a negative reserve); also a
-        //   first Begin after Finish closed the buffer.
+        // [Constraint] Unavailable: a scope that is incomplete, names a grant of another execution binding or a
+        //   non-Live grant, or terms that bound nothing (a non-positive byte, frame, window or per-window frame bound,
+        //   or a negative reserve); also a first Begin after Finish closed the buffer.
         internal BufferBeginStatus Begin(CaptureScope scope, long units, long precisionUnits)
         {
             lock (_gate)
@@ -101,7 +108,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 }
                 if (_closed || scope == null || scope.Execution == null || scope.Terms == null || scope.Grant == null || scope.Grant.Purpose != GrantPurpose.Live
                     || !FrameIdentity.SameExecution(scope.Execution, scope.Grant.Binding) || scope.Terms.EvidenceByteBound <= 0 || scope.Terms.MaxExecutionFrames <= 0
-                    || scope.Terms.MaxWindows <= 0 || scope.Terms.RequiredReserveBytes < 0) return BufferBeginStatus.Unavailable;
+                    || scope.Terms.MaxWindows <= 0 || scope.Terms.MaxFramesPerWindow <= 0 || scope.Terms.RequiredReserveBytes < 0) return BufferBeginStatus.Unavailable;
                 _scope = scope;
                 _begin = new BeginReading(units, precisionUnits, null, false);
                 _unstored = SampleWindows.NoLoss();
@@ -114,15 +121,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             lock (_gate)
             {
-                if (offer == null || _scope == null || _closed || !FrameIdentity.SameExecutionId(offer.ExecutionId, _scope.Execution.ExecutionId)) return Settled(SinkAnswer.Closed);
+                if (offer == null || _scope == null || _closed || !FrameIdentity.SameExecutionId(offer.ExecutionId, _scope.Execution.ExecutionId)) return Settled(Retention.Closed);
                 ObservationTime point = SampleWindows.SamplePoint(offer.Source);
                 NoteDomain(point);
                 ObservationTime receipt = Receipt(receiptUnits);
-                if (binding == null || binding.Length <= 0 || binding.Length > _scope.Terms.EvidenceByteBound)
+                if (binding == null || binding.Length <= 0)
                 {
-                    Lose(point, receipt, offer.Sequence, binding == null || binding.Length <= 0 ? FrameLossReason.WriteFailed : FrameLossReason.OverBound);
+                    Lose(point, receipt, offer.Sequence, FrameLossReason.WriteFailed);
                     Settle(offer.Sequence);
-                    return Settled(SinkAnswer.OverBound);
+                    return Settled(Retention.Unestablished);
+                }
+                if (binding.Length > _scope.Terms.EvidenceByteBound)
+                {
+                    Lose(point, receipt, offer.Sequence, FrameLossReason.OverBound);
+                    Settle(offer.Sequence);
+                    return Settled(Retention.OverBound);
                 }
                 _nextFrame++;
                 var entry = new Entry
@@ -149,44 +162,64 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             lock (_gate)
             {
                 Entry chosen, arriving;
-                if (!_byId.TryGetValue(victim, out chosen) | !_byId.TryGetValue(arrival, out arriving)) return Settled(SinkAnswer.Closed);
+                if (!_byId.TryGetValue(victim, out chosen) | !_byId.TryGetValue(arrival, out arriving)) return Settled(Retention.Closed);
                 if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent)
                 {
                     Release(chosen);
                     return Reserve(arriving);
                 }
-                chosen.Phase = status == TemporaryStatus.Failed || status == TemporaryStatus.Unfinished ? Phase.Retained : Phase.Dead;
+                if (status == TemporaryStatus.Unfinished) Abandoned(chosen);
+                else chosen.Phase = status == TemporaryStatus.Failed ? Phase.Residual : Phase.Dead;
                 Drop(arriving, FrameLossReason.OverBound);
-                return Settled(SinkAnswer.OverBound);
+                return Settled(Retention.OverBound);
             }
         }
 
-        internal SinkAnswer Written(string frameId, TemporaryStatus status)
+        internal Retention Written(string frameId, TemporaryStatus status)
         {
             lock (_gate)
             {
                 Entry entry;
-                if (!_byId.TryGetValue(frameId, out entry)) return SinkAnswer.Closed;
+                if (!_byId.TryGetValue(frameId, out entry)) return Retention.Closed;
                 if (status == TemporaryStatus.Done)
                 {
                     entry.Phase = Phase.Stored;
                     _storedBytes += entry.Bytes;
                     _storedFrames++;
                     Settle(entry.Sequence);
-                    return SinkAnswer.Accepted;
+                    return Retention.Retained;
                 }
-                if (status == TemporaryStatus.Expired || status == TemporaryStatus.Cancelled || status == TemporaryStatus.NotAdmitted)
-                {
-                    Release(entry);
-                    Lose(entry.Point, entry.Receipt, entry.Sequence, FrameLossReason.WriteFailed);
-                }
-                else
-                {
-                    entry.Phase = status == TemporaryStatus.Unfinished ? Phase.Retained : Phase.Dead;
-                    Lose(entry.Point, entry.Receipt, entry.Sequence, FrameLossReason.WriteFailed);
-                }
+                Unclaim(entry);
+                Lose(entry.Point, entry.Receipt, entry.Sequence, FrameLossReason.WriteFailed);
                 Settle(entry.Sequence);
-                return SinkAnswer.OverBound;
+                if (status == TemporaryStatus.Expired || status == TemporaryStatus.Cancelled || status == TemporaryStatus.NotAdmitted) Release(entry);
+                else if (status == TemporaryStatus.Unfinished) Abandoned(entry);
+                else entry.Phase = Phase.Dead;
+                return Retention.Unestablished;
+            }
+        }
+
+        // [Constraint] the store's report that a call it answered Unfinished has physically returned: a read releases
+        //   its pin; a write or deletion reports whether its file's absence is now established (Done or AlreadyAbsent)
+        //   or not. A report that arrives before the caller recorded Unfinished is kept and applied then.
+        internal void Completed(string frameId, CompletionKind kind, TemporaryStatus status)
+        {
+            lock (_gate)
+            {
+                Entry entry;
+                if (!_byId.TryGetValue(frameId, out entry)) return;
+                if (kind == CompletionKind.Read)
+                {
+                    if (entry.Readers > 0) entry.Readers--;
+                    return;
+                }
+                if (entry.Phase == Phase.Acting)
+                {
+                    Settled(entry, status);
+                    return;
+                }
+                entry.Returned = true;
+                entry.ReturnedStatus = status;
             }
         }
 
@@ -212,7 +245,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     for (int i = _guards.Count - 1; i >= 0 && !Fits(candidate); i--)
                     {
                         Guard other = _guards[i];
-                        if (other.Ended || other.Windowed || other.Requirement != EvidenceRequirement.Optional) continue;
+                        if (!Displaceable(other)) continue;
                         other.Excluded = true;
                         excluded++;
                     }
@@ -236,11 +269,30 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 candidate.Evicted = _evicted;
                 candidate.Unstored = _unstored;
                 _guards.Add(candidate);
+                for (int i = 0; i < _ring.Count; i++)
+                {
+                    Entry entry = _ring[i];
+                    if ((entry.Phase == Phase.Writing || entry.Phase == Phase.Stored) && Spans(candidate, entry)) Claim(candidate, entry);
+                }
                 return new ProtectionAnswer(ProtectionStatus.Open, candidate.Handle, displaced);
             }
         }
 
-        // [Constraint] the first narrowing holds: a later call answers Windowed and changes nothing.
+        // [Constraint] the protections displaced at arrivals since the last call, each once, in displacement order; an
+        //   untaken one keeps occupying a terms.MaxWindows slot, so the held set stays bounded.
+        internal ImmutableArray<FrameProtection> TakeDisplaced()
+        {
+            lock (_gate)
+            {
+                var taken = new FrameProtection[_displaced.Count];
+                for (int i = 0; i < taken.Length; i++) taken[i] = _displaced[i];
+                _displaced.Clear();
+                return ImmutableArray.Create(taken);
+            }
+        }
+
+        // [Constraint] Windowed only for a same-domain known window inside From..From+Cap; anything else leaves the
+        //   protection Open and unchanged. The first narrowing holds; a later call answers Windowed, changing nothing.
         internal ProtectionAnswer Narrow(FrameProtection protection, FrameWindow window, long admittedThrough)
         {
             lock (_gate)
@@ -249,7 +301,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 Guard guard = Find(protection);
                 if (guard == null || guard.Ended) return new ProtectionAnswer(ProtectionStatus.AlreadyEnded, guard == null ? protection : guard.Handle, none);
                 if (guard.Windowed) return new ProtectionAnswer(ProtectionStatus.Windowed, guard.Handle, none);
-                if (window == null) return new ProtectionAnswer(ProtectionStatus.Open, guard.Handle, none);
+                if (window == null || !Subset(guard, window)) return new ProtectionAnswer(ProtectionStatus.Open, guard.Handle, none);
                 guard.Windowed = true;
                 guard.Window = window;
                 guard.Mark = admittedThrough;
@@ -336,7 +388,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         // [Constraint] Lifetime: releases the read's pins except `acting`, a frame whose native read answered
-        //   Unfinished: its return is never reported, so that pin is kept until Finish and the frame is never evicted.
+        //   Unfinished: that pin stays until the store reports the read's physical return (Completed).
         internal void ReadEnded(ImmutableArray<StoredFrame> frames, string acting)
         {
             lock (_gate)
@@ -412,18 +464,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private OfferPlan Reserve(Entry arriving)
         {
-            if (_reservedBytes + arriving.Bytes <= _scope.Terms.EvidenceByteBound && _reservedFiles < _scope.Terms.MaxExecutionFrames)
+            long limit = RequiredArrival(arriving) ? _scope.Terms.EvidenceByteBound : _scope.Terms.EvidenceByteBound - _scope.Terms.RequiredReserveBytes;
+            if (_reservedBytes + arriving.Bytes <= limit && _reservedFiles < _scope.Terms.MaxExecutionFrames)
             {
                 arriving.Phase = Phase.Writing;
                 _reservedBytes += arriving.Bytes;
                 _reservedFiles++;
-                return new OfferPlan(OfferStep.Write, SinkAnswer.Accepted, _scope.Grant, arriving.FrameId, null);
+                for (int i = 0; i < _guards.Count; i++) if (!_guards[i].Ended && Spans(_guards[i], arriving)) Claim(_guards[i], arriving);
+                return new OfferPlan(OfferStep.Write, Retention.Retained, _scope.Grant, arriving.FrameId, null);
             }
             Entry victim = Victim();
+            if (victim == null && RequiredArrival(arriving) && DisplaceFor(arriving, limit)) victim = Victim();
             if (victim == null)
             {
                 Drop(arriving, FrameLossReason.OverBound);
-                return Settled(SinkAnswer.OverBound);
+                return Settled(Retention.OverBound);
             }
             if (victim.Phase == Phase.Stored)
             {
@@ -432,7 +487,93 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 _evicted = SampleWindows.Fold(_evicted, victim.Point, arriving.Receipt, victim.Sequence, FrameLossReason.None);
             }
             victim.Phase = Phase.Evicting;
-            return new OfferPlan(OfferStep.Evict, SinkAnswer.Accepted, _scope.Grant, arriving.FrameId, victim.FrameId);
+            return new OfferPlan(OfferStep.Evict, Retention.Retained, _scope.Grant, arriving.FrameId, victim.FrameId);
+        }
+
+        // [Constraint] displaces the fewest Open Optional protections, newest first, whose end frees enough uncovered
+        //   unpinned stored frames for the arrival within `limit`; displaces none when even all of them would not.
+        private bool DisplaceFor(Entry arriving, long limit)
+        {
+            bool enough = false;
+            for (int i = _guards.Count - 1; i >= 0 && !enough; i--)
+            {
+                Guard guard = _guards[i];
+                if (!Displaceable(guard)) continue;
+                guard.Excluded = true;
+                long bytes = 0;
+                int files = 0;
+                for (int j = 0; j < _ring.Count; j++)
+                {
+                    Entry entry = _ring[j];
+                    if (entry.Phase != Phase.Stored || entry.Readers > 0 || CoveredByAny(entry)) continue;
+                    bytes += entry.Bytes;
+                    files++;
+                }
+                enough = _reservedBytes - bytes + arriving.Bytes <= limit && _reservedFiles - files < _scope.Terms.MaxExecutionFrames;
+            }
+            for (int i = 0; i < _guards.Count; i++)
+            {
+                Guard guard = _guards[i];
+                if (!guard.Excluded) continue;
+                guard.Excluded = false;
+                if (!enough) continue;
+                guard.Ended = true;
+                _displaced.Add(guard.Handle);
+            }
+            return enough;
+        }
+
+        private bool Displaceable(Guard guard)
+        {
+            if (guard.Ended || guard.Excluded || guard.Windowed || guard.Requirement != EvidenceRequirement.Optional) return false;
+            for (int i = 0; i < _ring.Count; i++) if (_ring[i].Readers > 0 && Covers(guard, _ring[i])) return false;
+            return true;
+        }
+
+        private bool RequiredArrival(Entry arriving)
+        {
+            for (int i = 0; i < _guards.Count; i++)
+            {
+                Guard guard = _guards[i];
+                if (!guard.Ended && guard.Requirement == EvidenceRequirement.Required && guard.Claimed < _scope.Terms.MaxFramesPerWindow && Spans(guard, arriving)) return true;
+            }
+            return false;
+        }
+
+        private void Claim(Guard guard, Entry entry)
+        {
+            if (guard.Claimed < _scope.Terms.MaxFramesPerWindow)
+            {
+                var claims = new long[entry.Claims.Length + 1];
+                for (int i = 0; i < entry.Claims.Length; i++) claims[i] = entry.Claims[i];
+                claims[claims.Length - 1] = guard.Handle.Identity;
+                entry.Claims = ImmutableArray.Create(claims);
+                guard.Claimed++;
+                return;
+            }
+            guard.Unstored = SampleWindows.Fold(guard.Unstored, entry.Point, entry.Receipt, entry.Sequence, FrameLossReason.OverBound);
+        }
+
+        private void Unclaim(Entry entry)
+        {
+            for (int i = 0; i < entry.Claims.Length; i++)
+            {
+                Guard guard = Find(entry.Claims[i]);
+                if (guard != null && guard.Claimed > 0) guard.Claimed--;
+            }
+            entry.Claims = ImmutableArray<long>.Empty;
+        }
+
+        private void Abandoned(Entry entry)
+        {
+            entry.Phase = Phase.Acting;
+            if (entry.Returned) Settled(entry, entry.ReturnedStatus);
+        }
+
+        private void Settled(Entry entry, TemporaryStatus status)
+        {
+            if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent) Release(entry);
+            else entry.Phase = Phase.Residual;
         }
 
         private Entry Victim()
@@ -519,24 +660,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return SampleWindows.Reading(domain, units, _begin.PrecisionUnits, false);
         }
 
+        // [Constraint] Protect's admission: un-ended protections plus untaken displaced ones, the candidate included,
+        //   at most terms.MaxWindows; covered frames plus the candidate's prospective claims at most
+        //   terms.MaxExecutionFrames and terms.EvidenceByteBound bytes, less terms.RequiredReserveBytes if Optional.
         private bool Fits(Guard candidate)
         {
-            int windows = 1;
+            int windows = 1 + _displaced.Count;
             for (int i = 0; i < _guards.Count; i++) if (!_guards[i].Ended && !_guards[i].Excluded) windows++;
             if (windows > _scope.Terms.MaxWindows) return false;
             long bytes = 0;
             int frames = 0;
+            int prospective = 0;
             for (int i = 0; i < _ring.Count; i++)
             {
                 Entry entry = _ring[i];
                 if (entry.Phase != Phase.Writing && entry.Phase != Phase.Stored) continue;
-                bool covered = Covers(candidate, entry);
-                for (int j = 0; j < _guards.Count && !covered; j++)
-                {
-                    Guard other = _guards[j];
-                    covered = !other.Ended && !other.Excluded && Covers(other, entry);
-                }
-                if (!covered) continue;
+                bool claimed = prospective < _scope.Terms.MaxFramesPerWindow && Spans(candidate, entry);
+                if (claimed) prospective++;
+                if (!claimed && !CoveredByAny(entry)) continue;
                 bytes += entry.Bytes;
                 frames++;
             }
@@ -546,11 +687,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private bool CoveredByAny(Entry entry)
         {
-            for (int i = 0; i < _guards.Count; i++) if (!_guards[i].Ended && Covers(_guards[i], entry)) return true;
+            for (int i = 0; i < _guards.Count; i++)
+            {
+                Guard guard = _guards[i];
+                if (!guard.Ended && !guard.Excluded && Covers(guard, entry)) return true;
+            }
             return false;
         }
 
         private static bool Covers(Guard guard, Entry entry)
+        {
+            if (!Spans(guard, entry)) return false;
+            for (int i = 0; i < entry.Claims.Length; i++) if (entry.Claims[i] == guard.Handle.Identity) return true;
+            return false;
+        }
+
+        private static bool Spans(Guard guard, Entry entry)
         {
             if (guard.Windowed) return entry.Sequence <= guard.Mark && SampleWindows.Inside(entry.Point, guard.Window.From, guard.Window.To);
             return SampleWindows.InsideSpan(entry.Point, guard.From, guard.Cap);
@@ -558,13 +710,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private static bool Member(Guard guard, Entry entry)
         {
-            return entry.Phase == Phase.Stored && entry.Sequence <= guard.Mark && SampleWindows.Inside(entry.Point, guard.Window.From, guard.Window.To);
+            return entry.Phase == Phase.Stored && Covers(guard, entry);
+        }
+
+        private static bool Subset(Guard guard, FrameWindow window)
+        {
+            ObservationTime from = guard.From;
+            if (from == null || !from.SourceKnown || string.IsNullOrEmpty(from.ClockDomain)) return false;
+            if (!SampleWindows.Known(window.From, from.ClockDomain) || !SampleWindows.Known(window.To, from.ClockDomain)) return false;
+            if (window.From.SourceTick < from.SourceTick || window.To.SourceTick < window.From.SourceTick) return false;
+            return SampleWindows.InsideSpan(window.To, from, guard.Cap);
         }
 
         private Guard Find(FrameProtection protection)
         {
             if (protection == null) return null;
-            for (int i = 0; i < _guards.Count; i++) if (_guards[i].Handle.Identity == protection.Identity) return _guards[i];
+            return Find(protection.Identity);
+        }
+
+        private Guard Find(long identity)
+        {
+            for (int i = 0; i < _guards.Count; i++) if (_guards[i].Handle.Identity == identity) return _guards[i];
             return null;
         }
 
@@ -583,7 +749,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ReadPlan(status, null, ImmutableArray<StoredFrame>.Empty, ImmutableArray<FrameWindow>.Empty);
         }
 
-        private static OfferPlan Settled(SinkAnswer answer)
+        private static OfferPlan Settled(Retention answer)
         {
             return new OfferPlan(OfferStep.Answer, answer, null, null, null);
         }

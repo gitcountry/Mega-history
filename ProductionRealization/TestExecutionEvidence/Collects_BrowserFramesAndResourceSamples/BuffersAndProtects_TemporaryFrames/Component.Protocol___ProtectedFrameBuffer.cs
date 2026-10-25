@@ -49,18 +49,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private static readonly TimeSpan WriteBudget = TimeSpan.FromSeconds(5);
 
         private readonly ITemporaryFrames _storage;
+        private readonly FrameReservations _ledger;
         private readonly TimeProvider _time;
-        private readonly FrameReservations _ledger = new FrameReservations();
 
-        internal ProtectedFrameBuffer(ITemporaryFrames storage, TimeProvider time)
+        // [Constraint] `ledger` is the one FrameReservations the store reports physical completions to.
+        internal ProtectedFrameBuffer(ITemporaryFrames storage, FrameReservations ledger, TimeProvider time)
         {
             _storage = storage;
+            _ledger = ledger;
             _time = time;
         }
 
-        // [Constraint] Accepted only once the frame is stored. OverBound when it is not retained, a TemporaryStorage
-        //   loss: no room without evicting a protected or pinned frame, or a write that failed, did not return or was
-        //   not admitted. Closed: a counted discard (before Begin, another execution, after Finish).
+        // [Constraint] IFrameSink's answers, each a TemporaryStorage loss unless Accepted: Accepted once the frame is
+        //   stored; OverBound when the pool's bound refused it (no room without evicting a covered or pinned frame, or
+        //   the arrival's own priority limit); Unavailable when storage failed, was not admitted or did not return;
+        //   Closed for a discard (before Begin, another execution, after Finish).
         public SinkAnswer Offer(FrameOffer offer)
         {
             long receipt = Units();
@@ -71,9 +74,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 TemporaryOutcome deleted = _storage.Delete(plan.Grant, plan.Victim, Cut(DeletionBudget), default(CancellationToken));
                 plan = _ledger.Evicted(plan.FrameId, plan.Victim, deleted.Status);
             }
-            if (plan.Step == OfferStep.Answer) return plan.Answer;
+            if (plan.Step == OfferStep.Answer) return Answer(plan.Answer);
             TemporaryOutcome written = _storage.Write(plan.Grant, plan.FrameId, offer.Jpeg, Cut(WriteBudget), default(CancellationToken));
-            return _ledger.Written(plan.FrameId, written.Status);
+            return Answer(_ledger.Written(plan.FrameId, written.Status));
+        }
+
+        public ImmutableArray<FrameProtection> TakeDisplaced()
+        {
+            return _ledger.TakeDisplaced();
         }
 
         public FramesRead ReadStill(FrameProtection protection, ObservationTime at, long admittedThrough, MonotonicCut cut, CancellationToken cancellation)
@@ -175,6 +183,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (Stopped(cut, cancellation, out stopped)) return Unread(stopped);
             if (outcome != plan.Status) return Unread(outcome);
             return new FramesRead(plan.Status, ImmutableArray.Create(frames), plan.Missing);
+        }
+
+        private static SinkAnswer Answer(Retention retention)
+        {
+            if (retention == Retention.Retained) return SinkAnswer.Accepted;
+            if (retention == Retention.OverBound) return SinkAnswer.OverBound;
+            return retention == Retention.Unestablished ? SinkAnswer.Unavailable : SinkAnswer.Closed;
         }
 
         private static FramesRead Unread(FramesReadStatus status)

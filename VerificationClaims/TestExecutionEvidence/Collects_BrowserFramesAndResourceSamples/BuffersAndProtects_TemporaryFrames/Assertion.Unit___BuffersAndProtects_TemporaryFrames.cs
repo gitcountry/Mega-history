@@ -24,12 +24,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan Span = TimeSpan.FromSeconds(100);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly ScriptedTemporaryFrames _store = new ScriptedTemporaryFrames();
+        private readonly FrameReservations _ledger = new FrameReservations();
         private readonly ProtectedFrameBuffer _buffer;
         private long _t0;
 
         public BuffersAndProtects_TemporaryFramesUnitTest()
         {
-            _buffer = new ProtectedFrameBuffer(_store, _clock);
+            _buffer = new ProtectedFrameBuffer(_store, _ledger, _clock);
         }
 
         [Fact]
@@ -131,7 +132,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(FramesReadStatus.Pending, _buffer.Read(protection, Cut(), CancellationToken.None).Status);
 
             _store.WriteAnswers(FrameIdentity.FrameId(3), TemporaryStatus.Failed);
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 13 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 13 * Second)));
             FramesRead first = _buffer.Read(protection, Cut(), CancellationToken.None);
             Assert.Equal(FramesReadStatus.PartiallyMissing, first.Status);
 
@@ -287,7 +288,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             FrameProtection protection = Open(1, _t0);
             _buffer.Offer(Fresh(1, _t0 + 12 * Second));
             _store.WriteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Failed);
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Offer(2, Source(_t0 + 14 * Second, true, _t0 + 3 * Second), 2)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Offer(2, Source(_t0 + 14 * Second, true, _t0 + 3 * Second), 2)));
             _buffer.Offer(Fresh(3, _t0 + 16 * Second));
             Narrow(protection, _t0 + 10 * Second, _t0 + 20 * Second, 3);
 
@@ -413,7 +414,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             Begin();
             _store.AllWrites = TemporaryStatus.Failed;
-            for (int i = 1; i <= 50; i++) Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(i, _t0 + i * Second)));
+            for (int i = 1; i <= 50; i++) Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(i, _t0 + i * Second)));
 
             FrameLoss summary = Assert.Single(_buffer.Losses());
 
@@ -572,8 +573,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void Protect_AnOptionalProtectionCannotUseTheRequiredReserve()
         {
             Begin(Terms(64, 100, 8, 40));
-            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
-            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            Open(9, _t0);
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(2, _t0 + 2 * Second)));
 
             Assert.Equal(ProtectionStatus.OverBound, _buffer.Protect(Request(1, _t0, Span, EvidenceRequirement.Optional)).Status);
             Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(2, _t0, Span)).Status);
@@ -637,7 +639,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             Begin(Terms(1000000, 2));
             _store.WriteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
-            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
+            Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
 
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
@@ -711,7 +713,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _store.WriteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Cancelled);
             _store.WriteAnswers(FrameIdentity.FrameId(3), TemporaryStatus.NotAdmitted);
 
-            for (int i = 1; i <= 3; i++) Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(i, _t0 + i * Second)));
+            for (int i = 1; i <= 3; i++) Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(i, _t0 + i * Second)));
 
             BufferOccupancy occupancy = _buffer.Occupancy();
             Assert.Equal(0, occupancy.ReservedBytes);
@@ -791,7 +793,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void Begin_ConvertsItsReadingFromTheClocksOwnFrequency()
         {
-            var buffer = new ProtectedFrameBuffer(_store, new MillisecondClock(5000));
+            var buffer = new ProtectedFrameBuffer(_store, new FrameReservations(), new MillisecondClock(5000));
             Assert.Equal(BufferBeginStatus.Begun, buffer.Begin(Scope()).Status);
             ProtectionAnswer opened = buffer.Protect(Request(1, 1 * Second, Span));
             buffer.Offer(Fresh(1, 6 * Second));
@@ -821,7 +823,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         // [Constraint] With this bound policy a Required protection is limited only by MaxWindows: its covered bytes
-        //   and frames never exceed the store's own reservations, which never exceed the same bounds. So displacement is
+        //   and frames never exceed the store's reservations, which never exceed the same bounds. So displacement is
         //   insufficient exactly when no Open Optional protection exists, the case below.
         [Fact]
         public void Protect_WhenOnlyWindowedOptionalsHoldTheWindows_RequiredIsOverBound_AndNothingEnds()
@@ -875,7 +877,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(BufferBeginStatus.Begun, _buffer.Begin(Scope()).Status);
             Assert.Equal(BufferBeginStatus.Existing, _buffer.Begin(Scope()).Status);
             Assert.Equal(BufferBeginStatus.OtherExecution, _buffer.Begin(Scope(null, "exec-other")).Status);
-            var unbegun = new ProtectedFrameBuffer(new ScriptedTemporaryFrames(), _clock);
+            var unbegun = new ProtectedFrameBuffer(new ScriptedTemporaryFrames(), new FrameReservations(), _clock);
             Assert.Equal(BufferFinishStatus.Removed, unbegun.Finish(Cut(), CancellationToken.None).Status);
             Assert.Equal(BufferBeginStatus.Unavailable, unbegun.Begin(Scope()).Status);
             Assert.Equal(SinkAnswer.Closed, unbegun.Offer(Fresh(1, _t0 + Second)));

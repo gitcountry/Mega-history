@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
@@ -29,7 +30,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public TemporaryFramesStallUnitTest()
         {
-            _store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System);
+            _store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System, null);
         }
 
         public void Dispose()
@@ -144,6 +145,89 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_tails.WaitQuiet(Watchdog), "the removal's tail was not disposed after it returned");
         }
 
+        // [Constraint] eventual progress: the buffer's own ledger and the real store, with no later caller. The write
+        //   answered Unfinished keeps its reservation; once Windows returns the held open, the worker deletes the
+        //   write's own file under its still-admitted tail and the reservation is released.
+        [Fact]
+        public void Write_UnfinishedThenReturned_DeletesItsOwnFile_AndReleasesItsReservation_WithNoLaterCaller()
+        {
+            var ledger = new FrameReservations();
+            var store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System, ledger);
+            Assert.Equal(BufferBeginStatus.Begun, ledger.Begin(Scope(), 0, 1));
+            FrameOffer offer = Fresh(1, 1 * Second);
+            OfferPlan plan = ledger.Arrive(offer, FrameIdentity.Bind(offer.Jpeg), 0);
+            Assert.Equal(OfferStep.Write, plan.Step);
+            string file = FramePath(plan.FrameId);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllBytes(file, Jpeg(9));
+            FileOpenOplock oplock = FileOpenOplock.Open(file);
+            _oplocks.Add(oplock);
+
+            TemporaryOutcome written = store.Write(plan.Grant, plan.FrameId, offer.Jpeg, ShortCut(), CancellationToken.None);
+
+            Assert.True(oplock.WaitBreak(TimeSpan.Zero), "the write's open never reached the file");
+            Assert.Equal(TemporaryStatus.Unfinished, written.Status);
+            Assert.Equal(Retention.Unestablished, ledger.Written(plan.FrameId, written.Status));
+            Assert.Equal(16, ledger.Occupancy().ReservedBytes);
+            oplock.Close();
+            Assert.True(_tails.WaitQuiet(Watchdog), "the write's tail was not disposed after its open returned");
+            Assert.Equal(0, ledger.Occupancy().ReservedBytes);
+            Assert.False(File.Exists(file));
+        }
+
+        [Fact]
+        public void Delete_UnfinishedThenReturned_ReleasesTheVictimsReservation_WithNoLaterCaller()
+        {
+            var ledger = new FrameReservations();
+            var store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System, ledger);
+            Assert.Equal(BufferBeginStatus.Begun, ledger.Begin(Scope(Terms(1000000, 1)), 0, 1));
+            FrameOffer first = Fresh(1, 1 * Second);
+            OfferPlan stored = ledger.Arrive(first, FrameIdentity.Bind(first.Jpeg), 0);
+            Assert.Equal(TemporaryStatus.Done, store.Write(stored.Grant, stored.FrameId, first.Jpeg, LongCut(), CancellationToken.None).Status);
+            Assert.Equal(Retention.Retained, ledger.Written(stored.FrameId, TemporaryStatus.Done));
+            FrameOffer second = Fresh(2, 2 * Second);
+            OfferPlan evict = ledger.Arrive(second, FrameIdentity.Bind(second.Jpeg), 0);
+            Assert.Equal(OfferStep.Evict, evict.Step);
+            FileOpenOplock oplock = FileOpenOplock.Open(FramePath(evict.Victim));
+            _oplocks.Add(oplock);
+
+            TemporaryOutcome deleted = store.Delete(evict.Grant, evict.Victim, ShortCut(), CancellationToken.None);
+
+            Assert.True(oplock.WaitBreak(TimeSpan.Zero), "the deletion never reached the file");
+            Assert.Equal(TemporaryStatus.Unfinished, deleted.Status);
+            Assert.Equal(Retention.OverBound, ledger.Evicted(evict.FrameId, evict.Victim, deleted.Status).Answer);
+            Assert.Equal(16, ledger.Occupancy().ReservedBytes);
+            oplock.Close();
+            Assert.True(_tails.WaitQuiet(Watchdog), "the deletion's tail was not disposed after it returned");
+            Assert.Equal(0, ledger.Occupancy().ReservedBytes);
+            Assert.False(File.Exists(FramePath(evict.Victim)));
+        }
+
+        // [Constraint] the buffer over the real store on the system clock: a still read answered Unfinished keeps its
+        //   frame pinned; once Windows returns the read, the frame becomes evictable with no later caller.
+        [Fact]
+        public void Read_UnfinishedThenReturned_ReleasesItsPin_SoTheFrameIsEvictedNext()
+        {
+            var ledger = new FrameReservations();
+            var store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System, ledger);
+            var buffer = new ProtectedFrameBuffer(store, ledger, TimeProvider.System);
+            Assert.Equal(BufferBeginStatus.Begun, buffer.Begin(Scope(Terms(1000000, 1))).Status);
+            FrameProtection protection = buffer.Protect(Request(1, 500 * Second, TimeSpan.FromSeconds(100))).Protection;
+            Assert.Equal(SinkAnswer.Accepted, buffer.Offer(Fresh(1, 1 * Second)));
+            FileOpenOplock oplock = FileOpenOplock.Open(FramePath(FrameIdentity.FrameId(1)));
+            _oplocks.Add(oplock);
+
+            FramesRead still = buffer.ReadStill(protection, Point(2 * Second), 1, ShortCut(), CancellationToken.None);
+
+            Assert.True(oplock.WaitBreak(TimeSpan.Zero), "the read's open never reached the file");
+            Assert.Equal(FramesReadStatus.Unavailable, still.Status);
+            Assert.Equal(SinkAnswer.OverBound, buffer.Offer(Fresh(2, 2 * Second)));
+            oplock.Close();
+            Assert.True(_tails.WaitQuiet(Watchdog), "the read's tail was not disposed after its open returned");
+            Assert.Equal(SinkAnswer.Accepted, buffer.Offer(Fresh(3, 3 * Second)));
+            Assert.False(File.Exists(FramePath(FrameIdentity.FrameId(1))));
+        }
+
         private FileOpenOplock Stored(string frameId)
         {
             Assert.Equal(TemporaryStatus.Done, _store.Write(Grant(), frameId, ImmutableArray.Create(Jpeg(1)), LongCut(), CancellationToken.None).Status);
@@ -154,7 +238,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private string FramePath(string frameId)
         {
-            return Path.Combine(_root.Path, Execution, frameId + ".jpg");
+            return Path.Combine(_root.Path, Key(), frameId + ".jpg");
         }
 
         private static MonotonicCut ShortCut()

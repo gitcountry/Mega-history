@@ -31,6 +31,21 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void RemoveExecutionFrames_TheSameExecutionIdUnderAnotherActivationOrRoot_IsForeign()
+        {
+            WriterGrant recovery = Grant(Execution, GrantPurpose.Recovery);
+
+            FrameCleanupAnswer activation = Remove(new ExecutionBinding(new StorageRoot(StorageIdentity), Execution, "activation-2"), recovery);
+            FrameCleanupAnswer root = Remove(new ExecutionBinding(new StorageRoot("storage-root-2"), Execution, "activation-1"), recovery);
+            FrameCleanupAnswer upper = Remove(new ExecutionBinding(new StorageRoot(StorageIdentity), Execution.ToUpperInvariant(), "activation-1"), recovery);
+
+            Assert.Equal(FrameCleanupRefusal.Foreign, activation.Refusal);
+            Assert.Equal(FrameCleanupRefusal.Foreign, root.Refusal);
+            Assert.Equal(FrameCleanupStatus.Removed, upper.Status);
+            Assert.Equal(new[] { "Remove " + Execution }, _store.Calls);
+        }
+
+        [Fact]
         public void RemoveExecutionFrames_AValidLiveGrant_IsLiveGrant_AndNeverRemoves()
         {
             FrameCleanupAnswer answer = Remove(Binding(), Grant(Execution, GrantPurpose.Live));

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -19,6 +20,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal const string Execution = "exec-frames";
         internal const string StorageIdentity = "storage-root";
         internal const long Second = TimeSpan.TicksPerSecond;
+
+        // [Constraint] the declared temporary directory key of Binding(execution), computed here from the declared
+        //   tuple with the shared digest, not by the subject's own helper.
+        internal static string Key(string execution = Execution, string activation = "activation-1", string root = StorageIdentity)
+        {
+            return ValueDigest.Of(ImmutableArray.Create("temporary-frames", root, execution.ToUpperInvariant(), activation));
+        }
 
         internal static ObservationTime Point(long tick, string domain = Domain)
         {
@@ -54,9 +62,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Offer(sequence, Source(sampleTick, true, sampleTick, domain), seed == 0 ? (int)sequence : seed);
         }
 
-        internal static CaptureTerms Terms(long byteBound = 1000000, int maxFrames = 1000, int maxWindows = 8, long reserve = 0)
+        internal static CaptureTerms Terms(long byteBound = 1000000, int maxFrames = 1000, int maxWindows = 8, long reserve = 0, int perWindow = 400)
         {
-            return new CaptureTerms(TimeSpan.FromMilliseconds(500), 64, 48, 80, 100000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 400, maxWindows, maxFrames, byteBound, reserve, TimeSpan.FromSeconds(1), 64);
+            return new CaptureTerms(TimeSpan.FromMilliseconds(500), 64, 48, 80, 100000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), perWindow, maxWindows, maxFrames, byteBound, reserve, TimeSpan.FromSeconds(1), 64);
         }
 
         internal static ExecutionBinding Binding(string execution = Execution)
@@ -67,6 +75,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal static WriterGrant Grant(string execution = Execution, GrantPurpose purpose = GrantPurpose.Live, string fence = "fence-1")
         {
             return new WriterGrant(Binding(execution), "holder-1", 3, fence, purpose);
+        }
+
+        internal static WriterGrant GrantFor(string root, string execution, string activation)
+        {
+            return new WriterGrant(new ExecutionBinding(new StorageRoot(root), execution, activation), "holder-1", 3, "fence-1", GrantPurpose.Live);
         }
 
         internal static CaptureScope Scope(CaptureTerms terms = null, string execution = Execution)

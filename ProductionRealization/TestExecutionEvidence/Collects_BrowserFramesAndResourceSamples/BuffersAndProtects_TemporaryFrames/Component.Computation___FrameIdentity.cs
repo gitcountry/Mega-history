@@ -1,6 +1,7 @@
 // ◆ Frame ids, content bindings, execution identity and clock precision for the buffer.
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
@@ -65,11 +66,26 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return true;
         }
 
-        // [Constraint] one execution: equal ExecutionId (as above) under an equal storage root identity.
+        // [Constraint] one execution binding: an equal storage root identity, ExecutionId (as above) and ActivationId.
         internal static bool SameExecution(ExecutionBinding first, ExecutionBinding second)
         {
             if (first == null || second == null || first.Root == null || second.Root == null) return false;
-            return SameExecutionId(first.ExecutionId, second.ExecutionId) && string.Equals(first.Root.Identity, second.Root.Identity);
+            return SameExecutionId(first.ExecutionId, second.ExecutionId) && string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ActivationId, second.ActivationId);
+        }
+
+        // [Constraint] the binding's temporary key: ValueDigest.Of(["temporary-frames", Root.Identity, ExecutionId with
+        //   ASCII letters upper-cased, ActivationId]), so bindings equal under SameExecution share it and any other
+        //   differs; null for an incomplete binding (no root identity, ExecutionId or ActivationId).
+        internal static string BindingKey(ExecutionBinding binding)
+        {
+            if (binding == null || binding.Root == null || string.IsNullOrEmpty(binding.Root.Identity) || string.IsNullOrEmpty(binding.ExecutionId) || string.IsNullOrEmpty(binding.ActivationId)) return null;
+            var id = new char[binding.ExecutionId.Length];
+            for (int i = 0; i < id.Length; i++)
+            {
+                char c = binding.ExecutionId[i];
+                id[i] = c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+            }
+            return ValueDigest.Of(ImmutableArray.Create("temporary-frames", binding.Root.Identity, new string(id), binding.ActivationId));
         }
 
         // [Constraint] ObservedDuration's floor: never finer than max(1 unit, 1 / timestampFrequency), rounded up.

@@ -11,9 +11,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   before the native call (NotAdmitted when Enforces_SingleExecutionWriter answers Stale or Closed) and disposes
     //   it only after the native call has returned. Unfinished: the caller's cut lapsed, or the caller withdrew, while
     //   the native call still acts; its tail stays registered until it returns.
-    // [Constraint] Precondition: the directory is the grant's execution id under the configured root; no other path is
-    //   ever touched: only that one directory segment is ever created (never the root), and an execution directory
-    //   that is a reparse point is never followed (Failed, or Unavailable for RemoveExecution).
+    // [Constraint] Precondition: the directory is the grant binding's key (FrameIdentity.BindingKey: root identity,
+    //   ExecutionId by its ASCII-case rule and ActivationId) under the configured root, and the same key keys acting
+    //   calls; live, recovery and removal calls derive it from the grant they act under. No other path is ever
+    //   touched: only that one directory segment is ever created (never the root), and an execution directory that
+    //   is a reparse point is refused (Failed, or Unavailable for RemoveExecution); a directory swapped in between
+    //   that check and the native call is a platform limit this does not exclude.
     // [Constraint] Expired and Cancelled from Write, Read and Delete: the cut lapsed or the caller withdrew before a
     //   native step, and this call's file does not exist (never created, or created and its deletion established).
     //   A native call that returned is answered as established (Done, AlreadyAbsent, Failed), even when it returned

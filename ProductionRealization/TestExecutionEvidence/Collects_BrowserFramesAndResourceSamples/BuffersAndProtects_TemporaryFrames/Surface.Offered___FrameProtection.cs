@@ -13,21 +13,35 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   still unknown when the producer retired: no outcome is claimed). A pending still selection permits neither
     //   narrowing nor End; submission owns selected still bytes before narrowing. An Owed window delivery ends nothing
     //   before the producer retirement.
-    // [Constraint] Bound: Protect respects the frozen byte, window and frame bounds and REQ-045 priority. A Required
-    //   protection may displace Optional ones (returned in Displaced, already ended Abandoned); an Optional one, or a
-    //   Required one when only Required protections hold the space, answers OverBound. Protected frames are never
-    //   evicted to make room.
+    // [Constraint] Bound: terms.EvidenceByteBound and terms.MaxExecutionFrames bound this execution's whole temporary
+    //   pool: every frame being written, stored or deleted and every file whose removal is unestablished. A protection
+    //   covers at most terms.MaxFramesPerWindow frames, and un-ended protections plus untaken displaced ones number at
+    //   most terms.MaxWindows. REQ-045 priority holds at Protect and at every arrival: only a frame some un-ended
+    //   Required protection covers may spend terms.RequiredReserveBytes. A Required protection, or a Required
+    //   arrival when reclaiming unprotected frames does not suffice, may displace Open Optional protections (already
+    //   ended Abandoned); never a Required, Windowed or read-pinned one, nor a still-acting reservation. Otherwise
+    //   OverBound. Protected frames are never evicted to make room; a protection is bounded coverage, not a promise
+    //   that every future frame fits.
     // [Constraint] Lifetime: a frame stays while any protection that covers it has not ended or a Read of it is in
-    //   progress. Ending one protection makes evictable, or deletes, only frames no other un-ended protection covers.
-    //   Every temporary write and deletion holds a write tail until its native call returns, so Release cannot complete
-    //   while one still acts.
+    //   progress, until that read physically returns. Ending one protection makes evictable, or deletes, only frames
+    //   no other un-ended protection covers. Every temporary write and deletion holds a write tail and its reservation
+    //   until its native call returns and its file's disposition is established; that return itself advances the pool
+    //   (a late write's own file is deleted), with no later caller needed. Release cannot complete while one acts.
     public interface IFrameProtection
     {
         BufferBegin Begin(CaptureScope scope);
         ProtectionAnswer Protect(FrameProtectionRequest request);
+        // [Constraint] Precondition: `window` is this protection's established OnEnd window, inside From..From+Cap in
+        //   From's clock domain. Windowed only then; any other window (outside, foreign-clock or unestablished) answers
+        //   Open and changes nothing. A later call answers Windowed with the first window and mark.
         ProtectionAnswer NarrowToWindow(FrameProtection protection, FrameWindow window, long admittedThrough);
         ProtectionEndAnswer End(FrameProtection protection, ProtectionEnd end);
         BufferOccupancy Occupancy();
+
+        // [Constraint] nonblocking: hands back, each once and in order, the protections displaced at frame arrivals
+        //   since the last call (Protect's own Displaced are not repeated here). CaptureLifecycle takes them and
+        //   records their abandoned uses and gaps before retirement; until taken each keeps occupying a window slot.
+        System.Collections.Immutable.ImmutableArray<FrameProtection> TakeDisplaced();
         System.Collections.Immutable.ImmutableArray<Mega.BrowserAutomation.Operates_BrowserSessions.FrameLoss> Losses();
 
         // [Constraint] Precondition: at retirement, after the producer is retired and every protection ended. Deletes

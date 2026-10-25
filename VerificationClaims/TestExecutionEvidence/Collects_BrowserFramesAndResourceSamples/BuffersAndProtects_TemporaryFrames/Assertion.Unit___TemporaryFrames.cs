@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -24,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public TemporaryFramesUnitTest()
         {
-            _store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System);
+            _store = new TemporaryFrames(_root.Path, _tails, TimeProvider.System, null);
         }
 
         public void Dispose()
@@ -42,8 +43,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(TemporaryStatus.Done, _store.Write(grant, "f1", ImmutableArray.Create(bytes), Cut(), CancellationToken.None).Status);
             Assert.Same(grant, _tails.LastPresented);
             Assert.Equal(0, _tails.Active);
-            Assert.Equal(new[] { "\\" + Execution, "\\" + Execution + "\\f1.jpg" }, _root.Snapshot());
-            Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(_root.Path, Execution, "f1.jpg")));
+            Assert.Equal(new[] { "\\" + Key(), "\\" + Key() + "\\f1.jpg" }, _root.Snapshot());
+            Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(_root.Path, Key(), "f1.jpg")));
 
             TemporaryRead read = _store.Read(grant, "f1", Cut(), CancellationToken.None);
             Assert.Equal(TemporaryStatus.Done, read.Status);
@@ -54,7 +55,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Equal(5, _tails.Begins);
             Assert.Equal(0, _tails.Active);
-            Assert.Equal(new[] { "\\" + Execution }, _root.Snapshot());
+            Assert.Equal(new[] { "\\" + Key() }, _root.Snapshot());
         }
 
         [Fact]
@@ -97,7 +98,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             WriterGrant grant = Grant();
             Assert.Equal(TemporaryStatus.Done, _store.Write(grant, "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
             Assert.Equal(TemporaryStatus.Done, _store.Write(grant, "f2", ImmutableArray.Create(Jpeg(2)), Cut(), CancellationToken.None).Status);
-            _held = new FileStream(Path.Combine(_root.Path, Execution, "f1.jpg"), FileMode.Open, FileAccess.Read, FileShare.Read);
+            _held = new FileStream(Path.Combine(_root.Path, Key(), "f1.jpg"), FileMode.Open, FileAccess.Read, FileShare.Read);
 
             Assert.Equal(TemporaryStatus.Failed, _store.Delete(grant, "f1", Cut(), CancellationToken.None).Status);
             DirectoryRemoval removal = _store.RemoveExecution(grant, Cut(), CancellationToken.None);
@@ -105,7 +106,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(DirectoryRemovalStatus.Incomplete, removal.Status);
             Assert.Equal(1, removal.RemainingFiles);
             Assert.Equal(0, removal.StillActing);
-            Assert.Equal(new[] { "\\" + Execution, "\\" + Execution + "\\f1.jpg" }, _root.Snapshot());
+            Assert.Equal(new[] { "\\" + Key(), "\\" + Key() + "\\f1.jpg" }, _root.Snapshot());
             _held.Dispose();
             _held = null;
             Assert.Equal(DirectoryRemovalStatus.Removed, _store.RemoveExecution(grant, Cut(), CancellationToken.None).Status);
@@ -116,7 +117,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void Calls_UnderAnUnreachableRoot_AreFailedOrUnavailable_NeverAbsence_AndNeverCreateTheRoot()
         {
             string missing = Path.Combine(_root.Path, "missing-root");
-            var store = new TemporaryFrames(missing, _tails, TimeProvider.System);
+            var store = new TemporaryFrames(missing, _tails, TimeProvider.System, null);
 
             Assert.Equal(TemporaryStatus.Failed, store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
             Assert.Equal(TemporaryStatus.Failed, store.Read(Grant(), "f1", Cut(), CancellationToken.None).Status);
@@ -136,12 +137,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             WriterGrant grant = Grant();
             _store.Write(grant, "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None);
             _store.Write(grant, "f2", ImmutableArray.Create(Jpeg(2)), Cut(), CancellationToken.None);
-            Directory.CreateDirectory(Path.Combine(_root.Path, Execution, "nested"));
+            Directory.CreateDirectory(Path.Combine(_root.Path, Key(), "nested"));
 
             DirectoryRemoval nested = _store.RemoveExecution(grant, Cut(), CancellationToken.None);
             Assert.Equal(DirectoryRemovalStatus.Incomplete, nested.Status);
             Assert.Equal(1, nested.RemainingFiles);
-            Directory.Delete(Path.Combine(_root.Path, Execution, "nested"));
+            Directory.Delete(Path.Combine(_root.Path, Key(), "nested"));
 
             DirectoryRemoval removed = _store.RemoveExecution(grant, Cut(), CancellationToken.None);
 
@@ -158,7 +159,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(TemporaryStatus.Failed, _store.Write(Grant(), "..\\f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
             Assert.Equal(TemporaryStatus.Failed, _store.Write(Grant("CON"), "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
             Assert.Equal(TemporaryStatus.Failed, _store.Read(Grant("exec.frames."), "f1", Cut(), CancellationToken.None).Status);
-            var relative = new TemporaryFrames("frames-relative", _tails, TimeProvider.System);
+            var relative = new TemporaryFrames("frames-relative", _tails, TimeProvider.System, null);
             Assert.Equal(TemporaryStatus.Failed, relative.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
             Assert.Equal(DirectoryRemovalStatus.Unavailable, relative.RemoveExecution(Grant(), Cut(), CancellationToken.None).Status);
 
@@ -171,14 +172,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void Write_RefusedAfterItsOpen_WhoseCleanupDeletionFails_IsFailed_AndItsFileRemains()
         {
-            string file = Path.Combine(_root.Path, Execution, "f1.jpg");
+            string file = Path.Combine(_root.Path, Key(), "f1.jpg");
             var clock = new WorkerStepClock(step =>
             {
                 if (step != 4) return false;
                 _held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 return true;
             });
-            var store = new TemporaryFrames(_root.Path, _tails, clock);
+            var store = new TemporaryFrames(_root.Path, _tails, clock, null);
 
             TemporaryOutcome written = store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
 
@@ -200,7 +201,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 if (step == 2) Directory.Delete(root);
                 return false;
             });
-            var store = new TemporaryFrames(root, _tails, clock);
+            var store = new TemporaryFrames(root, _tails, clock, null);
 
             TemporaryOutcome written = store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
 
@@ -215,7 +216,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             string sibling = Path.Combine(_root.Path, "exec-sibling");
             Directory.CreateDirectory(sibling);
             File.WriteAllBytes(Path.Combine(sibling, "keep.jpg"), Jpeg(9));
-            using (new DirectoryJunction(Path.Combine(_root.Path, Execution), sibling))
+            using (new DirectoryJunction(Path.Combine(_root.Path, Key()), sibling))
             {
                 Assert.Equal(TemporaryStatus.Failed, _store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
                 Assert.Equal(TemporaryStatus.Failed, _store.Read(Grant(), "keep", Cut(), CancellationToken.None).Status);
@@ -227,6 +228,28 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(0, _tails.Active);
             }
             Assert.Equal(new[] { "\\exec-sibling", "\\exec-sibling\\keep.jpg" }, _root.Snapshot());
+        }
+
+        // [Constraint] the directory is the whole binding's key: another storage root or activation with the same
+        //   ExecutionId is another directory; an ExecutionId differing only in ASCII case is the same one.
+        [Fact]
+        public void Calls_UseTheWholeBindingsKey_SoBindingsSharingAnExecutionIdNeverTouchEachOther()
+        {
+            WriterGrant live = GrantFor(StorageIdentity, Execution, "activation-1");
+            WriterGrant upper = GrantFor(StorageIdentity, Execution.ToUpperInvariant(), "activation-1");
+            WriterGrant activation = GrantFor(StorageIdentity, Execution, "activation-2");
+            WriterGrant root = GrantFor("storage-root-2", Execution, "activation-1");
+            Assert.Equal(TemporaryStatus.Done, _store.Write(live, "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
+            Assert.Equal(TemporaryStatus.Done, _store.Write(activation, "f1", ImmutableArray.Create(Jpeg(2)), Cut(), CancellationToken.None).Status);
+            Assert.Equal(TemporaryStatus.Done, _store.Write(root, "f1", ImmutableArray.Create(Jpeg(3)), Cut(), CancellationToken.None).Status);
+
+            Assert.Equal(Jpeg(1), _store.Read(upper, "f1", Cut(), CancellationToken.None).Bytes);
+            Assert.Equal(Jpeg(2), _store.Read(activation, "f1", Cut(), CancellationToken.None).Bytes);
+            Assert.Equal(DirectoryRemovalStatus.Removed, _store.RemoveExecution(activation, Cut(), CancellationToken.None).Status);
+
+            string[] expected = new[] { "\\" + Key(), "\\" + Key() + "\\f1.jpg", "\\" + Key(Execution, "activation-1", "storage-root-2"), "\\" + Key(Execution, "activation-1", "storage-root-2") + "\\f1.jpg" }.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            Assert.Equal(expected, _root.Snapshot());
+            Assert.Equal(Jpeg(3), File.ReadAllBytes(Path.Combine(_root.Path, Key(Execution, "activation-1", "storage-root-2"), "f1.jpg")));
         }
 
         [Fact]
@@ -245,7 +268,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             WriterGrant live = Grant();
             _store.Write(live, "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None);
             _store.Write(Grant("exec-other"), "f1", ImmutableArray.Create(Jpeg(2)), Cut(), CancellationToken.None);
-            var removal = new RecoveryGrantFrameRemoval(new TemporaryFrames(_root.Path, _tails, TimeProvider.System));
+            var removal = new RecoveryGrantFrameRemoval(new TemporaryFrames(_root.Path, _tails, TimeProvider.System, null));
             WriterGrant recovery = Grant(Execution, GrantPurpose.Recovery, "fence-2");
 
             FrameCleanupAnswer refusedLive = removal.RemoveExecutionFrames(new RemoveFramesRequest(Binding(), live, Cut()), CancellationToken.None);
@@ -254,7 +277,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(FrameCleanupRefusal.LiveGrant, refusedLive.Refusal);
             Assert.Equal(FrameCleanupStatus.Removed, removed.Status);
             Assert.Same(recovery, _tails.LastPresented);
-            Assert.Equal(new[] { "\\exec-other", "\\exec-other\\f1.jpg" }, _root.Snapshot());
+            Assert.Equal(new[] { "\\" + Key("exec-other"), "\\" + Key("exec-other") + "\\f1.jpg" }, _root.Snapshot());
         }
 
         private static MonotonicCut Cut()

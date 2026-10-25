@@ -32,6 +32,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TimeSpan LastWriteBound;
         internal TimeSpan LastDeleteBound;
         internal WriterGrant LastGrant;
+        internal Action<string> BeforeWriteAnswer;
 
         internal string[] Calls
         {
@@ -93,6 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate)
             {
                 _calls.Add("Write " + frameId);
+                if (BeforeWriteAnswer != null) BeforeWriteAnswer(frameId);
                 LastWriteBound = cut.Bound;
                 LastGrant = grant;
                 TemporaryStatus status;

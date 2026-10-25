@@ -1,4 +1,4 @@
-// ◆ Temporary-disk frame files under <temporary root>/<execution id>; holds an Enforces_SingleExecutionWriter write
+// ◆ Temporary-disk frame files under <temporary root>/<binding key>; holds an Enforces_SingleExecutionWriter write
 //   tail around each native call and reports every deletion outcome.
 using System;
 using System.Collections.Generic;
@@ -15,9 +15,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   a stalled Windows call answers Unfinished instead of holding its caller; the thread disposes the write tail
     //   only after its native work has returned. Before every native submission the worker checks the original cut and
     //   cancellation again; once either has ended it submits nothing further, and only closing or deleting this call's
-    //   own file still runs (A32 storage). The root must be a fully qualified path; only an execution id usable as one
-    //   directory segment (ExecutionBinding's rule) and a frame id of 1 to 64 ASCII letters, digits, '-' or '_' reach
-    //   a native call. A frame is <frame id>.jpg in the execution's directory.
+    //   own file still runs (A32 storage). The root must be a fully qualified path; only a complete binding (a root
+    //   identity, an ExecutionId by ExecutionBinding's rule, an ActivationId) and a frame id of 1 to 64 ASCII letters,
+    //   digits, '-' or '_' reach a native call. A frame is <frame id>.jpg in the binding key's directory.
+    // [Constraint] Physical completion: when the caller gave up (Unfinished) before the native call returned, the
+    //   worker, still under the call's admitted tail, finishes it: a late write deletes its own file; then it reports
+    //   the actual return to the received FrameReservations (none for the later writer's view), before disposing the
+    //   tail.
     internal sealed class TemporaryFrames : ITemporaryFrames
     {
         private const int ErrorFileNotFound = 2;
@@ -33,12 +37,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private readonly Dictionary<string, int> _acting = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly FrameReservations _completions;
 
-        internal TemporaryFrames(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time)
+        internal TemporaryFrames(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, FrameReservations completions)
         {
             _root = temporaryRoot;
             _writeTail = writeTail;
             _time = time;
+            _completions = completions;
         }
 
         public TemporaryOutcome Write(WriterGrant grant, string frameId, ImmutableArray<byte> jpeg, MonotonicCut cut, CancellationToken cancellation)
@@ -49,7 +55,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             var bytes = new byte[jpeg.Length];
             jpeg.CopyTo(bytes);
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => WriteNative(directory, file, bytes, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => WriteNative(directory, file, bytes, admitted), CompletionKind.Write, frameId, file, out refused);
             if (call == null) return new TemporaryOutcome(refused);
             return Await(call, cut, cancellation) ? new TemporaryOutcome(call.Status) : new TemporaryOutcome(TemporaryStatus.Unfinished);
         }
@@ -60,7 +66,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!Locate(grant, out key, out directory) || !UsableFrameId(frameId)) return new TemporaryRead(TemporaryStatus.Failed, null);
             string file = Path.Combine(directory, frameId + FrameSuffix);
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => ReadNative(directory, file, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => ReadNative(directory, file, admitted), CompletionKind.Read, frameId, file, out refused);
             if (call == null) return new TemporaryRead(refused, null);
             if (!Await(call, cut, cancellation)) return new TemporaryRead(TemporaryStatus.Unfinished, null);
             return new TemporaryRead(call.Status, call.Status == TemporaryStatus.Done ? call.Bytes : null);
@@ -72,7 +78,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!Locate(grant, out key, out directory) || !UsableFrameId(frameId)) return new TemporaryOutcome(TemporaryStatus.Failed);
             string file = Path.Combine(directory, frameId + FrameSuffix);
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => DeleteNative(directory, file, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => DeleteNative(directory, file, admitted), CompletionKind.Delete, frameId, file, out refused);
             if (call == null) return new TemporaryOutcome(refused);
             return Await(call, cut, cancellation) ? new TemporaryOutcome(call.Status) : new TemporaryOutcome(TemporaryStatus.Unfinished);
         }
@@ -87,7 +93,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             CutEnd waited = AwaitQuiet(key, cut, cancellation);
             if (waited != CutEnd.None) return new DirectoryRemoval(DirectoryRemovalStatus.Unfinished, 0, Acting(key));
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => RemoveNative(directory, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => RemoveNative(directory, admitted), null, null, null, out refused);
             if (call == null)
             {
                 DirectoryRemovalStatus status = refused == TemporaryStatus.NotAdmitted ? DirectoryRemovalStatus.NotAdmitted : refused == TemporaryStatus.Expired ? DirectoryRemovalStatus.Expired : DirectoryRemovalStatus.Cancelled;
@@ -107,7 +113,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         // [Constraint] Elapsed first, then withdrawal; a call refused here or by the authority starts no thread.
-        private Call Submit(WriterGrant grant, string key, MonotonicCut cut, CancellationToken cancellation, Action<Call> work, out TemporaryStatus refused)
+        private Call Submit(WriterGrant grant, string key, MonotonicCut cut, CancellationToken cancellation, Action<Call> work, CompletionKind? kind, string frameId, string file, out TemporaryStatus refused)
         {
             refused = TemporaryStatus.Expired;
             if (!Admitted(cut, cancellation, out refused)) return null;
@@ -122,7 +128,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 tail.Dispose();
                 return null;
             }
-            var call = new Call(cut, cancellation, _time);
+            var call = new Call(cut, cancellation, _time, kind, frameId, file);
             lock (_gate)
             {
                 int acting;
@@ -152,6 +158,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 call.Status = TemporaryStatus.Failed;
                 call.Removal = DirectoryRemovalStatus.Unavailable;
             }
+            try
+            {
+                if (!call.Complete()) Late(call);
+            }
+            catch (Exception)
+            {
+            }
             finally
             {
                 tail.Dispose();
@@ -164,6 +177,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 }
                 call.Finish();
             }
+        }
+
+        // [Constraint] a call its caller already answered Unfinished: a late write's own file is deleted (its absence
+        //   established by Done or not-found), then the actual return is reported for the buffer's frame.
+        private void Late(Call call)
+        {
+            if (call.Kind == null) return;
+            TemporaryStatus status = call.Status;
+            if (call.Kind == CompletionKind.Write) status = DeleteFile(call.File) || Marshal.GetLastWin32Error() == ErrorFileNotFound ? TemporaryStatus.Done : TemporaryStatus.Failed;
+            if (_completions != null) _completions.Completed(call.FrameId, call.Kind.Value, status);
         }
 
         private bool Await(Call call, MonotonicCut cut, CancellationToken cancellation)
@@ -222,8 +245,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             key = null;
             directory = null;
             if (grant == null || grant.Binding == null || !QualifiedRoot(_root) || !UsableExecutionId(grant.Binding.ExecutionId)) return false;
-            key = grant.Binding.ExecutionId.ToUpperInvariant();
-            directory = Path.Combine(_root, grant.Binding.ExecutionId);
+            key = FrameIdentity.BindingKey(grant.Binding);
+            if (key == null) return false;
+            directory = Path.Combine(_root, key);
             return true;
         }
 
@@ -260,7 +284,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         // [Constraint] Native steps, each admitted first: root query, creation of the one execution-directory segment
-        //   (never an ancestor; a missing root is Failed), open (truncating any earlier file of this frame id), then the
+        //   (never an ancestor; a missing root is Failed), open (truncating an earlier file of this frame id), then the
         //   write. A step refused after the open closes and deletes this frame's file: Expired or Cancelled only once
         //   that deletion is established, otherwise Failed, so the caller keeps its reservation. A failure after the
         //   open deletes it too (best effort) and answers Failed.
@@ -485,12 +509,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             private readonly TimeProvider _time;
             private readonly object _gate = new object();
             private bool _done;
+            private bool _completing;
+            private bool _abandoned;
 
-            internal Call(MonotonicCut cut, CancellationToken cancellation, TimeProvider time)
+            internal Call(MonotonicCut cut, CancellationToken cancellation, TimeProvider time, CompletionKind? kind, string frameId, string file)
             {
                 _cut = cut;
                 _cancellation = cancellation;
                 _time = time;
+                Kind = kind;
+                FrameId = frameId;
+                File = file;
                 Status = TemporaryStatus.Expired;
                 Removal = DirectoryRemovalStatus.Expired;
             }
@@ -499,6 +528,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal DirectoryRemovalStatus Removal;
             internal byte[] Bytes;
             internal int Remaining;
+            internal readonly CompletionKind? Kind;
+            internal readonly string FrameId;
+            internal readonly string File;
+
+            // [Constraint] the worker's turn once native work returned: true when the caller still waits (it now
+            //   waits for Finish), false when the caller already gave up (a late call).
+            internal bool Complete()
+            {
+                lock (_gate)
+                {
+                    if (_abandoned) return false;
+                    _completing = true;
+                    return true;
+                }
+            }
 
             // [Constraint] the worker's admission before each native step; a refusal records Expired or Cancelled.
             internal bool Admitted()
@@ -534,8 +578,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 {
                     while (!_done)
                     {
+                        if (_completing)
+                        {
+                            Monitor.Wait(_gate);
+                            continue;
+                        }
                         TimeSpan left = remaining();
-                        if (left <= TimeSpan.Zero || _cancellation.IsCancellationRequested) return false;
+                        if (left <= TimeSpan.Zero || _cancellation.IsCancellationRequested)
+                        {
+                            _abandoned = true;
+                            return false;
+                        }
                         Monitor.Wait(_gate, Bounded(left));
                     }
                     return true;
