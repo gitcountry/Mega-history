@@ -61,6 +61,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] Starting or Admitting to Ending, once; D1 takes it without the lifecycle attempt slot or
         //   storage.
         internal bool TryEnterEnding(string cause) { throw new NotImplementedException(); }
+        // [Constraint] the normal end's receipt, class L like D1 (no slot, no storage), taken right after End's first
+        //   statement read the receipt timestamp. Admitting to Ending, once, freezing the receipt observation as the
+        //   normal end, only when lapsedAtReceipt is false (the caller's elapsed-first reading of the original
+        //   execution cut at that receipt) and no ending was entered; false otherwise, with nothing changed (a lapsed
+        //   receipt is the deadline's). Whichever of this and D1's TryEnterEnding comes first holds; neither undoes the
+        //   other.
+        internal bool TryReceiveEnd(Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime received, bool lapsedAtReceipt) { throw new NotImplementedException(); }
+        // [Constraint] the frozen receipt of the normal end (the NormalEnd fact's Observed and the capture cutoff),
+        //   null unless TryReceiveEnd held; never replaced by a later reading or commit time.
+        internal Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime NormalEndReceived { get { throw new NotImplementedException(); } }
         // [Constraint] the lifecycle attempt slot. At most one lifecycle attempt runs at a time: a whole startup
         //   attempt (S1 to S4: acquisition, deadline stamp and arming, policy resolution and held inputs, Activate,
         //   StartCapture, and every continuation after them), or an ending or abandonment attempt, whoever starts it
