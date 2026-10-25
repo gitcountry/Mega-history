@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
@@ -117,10 +118,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         // [Constraint] while a reservation is held RetireFrames answers Owed(Callbacks) at once with no summaries and
-        //   requests no delivery stop; a later latch keeps the first cutoff. Only accepted JPEGs wake delivery. The
-        //   last EndSubscription itself seals the queue and requests the stop, with no further call. Then
-        //   Owed(Delivery) until the activity reports Joined, and Retired with the final summaries, identical on
-        //   retry, and the exact binding's final mark (foreign 0).
+        //   requests no delivery stop, carrying the delivered count so far; a later latch keeps the first cutoff. Only
+        //   accepted JPEGs wake delivery. The last EndSubscription itself seals the queue and requests the stop, with
+        //   no further call. Then Owed(Delivery) until the activity reports Joined, and Retired with the final
+        //   summaries, identical on retry, and the exact binding's final mark (foreign 0).
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAReservationIsHeld_AndTheLastEndSubscriptionStopsDelivery()
         {
@@ -132,8 +133,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Oversize, _stream.Enqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 110, null, 65, 100, 100)));
             Assert.Equal(1, _delivery.Wakes);
 
+            _delivery.DeliveredSoFar = 1;
             FrameRetireAnswer owed = _stream.RetireFrames(FrameSamples.Retire(1000));
-            Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks && owed.Delivered == 0 && owed.Discarded == 1, owed.Status + " " + owed.Owed);
+            Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks && owed.Delivered == 1 && owed.Discarded == 1, owed.Status + " " + owed.Owed);
             Assert.True(owed.Losses.IsDefault, "an Owed answer observes no summaries");
             Assert.Equal(FrameOwedStage.Callbacks, _stream.RetireFrames(FrameSamples.Retire(5000)).Owed);
             Assert.Equal(IngressAnswer.Closed, _stream.Enqueue(FrameSamples.Frame(2000)));
@@ -187,6 +189,56 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _delivery.Stops);
             Assert.Equal(0, _delivery.StopsBeforeSeal);
             Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+        }
+
+        // [Constraint] when delivery refuses to start after Bind (Stopped: retirement stopped it first, or
+        //   AlreadyStarted), StartFrames answers SessionClosed or ActiveSessionExists and ingress stays unopened: a
+        //   frame is a NotStarted refusal, the mark stays 0 and retirement reports no admitted frame stranded.
+        [Fact]
+        public void StartFrames_AdmitsNothing_WhenDeliveryRefusesToStart()
+        {
+            _delivery.StartAnswer = FrameDeliveryStart.Stopped;
+            AssertRefused(BrowserRefusal.SessionClosed, _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+            Assert.True(_stream.BeginSubscription());
+            Assert.Equal(IngressAnswer.NotStarted, _stream.Enqueue(FrameSamples.Frame(100)));
+            _stream.EndSubscription();
+            Assert.Equal(0, _delivery.Wakes);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 0 && retired.Discarded == 1 && retired.Losses.IsEmpty, retired.Status + " " + retired.Discarded);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+
+            var queue = new FrameIngressQueue();
+            using (var delivery = new ScriptedFrameDelivery(queue))
+            {
+                delivery.StartAnswer = FrameDeliveryStart.AlreadyStarted;
+                var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                AssertRefused(BrowserRefusal.ActiveSessionExists, stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+                Assert.Equal(IngressAnswer.NotStarted, stream.Enqueue(FrameSamples.Frame(100)));
+                Assert.Equal(0, stream.ReadAdmitted(FrameSamples.Binding()));
+            }
+        }
+
+        // [Constraint] once bound, RetireFrames naming another binding (another activation, or a different id) throws
+        //   ArgumentException and latches nothing: Read stays Active and reservations are still admitted. The bound id
+        //   in another letter case is the same execution: StartFrames answers ActiveSessionExists and RetireFrames
+        //   retires.
+        [Fact]
+        public void RetireFrames_RefusesAnotherBindingWithoutLatching_AndAcceptsTheBoundIdInAnyLetterCase()
+        {
+            Started();
+            ExecutionBinding upper = FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation);
+            AssertRefused(BrowserRefusal.ActiveSessionExists, _stream.StartFrames(FrameSamples.Start(_clock, upper, FrameSamples.Bounds()), _sink, CancellationToken.None));
+            Assert.Throws<ArgumentException>(() => _stream.RetireFrames(new RetireFramesRequest(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Point(1000))));
+            Assert.Throws<ArgumentException>(() => _stream.RetireFrames(new RetireFramesRequest(FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation), FrameSamples.Point(1000))));
+            Assert.Equal(FrameSubscriptionStatus.Active, _stream.Read(FrameSamples.Execution).Status);
+            Assert.True(_stream.BeginSubscription(), "a refused retirement must latch nothing");
+            _stream.EndSubscription();
+            Assert.Equal(0, _delivery.Stops);
+
+            FrameRetireAnswer retired = _stream.RetireFrames(new RetireFramesRequest(upper, FrameSamples.Point(1000)));
+            Assert.Equal(FrameRetireStatus.Retired, retired.Status);
+            Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
         }
     }
 }

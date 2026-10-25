@@ -89,6 +89,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             }
         }
 
+        public long ReadDelivered()
+        {
+            lock (_gate) return _delivered;
+        }
+
         // [Constraint] under the gate: the activity ended and its thread has exited (or none was started).
         private bool Joined()
         {

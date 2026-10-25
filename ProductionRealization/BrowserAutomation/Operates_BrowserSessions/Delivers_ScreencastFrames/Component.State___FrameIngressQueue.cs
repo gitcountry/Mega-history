@@ -40,6 +40,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private ExecutionBinding _binding;
         private FrameBounds _bounds;
         private ObservationTime _cutoff;
+        private bool _active;
         private bool _closing;
         private bool _closed;
         private int _subscriptions;
@@ -50,6 +51,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         // [Constraint] binds once, before any closing; the exact binding (root, execution and activation ids) is kept
         //   for ReadAdmitted and its ExecutionId for ingress. A later Bind changes nothing: AlreadyBound for the exact
         //   binding, OtherExecution otherwise; Closed once BeginClosing latched, bound or not.
+        //   Every comparison follows ExecutionBinding: ExecutionId ignores ASCII letter case; Root identity and
+        //   ActivationId are exact.
         internal BindAnswer Bind(ExecutionBinding binding, FrameBounds bounds)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -64,6 +67,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             }
         }
 
+        // [Constraint] opens ingress once the stream's delivery activity has started; until then a bound queue answers
+        //   NotStarted (refusal only), so a start that delivery refused leaves no admitted frame stranded.
+        internal void Activate()
+        {
+            lock (_gate)
+            {
+                if (_binding != null) _active = true;
+            }
+        }
+
         // [Constraint] IFrameSubscription.Read's answer: Retired once closing latched, NotConfigured before Bind,
         //   OtherExecution for another execution id, otherwise Active with the bound FrameBounds.
         internal FrameSubscriptionReading Reading(string executionId)
@@ -72,7 +85,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             {
                 if (_closing) return new FrameSubscriptionReading(FrameSubscriptionStatus.Retired, null);
                 if (_binding == null) return new FrameSubscriptionReading(FrameSubscriptionStatus.NotConfigured, null);
-                if (!string.Equals(_binding.ExecutionId, executionId)) return new FrameSubscriptionReading(FrameSubscriptionStatus.OtherExecution, null);
+                if (!SameExecution(_binding.ExecutionId, executionId)) return new FrameSubscriptionReading(FrameSubscriptionStatus.OtherExecution, null);
                 return new FrameSubscriptionReading(FrameSubscriptionStatus.Active, _bounds);
             }
         }
@@ -95,7 +108,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         // [Constraint] monotonic during this once-bound execution; Close/Stop/drain/retirement never clears it or the
         //   binding needed to read it. After Close it is the immutable final mark, still observable by late decisions.
-        //   Zero unless `binding` is exactly the bound one (root identity, execution and activation ids).
+        //   Zero unless `binding` is the bound one (see Bind for the comparison).
         internal long AdmittedFor(ExecutionBinding binding)
         {
             lock (_gate)
@@ -129,16 +142,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal int SubscriptionsActing { get { lock (_gate) return _subscriptions; } }
 
-        // [Constraint] the first latch holds. At that latch the frames still queued are judged against the cutoff by
-        //   the ingress rule (IngressAnswer step 2): strictly after are removed as intentional trailing, unordered are
-        //   removed as Ingress Cutoff facts, ordered before are retained for delivery. A frame the delivery activity
-        //   already took is not recalled.
-        internal void BeginClosing(ObservationTime cutoff)
+        // [Constraint] false, latching nothing, when the queue is bound and `binding` is another; an unbound queue
+        //   latches for any binding. The first latch holds. At that latch the frames still queued are judged against
+        //   the cutoff by the ingress rule (IngressAnswer step 2): strictly after are removed as intentional trailing,
+        //   unordered are removed as Ingress Cutoff facts, ordered before are retained for delivery. A frame the
+        //   delivery activity already took is not recalled.
+        internal bool BeginClosing(ExecutionBinding binding, ObservationTime cutoff)
         {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
             if (cutoff == null) throw new ArgumentNullException(nameof(cutoff));
             lock (_gate)
             {
-                if (_closing) return;
+                if (_binding != null && !Same(_binding, binding)) return false;
+                if (_closing) return true;
                 _closing = true;
                 _cutoff = cutoff;
                 for (int i = _frames.Count - 1; i >= 0; i--)
@@ -150,6 +166,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     if (order == OccurrenceOrder.Unordered) _cutoffLoss.AddSample(FrameLossReason.UnorderedCutoff, represented);
                     _frames.RemoveAt(i);
                 }
+                return true;
             }
         }
 
@@ -167,14 +184,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal int CallbacksActing { get { lock (_gate) return _callbacks; } }
 
-        // [Constraint] IngressAnswer's order, decided under the gate. A JPEG with a missing or empty image or a
-        //   non-positive dimension is outside the bounds (Oversize).
+        // [Constraint] IngressAnswer's order, decided under the gate; before Activate a bound queue counts as never
+        //   started. A JPEG with a missing or empty image or a non-positive dimension is outside the bounds (Oversize).
         internal IngressAnswer TryEnqueue(FrameEvent frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
             lock (_gate)
             {
-                if (_binding == null || !string.Equals(frame.ExecutionId, _binding.ExecutionId)) return Discard(IngressAnswer.NotStarted);
+                if (_binding == null || !_active || !SameExecution(_binding.ExecutionId, frame.ExecutionId)) return Discard(IngressAnswer.NotStarted);
                 if (_closed) return Discard(IngressAnswer.Closed);
                 bool degradation = frame.Kind == FrameEventKind.Degradation;
                 ObservationTime represented = degradation ? null : Represented(frame.Source);
@@ -255,7 +272,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             if (other == null) return false;
             string boundRoot = bound.Root == null ? null : bound.Root.Identity;
             string otherRoot = other.Root == null ? null : other.Root.Identity;
-            return string.Equals(boundRoot, otherRoot) && string.Equals(bound.ExecutionId, other.ExecutionId) && string.Equals(bound.ActivationId, other.ActivationId);
+            return string.Equals(boundRoot, otherRoot) && SameExecution(bound.ExecutionId, other.ExecutionId) && string.Equals(bound.ActivationId, other.ActivationId);
+        }
+
+        private static bool SameExecution(string bound, string other)
+        {
+            return string.Equals(bound, other, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool OutsideBounds(FrameEvent frame, FrameBounds bounds)

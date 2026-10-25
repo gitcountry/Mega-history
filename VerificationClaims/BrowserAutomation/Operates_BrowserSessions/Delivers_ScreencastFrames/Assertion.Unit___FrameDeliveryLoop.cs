@@ -22,9 +22,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             _loop = new FrameDeliveryLoop(_queue);
             Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            _queue.Activate();
         }
 
-        public void Dispose() { _sink.Dispose(); }
+        // [Constraint] cleanup whatever the case did: release any held sink call, seal the queue and stop the
+        //   delivery thread, then confirm its join within the bound; an unjoined thread fails the case visibly.
+        public void Dispose()
+        {
+            _sink.Dispose();
+            _queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000000));
+            _queue.Close();
+            FrameDeliveryStop stop = StopUntilJoined();
+            if (!stop.Joined) throw new InvalidOperationException("cleanup: the delivery thread did not join within the bound");
+        }
 
         private void Admit(FrameEvent frame)
         {
@@ -34,7 +44,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private void Seal()
         {
-            _queue.BeginClosing(FrameSamples.Point(1000000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000000)));
             Assert.True(_queue.Close());
         }
 
@@ -86,8 +96,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameDeliveryStart.Stopped, _loop.Start(_sink, FrameSamples.Bounds()));
         }
 
-        // [Constraint] with a sink call held, Stop returns at once and is not joined; the activity then drains the
-        //   frame admitted behind it and only afterwards reports Joined with both counted, never overlapping offers.
+        // [Constraint] with a sink call held, Stop returns at once, not joined, and ReadDelivered counts nothing yet;
+        //   the activity then drains the frame admitted behind it and only afterwards reports Joined with both
+        //   counted, never overlapping offers.
         [Fact]
         public void Stop_ReturnsAtOnceWhileASinkCallIsHeld_AndJoinsOnlyAfterTheDrain()
         {
@@ -103,6 +114,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 Assert.True(stopping.Wait(WaitBound), "Stop waited for a held sink call");
                 Assert.True(!stopping.Result.Joined && stopping.Result.Delivered == 0, "joined " + stopping.Result.Joined + " delivered " + stopping.Result.Delivered);
                 Assert.False(_loop.Stop().Joined);
+                Assert.Equal(0, _loop.ReadDelivered());
             }
             finally
             {
@@ -111,6 +123,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             FrameDeliveryStop joined = StopUntilJoined();
             Assert.True(joined.Joined && joined.Delivered == 2, "joined " + joined.Joined + " delivered " + joined.Delivered);
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
+            Assert.Equal(2, _loop.ReadDelivered());
             Assert.Equal(1, _sink.MostActing);
         }
 
@@ -142,7 +155,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         [Fact]
         public void Stop_JoinsAtOnceWhenIdle_AndALaterStartIsStopped()
         {
-            Admit(FrameSamples.Frame(100));
             Seal();
             FrameDeliveryStop stop = _loop.Stop();
             Assert.True(stop.Joined && stop.Delivered == 0, "joined " + stop.Joined + " delivered " + stop.Delivered);

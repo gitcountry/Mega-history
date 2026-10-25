@@ -28,6 +28,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         internal FrameDeliveryStart StartAnswer { get; set; } = FrameDeliveryStart.Started;
         internal bool StopJoined { get; set; } = true;
         internal long StopDelivered { get; set; }
+        internal long DeliveredSoFar { get; set; }
 
         internal IFrameSink[] Sinks { get { lock (_gate) return _sinks.ToArray(); } }
         internal int Wakes { get { lock (_gate) return _wakes; } }
@@ -79,6 +80,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 if (!_queue.IsClosed) _stopsBeforeSeal++;
                 return new FrameDeliveryStop(StopJoined, StopDelivered);
             }
+        }
+
+        public long ReadDelivered()
+        {
+            lock (_gate) return DeliveredSoFar;
         }
 
         public void Dispose() { _wakeRelease.Set(); }

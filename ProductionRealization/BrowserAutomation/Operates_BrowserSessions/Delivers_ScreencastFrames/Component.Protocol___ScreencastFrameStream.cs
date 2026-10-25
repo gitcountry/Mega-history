@@ -23,11 +23,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   Sequence even when its own store refuses.
     // [Constraint] StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
     //   cadence), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
-    //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Nothing is bound
-    //   unless Started, except when retirement stops delivery between Bind and its start (SessionClosed).
-    // [Constraint] RetireFrames does not compare its binding with the bound one: retirement before any StartFrames
-    //   must answer Retired. Owed(Callbacks) carries Delivered 0: the delivered count is read only from the
-    //   delivery's Stop, which is requested only after the queue is sealed.
+    //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Then delivery
+    //   Start: only Started activates ingress, so when retirement stopped delivery first (SessionClosed) nothing was
+    //   or will be admitted. Between Bind and activation Read already answers Active and ingress answers NotStarted.
+    // [Constraint] Precondition: RetireFrames names a well-formed binding and, once the stream is bound, that binding
+    //   (FrameIngressQueue.Bind's comparison); another throws ArgumentException and latches nothing. A never-bound
+    //   stream retires for any well-formed binding, so retirement before StartFrames answers Retired.
+    // [Constraint] Delivered on every answer is the delivery activity's returned offers so far (ReadDelivered before
+    //   the seal, Stop after): a lower bound that never decreases while Owed, final only on Retired.
     internal sealed class ScreencastFrameStream : IFrameStreamControl, IFrameIngress, IFrameSubscription
     {
         private readonly FrameIngressQueue _queue;
@@ -58,6 +61,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             FrameDeliveryStart started = _delivery.Start(sink, request.Bounds);
             if (started == FrameDeliveryStart.Stopped) return Refused(BrowserRefusal.SessionClosed);
             if (started == FrameDeliveryStart.AlreadyStarted) return Refused(BrowserRefusal.ActiveSessionExists);
+            _queue.Activate();
             return new FrameControlAnswer(FrameControlStatus.Started, BrowserRefusal.None);
         }
 
@@ -65,9 +69,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (request.CaptureCutoff == null) throw new ArgumentException("RetireFrames needs its capture cutoff", nameof(request));
-            _queue.BeginClosing(request.CaptureCutoff);
+            if (!Valid(request.Binding)) throw new ArgumentException("RetireFrames needs a well-formed execution binding", nameof(request));
+            if (!_queue.BeginClosing(request.Binding, request.CaptureCutoff)) throw new ArgumentException("RetireFrames names another execution binding than the bound one", nameof(request));
             _queue.Close();
-            if (!_queue.IsClosed) return new FrameRetireAnswer(FrameRetireStatus.Owed, 0, _queue.Discarded, FrameOwedStage.Callbacks, default(ImmutableArray<FrameLoss>));
+            if (!_queue.IsClosed) return new FrameRetireAnswer(FrameRetireStatus.Owed, _delivery.ReadDelivered(), _queue.Discarded, FrameOwedStage.Callbacks, default(ImmutableArray<FrameLoss>));
             FrameDeliveryStop stop = _delivery.Stop();
             if (!stop.Joined) return new FrameRetireAnswer(FrameRetireStatus.Owed, stop.Delivered, _queue.Discarded, FrameOwedStage.Delivery, default(ImmutableArray<FrameLoss>));
             return new FrameRetireAnswer(FrameRetireStatus.Retired, stop.Delivered, _queue.Discarded, FrameOwedStage.None, _queue.Losses());

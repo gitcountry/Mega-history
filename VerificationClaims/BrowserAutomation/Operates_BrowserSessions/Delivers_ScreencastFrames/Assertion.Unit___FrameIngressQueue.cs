@@ -13,7 +13,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     {
         private readonly FrameIngressQueue _queue = new FrameIngressQueue();
 
-        private void Bind() { Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds())); }
+        private void Bind()
+        {
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            _queue.Activate();
+        }
 
         // [Constraint] never-bound and foreign offers (JPEG and report) are NotStarted, counted refusals only: no loss,
         //   no slot, no mark; after Bind the first accepted JPEG has Sequence 1.
@@ -114,7 +118,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.TryTake(out drained));
             Assert.True(_queue.TryTake(out drained));
 
-            _queue.BeginClosing(FrameSamples.Point(1000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Held(2000, 50)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 500, null, 10, 100, 100)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Held(600, 50)));
@@ -136,7 +140,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         public void TryEnqueue_ExcludesOnlyACompleteWhollyTrailingProviderLoss_WhenClosing()
         {
             Bind();
-            _queue.BeginClosing(FrameSamples.Point(1000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 1500, 1800), 1900, null)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 800, 1500), 1900, null)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 500, 600), 3000, null)));
@@ -158,12 +162,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Bind();
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(1001)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(3000)));
-            _queue.BeginClosing(FrameSamples.Point(1000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             QueuedFrame taken;
             Assert.False(_queue.TryTake(out taken));
 
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(500)));
-            _queue.BeginClosing(FrameSamples.Point(5000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(5000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(2000)));
             Assert.True(_queue.TryTake(out taken));
             Assert.Equal(3, taken.Sequence);
@@ -188,7 +192,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Full, _queue.TryEnqueue(FrameSamples.Frame(120)));
             Assert.False(_queue.Close());
 
-            _queue.BeginClosing(FrameSamples.Point(1000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.False(_queue.BeginSubscription());
             Assert.False(_queue.Close());
             Assert.True(_queue.ExitCallback());
@@ -231,10 +235,72 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
             Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Bounds()));
-            _queue.BeginClosing(FrameSamples.Point(1000));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.True(_queue.Close());
             Assert.Equal(BindAnswer.Closed, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
             Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+        }
+
+        // [Constraint] ExecutionBinding makes ids differing only in ASCII letter case one execution: the case variant
+        //   of the bound id is admitted, reads the mark, is AlreadyBound, reads Active and may latch the cutoff. Root
+        //   identity and ActivationId stay exact: their case variants read 0, are OtherExecution and latch nothing.
+        [Fact]
+        public void Binding_TreatsExecutionIdLetterCaseAsOneExecution_AndKeepsRootAndActivationExact()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame("EXECUTION-1", 100)));
+            Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame("execution-10", 110)));
+            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding("root-1", "Execution-1", FrameSamples.Activation)));
+            Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Bounds()));
+            Assert.Equal(FrameSubscriptionStatus.Active, _queue.Reading("Execution-1").Status);
+
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("ROOT-1", FrameSamples.Execution, FrameSamples.Activation)));
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1")));
+            Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Bounds()));
+            Assert.False(_queue.BeginClosing(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Point(1000)));
+            Assert.True(_queue.BeginSubscription(), "a refused latch must leave admission open");
+            Assert.True(_queue.EndSubscription());
+
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Point(1000)));
+            Assert.False(_queue.BeginSubscription());
+            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+        }
+
+        // [Constraint] a bound queue admits nothing until Activate: frames and reports are NotStarted refusals with no
+        //   loss or mark while Read already answers Active; Activate before any Bind opens nothing.
+        [Fact]
+        public void TryEnqueue_RefusesWithoutLossOrMark_UntilActivated()
+        {
+            _queue.Activate();
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame(100)));
+            Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 50, 60), 100, null)));
+            Assert.Equal(FrameSubscriptionStatus.Active, _queue.Reading(FrameSamples.Execution).Status);
+            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Empty(_queue.Losses());
+            Assert.Equal(2, _queue.Discarded);
+
+            _queue.Activate();
+            Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(110)));
+            QueuedFrame taken;
+            Assert.True(_queue.TryTake(out taken));
+            Assert.Equal(1, taken.Sequence);
+        }
+
+        // [Constraint] exactly at the bounds (64 bytes, 640 x 480) is admitted; one row beyond (height 481) and a zero
+        //   width are Oversize Ingress Ordinary losses at their sample points (200, 300).
+        [Fact]
+        public void TryEnqueue_AdmitsExactlyAtTheBounds_AndRefusesBeyondThem()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 100, null, 64, 640, 480)));
+            Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 200, null, 10, 640, 481)));
+            Assert.Equal(IngressAnswer.Oversize, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 300, null, 10, 0, 100)));
+            QueuedFrame taken;
+            Assert.True(_queue.TryTake(out taken));
+            Assert.True(taken.Sequence == 1 && taken.Frame.Jpeg.Length == 64 && taken.Frame.Width == 640 && taken.Frame.Height == 480, "the at-bound frame");
+            FrameLoss loss = Assert.Single(_queue.Losses());
+            Assert.Equal("Ingress|Ordinary|2|2|True|2|0|2|True|200/200|300/300|200/200|300/300|0", FrameSamples.Describe(loss));
         }
     }
 }

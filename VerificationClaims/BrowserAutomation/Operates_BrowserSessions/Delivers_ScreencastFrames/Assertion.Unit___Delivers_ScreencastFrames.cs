@@ -28,39 +28,66 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             UnitFactory.Create(_clock, out _ingress, out _subscription, out _control);
         }
 
-        public void Dispose() { _sink.Dispose(); }
+        private int _reservations;
 
-        // [Constraint] bounded polling of RetireFrames, a nonblocking status read, until the stream's own lifetimes
-        //   report Retired.
-        private FrameRetireAnswer RetireUntilRetired(long cutoff)
+        // [Constraint] cleanup whatever the case did: release any held sink call, end the reservations the case still
+        //   holds, retire the stream and confirm Retired (delivery thread joined) within the bound; otherwise the case
+        //   fails visibly.
+        public void Dispose()
+        {
+            _sink.Dispose();
+            while (_reservations > 0) EndReservation();
+            FrameRetireAnswer retired = RetireUntil(1000, a => a.Status == FrameRetireStatus.Retired);
+            if (retired.Status != FrameRetireStatus.Retired) throw new InvalidOperationException("cleanup: the stream did not retire within the bound");
+        }
+
+        private bool Reserve()
+        {
+            bool reserved = _ingress.BeginSubscription();
+            if (reserved) _reservations++;
+            return reserved;
+        }
+
+        private void EndReservation()
+        {
+            _reservations--;
+            _ingress.EndSubscription();
+        }
+
+        // [Constraint] bounded polling of RetireFrames, a nonblocking and repeatable status read, until `reached`.
+        private FrameRetireAnswer RetireUntil(long cutoff, Func<FrameRetireAnswer, bool> reached)
         {
             var elapsed = Stopwatch.StartNew();
             while (true)
             {
                 FrameRetireAnswer answer = _control.RetireFrames(FrameSamples.Retire(cutoff));
-                if (answer.Status == FrameRetireStatus.Retired || elapsed.Elapsed > WaitBound) return answer;
+                if (reached(answer) || elapsed.Elapsed > WaitBound) return answer;
                 Thread.Sleep(5);
             }
         }
 
+        private FrameRetireAnswer RetireUntilRetired(long cutoff) { return RetireUntil(cutoff, a => a.Status == FrameRetireStatus.Retired); }
+
         // [Constraint] healthy stream: Active subscription, each admitted frame delivered once in Sequence,
-        //   Owed(Callbacks) while the reservation is held, then (after EndSubscription alone) Retired with all
-        //   delivered, observed-empty summaries, the final mark retained and identical answers on retry.
+        //   Owed(Callbacks) with both counted as delivered while the reservation is held, then (after EndSubscription
+        //   alone) Retired with all delivered, observed-empty summaries, the final mark retained and identical answers
+        //   on retry.
         [Fact]
         public void Stream_DeliversEveryAdmittedFrame_AndRetiresWithEmptySummaries_WhenHealthy()
         {
             Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
             Assert.Equal(FrameSubscriptionStatus.Active, _subscription.Read(FrameSamples.Execution).Status);
-            Assert.True(_ingress.BeginSubscription());
+            Assert.True(Reserve());
             Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(100)));
             Assert.True(_sink.AwaitOffers(1), "the first frame was not delivered");
             Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Held(200, 100)));
             Assert.True(_sink.AwaitOffers(2), "the held frame was not delivered");
             Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
 
-            FrameRetireAnswer owed = _control.RetireFrames(FrameSamples.Retire(1000));
-            Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks, owed.Status + " " + owed.Owed);
-            _ingress.EndSubscription();
+            FrameRetireAnswer owed = RetireUntil(1000, a => a.Delivered == 2);
+            Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks && owed.Delivered == 2,
+                owed.Status + " " + owed.Owed + " delivered " + owed.Delivered);
+            EndReservation();
 
             FrameRetireAnswer retired = RetireUntilRetired(1000);
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None && retired.Delivered == 2 && retired.Discarded == 0,
@@ -77,21 +104,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         // [Constraint] with the sink held inside an offer: RetireFrames returns at once as Owed(Delivery) once the
-        //   last reservation ended; the frame sampled before the cutoff behind it is still delivered, the unordered
-        //   one (1001) is not delivered and is an Ingress Cutoff fact, and Retired follows the sink's return.
+        //   last reservation ended; the frame sampled before the cutoff behind it is still delivered, the one sampled
+        //   strictly after it (3000) is never offered and is no loss, and Retired follows the sink's return.
         [Fact]
         public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDeliversNoFrameAfterTheCutoff()
         {
             Assert.Equal(FrameControlStatus.Started, _control.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None).Status);
-            Assert.True(_ingress.BeginSubscription());
+            Assert.True(Reserve());
             _sink.HoldNext();
             try
             {
                 Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(500)));
                 Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
                 Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(600)));
-                Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(1001)));
-                _ingress.EndSubscription();
+                Assert.Equal(IngressAnswer.Accepted, _ingress.Enqueue(FrameSamples.Frame(3000)));
+                EndReservation();
                 Task<FrameRetireAnswer> retiring = Task.Run(() => _control.RetireFrames(FrameSamples.Retire(1000)));
                 Assert.True(retiring.Wait(WaitBound), "RetireFrames waited for a held sink call");
                 Assert.True(retiring.Result.Status == FrameRetireStatus.Owed && retiring.Result.Owed == FrameOwedStage.Delivery, retiring.Result.Status + " " + retiring.Result.Owed);
@@ -104,7 +131,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             FrameRetireAnswer retired = RetireUntilRetired(1000);
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 2, retired.Status + " delivered " + retired.Delivered);
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
-            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1001/1001|1001/1001|1001/1001|1001/1001|0;", FrameSamples.Describe(retired.Losses));
+            Assert.False(retired.Losses.IsDefault);
+            Assert.Empty(retired.Losses);
             Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
         }
     }
