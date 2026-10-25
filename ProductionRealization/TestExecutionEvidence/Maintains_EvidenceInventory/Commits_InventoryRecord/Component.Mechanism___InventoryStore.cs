@@ -1,5 +1,5 @@
-// ◆ Holds an Enforces_SingleExecutionWriter write tail across each owned storage operation and disposes it after the
-//   native work joined.
+// ◆ The inventory log, its published head and the payload files of one storage root; each mutation is held under an
+//   Enforces_SingleExecutionWriter write tail that is given back only after its native work joined.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -87,8 +87,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             if (End(cut, cancellation) != CutEnd.None) return Answer(InventoryCommitStatus.NotPublished);
             Paths paths = Locate(binding);
-            if (paths == null || grant == null || expected == null || !InventoryFormat.SameBinding(grant.Binding, binding)) return Answer(InventoryCommitStatus.NotSubmitted);
-            string tail = InventoryFormat.InspectFrame(frame, expected.Revision + 1, expected.TailDigest);
+            if (paths == null || grant == null || !InventoryFormat.ValidHead(expected) || !InventoryFormat.SameBinding(grant.Binding, binding)) return Answer(InventoryCommitStatus.NotSubmitted);
+            string tail = InventoryFormat.InspectFrame(frame, expected.Revision + 1, expected.TailDigest, binding);
             if (tail == null || expected.EndOffset > long.MaxValue - frame.Length) return Answer(InventoryCommitStatus.NotSubmitted);
             var proposed = new InventoryHead(expected.Revision + 1, expected.EndOffset + frame.Length, tail);
             IWriteTail admitted;
@@ -178,6 +178,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (empty != InventoryCommitStatus.Committed) return empty;
             }
             else if (current.Status == InventoryHeadStatus.Absent) return InventoryCommitStatus.Corrupt;
+            else if (current.Status == InventoryHeadStatus.Foreign) return InventoryCommitStatus.Foreign;
+            else if (current.Status == InventoryHeadStatus.Incompatible) return InventoryCommitStatus.Incompatible;
             else if (current.Status != InventoryHeadStatus.Found) return InventoryCommitStatus.Corrupt;
             else if (!InventoryFormat.SameHead(current.Head, expected)) return InventoryCommitStatus.Conflict;
             if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
@@ -209,8 +211,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] temporary head written and flushed, then renamed over the head: the publication point. A failed
         //   rename is decided by re-reading the head while the cut permits it (the proposed head: Committed; the prior
-        //   head, or still no head when `prior` is null: NotPublished; anything else: EndedUnestablished); after the
-        //   cut no further native read is started and the outcome stays EndedUnestablished.
+        //   head, or still no head when `prior` is null: NotPublished; anything else, or a failed re-read:
+        //   EndedUnestablished); after the cut no further native read is started and the outcome stays
+        //   EndedUnestablished. Seeing the proposed head, or neither head, after a failed rename needs a concurrent
+        //   opener of this store's files; those two branches are decided here as written and have no test-only seam.
         private InventoryCommitStatus Publish(Paths paths, ExecutionBinding binding, InventoryHead proposed, InventoryHead prior, MonotonicCut cut, CancellationToken cancellation)
         {
             byte[] head = InventoryFormat.EncodeHead(binding, proposed);
@@ -240,6 +244,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             string target = Path.Combine(paths.Payloads, generation);
             string temporary = target + ".tmp";
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            // [Constraint] the store never creates its root: a root that is not an existing directory may be
+            //   unmounted or removed, and recreating it would hide lost history behind a successful write.
+            if (!RootIsDirectory(paths.Root)) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
             try { Directory.CreateDirectory(paths.Payloads); }
             catch (IOException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, false); }

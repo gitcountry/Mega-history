@@ -23,12 +23,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] whole frames of the committed region from `fromOffset` (a frame boundary) up to head.EndOffset:
         //   at least one, then more while `maxBytes` allows; never a byte past EndOffset. Each frame's length is
-        //   admitted against the published end before its bytes are allocated.
+        //   admitted against head.EndOffset before its bytes are allocated.
+        // [Constraint] Precondition: `head` is one ReadHead answered; the store trusts it and does not re-read the
+        //   published head, so a head built by the caller could name unpublished bytes.
         InventoryRegion ReadRegion(ExecutionBinding binding, InventoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] publishes revision expected.Revision + 1 from `frame`, which must be that revision chained to
-        //   expected.TailDigest; expected is the genesis head when nothing is committed yet, and the empty head(0) is
-        //   then published first.
+        //   expected.TailDigest with a body that begins with exactly `binding`; expected is the genesis head when
+        //   nothing is committed yet, and the empty head(0) is then published first. An expected head DecodeHead would
+        //   not answer Valid, or another frame, is NotSubmitted before any native step.
         InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] the payload file named `generation` holds exactly `bytes` (InventoryCommitter's own qualified
@@ -38,6 +41,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   items.
         StoreOutcome WritePayload(WriterGrant grant, ExecutionBinding binding, string generation, ImmutableArray<byte> bytes, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] the store never creates its root: a write beneath a root that is not an existing directory is
+        //   Unavailable.
         // [Constraint] at most `maxBytes` bytes from `offset`, with the file's whole length. Absent only when a read
         //   beneath this store's existing root established that no such payload file exists.
         StoredPayload ReadPayload(ExecutionBinding binding, string generation, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
@@ -93,9 +98,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   head is still the published one (stopped at a lapse or withdrawal before publication, or the prior head
     //   re-read). NotSubmitted: nothing was submitted (an inadmissible request). Conflict: the published head is not
     //   expected. Corrupt: committed-region damage (a head missing beside a log, or a log shorter than the published
-    //   end); nothing was changed. Unavailable: a native fault before publication. EndedUnestablished: publication
-    //   unknown.
-    internal enum InventoryCommitStatus { Committed, NotPublished, NotSubmitted, Conflict, Corrupt, EndedUnestablished, Stale, Closed, Unavailable }
+    //   end); Foreign or Incompatible: the published head names another binding or version; in all three nothing
+    //   was changed. Unavailable: a native fault before publication. EndedUnestablished: publication unknown.
+    internal enum InventoryCommitStatus { Committed, NotPublished, NotSubmitted, Conflict, Corrupt, Foreign, Incompatible, EndedUnestablished, Stale, Closed, Unavailable }
 
     internal sealed class InventoryCommit
     {
