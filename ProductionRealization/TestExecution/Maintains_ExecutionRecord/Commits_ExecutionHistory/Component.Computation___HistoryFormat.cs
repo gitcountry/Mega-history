@@ -22,7 +22,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //   chunk digest, with its binding and its own digest.
     internal static class HistoryFormat
     {
-        internal const int Version = 1;
+        internal const int Version = 2;
         // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
         internal const int ChunkHeaderBytes = 8 + 4 + 8 + 4 + 4 + 4 + DigestBytes + DigestBytes;
@@ -222,8 +222,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 writer.Write(HeadMagic);
                 writer.Write(Version);
                 WriteBinding(writer, binding);
-                writer.Write(head.Revision);
                 writer.Write(head.EndOffset);
+                writer.Write(head.Revision);
+                writer.Write(0);
                 writer.Write(Bytes(head.TailDigest));
                 writer.Flush();
                 content = stream.ToArray();
@@ -255,8 +256,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (reader.ReadInt64() != HeadMagic) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
                     if (reader.ReadInt32() != Version) return new HeadDecoding(HistoryFrameStatus.Incompatible, null);
                     ExecutionBinding stored = ReadBinding(stream, reader);
-                    long revision = reader.ReadInt64();
                     long end = reader.ReadInt64();
+                    long revision = reader.ReadInt64();
+                    int flags = reader.ReadInt32();
                     char[] tail = new char[DigestBytes * 2];
                     for (int i = 0; i < DigestBytes; i++)
                     {
@@ -264,7 +266,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                         tail[2 * i] = Hex[b >> 4];
                         tail[2 * i + 1] = Hex[b & 15];
                     }
-                    if (stream.Position != stream.Length || revision < 0 || end < 0 || (revision == 0) != (end == 0)) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
+                    if (stream.Position != stream.Length || flags != 0 || revision < 0 || end < 0 || (revision == 0) != (end == 0)) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
                     if (!SameBinding(stored, binding)) return new HeadDecoding(HistoryFrameStatus.Foreign, null);
                     return new HeadDecoding(HistoryFrameStatus.Valid, new HistoryHead(revision, end, new string(tail)));
                 }
