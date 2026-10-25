@@ -33,8 +33,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
         //   sink: series A (0.025 s to 1.23 s intervals) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30
         //   fps, 320x200 and the 960x600 product size. The timescale is 1000 per fps; each sample lasts its own
-        //   duration rounded half up. The 1 fps series B row is the recorded exception (334 where the rule gives 333), which
-        //   Compare answers TimingDiffers on a correct encode.
+        //   duration rounded half up. The 1 fps series B row is the recorded exception (334 where the rule gives
+        //   333), which Compare answers TimingDiffers on a correct encode. Evidence of this host only.
         [Fact]
         public void Sink_RoundsEachSampleDurationHalfUpToTheContainerTimescale()
         {
@@ -210,6 +210,50 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        // [Constraint] The bounds are the job's frozen CaptureTerms: one frame exactly at MaxJpegBytes and at
+        //   FrameWidth x FrameHeight encodes; one byte, column or row over is Failed (a length over the bound before
+        //   any read of it), and a second valid profile admits what the first refuses.
+        [Fact]
+        public void FrozenCaptureBounds_AtTheLimitEncode_OneOverIsRefusedBeforeDecode_AnotherProfileAdmitsIt()
+        {
+            EvidenceReference exact = _setup.Image("exact", 320, 200, Color.White);
+            EvidenceReference wider = _setup.Image("wider", 321, 200, Color.White);
+            EvidenceReference taller = _setup.Image("taller", 320, 201, Color.White);
+            EvidenceReference large = _setup.Image("large", 640, 400, Color.White);
+            CaptureTerms tight = EncoderScratchSetup.Capture(320, 200, exact.Length);
+            CaptureTerms roomy = EncoderScratchSetup.Capture(320, 200, Math.Max(wider.Length, Math.Max(taller.Length, large.Length)) + 1);
+            CaptureTerms other = EncoderScratchSetup.Capture(640, 400, large.Length);
+
+            Assert.Equal(EncodeStatus.Finalized, FrameUnder("at-limit", tight, exact).Status);
+            int reads = _setup.Evidence.Requests().Length;
+            EncodeOutcome overBytes = FrameUnder("over-bytes", EncoderScratchSetup.Capture(320, 200, exact.Length - 1), exact);
+            Assert.Equal(EncodeStatus.Failed, overBytes.Status);
+            Assert.Contains("MaxJpegBytes", overBytes.Failure);
+            Assert.Equal(reads, _setup.Evidence.Requests().Length);
+            EncodeOutcome overWidth = FrameUnder("over-width", roomy, wider);
+            Assert.Equal(EncodeStatus.Failed, overWidth.Status);
+            Assert.Contains("frozen frame size", overWidth.Failure);
+            EncodeOutcome overHeight = FrameUnder("over-height", roomy, taller);
+            Assert.Equal(EncodeStatus.Failed, overHeight.Status);
+            Assert.Contains("frozen frame size", overHeight.Failure);
+            Assert.Equal(EncodeStatus.Failed, FrameUnder("large-under-tight", roomy, large).Status);
+
+            Assert.Equal(EncodeStatus.Finalized, FrameUnder("large-under-other", other, large).Status);
+            Assert.Equal(EncodeStatus.Finalized, FrameUnder("wider-under-other", EncoderScratchSetup.Capture(640, 400, wider.Length), wider).Status);
+        }
+
+        // [Constraint] One frame under `capture`: the session's final outcome (Finalized after every interval, or the
+        //   Failed outcome the first slice ended with).
+        private EncodeOutcome FrameUnder(string name, CaptureTerms capture, EvidenceReference item)
+        {
+            EncodeJob job = _setup.Job("bound-" + name, EncoderScratchSetup.Video(), capture, EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(item, 0, false)));
+            IEncodeSession session;
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            EncodeSlice slice = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(slice.Status == EncodeStatus.Started || slice.Status == EncodeStatus.Failed, name + " answered " + slice.Status);
+            return session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+        }
+
         [Fact]
         public void Begin_ForeignBindingFrameOrLocatorOrUnencodableSize_FailsBeforeAnyReadOrFile()
         {
@@ -221,13 +265,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow foreignFrame = EncoderScratchSetup.Window("w1", 0, 5000000, EncoderScratchSetup.Frame(foreignItem, 0, false));
             EncodeJob[] refused =
             {
-                new EncodeJob(foreignBinding, healthy.Job, healthy.Windows, healthy.Specification, healthy.ScratchLocator),
-                new EncodeJob(null, healthy.Job, healthy.Windows, healthy.Specification, healthy.ScratchLocator),
-                new EncodeJob(healthy.Binding, healthy.Job, ImmutableArray.Create(foreignFrame), healthy.Specification, healthy.ScratchLocator),
-                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, Path.Combine(_setup.Root, "outside.mp4")),
-                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, Path.Combine(_setup.Root, "scratch")),
-                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, new Mega.TestExecutionEvidence.Resolves_EvidenceSettings.VideoSpecification(321, 200, 4, 300000, 50000000, 64, 64000000, 4), healthy.ScratchLocator),
-                new EncodeJob(healthy.Binding, healthy.Job, ImmutableArray.Create(EncoderScratchSetup.Window("bad", 500, 100)), healthy.Specification, healthy.ScratchLocator),
+                new EncodeJob(foreignBinding, healthy.Job, healthy.Windows, healthy.Specification, healthy.Capture, healthy.ScratchLocator),
+                new EncodeJob(null, healthy.Job, healthy.Windows, healthy.Specification, healthy.Capture, healthy.ScratchLocator),
+                new EncodeJob(healthy.Binding, healthy.Job, ImmutableArray.Create(foreignFrame), healthy.Specification, healthy.Capture, healthy.ScratchLocator),
+                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, healthy.Capture, Path.Combine(_setup.Root, "outside.mp4")),
+                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, healthy.Capture, Path.Combine(_setup.Root, "scratch")),
+                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, new Mega.TestExecutionEvidence.Resolves_EvidenceSettings.VideoSpecification(321, 200, 4, 300000, 50000000, 64, 64000000, 4), healthy.Capture, healthy.ScratchLocator),
+                new EncodeJob(healthy.Binding, healthy.Job, ImmutableArray.Create(EncoderScratchSetup.Window("bad", 500, 100)), healthy.Specification, healthy.Capture, healthy.ScratchLocator),
+                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, null, healthy.ScratchLocator),
+                new EncodeJob(healthy.Binding, healthy.Job, healthy.Windows, healthy.Specification, EncoderScratchSetup.Capture(320, 200, 0), healthy.ScratchLocator),
             };
             foreach (EncodeJob job in refused)
             {
@@ -306,7 +352,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob otherJob = _setup.Job("waiting", EncoderScratchSetup.Window("w", 0, 5000000));
             Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(otherJob, EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
             var otherAttempt = new ExecutionBinding(_setup.Binding.Root, _setup.Binding.ExecutionId, "activation-2");
-            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
+            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.Capture, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
             Assert.Null(none);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(_setup.Locator("waiting"), 1, EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
             Assert.False(_setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));

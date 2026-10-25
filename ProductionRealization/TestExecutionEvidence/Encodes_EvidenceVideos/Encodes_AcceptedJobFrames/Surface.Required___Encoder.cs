@@ -52,7 +52,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class EncodeJob
     {
-        internal EncodeJob(ExecutionBinding binding, JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, string scratchLocator) { Binding = binding; Job = job; Windows = windows; Specification = specification; ScratchLocator = scratchLocator; }
+        internal EncodeJob(ExecutionBinding binding, JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, CaptureTerms capture, string scratchLocator) { Binding = binding; Job = job; Windows = windows; Specification = specification; Capture = capture; ScratchLocator = scratchLocator; }
         // [Constraint] ProcessVideoRequest.Grant.Binding copied unchanged by EncodingAttempt; the encoder uses it only
         //   for ReadPayload of this job's frame references. Its ExecutionId must equal the job's and every frame
         //   item's, otherwise nothing is read. A session belongs to this exact binding and job: another binding or
@@ -70,6 +70,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
         internal ImmutableArray<JobWindow> Windows { get; }
         internal VideoSpecification Specification { get; }
+        // [Constraint] the accepted job's frozen CaptureTerms, copied by EncodingAttempt from the policy the job was
+        //   accepted under: each frame item must be at most MaxJpegBytes and decode to at most FrameWidth x
+        //   FrameHeight, both checked before any decoded image is allocated.
+        internal CaptureTerms Capture { get; }
         internal string ScratchLocator { get; }
     }
 

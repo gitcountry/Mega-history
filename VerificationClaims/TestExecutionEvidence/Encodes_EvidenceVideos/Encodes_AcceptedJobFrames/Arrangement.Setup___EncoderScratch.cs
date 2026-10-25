@@ -105,7 +105,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal EncodeJob Job(string jobId, VideoSpecification video, params JobWindow[] windows)
         {
-            return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), video, Locator(jobId));
+            return Job(jobId, video, Capture(640, 400, 196608), windows);
+        }
+
+        internal EncodeJob Job(string jobId, VideoSpecification video, CaptureTerms capture, params JobWindow[] windows)
+        {
+            return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), video, capture, Locator(jobId));
+        }
+
+        // [Constraint] A frozen capture profile whose frame size and JPEG byte bound are the given ones; the other
+        //   terms are the product profile's and are not read by the encoder.
+        internal static CaptureTerms Capture(int frameWidth, int frameHeight, long maxJpegBytes)
+        {
+            return new CaptureTerms(TimeSpan.FromMilliseconds(250), frameWidth, frameHeight, 55, maxJpegBytes, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
         }
 
         // [Constraint] The product profile's video (PRODUCT "Video": 960 x 600, 4 fps, 700000 bit/s).

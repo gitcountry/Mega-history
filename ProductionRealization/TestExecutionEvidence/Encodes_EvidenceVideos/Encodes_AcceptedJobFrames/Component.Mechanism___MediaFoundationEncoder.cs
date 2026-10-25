@@ -68,7 +68,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             session = null;
             if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return Before(cut, cancellation, EncodeStatus.Failed);
             ImmutableArray<TimelineInterval> timeline = EncodeTimeline.Represented(job.Windows);
-            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification)) return Before(cut, cancellation, EncodeStatus.Failed);
+            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return Before(cut, cancellation, EncodeStatus.Failed);
             string key = Key(job);
             var created = new SinkWriterSession(this, job, key, timeline);
             EncodeStatus refused;
@@ -350,9 +350,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        private static bool Encodable(VideoSpecification specification)
+        // [Constraint] Platform restrictions only, no product ceiling: NV12 (4:2:0) needs even dimensions, and the one
+        //   BGRA frame buffer of width x height x 4 bytes must fit a .NET array (at most int.MaxValue bytes). The
+        //   frozen capture terms must be positive.
+        private static bool Encodable(VideoSpecification specification, CaptureTerms capture)
         {
-            return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && specification.Width <= 8192 && specification.Height <= 8192 && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
+            if (capture == null || capture.MaxJpegBytes < 1 || capture.FrameWidth < 1 || capture.FrameHeight < 1) return false;
+            return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height * 4 <= int.MaxValue && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
         }
 
         // [Constraint] A session's key is the exact binding (root identity, execution, activation) and the exact JobRef
@@ -514,21 +518,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] One native encode for one exact key. Its sink writer, decoder and drawing surface live and are
-        //   released on the owner thread. A frame's bytes are read through ReadPayload with the job's binding, checked
-        //   against the reference's length and SHA-256, and their JPEG dimensions are checked against the frame bounds
-        //   before GDI+ decodes them. Definitive input faults (Retired, Missing, Refused, an expected-data-missing or
-        //   digest-mismatch Unavailable, a length or digest disagreement, a malformed or oversized JPEG) end the
-        //   session Failed with a bounded reason; a storage Unavailable, Expired or Cancelled read ends only the slice,
-        //   with no progress and the session still open, so it can never become verified output.
+        //   released on the owner thread. A frame's reference length is checked against the job's frozen MaxJpegBytes
+        //   before its buffer exists; its bytes are read through ReadPayload with the job's binding and checked against
+        //   the reference's length and SHA-256; its JPEG header dimensions are checked against the frozen FrameWidth
+        //   and FrameHeight before GDI+ decodes it. Definitive input faults (Retired, Missing, Refused, an
+        //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed JPEG or
+        //   one over a frozen bound) end the session Failed with a bounded reason; a storage Unavailable, Expired or
+        //   Cancelled read ends only the slice, with no progress and the session still open, so it can never become
+        //   verified output.
         private sealed class SinkWriterSession : IEncodeSession
         {
-            // [Constraint] Provider safety ceilings, checked before any frame buffer or decode is allocated. They are
-            //   not the execution's admitted capture bounds (CaptureTerms MaxJpegBytes, FrameWidth, FrameHeight), which
-            //   the encoder does not receive; where those reach it is an open owner decision, and these three are the
-            //   one place to replace.
-            private const long MaximumFrameBytes = 64L * 1024 * 1024;
-            private const int MaximumFrameSide = 8192;
-            private const long MaximumFramePixels = 16L * 1024 * 1024;
             private const int MaximumReason = 256;
             private readonly MediaFoundationEncoder _owner;
             private readonly ImmutableArray<TimelineInterval> _timeline;
@@ -840,9 +839,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     failure = "frame " + frame.Item.ItemId + " is not a JPEG with a frame header";
                     return Composed.Failed;
                 }
-                if (sourceWidth < 1 || sourceHeight < 1 || sourceWidth > MaximumFrameSide || sourceHeight > MaximumFrameSide || (long)sourceWidth * sourceHeight > MaximumFramePixels)
+                CaptureTerms capture = Job.Capture;
+                if (sourceWidth < 1 || sourceHeight < 1 || sourceWidth > capture.FrameWidth || sourceHeight > capture.FrameHeight)
                 {
-                    failure = "frame " + frame.Item.ItemId + " dimensions exceed the frame bounds";
+                    failure = "frame " + frame.Item.ItemId + " dimensions exceed the frozen frame size";
                     return Composed.Failed;
                 }
                 try
@@ -888,9 +888,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 bytes = null;
                 failure = null;
-                if (item.Length < 1 || item.Length > MaximumFrameBytes || string.IsNullOrEmpty(item.Sha256))
+                if (item.Length < 1 || item.Length > Job.Capture.MaxJpegBytes || string.IsNullOrEmpty(item.Sha256))
                 {
-                    failure = "frame " + item.ItemId + " length is outside the frame bounds";
+                    failure = "frame " + item.ItemId + " length exceeds the frozen MaxJpegBytes";
                     return Composed.Failed;
                 }
                 var content = new byte[item.Length];
