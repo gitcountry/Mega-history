@@ -38,13 +38,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   as the objective fact exactly as presented (kind, boundary, observation, Source, closure scope and target,
         //   Session), whether or not it elects; a boundary observation is evidence, not an outcome. It elects only from
         //   the committed typed facts, in this order: an existing terminal is kept and the fact appended; a supported
-        //   failure (a Completed Failed result, also a Neutral one) elects Failed and a loss never replaces it; an
-        //   expected stop (below) is appended; else the loss is necessary and elects Interrupted when it prevents an
-        //   outcome-determining result or a required observation: an unfinished command (Admitted, Issued or
-        //   Uncertain) whose result the loss prevents, whatever its classification and a Neutral wait included, or a
-        //   non-Neutral command completed Unobservable; else the fact is appended without electing, because every
-        //   relevant result is established, no outcome is manufactured from the observation alone, and a later
-        //   truthful NormalEnd can still be Succeeded.
+        //   failure (as defined above, so a non-Neutral WaitExpired result and a recorded Deadline count) elects Failed
+        //   and a loss never replaces it; an expected stop (below) is appended; else the loss is necessary and elects
+        //   Interrupted when it prevents an outcome-determining result or a required observation: an unfinished
+        //   command (Admitted, Issued or Uncertain) whose result the loss prevents, whatever its classification and a
+        //   Neutral wait included, or a non-Neutral command completed Unobservable; else the fact is appended without
+        //   electing, because every relevant result is established, no outcome is manufactured from the observation
+        //   alone, and a later truthful NormalEnd can still be Succeeded.
         // [Constraint] a Neutral command is not outcome-irrelevant while it is unfinished: a standalone wait can still
         //   conclude Failed, so a required loss that prevents it is necessary. Once Completed, a Neutral WaitExpired or
         //   Unobservable result is an established neutral result and makes no loss necessary. The categories stay
