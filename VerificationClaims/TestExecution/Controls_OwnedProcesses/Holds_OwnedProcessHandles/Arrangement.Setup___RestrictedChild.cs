@@ -1,6 +1,7 @@
-// ◆ A real worker whose process security grants everyone only SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so
-//   an open asking for PROCESS_TERMINATE is refused by Windows itself. The test keeps the creating handle and ends it.
+// ◆ A real worker whose process security grants everyone exactly one access mask, so Windows itself refuses any open
+//   asking for more. The test keeps the creating handle and ends it.
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -8,22 +9,26 @@ using Microsoft.Win32.SafeHandles;
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     // [Constraint] Created by this arrangement, not by the host under test, with a protected DACL that holds one ACE
-    //   (Everyone: 0x00101000). The creating handle has full access regardless and is the only one used to end the
+    //   (Everyone: the given mask). The creating handle has full access regardless and is the only one used to end the
     //   worker: first through its release file, and only if that fails by TerminateProcess, reported as a failure.
+    // [Constraint] QueryOnly grants SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION; ControlOnly adds exactly
+    //   PROCESS_TERMINATE, the rights a control pin needs and nothing more.
     internal sealed class RestrictedChildSetup : IDisposable
     {
-        private const string Security = "D:P(A;;0x00101000;;;WD)";
+        internal const uint QueryOnly = 0x00101000;
+        internal const uint ControlOnly = 0x00101001;
         private const uint Synchronize = 0x00100000;
         private const uint QueryLimited = 0x1000;
         private readonly ChildRoot _root;
         private readonly SafeWaitHandle _process;
         private bool _disposed;
 
-        internal RestrictedChildSetup()
+        internal RestrictedChildSetup(uint granted)
         {
             _root = new ChildRoot("restricted-");
+            string security = "D:P(A;;0x" + granted.ToString("x8", CultureInfo.InvariantCulture) + ";;;WD)";
             IntPtr descriptor;
-            if (!ConvertStringSecurityDescriptorToSecurityDescriptor(Security, 1, out descriptor, IntPtr.Zero)) throw new InvalidOperationException("the restricted security descriptor was refused (error " + Marshal.GetLastWin32Error() + ")");
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptor(security, 1, out descriptor, IntPtr.Zero)) throw new InvalidOperationException("the restricted security descriptor was refused (error " + Marshal.GetLastWin32Error() + ")");
             try
             {
                 var attributes = new SecurityAttributes { nLength = Marshal.SizeOf(typeof(SecurityAttributes)), lpSecurityDescriptor = descriptor, bInheritHandle = false };

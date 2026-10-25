@@ -38,6 +38,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
             if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
+            if (args.Length == 2 && args[0] == "hidden-probe") return HiddenProbe(args[1]);
             if (args.Length == 4 && args[0] == "launcher") return Launcher(args[1], args[2], args[3]);
             return 64;
         }
@@ -101,6 +102,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var lines = new List<string>();
             for (int at = 2; at < args.Length; at++) lines.Add(Hex(args[at]));
             File.WriteAllLines(args[1], lines);
+            return 0;
+        }
+
+        private static int HiddenProbe(string resultPath)
+        {
+            File.WriteAllLines(resultPath, HiddenEnvironment.Entries());
             return 0;
         }
 
@@ -214,6 +221,60 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
+    }
+
+    // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:
+    //   current directories), read from the raw block, which the managed environment API does not list; each entry
+    //   as LaunchedChild.Hex of its whole NAME=value text, sorted ordinally. The marker =Q:=Q:\mega-b1 is set only
+    //   when absent, and only its setter removes it.
+    internal static class HiddenEnvironment
+    {
+        private const string MarkerName = "=Q:";
+        private const string MarkerValue = "Q:\\mega-b1";
+
+        internal static string Marker { get { return LaunchedChild.Hex(MarkerName + "=" + MarkerValue); } }
+
+        internal static string[] Entries()
+        {
+            IntPtr block = GetEnvironmentStrings();
+            if (block == IntPtr.Zero) throw new InvalidOperationException("the environment block could not be read (error " + Marshal.GetLastWin32Error() + ")");
+            var entries = new List<string>();
+            try
+            {
+                int offset = 0;
+                while (true)
+                {
+                    string entry = Marshal.PtrToStringUni(block + offset);
+                    if (string.IsNullOrEmpty(entry)) break;
+                    if (entry[0] == '=') entries.Add(LaunchedChild.Hex(entry));
+                    offset += (entry.Length + 1) * 2;
+                }
+            }
+            finally { FreeEnvironmentStrings(block); }
+            entries.Sort(StringComparer.Ordinal);
+            return entries.ToArray();
+        }
+
+        internal static bool EnsureMarker()
+        {
+            if (Array.IndexOf(Entries(), Marker) >= 0) return false;
+            if (!SetEnvironmentVariable(MarkerName, MarkerValue)) throw new InvalidOperationException("the hidden marker could not be set (error " + Marshal.GetLastWin32Error() + ")");
+            return true;
+        }
+
+        internal static void RemoveMarker()
+        {
+            SetEnvironmentVariable(MarkerName, null);
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+        private static extern IntPtr GetEnvironmentStrings();
+
+        [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW")]
+        private static extern bool FreeEnvironmentStrings(IntPtr block);
+
+        [DllImport("kernel32.dll", EntryPoint = "SetEnvironmentVariableW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetEnvironmentVariable(string name, string value);
     }
 
     // [Constraint] The calibrated inheritable-handle witness: an inheritable manual-reset event of this process, armed

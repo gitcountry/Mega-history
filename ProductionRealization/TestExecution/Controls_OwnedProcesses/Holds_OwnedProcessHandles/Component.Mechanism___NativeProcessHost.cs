@@ -1,7 +1,6 @@
-// ◆ CreateProcess with inheritance disabled or an explicit list of newly created stdio pipes; pins handles and closes
-//   each only in Release; decides nothing. No Process.Start shortcut stands in for Create.
+// ◆ CreateProcess with inheritance disabled (an explicit list of newly created stdio pipes is owed); pins handles and
+//   closes each only in Release; decides nothing. No Process.Start shortcut stands in for Create.
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
@@ -19,15 +18,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Native admission (CONVENTIONS): each native submission starts only after the caller's original cut
     //   and token pass a check, elapsed first; once either has ended nothing further is submitted. Closing a handle
     //   this host acquired is owned cleanup and runs whatever the cut. The checks, in order:
-    //   - Create: CreateProcess, then the start-time read of the created process (the thread handle closes regardless);
+    //   - Create: on entry (covering the read of this process's environment block an overlay needs), before
+    //     CreateProcess, then before the start-time read of the created process (the thread handle closes regardless);
     //   - Pin: the open, then the start-time read through that handle;
     //   - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
     //   - ObserveExit: the zero-timeout poll, then the exit-code read.
     // [Constraint] When the check before Create's start-time read fails, the process is Created with a null StartTime
     //   and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
-    // [Constraint] Stop and OwnedPipes stay owed (Root, B1 decision 2026-10-25). The Protocol refuses them Unsupported
-    //   before any native call; should one reach this host, Terminate(Stop) and Create(OwnedPipes) answer Failed with
-    //   ERROR_NOT_SUPPORTED and submit nothing.
+    // [Constraint] Stop and OwnedPipes stay owed (Root, B1 decision 2026-10-25). Their public refusal, Unsupported
+    //   before any native call, is owed to the Protocol's Launch and Intervene; here Terminate(Stop) and
+    //   Create(OwnedPipes) answer Failed with ERROR_NOT_SUPPORTED and submit nothing.
+    // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes and TerminateProcess are
+    //   synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits here are
+    //   bounded by it.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -60,8 +63,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             NativeLaunchOutcome stopped = NotSubmitted(Ended(cut, cancellation));
             if (stopped != null) return stopped;
             if (spec.Stdio != StdioInheritance.Disabled) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorNotSupported);
+            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
             string environment;
-            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !EnvironmentBlock(spec.Environment, out environment)) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
+            int unusable = EnvironmentBlock(spec.Environment, out environment);
+            if (unusable != 0) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, unusable);
             StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
             if (commandLine == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
             var startup = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)) };
@@ -272,23 +277,39 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             line.Append('"');
         }
 
-        // [Constraint] The port's environment rule: false for a default array, a malformed entry or a case-insensitive
-        //   duplicate; null for "the parent's environment unchanged"; otherwise the whole block, the inherited entries
-        //   with the explicit ones added or replacing, sorted by name without regard to case, each NAME=value and
-        //   NUL-terminated, the block ending in one more NUL.
-        private static bool EnvironmentBlock(ImmutableArray<EnvironmentEntry> entries, out string block)
+        // [Constraint] The port's environment rule: ERROR_INVALID_PARAMETER for a default array, a malformed entry or a
+        //   case-insensitive duplicate; 0 with null for "the parent's environment unchanged"; otherwise 0 with the
+        //   whole block: every entry of this process's raw environment block, hidden ones (names starting with '=',
+        //   such as the per-drive =X: directories, which the managed API omits) included, with the explicit entries
+        //   added or replacing, sorted by name without regard to case, each NAME=value and NUL-terminated, the block
+        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error and nothing is created.
+        private static int EnvironmentBlock(ImmutableArray<EnvironmentEntry> entries, out string block)
         {
             block = null;
-            if (entries.IsDefault) return false;
-            if (entries.IsEmpty) return true;
+            if (entries.IsDefault) return ErrorInvalidParameter;
+            if (entries.IsEmpty) return 0;
             var explicitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (EnvironmentEntry entry in entries)
             {
-                if (entry == null || string.IsNullOrEmpty(entry.Name) || entry.Value == null || entry.Name.IndexOf('=') >= 0 || entry.Name.IndexOf('\0') >= 0 || entry.Value.IndexOf('\0') >= 0) return false;
-                if (!explicitNames.Add(entry.Name)) return false;
+                if (entry == null || string.IsNullOrEmpty(entry.Name) || entry.Value == null || entry.Name.IndexOf('=') >= 0 || entry.Name.IndexOf('\0') >= 0 || entry.Value.IndexOf('\0') >= 0) return ErrorInvalidParameter;
+                if (!explicitNames.Add(entry.Name)) return ErrorInvalidParameter;
             }
             var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DictionaryEntry inherited in Environment.GetEnvironmentVariables()) merged[(string)inherited.Key] = (string)inherited.Value;
+            IntPtr inherited = GetEnvironmentStrings();
+            if (inherited == IntPtr.Zero) return Marshal.GetLastWin32Error();
+            try
+            {
+                int offset = 0;
+                while (true)
+                {
+                    string variable = Marshal.PtrToStringUni(inherited + offset);
+                    if (string.IsNullOrEmpty(variable)) break;
+                    offset += (variable.Length + 1) * 2;
+                    int separator = variable.IndexOf('=', 1);
+                    if (separator > 0) merged[variable.Substring(0, separator)] = variable.Substring(separator + 1);
+                }
+            }
+            finally { FreeEnvironmentStrings(inherited); }
             foreach (EnvironmentEntry entry in entries)
             {
                 merged.Remove(entry.Name);
@@ -298,7 +319,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             foreach (KeyValuePair<string, string> variable in merged) text.Append(variable.Key).Append('=').Append(variable.Value).Append('\0');
             text.Append('\0');
             block = text.ToString();
-            return true;
+            return 0;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -344,6 +365,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+        private static extern IntPtr GetEnvironmentStrings();
+
+        [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW")]
+        private static extern bool FreeEnvironmentStrings(IntPtr block);
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();

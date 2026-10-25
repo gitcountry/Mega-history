@@ -175,7 +175,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Pin_RefusesAProcessItCannotTerminate_AndLeavesItRunning()
         {
-            var worker = new RestrictedChildSetup();
+            var worker = new RestrictedChildSetup(RestrictedChildSetup.QueryOnly);
             _children.Add(worker);
             int published;
             DateTimeOffset publishedStart;
@@ -187,6 +187,96 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Null(pin);
             Assert.True(worker.OpensWithoutTerminate(), "the restricted worker could not be opened even for query");
             Assert.True(worker.Running(), "the refused pin ended the worker");
+        }
+
+        // [Constraint] The positive twin: the worker's DACL grants exactly SYNCHRONIZE,
+        //   PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE, so Windows grants Pin's open only if it asks for
+        //   no more than those, and Kill then ends the worker through that very handle.
+        [Fact]
+        public void Pin_ForControl_AsksForExactlyTheControlRights_AndKillsThroughThem()
+        {
+            var worker = new RestrictedChildSetup(RestrictedChildSetup.ControlOnly);
+            _children.Add(worker);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the control-only worker published nothing");
+            var host = new NativeProcessHost(TimeProvider.System);
+
+            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None);
+
+            Assert.NotNull(pin);
+            Assert.Equal(publishedStart, pin.StartTime);
+            NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, killed.Status);
+            Assert.Equal(KillExitCode, killed.ExitCode);
+            host.Release(pin);
+            Assert.False(worker.Running(), "the worker still runs after the observed kill");
+        }
+
+        // [Constraint] Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
+        //   time, then in the observation before the poll and before the exit-code read. The lapse lands on the
+        //   observation's first check (the fourth reading) and the withdrawal on its second (the fifth), after a
+        //   signalled wait: the answer is the stop, the handle stays owned, and a later poll gives Exited 137.
+        [Fact]
+        public void Terminate_LapseOrWithdrawalAfterTheSignalledWait_AnswersTheStop_AndALaterObservationEstablishesTheExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+
+            ChildRoot lapsedRoot = Root("worker-");
+            PinnedProcess lapsedPin = Track(host, host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+            Assert.True(ChildRoot.ReadPublished(lapsedRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 4);
+            Assert.Equal(NativeExitStatus.Expired, host.Terminate(lapsedPin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+            Assert.False(lapsedPin.Handle.IsClosed);
+            NativeExitOutcome lapsedEnd = AwaitExit(host, lapsedPin, fresh);
+            Assert.Equal(NativeExitStatus.Exited, lapsedEnd.Status);
+            Assert.Equal(KillExitCode, lapsedEnd.ExitCode);
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot withdrawnRoot = Root("worker-");
+                PinnedProcess withdrawnPin = Track(host, host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                Assert.True(ChildRoot.ReadPublished(withdrawnRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 5, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(withdrawnPin, InterventionKind.Kill, live, withdrawal.Token).Status);
+                NativeExitOutcome withdrawnEnd = AwaitExit(host, withdrawnPin, fresh);
+                Assert.Equal(NativeExitStatus.Exited, withdrawnEnd.Status);
+                Assert.Equal(KillExitCode, withdrawnEnd.ExitCode);
+            }
+        }
+
+        // [Constraint] Windows keeps per-drive current directories as hidden entries named =X:, which the managed
+        //   environment API does not list. An overlay is applied over the parent's whole block, so the child sees the
+        //   same hidden entries as an inheriting child does. One entry (=Q:, a drive no case uses) is ensured for
+        //   this case and removed after it.
+        [Fact]
+        public void Create_EnvironmentOverlayKeepsTheParentsHiddenPerDriveEntries()
+        {
+            bool added = HiddenEnvironment.EnsureMarker();
+            try
+            {
+                string[] parent = HiddenEnvironment.Entries();
+                Assert.Contains(HiddenEnvironment.Marker, parent);
+                ChildRoot root = Root("hidden-");
+                string overlayResult = Path.Combine(root.Path, "overlay.txt"), plainResult = Path.Combine(root.Path, "plain.txt");
+                var host = new NativeProcessHost(TimeProvider.System);
+
+                PinnedProcess overlaid = Created(host, LaunchedChild.Overlay(ImmutableArray.Create("hidden-probe", overlayResult), new EnvironmentEntry("MEGA_B1_ADDED", "added")));
+                PinnedProcess inherited = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("hidden-probe", plainResult), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+
+                Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, overlaid, SystemCut).Status);
+                Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, inherited, SystemCut).Status);
+                Assert.Equal(parent, File.ReadAllLines(plainResult));
+                Assert.Equal(parent, File.ReadAllLines(overlayResult));
+            }
+            finally
+            {
+                if (added) HiddenEnvironment.RemoveMarker();
+            }
         }
 
         // [Constraint] Terminate's checks read the clock before TerminateProcess and before the wait; the step lands on
