@@ -12,8 +12,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
 {
     // [Constraint] Expectations come from the ICommandRules Constraints and PRODUCT REQ-021/036/042. A refusal word is
     //   asserted only where those Constraints state it; otherwise only Kind Refused is asserted. The proposed
-    //   revision (view revision + 1) pins the implemented behaviour; the Constraints do not state it. No store, gate,
-    //   clock or ambient service.
+    //   revision (view revision + 1) pins implemented behaviour that is not contractual: the history writer stamps
+    //   the committed revision. No store, gate, clock or ambient service.
     public sealed class Decides_CommandTransitionsUnitTest
     {
         private readonly ICommandRules rules = new CommandStages();
