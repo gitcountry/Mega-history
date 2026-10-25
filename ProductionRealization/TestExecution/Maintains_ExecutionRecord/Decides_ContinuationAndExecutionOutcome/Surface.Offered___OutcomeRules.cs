@@ -54,9 +54,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         // [Constraint] LifecycleFact.Command, for a BoundaryObservation, is the owning box's attribution (the
         //   operation's own answer names the loss that ended its provider call) copied by the producer from the line's
         //   own CommandReference. The producer records a command's own facts before any loss that names it: an issued
-        //   operation, session line or read-only verification or wait that a loss ended is Uncertain (ProviderLost),
-        //   which for a read-only line carries no attempt and no issuance. A Neutral command is not outcome-irrelevant
-        //   while unfinished, because a standalone wait can still conclude Failed.
+        //   operation or session line without an established result is Uncertain (ProviderLost). A verification,
+        //   including a verification wait, keeps its returned evidence as Completed Unobservable. An unfinished Neutral
+        //   standalone wait is Uncertain (ProviderLost), with no attempt or issuance. The narrow read-only uncertainty
+        //   route also permits a genuinely result-less positive loss fact; it never discards verification evidence.
+        //   A Neutral command is not outcome-irrelevant while unfinished, because a standalone wait can still conclude
+        //   Failed.
         // [Constraint] The categories stay distinct: a known failed wait (a supported failure); a Completed Neutral
         //   WaitExpired or Unobservable result, or a Succeeded command named by a loss (an established neutral or
         //   ordinary result, so the loss is appended; the producer never creates such a Neutral result from a loss); an

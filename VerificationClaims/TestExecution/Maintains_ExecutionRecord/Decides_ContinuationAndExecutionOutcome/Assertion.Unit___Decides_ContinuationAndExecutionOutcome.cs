@@ -52,6 +52,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         private static void AssertElected(EndingDecision decision, TerminalOutcome outcome, LifecycleFact basis)
         {
             Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+            Assert.NotNull(decision.Proposal.Elected);
             Assert.Equal(outcome, decision.Proposal.Elected.Outcome);
             Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
             Assert.Equal(basis.Identity, decision.Proposal.Elected.Basis.FactId);
