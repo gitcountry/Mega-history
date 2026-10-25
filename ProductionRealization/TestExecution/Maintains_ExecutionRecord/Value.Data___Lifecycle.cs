@@ -81,8 +81,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ParticipantIdentity Participant { get; }
         // [Constraint] for a BoundaryObservation, the command whose operation's completion this loss made unknown, as
         //   its owning box attributed it (the box's operation answer names the loss that ended its provider call, and
-        //   the producer copies the line's own CommandReference); ER resolves it by Sequence against the committed
-        //   commands. Null when no operation's completion was made unknown by this loss; never inferred from session,
+        //   the producer copies the line's own CommandReference); ER resolves the whole committed reference:
+        //   ExecutionId by the ASCII-case rule, AdmissionId and Sequence exactly. Null when no operation's completion
+        //   was made unknown by this loss; never inferred from session,
         //   time order or the active command. A reference that resolves to no committed command is treated as absent.
         //   The meaning for every other kind is unchanged. It is stored, measured and compared as before.
         public CommandReference Command { get; }
