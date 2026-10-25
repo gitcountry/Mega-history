@@ -18,31 +18,32 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
     //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
     // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
-    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session:
-    //   1. Every established loss of each required boundary, with every non-Neutral result already Completed and no
-    //      supported failure, is Appended with the fact unchanged and elects nothing; the same view then elects
-    //      Succeeded at NormalEnd. Twins: an unfinished (Admitted, Issued, Uncertain) command of any classification,
-    //      Neutral wait included, and a non-Neutral Unobservable result, each elect Interrupted from the same loss; a
-    //      Completed Neutral WaitExpired or Unobservable result does not. A generic Unknown or Ambiguous observation
-    //      never elects. Seam, no case until a typed dependency exists: a member stop of a session the unfinished
-    //      command does not use (CommandOutcome lacks the command's authored SessionId), which is today necessary.
+    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session and Command. The
+    //   producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
+    //   committed command:
+    //   1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
+    //      classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
+    //      Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
+    //      Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
+    //      Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
+    //      Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
     //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
-    //      elects Failed with the loss as basis, whatever else is unfinished, including an unfinished Neutral wait; a
-    //      terminal already elected is kept and the loss is appended after it. A fact under one Identity whose
-    //      Session differs (missing, other id, other occurrence) is Refused(Conflict); an equal one is NoChange.
+    //      elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
+    //      kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
+    //      (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
     //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
-    //      Appended with the fact unchanged and elects nothing while another command is unfinished; the same stop with
-    //      the other occurrence, a null Session, a RuntimeHost one, or a stop of the current session each elect
-    //      Interrupted. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan before,
-    //      after or absent, change nothing. A stop of a session whose EndSession line is still unfinished elects
-    //      Interrupted, since that line is an unresolved Blocking command.
-    //   4. NormalEnd after a recorded unnecessary or expected loss follows only the command rules, so it can be
+    //      Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
+    //      other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
+    //      resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
+    //      before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
+    //      if it names that line as its Command.
+    //   4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
     //      Succeeded; the fact is not an input.
     //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
-    //      view, including a clean one, a closed recording and a recorded unnecessary loss; Succeeded only with a
+    //      view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
     //      committed NormalEnd fact in the events.
-    //   Revise when the body is realised: the ElectsFromARequiredBoundaryLoss Fact no longer expects Interrupted for
-    //   the empty command view.
+    //   R1 (Root, 261): a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
+    //   earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
@@ -51,6 +52,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         private static void AssertElected(EndingDecision decision, TerminalOutcome outcome, LifecycleFact basis)
         {
             Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+            Assert.NotNull(decision.Proposal.Elected);
             Assert.Equal(outcome, decision.Proposal.Elected.Outcome);
             Assert.Equal(BasisKind.Lifecycle, decision.Proposal.Elected.Basis.Kind);
             Assert.Equal(basis.Identity, decision.Proposal.Elected.Basis.FactId);
@@ -141,6 +143,29 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Completed));
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+        }
+
+        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no EndingView
+        //   precondition excludes that event when there is no terminal yet.
+        [Fact]
+        public void OnLifecycle_ElectsFailedAtNormalEnd_WhenARecordedDeadlineIsTheOnlySupportedFailure()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            CommandOutcomeView succeeded = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
+            CommandOutcomeView prevented = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain,
+                    uncertainty: UncertaintyKind.ProviderLost));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), succeeded, end, GrantPurpose.Live),
+                TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), succeeded, end, GrantPurpose.Live),
+                TerminalOutcome.Failed, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Failed, end);
         }
 
         [Fact]
@@ -626,28 +651,243 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
-        // [Constraint] encodes the held pre-260 election rule: any established required-boundary loss elects, Failed
-        //   only with a supported failure and otherwise Interrupted, including for an empty command view. Its pass is
-        //   evidence for the current TerminalElection body only, not for the IOutcomeRules necessary-loss rule, and it
-        //   is revised against that rule when the body is realised.
-        [Fact]
-        public void OnLifecycle_ElectsFromARequiredBoundaryLoss_FailedOnlyWhenAnEstablishedFailureExists()
-        {
-            BoundaryKind[] required = { BoundaryKind.RuntimeHost, BoundaryKind.Chrome, BoundaryKind.PageLifecycle };
-            BoundaryObservationKind[] established = { BoundaryObservationKind.Disconnected, BoundaryObservationKind.StopObserved };
-            CommandOutcomeView failure = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
-            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
-            foreach (BoundaryKind boundary in required)
-            {
-                foreach (BoundaryObservationKind observation in established)
-                {
-                    LifecycleFact loss = OutcomeValues.Fact("loss-" + boundary + "-" + observation, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.Unknown);
+        private static readonly BoundaryKind[] RequiredBoundaries = { BoundaryKind.RuntimeHost, BoundaryKind.Chrome, BoundaryKind.PageLifecycle };
+        private static readonly BoundaryObservationKind[] EstablishedLosses = { BoundaryObservationKind.Disconnected, BoundaryObservationKind.StopObserved };
 
-                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
-                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
-                    AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), failure, loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+        private static CommandReference Reference(long sequence, string executionId = "exec-1", string admissionId = null)
+        {
+            return new CommandReference(executionId, admissionId ?? "adm-" + sequence, sequence);
+        }
+
+        private static LifecycleFact LossNaming(string identity, BoundaryKind boundary, BoundaryObservationKind observation, CommandReference command, ObservedSession session = null)
+        {
+            return OutcomeValues.Fact(identity, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.Unknown, session: session, command: command);
+        }
+
+        // [Constraint] the necessary loss: an established loss of each required boundary elects Interrupted, with the
+        //   loss as basis, when its Command resolves by the whole reference to a committed command that is Admitted,
+        //   Issued or Uncertain (a Neutral wait and any uncertainty kind included, because the owning box
+        //   attributed the loss to it) or a non-Neutral command Completed Unobservable.
+        [Fact]
+        public void OnLifecycle_ElectsInterrupted_ForAnEstablishedLossNamingAPreventedCommand()
+        {
+            CommandOutcome[] prevented =
+            {
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost),
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost),
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost),
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.DeliveryUnconfirmed),
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued),
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Admitted),
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Admitted),
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable),
+            };
+            foreach (CommandOutcome command in prevented)
+            {
+                foreach (BoundaryKind boundary in RequiredBoundaries)
+                {
+                    foreach (BoundaryObservationKind observation in EstablishedLosses)
+                    {
+                        LifecycleFact loss = LossNaming("loss-" + boundary + "-" + observation, boundary, observation, Reference(1));
+
+                        AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(command), loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
+                    }
                 }
             }
+        }
+
+        // [Constraint] the negative twins, each appended with the fact unchanged and no election: no Command, a Command
+        //   that names a foreign execution or a wrong admission with the same sequence or an unknown sequence, a
+        //   command that is Succeeded or Completed Neutral (WaitExpired or Unobservable), and an Unknown or Ambiguous
+        //   observation naming an unfinished command. Nothing borrows the one local unfinished command.
+        [Fact]
+        public void OnLifecycle_AppendsWithoutElecting_ALossThatDoesNotResolveToAPreventedCommand()
+        {
+            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
+            foreach (BoundaryKind boundary in RequiredBoundaries)
+            {
+                foreach (BoundaryObservationKind observation in EstablishedLosses)
+                {
+                    CommandReference[] unresolved = { null, Reference(1, "exec-2"), Reference(1, admissionId: "adm-9"), Reference(2) };
+                    foreach (CommandReference command in unresolved)
+                    {
+                        LifecycleFact loss = LossNaming("loss-unresolved", boundary, observation, command);
+
+                        AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, loss, GrantPurpose.Live), loss);
+                    }
+                    CommandOutcome[] established =
+                    {
+                        OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Succeeded),
+                        OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired),
+                        OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable),
+                    };
+                    foreach (CommandOutcome command in established)
+                    {
+                        LifecycleFact loss = LossNaming("loss-established", boundary, observation, Reference(1));
+
+                        AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(command), loss, GrantPurpose.Live), loss);
+                    }
+                }
+                foreach (BoundaryObservationKind unknown in new[] { BoundaryObservationKind.Unknown, BoundaryObservationKind.Ambiguous })
+                {
+                    LifecycleFact loss = LossNaming("loss-unknown", boundary, unknown, Reference(1));
+
+                    AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, loss, GrantPurpose.Live), loss);
+                }
+            }
+        }
+
+        // [Constraint] the execution id of the reference is compared by the ASCII-case rule only: the same command
+        //   under an alias spelling resolves, while the admission id and sequence stay exact.
+        [Fact]
+        public void OnLifecycle_ResolvesTheCommandReference_ByTheExecutionCaseRule_AndExactAdmissionAndSequence()
+        {
+            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(3, EffectiveClassification.Blocking, CommandStage.Issued));
+            LifecycleFact alias = LossNaming("loss-alias", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, Reference(3, "EXEC-1"));
+            LifecycleFact upperAdmission = LossNaming("loss-admission", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, Reference(3, admissionId: "ADM-3"));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, alias, GrantPurpose.Live), TerminalOutcome.Interrupted, alias);
+            AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, upperAdmission, GrantPurpose.Live), upperAdmission);
+        }
+
+        // [Constraint] precedence: a supported failure (a Completed Failed result or a recorded Deadline) elects Failed
+        //   even when the loss names a prevented command; an existing terminal is kept, the loss appended and the
+        //   outcome unchanged.
+        [Fact]
+        public void OnLifecycle_KeepsKnownFailureThenDeadlineThenExistingTerminal_AheadOfANamedPreventedCommand()
+        {
+            CommandOutcome prevented = OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
+            CommandOutcome failed = OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1);
+            LifecycleFact loss = LossNaming("loss-1", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, Reference(2));
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(failed, prevented), loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), OutcomeValues.Commands(prevented), loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+            EndingDecision kept = outcomes.OnLifecycle(OutcomeValues.EndingClosed(OutcomeValues.Terminal(TerminalOutcome.Succeeded)), OutcomeValues.Commands(prevented), loss, GrantPurpose.Live);
+
+            AssertAppendedOnly(kept, loss);
+            Assert.Equal(ContinuationKind.Stop, kept.Continuation);
+        }
+
+        // [Constraint] an expected stop: the fact's Session is exactly the EndedSession of a Succeeded EndSession. It
+        //   is appended even when its Command names an unfinished line; another occurrence, no Session, or the runtime
+        //   host elect through the named command, and closure context changes nothing.
+        [Fact]
+        public void OnLifecycle_AppendsAnExpectedStop_AndElectsForEveryOtherSession()
+        {
+            var main2 = new ObservedSession("main", 2);
+            CommandOutcomeView view = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Succeeded, endedSession: main2),
+                OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Issued));
+            LifecycleFact expected = LossNaming("loss-expected", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, Reference(2), main2);
+            LifecycleFact otherOccurrence = LossNaming("loss-occurrence", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, Reference(2), new ObservedSession("main", 3));
+            LifecycleFact otherId = LossNaming("loss-id", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, Reference(2), new ObservedSession("other", 2));
+            LifecycleFact noSession = LossNaming("loss-none", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, Reference(2));
+            LifecycleFact host = LossNaming("loss-host", BoundaryKind.RuntimeHost, BoundaryObservationKind.StopObserved, Reference(2), main2);
+
+            AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), view, expected, GrantPurpose.Live), expected);
+            foreach (LifecycleFact loss in new[] { otherOccurrence, otherId, noSession, host })
+            {
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), view, loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
+            }
+        }
+
+        // [Constraint] a supported failure or recorded Deadline outranks an expected stop of the exact ended session;
+        //   the same loss without either failure is appended and permits continuation.
+        [Fact]
+        public void OnLifecycle_ElectsFailedForASupportedFailureOrDeadline_AheadOfAnExpectedStop()
+        {
+            ObservedSession ended = new ObservedSession("main", 2);
+            CommandOutcome stopped = OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed,
+                ObjectiveResultKind.Succeeded, endedSession: ended);
+            CommandOutcome unfinished = OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Issued);
+            CommandOutcome failed = OutcomeValues.Command(3, EffectiveClassification.ContinuationPermitted,
+                CommandStage.Completed, ObjectiveResultKind.Failed, 1);
+            LifecycleFact loss = LossNaming("loss-expected", BoundaryKind.PageLifecycle,
+                BoundaryObservationKind.StopObserved, Reference(2), ended);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            CommandOutcomeView healthy = OutcomeValues.Commands(stopped, unfinished);
+
+            EndingDecision appended = outcomes.OnLifecycle(OutcomeValues.Ending(), healthy, loss, GrantPurpose.Live);
+
+            AssertAppendedOnly(appended, loss);
+            Assert.Equal(ContinuationKind.Continue, appended.Continuation);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(stopped, unfinished, failed),
+                loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), healthy, loss, GrantPurpose.Live),
+                TerminalOutcome.Failed, loss);
+        }
+
+        // [Constraint] a recorded loss, unattributed or naming a Succeeded command, is not an input at NormalEnd.
+        //   Succeeded and Completed Neutral lines stay Succeeded; adding ProviderLost gives Interrupted with or without
+        //   that earlier loss, based on the command's own stored fact.
+        [Fact]
+        public void OnLifecycle_AtNormalEnd_IgnoresAnEarlierLoss_WhenOnlyCompletedCleanCommandsRemain()
+        {
+            ObservedSession ended = new ObservedSession("main", 2);
+            CommandOutcome succeeded = OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed,
+                ObjectiveResultKind.Succeeded, endedSession: ended);
+            CommandOutcome expired = OutcomeValues.Command(2, EffectiveClassification.Neutral, CommandStage.Completed,
+                ObjectiveResultKind.WaitExpired);
+            CommandOutcome unobservable = OutcomeValues.Command(3, EffectiveClassification.Neutral, CommandStage.Completed,
+                ObjectiveResultKind.Unobservable);
+            CommandOutcome lost = OutcomeValues.Command(4, EffectiveClassification.ContinuationPermitted,
+                CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
+            CommandOutcomeView clean = OutcomeValues.Commands(succeeded, expired, unobservable);
+            CommandOutcomeView prevented = OutcomeValues.Commands(succeeded, expired, unobservable, lost);
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact[] earlierLosses =
+            {
+                LossNaming("loss-unattributed", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, null),
+                LossNaming("loss-succeeded", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved,
+                    Reference(1), ended),
+            };
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), clean, end, GrantPurpose.Live),
+                TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Interrupted, end);
+            foreach (LifecycleFact loss in earlierLosses)
+            {
+                AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), clean, loss, GrantPurpose.Live), loss);
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, loss), clean, end, GrantPurpose.Live),
+                    TerminalOutcome.Succeeded, end);
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, loss), prevented, end, GrantPurpose.Live),
+                    TerminalOutcome.Interrupted, end);
+            }
+        }
+
+        // [Constraint] NormalEnd, R1: a command whose own stored fact is Uncertain(ProviderLost) elects Interrupted
+        //   whether or not any loss was recorded before it (the result is the same with an unattributed earlier loss
+        //   and with none, and none is searched for). Ordinary unknown delivery (another kind, Issued, Admitted) stays
+        //   Failed, as does ProviderLost beside another ordinary unfinished command or a supported failure; Completed
+        //   Neutral expiry or Unobservable stays Succeeded.
+        [Fact]
+        public void OnLifecycle_AtNormalEnd_ElectsInterruptedForProviderLostAlone_AndFailedForOrdinaryUnknownDelivery()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact priorLoss = LossNaming("loss-prior", BoundaryKind.Chrome, BoundaryObservationKind.StopObserved, null);
+            CommandOutcome lost = OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
+            CommandOutcome lostNeutral = OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(lost), end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, priorLoss), OutcomeValues.Commands(lost), end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(lostNeutral), end, GrantPurpose.Live), TerminalOutcome.Interrupted, end);
+            CommandOutcome[] ordinary =
+            {
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.DeliveryUnconfirmed),
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Uncertain, uncertainty: UncertaintyKind.CompletionUnobserved),
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued),
+                OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Admitted),
+            };
+            foreach (CommandOutcome command in ordinary)
+            {
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, priorLoss), OutcomeValues.Commands(command), end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+            }
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(lost, OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Issued)), end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(lost, OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Failed)), end, GrantPurpose.Live), TerminalOutcome.Failed, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired)), end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable)), end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
         }
 
         [Fact]
@@ -984,12 +1224,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 EndingView ending = new EndingView("exec-1", 10, mark, ImmutableArray<LifecycleFact>.Empty, null, null);
                 LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
                 LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
-                LifecycleFact loss = OutcomeValues.Fact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown);
+                LifecycleFact loss = OutcomeValues.Fact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown, command: new CommandReference("exec-1", "adm-1", 1));
+                CommandOutcomeView lossHistory = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
                 EndingDecision[] elections =
                 {
                     outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live),
                     outcomes.OnLifecycle(ending, OutcomeValues.Commands(), deadline, GrantPurpose.Live),
-                    outcomes.OnLifecycle(ending, OutcomeValues.Commands(), loss, GrantPurpose.Live),
+                    outcomes.OnLifecycle(ending, lossHistory, loss, GrantPurpose.Live),
                     outcomes.OnLiveAuthorityEnded(ending, OutcomeValues.Commands(), OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery)),
                     outcomes.OnResult(ending, History(0), OutcomeValues.Admission(100, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)),
                 };

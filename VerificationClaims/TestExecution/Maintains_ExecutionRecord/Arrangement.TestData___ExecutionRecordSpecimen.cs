@@ -33,6 +33,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return new ProtectedCommandMeaning(authoredId, row, CommandIntent.Navigate, "navigate", "https://example.test/page", "group-1", "s1", "input-digest-" + authoredId, WaitIntent.NotAWait, "page-1", ImmutableArray.Create("target"), null, TimeSpan.FromSeconds(10), "default");
         }
 
+        // [Constraint] one authored line of the given intent in session s1: a verification or wait is read-only (no
+        //   effect, no attempt), and SetOperationTimeout is local configuration, not a provider operation.
+        internal static ProtectedCommandMeaning Line(string authoredId, int row, CommandIntent intent, WaitIntent wait)
+        {
+            return new ProtectedCommandMeaning(authoredId, row, intent, "cmd", "target", "group-1", "s1", "input-digest-" + authoredId, wait, "page-1", ImmutableArray.Create("target"), null, TimeSpan.FromSeconds(10), "default");
+        }
+
         internal static OperationBinding Operation(ProtectedCommandMeaning meaning)
         {
             return new OperationBinding(meaning.Intent, meaning.SessionId, meaning.OriginalTarget, meaning.ProtectedInputDigest);

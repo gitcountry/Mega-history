@@ -25,11 +25,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   reattach in the idle time before the line neither marks it Interrupted nor adds idle entries to it.
     //   DiagnosticsCollection is Observed only when every span was Observed, NotCollected when no span was attached at
     //   any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the action's
-    //   outcome; omitted bytes stay with their entries. ReadBoundary merges the page's recorded disconnect with
-    //   Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order, with
-    //   the time this box received it and the exact session it concerns (an Ended session's exits included); that
-    //   retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion unknown
-    //   is merged before that operation answers.
+    //   outcome; omitted bytes stay with their entries. ReadBoundary merges the provider's recorded disconnect
+    //   (IChromeProvider.ReadDisconnect, kept from the start of Open), the page's reported closure (ReadPageClosed)
+    //   and Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order,
+    //   with the time this box received it and the exact session it concerns (an Ended session's exits included);
+    //   that retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion
+    //   unknown is merged before that operation answers. An answer's EndedByLoss is set only from one of that
+    //   operation's own provider calls answering ConnectionLost or PageClosed (Open: Closed), naming the merged loss
+    //   of that kind (the provider's disconnect or the page's closure); never from a MemberExited, from a call that
+    //   settled otherwise, or from a loss merely observed while the operation was outstanding.
     // [Constraint] Owns: the whole page lifecycle of the execution's session: creation, use by effects, loss
     //   observation and retirement.
     // [Constraint] Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,

@@ -32,9 +32,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new EndingView(record.Binding.ExecutionId, record.Revision, record.CommandHighWater, PresentEvents(record.Events), record.Terminal, record.RecordingClosure);
         }
 
-        // [Constraint] CommandOutcome.EndedSession comes from the committed fact only: Result.Session when the admitted
-        //   meaning's Intent is EndSession and the line is Completed with a Succeeded result that named a session, else
-        //   null. Nothing is inferred from a boundary fact, its closure scope or any time order.
+        // [Constraint] CommandOutcome is a projection of the committed CommandFact: its Reference and Uncertainty are
+        //   the stored ones, unchanged. EndedSession is Result.Session when the admitted meaning's Intent is EndSession
+        //   and the line is Completed with a Succeeded result that named a session, else null. Nothing is inferred
+        //   from a boundary fact, its closure scope or any time order.
         internal static CommandOutcomeView Outcomes(HistoryRecord record)
         {
             ImmutableArray<CommandFact> commands = Present(record.Commands);
@@ -44,7 +45,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact fact = commands[i];
                 ProtectedCommandMeaning meaning = fact.Admission.Meaning;
                 bool ended = meaning != null && meaning.Intent == CommandIntent.EndSession && fact.Stage == CommandStage.Completed && fact.Result != null && fact.Result.Kind == ObjectiveResultKind.Succeeded;
-                outcomes[i] = new CommandOutcome(fact.Admission.Reference.Sequence, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount, ended ? fact.Result.Session : null);
+                outcomes[i] = new CommandOutcome(fact.Admission.Reference, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount, ended ? fact.Result.Session : null, fact.Uncertainty);
             }
             return new CommandOutcomeView(ImmutableArray.Create(outcomes));
         }

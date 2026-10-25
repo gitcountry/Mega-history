@@ -27,7 +27,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //   attempt is Refused(Conflict) while recording is open and Refused(RecordingClosed) after, and its uncertainty
     //   stays as committed. MarkUncertain returns the existing result for a same-attempt request on a Completed
     //   command; a changed uncertainty kind is Refused(Conflict); kind None and a never-issued command are
-    //   Refused(Invalid).
+    //   Refused(Invalid), except one narrow route: an Admitted read-only browser command (WaitCondition,
+    //   VerifyProperty, VerifyCollection) with a null attempt and kind ProviderLost becomes Uncertain with no
+    //   issuance and no result. Its exact retry is NoChange, a changed kind is Refused(Conflict), a non-null attempt
+    //   is Refused(Foreign) once Uncertain and Refused(Invalid) while Admitted, and every other kind or intent
+    //   (local configuration included) stays Refused(Invalid). A Completed read-only command keeps its result
+    //   (Refused(Invalid)), and an Uncertain one never gains a result or a replay.
     public interface ICommandRules
     {
         CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started);

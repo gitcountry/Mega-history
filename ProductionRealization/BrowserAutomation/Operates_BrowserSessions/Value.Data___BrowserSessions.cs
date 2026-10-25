@@ -50,8 +50,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class SessionAnswer
     {
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
+        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public SessionStatus Status { get; }
         public SessionRef Session { get; }
         // [Constraint] exact members established by this attempt, on any status; not proof that no other process
@@ -68,6 +68,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRefusal Refusal { get; }
         public IssueStatus? Issuance { get; }
         public EffectIssuance Issued { get; }
+        // [Constraint] as EffectFacts.EndedByLoss, for this establishment's own provider calls: Open included, through
+        //   the provider's own Closed answer (the browser it launched closed or its control connection was lost before
+        //   Open settled), and Navigate.
+        public long EndedByLoss { get; }
     }
 
     public sealed class EndSessionRequest
@@ -82,23 +86,31 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class SessionEndAnswer
     {
-        public SessionEndAnswer(SessionEndStatus status, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued) { Status = status; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; }
+        public SessionEndAnswer(SessionEndStatus status, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss) { Status = status; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public SessionEndStatus Status { get; }
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
         public IssueStatus? Issuance { get; }
         public EffectIssuance Issued { get; }
+        // [Constraint] as EffectFacts.EndedByLoss, for this end's own provider calls; Mega's own closure of the
+        //   session is never a loss that ends them.
+        public long EndedByLoss { get; }
     }
 
     public sealed class ReadBoundaryRequest
     {
         public ReadBoundaryRequest(ExecutionBinding binding, long afterSequence, MonotonicCut cut) { Binding = binding; AfterSequence = afterSequence; Cut = cut; }
         public ExecutionBinding Binding { get; }
+        // [Constraint] the last loss sequence the caller already read; 0 reads from the first loss.
         public long AfterSequence { get; }
         public MonotonicCut Cut { get; }
     }
 
-    public enum BrowserLossKind { ControlDisconnected, MemberExited }
+    // [Constraint] PageClosed: a closure or crash of the session's page that the provider reported (its page-closed
+    //   event, or a call answering PageClosed). It is left out only when the provider positively distinguishes it as
+    //   the completion of Mega's own Close of that page (that call's own answer), never because Mega's Close or
+    //   Retire was acting at the time: such a closure is reported, with that closure as its context.
+    public enum BrowserLossKind { ControlDisconnected, MemberExited, PageClosed }
 
     // [Constraint] Received: when this box first observed the loss (provider callback receipt or exit observation).
     //   SourceTime: the process exit occurrence from ProcessStanding.SourceTime, with exactly its source availability
@@ -118,6 +130,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ClosureScope ClosureScope { get; }
         public SessionRef ClosureTarget { get; }
         public ObservationTime ClosureBegan { get; }
+        // [Constraint] positive and increasing in first-observed order, from 1; 0 is never a loss (it is the "none"
+        //   of EndedByLoss and the "from the start" of ReadBoundaryRequest.AfterSequence).
         public long Sequence { get; }
         public BrowserLossKind Kind { get; }
         public SessionRef Session { get; }
