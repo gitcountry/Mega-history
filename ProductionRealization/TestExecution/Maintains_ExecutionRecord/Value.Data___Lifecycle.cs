@@ -98,11 +98,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class TerminalSnapshot
     {
-        public TerminalSnapshot(string identity, TerminalOutcome outcome, long commandCut, long revision, ObservationTime observed, TerminalBasis basis)
-        { Identity = identity; Outcome = outcome; CommandCut = commandCut; Revision = revision; Observed = observed; Basis = basis; }
+        public TerminalSnapshot(string identity, TerminalOutcome outcome, long admittedThroughSequence, long revision, ObservationTime observed, TerminalBasis basis)
+        { Identity = identity; Outcome = outcome; AdmittedThroughSequence = admittedThroughSequence; Revision = revision; Observed = observed; Basis = basis; }
         public string Identity { get; }
         public TerminalOutcome Outcome { get; }
-        public long CommandCut { get; }
+        // [Constraint] the maximum command sequence admitted when this terminal was first elected: inclusive, zero
+        //   when none, frozen with the terminal. It is not the last completed command, an elapsed-time bound or
+        //   permission to issue an effect. Election is based on the committed command high water; later completions
+        //   do not move it, and no admission follows the terminal.
+        public long AdmittedThroughSequence { get; }
         public long Revision { get; }
         public ObservationTime Observed { get; }
         public TerminalBasis Basis { get; }

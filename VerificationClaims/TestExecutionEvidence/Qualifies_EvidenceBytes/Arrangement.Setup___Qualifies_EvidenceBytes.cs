@@ -1,15 +1,16 @@
-// ◆ Owed setup arrangement for Qualifies_EvidenceBytes: nothing is built yet; nameof subjects are compile-bound intent,
-//   not coverage.
+// ◆ Composes this box through its public factory over a candidate root and a clock the case owns.
+using System;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    // [Constraint] every case gets a fresh box: nothing is shared between cases, and each case retires its own box
+    //   through the offered retirement before it ends.
     internal static class QualifiesEvidenceBytesSetup
     {
-        internal static void Compose()
+        internal static EvidenceBytesOffer Compose(string allowedCandidateRoot, TimeProvider time)
         {
-            _ = nameof(global::Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.EvidenceBytesBox);
-            throw new global::System.NotImplementedException("owed");
+            return EvidenceBytesBox.Create(new EvidenceBytesOptions(allowedCandidateRoot, time));
         }
     }
 }

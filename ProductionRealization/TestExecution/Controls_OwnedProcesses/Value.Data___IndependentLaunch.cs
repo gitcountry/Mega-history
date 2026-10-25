@@ -36,6 +36,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public IndependentLaunchDisposition Disposition { get; }
         public IndependentCreation Creation { get; }
         public ProcessRef Process { get; }
+        // [Constraint] With Failed, the Win32 error of the failed creation, or 0 when no error code was established (a
+        //   failure of unknown cause, never ERROR_SUCCESS); 0 with every other disposition.
         public int Win32Error { get; }
         public OwnedRefusal Refusal { get; }
     }

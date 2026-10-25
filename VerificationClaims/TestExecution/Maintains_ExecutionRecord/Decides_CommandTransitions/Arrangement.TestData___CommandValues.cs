@@ -60,8 +60,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             return new CommandsView(ExecutionId, revision, ImmutableArray.Create(fact), highWater, bound, recordingClosed);
         }
 
-        internal static CutView OpenCut() { return new CutView(false, 0); }
+        internal static CutView OpenCut() { return new CutView(false); }
 
-        internal static CutView TerminalCut() { return new CutView(true, 7); }
+        internal static CutView TerminalCut() { return new CutView(true); }
     }
 }
