@@ -228,11 +228,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] the values are the named quantities, against independent oracles: a child holding 256 MiB it
         //   committed but never touched reports at least that in private bytes, as .NET reads them (not its working
-        //   set); its 8 MiB written and read back appear as transfer bytes (not operation counts).
+        //   set); its 64 MiB written and 3 MiB read appear each as its own transfer bytes (not operation counts, not
+        //   swapped): written at least 64 MiB, read at least 3 MiB and less than 64 MiB.
         [Fact]
         public void ReadProcesses_ReadsPrivateBytesAndTransferBytes_OfAChildWithAKnownWorkload()
         {
-            const long Committed = 256L * 1024 * 1024, Transferred = 8L * 1024 * 1024;
+            const long Committed = 256L * 1024 * 1024, Written = 64L * 1024 * 1024, Read = 3L * 1024 * 1024;
             using (var child = new ExactChildProcess(0, true))
             {
                 Assert.NotNull(child.Reference);
@@ -241,8 +242,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.True(row.MemoryReadable && row.IoReadable);
                 Assert.True(row.PrivateBytes >= Committed, "private bytes " + row.PrivateBytes);
                 Assert.InRange(row.PrivateBytes, oracle - 32L * 1024 * 1024, oracle + 32L * 1024 * 1024);
-                Assert.True(row.IoWriteBytes >= Transferred, "written " + row.IoWriteBytes);
-                Assert.True(row.IoReadBytes >= Transferred, "read " + row.IoReadBytes);
+                Assert.True(row.IoWriteBytes >= Written, "written " + row.IoWriteBytes);
+                Assert.True(row.IoReadBytes >= Read && row.IoReadBytes < Written, "read " + row.IoReadBytes);
             }
         }
 
@@ -264,8 +265,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] machine values against independent oracles: processor capacity grows by about the wall time
         //   times the logical processor count (kernel time includes idle, so idle is not added again); available memory
-        //   is nearer the OS "Available Bytes" counter than in-use memory is; free disk is the bytes free to the caller
-        //   on the root's volume as DriveInfo reads them.
+        //   is within 512 MiB of the OS performance counter Memory, Available Bytes (an English counter name), and,
+        //   whenever in-use and available memory differ by more than twice that, in-use memory is not; free disk is
+        //   the bytes free to the caller on the root's volume as DriveInfo reads them.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {
@@ -281,7 +283,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
             float availableCounter;
             using (var available = new PerformanceCounter("Memory", "Available Bytes", true)) availableCounter = available.NextValue();
-            Assert.True(Math.Abs(second.MemoryAvailable - availableCounter) < Math.Abs(second.MemoryInUse - availableCounter), "available " + second.MemoryAvailable + " in use " + second.MemoryInUse + " counter " + availableCounter);
+            const double Tolerance = 512.0 * 1024 * 1024;
+            string memory = "available " + second.MemoryAvailable + " in use " + second.MemoryInUse + " counter " + availableCounter;
+            Assert.True(Math.Abs(second.MemoryAvailable - availableCounter) <= Tolerance, memory);
+            if (Math.Abs(second.MemoryInUse - second.MemoryAvailable) > 2 * Tolerance) Assert.True(Math.Abs(second.MemoryInUse - availableCounter) > Tolerance, memory);
 
             long drive = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
             Assert.InRange(second.FreeDisk, drive - 256L * 1024 * 1024, drive + 256L * 1024 * 1024);

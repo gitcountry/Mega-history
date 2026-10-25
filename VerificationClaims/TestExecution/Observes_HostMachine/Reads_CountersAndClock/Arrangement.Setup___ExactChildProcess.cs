@@ -13,16 +13,16 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     // [Constraint] child protocol over files in a control directory this case owns. With a workload the child first
-    //   commits 256 MiB it never touches (private bytes, not working set) and writes then reads an 8 MiB file
-    //   (transfer bytes in few operations). Then it writes "<pid> <creation filetime utc>" beside the ready file and
-    //   renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The case's own handle
-    //   keeps the exited process object, so its exit stays observable; the owned Job retires the child if the case
-    //   fails. Every wait is bounded by a real-time watchdog.
+    //   commits 256 MiB it never touches (private bytes, not working set), writes a 64 MiB file and reads 3 MiB of it
+    //   (distinct transfer byte counts in few operations). Then it writes "<pid> <creation filetime utc>" beside the
+    //   ready file and renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The
+    //   case's own handle keeps the exited process object, so its exit stays observable; the owned Job retires the
+    //   child if the case fails. Every wait is bounded by a real-time watchdog.
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
             "param($control, $code, $work)\r\n" +
-            "if ($work -eq 1) { $global:held = [Runtime.InteropServices.Marshal]::AllocHGlobal(256MB); $f = Join-Path $control 'io.bin'; [IO.File]::WriteAllBytes($f, (New-Object byte[] (8MB))); $null = [IO.File]::ReadAllBytes($f) }\r\n" +
+            "if ($work -eq 1) { $global:held = [Runtime.InteropServices.Marshal]::AllocHGlobal(256MB); $f = Join-Path $control 'io.bin'; [IO.File]::WriteAllBytes($f, (New-Object byte[] (64MB))); $s = [IO.File]::OpenRead($f); $b = New-Object byte[] (3MB); $r = 0; while ($r -lt $b.Length) { $n = $s.Read($b, $r, $b.Length - $r); if ($n -le 0) { break }; $r += $n }; $s.Close() }\r\n" +
             "$p = [Diagnostics.Process]::GetCurrentProcess()\r\n" +
             "[IO.File]::WriteAllText((Join-Path $control 'ready.tmp'), \"$($p.Id) $($p.StartTime.ToUniversalTime().ToFileTimeUtc())\")\r\n" +
             "Move-Item (Join-Path $control 'ready.tmp') (Join-Path $control 'ready')\r\n" +
