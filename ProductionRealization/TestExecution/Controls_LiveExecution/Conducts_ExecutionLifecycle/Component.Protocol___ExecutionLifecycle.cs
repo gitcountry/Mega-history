@@ -61,7 +61,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   holds this binding) or Refused(OriginalTenureEnded) (another host froze it): Abandon(OtherTenure), answer
     //   Refused; the execution is a later writer's to reconcile, and its commands are never replayed. StaleAuthority:
     //   Abandon(Fenced), answer Failed; the epoch fenced this host and the later writer holding it reconciles whatever
-    //   is durable. S4 Complete, inside the startup fence: StartCapture(held grant). Started or Degraded:
+    //   is durable. S4 Complete, inside the startup fence: StartCapture(held grant, the held execution cut from S2
+    //   unchanged as ExecutionCut, this call's cut); that cut also closes the resource series' sampling. Started or
+    //   Degraded:
     //   TryReach(Complete) moves Starting to Admitting; answer Activated (Existing on a retry). Evidence faults never
     //   hold or fail startup: capture answers Degraded with its owed stages and retries them at later boundaries.
     //   Cancelled: answer it, stage unchanged. StaleAuthority or Refused (a stale or foreign grant; authority, not

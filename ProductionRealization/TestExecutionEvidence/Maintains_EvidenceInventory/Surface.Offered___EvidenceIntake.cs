@@ -29,7 +29,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         GapAnswer RecordGap(GapRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordSamples [REQ-016]: Keep a bounded resource series; a missing sample stays a gap and blocks
-        //   nothing.
+        //   nothing. The bound is the producer's schedule: one sample per admitted tick, ticks admitted only within the
+        //   execution's original cut at the frozen cadence (CadenceSamplingLoop); no tail count or cap is added here.
         SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation);
     }
 }

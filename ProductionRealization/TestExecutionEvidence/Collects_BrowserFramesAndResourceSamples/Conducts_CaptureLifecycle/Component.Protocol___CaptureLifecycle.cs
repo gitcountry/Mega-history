@@ -21,7 +21,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   grant's epoch), one producer for frames, stills and samples; IEvidenceSubmission.Begin(producer,
     //   MaxOwedRecords, the series' requirement, grant, cadence, the frozen PolicyTerms.Video when a FailureVideo
     //   obligation exists, else none), which needs no registration; Register the producer within the cut; the resource
-    //   series always (O75). Media only when requested: when the frozen terms hold a frame-consuming obligation
+    //   series always (O75): ISeriesControl.Start(cadence, sample root, scope, the request's ExecutionCut unchanged),
+    //   never this call's cut or a new duration; a retried series start passes the same ExecutionCut, so after its
+    //   lapse it admits no tick. Media only when requested: when the frozen terms hold a frame-consuming obligation
     //   (FailureVideo or VerificationStills), ProtectedFrameBuffer.Begin(execution, terms, live grant) and
     //   StartFrames(sink); otherwise neither runs, no protection is ever opened and no media gap is recorded (nothing
     //   was requested). Raw full-run frames are not a supported retained source. Each established step is recorded

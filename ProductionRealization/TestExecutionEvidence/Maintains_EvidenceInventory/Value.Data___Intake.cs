@@ -115,6 +115,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public EvidenceRefusal Refusal { get; }
     }
 
+    // [Constraint] one batch of the producer's cadence series, from ticks admitted within the execution's original
+    //   cut; Cut is this batch's own cut and carries no series bound.
     public sealed class SamplesRequest
     {
         public SamplesRequest(WriterGrant grant, ProducerRef producer, ImmutableArray<MachineSample> samples, MonotonicCut cut) { Grant = grant; Producer = producer; Samples = samples; Cut = cut; }
