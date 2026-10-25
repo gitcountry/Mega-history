@@ -1,6 +1,7 @@
 // ◆ Cases for OwedEndingProgress over the WakeClock: the bounded backoff, one pending wake-up, one attempt at a time
 //   with no lost coalesced wake-up, and a terminal retirement with bounded joins.
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
@@ -93,7 +94,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             };
             progress.Schedule(binding, true, attempt);
             clock.Advance(Second);
-            Thread first = Start(() => clock.Deliver());
+            Running first = Start(() => clock.Deliver());
             Assert.True(entered.Wait(Watchdog));
             progress.Schedule(binding, false, attempt);
 
@@ -151,7 +152,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 release.Wait(Watchdog);
             });
             clock.Advance(Second);
-            Thread wake = Start(() => clock.Deliver());
+            Running wake = Start(() => clock.Deliver());
             Assert.True(entered.Wait(Watchdog));
 
             WorkerRetireAnswer withdrawn = progress.Retire(binding, Cut(clock), Withdrawn());
@@ -163,13 +164,184 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             WorkerRetireAnswer inside = WorkerRetireAnswer.Owed;
             self.Schedule(binding, true, () => inside = self.Retire(binding, Cut(selfClock), CancellationToken.None));
             selfClock.Advance(Second);
-            Thread selfWake = Start(() => selfClock.Deliver());
+            Running selfWake = Start(() => selfClock.Deliver());
 
             Assert.True(selfWake.Join(Watchdog));
             Assert.Equal(WorkerRetireAnswer.Owed, withdrawn);
             Assert.Equal(WorkerRetireAnswer.Retired, joined);
             Assert.Equal(WorkerRetireAnswer.Retired, inside);
             Assert.Equal(1, selfClock.Timer(0).Disposals);
+        }
+
+        // [Constraint] The twin of the deadline's inside Retire with another callback running: here a due coalesced
+        //   while the attempt runs leaves within its admission step, so the attempt that then retires the Worker is
+        //   answered Retired, and its ending re-arms nothing on the Retired slot.
+        [Fact]
+        public void Retire_FromInsideTheAttempt_AfterACoalescedDue_AnswersRetired()
+        {
+            var clock = new WakeClock();
+            var progress = new OwedEndingProgress(clock);
+            ExecutionBinding binding = Binding();
+            var entered = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            WorkerRetireAnswer inside = WorkerRetireAnswer.Owed;
+            progress.Schedule(binding, true, () =>
+            {
+                entered.Set();
+                release.Wait(Watchdog);
+                inside = progress.Retire(binding, Cut(clock), CancellationToken.None);
+            });
+            clock.Advance(Second);
+            Running wake = Start(() => clock.Deliver());
+            Assert.True(entered.Wait(Watchdog));
+
+            clock.Timer(0).Fire();
+            release.Set();
+            Assert.True(wake.Join(Watchdog));
+
+            Assert.Equal(WorkerRetireAnswer.Retired, inside);
+            Assert.Equal(new[] { "Change", "Dispose" }, clock.Timer(0).Events);
+        }
+
+        // [Constraint] A first Schedule that loses its publication to Retire disposes the timer it created, changes
+        //   nothing and answers false.
+        [Fact]
+        public void Schedule_LosingItsPublicationToRetire_DisposesItsTimer_AndSchedulesNothing()
+        {
+            var clock = new WakeClock();
+            var progress = new OwedEndingProgress(clock);
+            ExecutionBinding binding = Binding();
+            clock.BeforeCreate = () =>
+            {
+                clock.BeforeCreate = null;
+                progress.Retire(binding, Cut(clock), CancellationToken.None);
+            };
+
+            bool scheduled = progress.Schedule(binding, true, () => { });
+
+            Assert.False(scheduled);
+            Assert.Equal(1, clock.Created);
+            Assert.Equal(1, clock.Timer(0).Disposals);
+            Assert.Equal(0, clock.Timer(0).Changes);
+        }
+
+        // [Constraint] Each Schedule's Change is counted, the first on the newly created timer and a later one
+        //   replacing the pending wake-up alike: a Retire arriving while it is in flight answers Retired at once (no
+        //   callback runs) but leaves the disposal to that Change, which disposes the timer once after applying.
+        [Fact]
+        public void Retire_DuringASchedulesChange_DisposesTheTimerOnlyAfterThatChange()
+        {
+            Assert.Equal(new[] { "Change", "Dispose" }, RetiredDuringTheChangeOfSchedule(1));
+            Assert.Equal(new[] { "Change", "Change", "Dispose" }, RetiredDuringTheChangeOfSchedule(2));
+        }
+
+        // [Constraint] The re-arm of a coalesced due is a counted Change too. The attempt has left the running set by
+        //   then, so a Retire arriving while that Change is in flight answers Retired before the handed-off disposal,
+        //   which follows the Change.
+        [Fact]
+        public void Retire_DuringTheCoalescedReArm_DisposesTheTimerOnlyAfterThatChange()
+        {
+            var clock = new WakeClock();
+            var progress = new OwedEndingProgress(clock);
+            ExecutionBinding binding = Binding();
+            var entered = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            var changing = new ManualResetEventSlim(false);
+            var proceed = new ManualResetEventSlim(false);
+            progress.Schedule(binding, true, () =>
+            {
+                entered.Set();
+                release.Wait(Watchdog);
+            });
+            clock.Advance(Second);
+            Running wake = Start(() => clock.Deliver());
+            Assert.True(entered.Wait(Watchdog));
+            clock.Timer(0).Fire();
+            clock.BeforeChange = timer =>
+            {
+                clock.BeforeChange = null;
+                changing.Set();
+                proceed.Wait(Watchdog);
+            };
+            release.Set();
+            Assert.True(changing.Wait(Watchdog));
+
+            WorkerRetireAnswer whileChanging = Watched(() => progress.Retire(binding, Cut(clock), CancellationToken.None));
+            int disposedWhileChanging = clock.Timer(0).Disposals;
+            proceed.Set();
+            Assert.True(wake.Join(Watchdog));
+
+            Assert.Equal(WorkerRetireAnswer.Retired, whileChanging);
+            Assert.Equal(0, disposedWhileChanging);
+            Assert.Equal(new[] { "Change", "Change", "Dispose" }, clock.Timer(0).Events);
+            Assert.Equal(TimeSpan.FromMilliseconds(1), clock.Timer(0).Dues[1]);
+            Assert.False(clock.Timer(0).ChangedAfterDisposal);
+        }
+
+        // [Constraint] The join waits for a running attempt only within the caller's own cut: a caller whose cut lapses
+        //   is answered Owed at its delivered wait timer while the attempt still runs, and Retired once it returned.
+        [Fact]
+        public void Retire_JoinsARunningAttempt_OnlyWithinTheCallersCut()
+        {
+            var clock = new WakeClock();
+            var progress = new OwedEndingProgress(clock);
+            ExecutionBinding binding = Binding();
+            var entered = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            progress.Schedule(binding, true, () =>
+            {
+                entered.Set();
+                release.Wait(Watchdog);
+            });
+            clock.Advance(Second);
+            Running wake = Start(() => clock.Deliver());
+            Assert.True(entered.Wait(Watchdog));
+
+            MonotonicCut joinCut = Cut(clock);
+            WorkerRetireAnswer lapsed = WorkerRetireAnswer.Retired;
+            int timers = clock.Created;
+            Running join = Start(() => lapsed = progress.Retire(binding, joinCut, CancellationToken.None));
+            Assert.True(Eventually(() => clock.Created == timers + 1 && clock.Timer(timers).Armed));
+            clock.Advance(Bound);
+            clock.Deliver();
+            Assert.True(join.Join(Watchdog));
+            release.Set();
+            Assert.True(wake.Join(Watchdog));
+            WorkerRetireAnswer joined = Watched(() => progress.Retire(binding, Cut(clock), CancellationToken.None));
+
+            Assert.Equal(WorkerRetireAnswer.Owed, lapsed);
+            Assert.Equal(WorkerRetireAnswer.Retired, joined);
+            Assert.Equal(1, clock.Timer(0).Disposals);
+        }
+
+        private static IReadOnlyList<string> RetiredDuringTheChangeOfSchedule(int nth)
+        {
+            var clock = new WakeClock();
+            var progress = new OwedEndingProgress(clock);
+            ExecutionBinding binding = Binding();
+            for (int i = 1; i < nth; i++) progress.Schedule(binding, true, () => { });
+            var entered = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            clock.BeforeChange = timer =>
+            {
+                clock.BeforeChange = null;
+                entered.Set();
+                release.Wait(Watchdog);
+            };
+            bool scheduled = false;
+            Running schedule = Start(() => scheduled = progress.Schedule(binding, true, () => { }));
+            Assert.True(entered.Wait(Watchdog));
+
+            WorkerRetireAnswer whileChanging = Watched(() => progress.Retire(binding, Cut(clock), CancellationToken.None));
+            int disposedWhileChanging = clock.Timer(0).Disposals;
+            release.Set();
+            Assert.True(schedule.Join(Watchdog));
+
+            Assert.True(scheduled);
+            Assert.Equal(WorkerRetireAnswer.Retired, whileChanging);
+            Assert.Equal(0, disposedWhileChanging);
+            Assert.False(clock.Timer(0).ChangedAfterDisposal);
+            return clock.Timer(0).Events;
         }
 
         private static void ScheduledAfterTheCoalescedDue_KeepsItsOwnDelay()
@@ -191,7 +363,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             };
             progress.Schedule(binding, true, attempt);
             clock.Advance(Second);
-            Thread first = Start(() => clock.Deliver());
+            Running first = Start(() => clock.Deliver());
             Assert.True(entered.Wait(Watchdog));
             progress.Schedule(binding, true, attempt);
 
@@ -234,19 +406,53 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return source.Token;
         }
 
-        private static Thread Start(Action action)
+        private static Running Start(Action action)
         {
-            var thread = new Thread(() => action()) { IsBackground = true };
-            thread.Start();
-            return thread;
+            return new Running(action);
+        }
+
+        // [Constraint] A case thread whose exception is kept and rethrown on its join, so a failure inside it fails
+        //   the calling Fact by name instead of the test host.
+        private sealed class Running
+        {
+            private readonly Thread _thread;
+            private Exception _failure;
+
+            internal Running(Action action)
+            {
+                _thread = new Thread(() =>
+                {
+                    try { action(); }
+                    catch (Exception failure) { _failure = failure; }
+                }) { IsBackground = true };
+                _thread.Start();
+            }
+
+            internal bool Join(TimeSpan within)
+            {
+                bool joined = _thread.Join(within);
+                if (joined && _failure != null) throw new InvalidOperationException("a case thread failed", _failure);
+                return joined;
+            }
         }
 
         private static T Watched<T>(Func<T> call)
         {
             T answer = default(T);
-            Thread thread = Start(() => answer = call());
+            Running thread = Start(() => answer = call());
             Assert.True(thread.Join(Watchdog), "the call did not answer within the test's watchdog");
             return answer;
+        }
+
+        private static bool Eventually(Func<bool> condition)
+        {
+            DateTime deadline = DateTime.UtcNow + Watchdog;
+            while (!condition())
+            {
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(1);
+            }
+            return true;
         }
     }
 }

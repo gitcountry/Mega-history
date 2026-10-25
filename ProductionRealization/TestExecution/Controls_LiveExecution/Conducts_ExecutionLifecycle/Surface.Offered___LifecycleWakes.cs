@@ -14,7 +14,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   lifecycle from this same TimeProvider); nothing is converted or restamped, so a delay before Arm cannot
         //   extend the deadline, and a cut already lapsed wakes at once. Already Armed with the same cut: true, nothing
         //   new. Retired: false and nothing armed. `onExpiry` is called at most once, only by an admitted callback that
-        //   read the slot not Retired.
+        //   read the slot not Retired. An Arm whose timer cannot be armed throws and leaves the slot Idle, so a later
+        //   Arm creates and arms a timer instead of answering true with none armed.
         bool Arm(ExecutionBinding binding, MonotonicCut cut, Action onExpiry);
 
         // [Constraint] elapsed first: the held cut's Lapsed(elapsed since its entry timestamp), whatever the timer did.
@@ -31,7 +32,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     {
         // [Constraint] one pending wake-up after the next bounded backoff delay, replacing any pending one; `attempt`
         //   is called once per due by an admitted callback that read the slot not Retired. Retired: false and nothing
-        //   scheduled.
+        //   scheduled. Precondition: calls never overlap (the holder of the lifecycle attempt slot schedules).
         bool Schedule(ExecutionBinding binding, bool established, Action attempt);
 
         // [Constraint] as IExecutionDeadline.Retire.

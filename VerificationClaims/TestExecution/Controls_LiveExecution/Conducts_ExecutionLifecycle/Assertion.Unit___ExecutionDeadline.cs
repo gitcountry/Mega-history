@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 entered.Set();
                 release.Wait(Watchdog);
             };
-            Thread wake = Start(() => clock.DeliverEarly());
+            Running wake = Start(() => clock.DeliverEarly());
             Assert.True(entered.Wait(Watchdog));
 
             WorkerRetireAnswer whileChanging = deadline.Retire(binding, Cut(clock), Withdrawn());
@@ -209,14 +209,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 release.Wait(Watchdog);
             });
             clock.Advance(Bound);
-            Thread wake = Start(() => clock.Deliver());
+            Running wake = Start(() => clock.Deliver());
             Assert.True(entered.Wait(Watchdog));
 
             WorkerRetireAnswer withdrawn = deadline.Retire(binding, Cut(clock), Withdrawn());
             MonotonicCut joinCut = Cut(clock);
             WorkerRetireAnswer lapsed = WorkerRetireAnswer.Retired;
             int timers = clock.Created;
-            Thread join = Start(() => lapsed = deadline.Retire(binding, joinCut, CancellationToken.None));
+            Running join = Start(() => lapsed = deadline.Retire(binding, joinCut, CancellationToken.None));
             Assert.True(Eventually(() => clock.Created == timers + 1 && clock.Timer(timers).Armed));
             clock.Advance(Bound);
             clock.Deliver();
@@ -243,12 +243,171 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             deadline.Arm(binding, Cut(clock), () => inside = deadline.Retire(binding, Cut(clock), CancellationToken.None));
             clock.Advance(Bound);
 
-            Thread wake = Start(() => clock.Deliver());
+            Running wake = Start(() => clock.Deliver());
 
             Assert.True(wake.Join(Watchdog));
             Assert.Equal(WorkerRetireAnswer.Retired, inside);
             Assert.Equal(1, clock.Timer(0).Disposals);
             Assert.Equal(WorkerRetireAnswer.Retired, Watched(() => deadline.Retire(binding, Cut(clock), CancellationToken.None)));
+        }
+
+        // [Constraint] The twin: an expiry that retires the deadline while another admitted callback still runs never
+        //   waits for it and is answered Owed; that callback then acts on nothing and an external Retire joins it.
+        [Fact]
+        public void Retire_FromInsideTheExpiry_WithAnotherCallbackRunning_AnswersOwedWithoutWaiting()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            ExecutionBinding binding = Binding();
+            WorkerRetireAnswer inside = WorkerRetireAnswer.Retired;
+            int expiries = 0;
+            deadline.Arm(binding, Cut(clock), () =>
+            {
+                expiries++;
+                inside = deadline.Retire(binding, Cut(clock), CancellationToken.None);
+            });
+            clock.Advance(Bound);
+            var reading = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            clock.BeforeReading = () =>
+            {
+                clock.BeforeReading = null;
+                reading.Set();
+                release.Wait(Watchdog);
+            };
+            Running queued = Start(() => clock.Timer(0).Fire());
+            Assert.True(reading.Wait(Watchdog));
+
+            Running expiry = Start(() => clock.Deliver());
+            Assert.True(expiry.Join(Watchdog));
+            release.Set();
+            Assert.True(queued.Join(Watchdog));
+            WorkerRetireAnswer joined = Watched(() => deadline.Retire(binding, Cut(clock), CancellationToken.None));
+
+            Assert.Equal(WorkerRetireAnswer.Owed, inside);
+            Assert.Equal(1, expiries);
+            Assert.Equal(WorkerRetireAnswer.Retired, joined);
+            Assert.Equal(1, clock.Timer(0).Disposals);
+        }
+
+        // [Constraint] A callback decides on the slot as it is when it decides, after its elapsed reading: one admitted
+        //   before Retire and still reading when Retired is published expires nothing, although the cut has lapsed.
+        [Fact]
+        public void Wake_AdmittedBeforeRetire_DecidesOnTheRetiredSlot_AndExpiresNothing()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            ExecutionBinding binding = Binding();
+            int expiries = 0;
+            deadline.Arm(binding, Cut(clock), () => expiries++);
+            clock.Advance(Bound);
+            var reading = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            clock.BeforeReading = () =>
+            {
+                clock.BeforeReading = null;
+                reading.Set();
+                release.Wait(Watchdog);
+            };
+            Running wake = Start(() => clock.Deliver());
+            Assert.True(reading.Wait(Watchdog));
+
+            WorkerRetireAnswer whileReading = deadline.Retire(binding, Cut(clock), Withdrawn());
+            release.Set();
+            Assert.True(wake.Join(Watchdog));
+            WorkerRetireAnswer joined = Watched(() => deadline.Retire(binding, Cut(clock), CancellationToken.None));
+
+            Assert.Equal(WorkerRetireAnswer.Owed, whileReading);
+            Assert.Equal(0, expiries);
+            Assert.Equal(WorkerRetireAnswer.Retired, joined);
+            Assert.Equal(1, clock.Timer(0).Disposals);
+        }
+
+        // [Constraint] Arm's own first Change is counted like a re-arm: a Retire arriving while it is in flight answers
+        //   Retired at once (no callback runs) but leaves the disposal to that Change, which disposes the timer once
+        //   after applying; no Change follows a disposal.
+        [Fact]
+        public void Retire_DuringArmsFirstChange_DisposesTheTimerOnlyAfterThatChange()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            ExecutionBinding binding = Binding();
+            MonotonicCut cut = Cut(clock);
+            var entered = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            clock.BeforeChange = timer =>
+            {
+                clock.BeforeChange = null;
+                entered.Set();
+                release.Wait(Watchdog);
+            };
+            bool armed = false;
+            Running arm = Start(() => armed = deadline.Arm(binding, cut, () => { }));
+            Assert.True(entered.Wait(Watchdog));
+
+            WorkerRetireAnswer whileChanging = Watched(() => deadline.Retire(binding, Cut(clock), CancellationToken.None));
+            int disposedWhileChanging = clock.Timer(0).Disposals;
+            release.Set();
+            Assert.True(arm.Join(Watchdog));
+
+            Assert.True(armed);
+            Assert.Equal(WorkerRetireAnswer.Retired, whileChanging);
+            Assert.Equal(0, disposedWhileChanging);
+            Assert.Equal(new[] { "Change", "Dispose" }, clock.Timer(0).Events);
+            Assert.False(clock.Timer(0).ChangedAfterDisposal);
+        }
+
+        // [Constraint] An Arm whose timer cannot be armed throws and leaves no unarmed timer behind: that timer is
+        //   disposed and no cut is held, so a later Arm with the same cut creates and arms a new timer that expires.
+        [Fact]
+        public void Arm_WhoseChangeFails_LeavesTheSlotReArmable()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            ExecutionBinding binding = Binding();
+            MonotonicCut cut = Cut(clock);
+            int expiries = 0;
+            clock.BeforeChange = timer =>
+            {
+                clock.BeforeChange = null;
+                throw new InvalidOperationException("the timer cannot be armed");
+            };
+
+            Assert.Throws<InvalidOperationException>(() => deadline.Arm(binding, cut, () => expiries++));
+            clock.Advance(Bound);
+            bool heldAfterFailure = deadline.Lapsed(binding);
+            bool armed = deadline.Arm(binding, cut, () => expiries++);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            clock.Deliver();
+
+            Assert.Equal(1, clock.Timer(0).Disposals);
+            Assert.False(heldAfterFailure);
+            Assert.True(armed);
+            Assert.Equal(2, clock.Created);
+            Assert.Equal(TimeSpan.FromMilliseconds(1), clock.Timer(1).Dues[0]);
+            Assert.Equal(1, expiries);
+        }
+
+        // [Constraint] The held binding is matched whole: another storage root, a storage root differing only in
+        //   letter case, no storage root, or an activation id differing only in letter case is another binding (Lapsed
+        //   false, Arm refused); an execution id differing only in ASCII letter case is the same execution.
+        [Fact]
+        public void Binding_IsMatchedWhole_TheRootAndTheActivationOrdinally()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            MonotonicCut cut = Cut(clock);
+            deadline.Arm(Binding(), cut, () => { });
+            clock.Advance(Bound);
+
+            Assert.True(deadline.Lapsed(new ExecutionBinding(new StorageRoot("root"), "EXEC-1", "activation-1")));
+            Assert.False(deadline.Lapsed(new ExecutionBinding(new StorageRoot("other"), "exec-1", "activation-1")));
+            Assert.False(deadline.Lapsed(new ExecutionBinding(new StorageRoot("ROOT"), "exec-1", "activation-1")));
+            Assert.False(deadline.Lapsed(new ExecutionBinding(null, "exec-1", "activation-1")));
+            Assert.False(deadline.Lapsed(new ExecutionBinding(new StorageRoot("root"), "exec-1", "ACTIVATION-1")));
+            Assert.False(deadline.Arm(new ExecutionBinding(new StorageRoot("other"), "exec-1", "activation-1"), cut, () => { }));
+            Assert.False(deadline.Arm(new ExecutionBinding(new StorageRoot("root"), "exec-1", "ACTIVATION-1"), cut, () => { }));
+            Assert.True(deadline.Arm(new ExecutionBinding(new StorageRoot("root"), "EXEC-1", "activation-1"), cut, () => { }));
         }
 
         private static ExecutionBinding Binding()
@@ -268,17 +427,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return source.Token;
         }
 
-        private static Thread Start(Action action)
+        private static Running Start(Action action)
         {
-            var thread = new Thread(() => action()) { IsBackground = true };
-            thread.Start();
-            return thread;
+            return new Running(action);
+        }
+
+        // [Constraint] A case thread whose exception is kept and rethrown on its join, so a failure inside it fails
+        //   the calling Fact by name instead of the test host.
+        private sealed class Running
+        {
+            private readonly Thread _thread;
+            private Exception _failure;
+
+            internal Running(Action action)
+            {
+                _thread = new Thread(() =>
+                {
+                    try { action(); }
+                    catch (Exception failure) { _failure = failure; }
+                }) { IsBackground = true };
+                _thread.Start();
+            }
+
+            internal bool Join(TimeSpan within)
+            {
+                bool joined = _thread.Join(within);
+                if (joined && _failure != null) throw new InvalidOperationException("a case thread failed", _failure);
+                return joined;
+            }
         }
 
         private static T Watched<T>(Func<T> call)
         {
             T answer = default(T);
-            Thread thread = Start(() => answer = call());
+            Running thread = Start(() => answer = call());
             Assert.True(thread.Join(Watchdog), "the call did not answer within the test's watchdog");
             return answer;
         }
