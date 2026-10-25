@@ -21,6 +21,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     // [Constraint] The attempt submits exactly the WorkerLaunchTerms vector for the kicked binding and no caller token:
     //   only its own cut bounds it. A launch that throws ends the attempt with Disposition and Creation Unknown, so the
     //   slot is freed and no result is invented beyond that.
+    // [Constraint] Validation stays with its owners, never repeated here: the binding's values (non-empty, NUL-free,
+    //   a root identity) are refused by the shared worker itself, visibly with exit code 2, so a malformed binding
+    //   costs one launch; WorkerLaunchTerms.LaunchBudget is validated by the Entry's deployment configuration that
+    //   supplies it.
     internal sealed class KickTenure : IWorkKick, IKickRetirement
     {
         private readonly IIndependentLaunch _launch;

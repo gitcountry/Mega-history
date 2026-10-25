@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 {
     public sealed class KickTenureUnitTest : IDisposable
     {
-        private readonly FakeTimeProvider _clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
+        private readonly ArmedWaitClock _clock = new ArmedWaitClock(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
         private readonly ScriptedIndependentLaunch _launch = new ScriptedIndependentLaunch();
         private readonly KickTenure _tenure;
 
@@ -101,5 +101,53 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(retired.Last.Disposition == IndependentLaunchDisposition.Unknown && retired.Last.Creation == IndependentCreation.Unknown, "a fault became " + retired.Last.Disposition);
         }
 
+        // [Constraint] Retire waiting on a running cut with the attempt still acting answers Owed once the clock passes
+        //   the cut (its timer wakes it), not before.
+        [Fact]
+        public void Retire_AnswersOwed_WhenTheClockPassesItsCutWhileItWaits()
+        {
+            KickRetireAnswer answer = RetireWhileWaiting(CancellationToken.None, () => _clock.Advance(TimeSpan.FromSeconds(31)));
+            Assert.True(answer.Status == KickRetireStatus.Owed && answer.Finished == 0, answer.Status + " " + answer.Finished);
+        }
+
+        // [Constraint] Retire waiting on a running cut answers Owed once its caller withdraws mid-wait (its token
+        //   registration wakes it).
+        [Fact]
+        public void Retire_AnswersOwed_WhenItsCallerWithdrawsWhileItWaits()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                KickRetireAnswer answer = RetireWhileWaiting(source.Token, () => source.Cancel());
+                Assert.True(answer.Status == KickRetireStatus.Owed && answer.Finished == 0, answer.Status + " " + answer.Finished);
+            }
+        }
+
+        // [Constraint] Retire waiting on a running cut answers Retired, with the one finished result, once the attempt
+        //   returns during the wait.
+        [Fact]
+        public void Retire_AnswersRetired_WhenTheAttemptReturnsWhileItWaits()
+        {
+            KickRetireAnswer answer = RetireWhileWaiting(CancellationToken.None, () => _launch.ReleaseOne());
+            Assert.True(answer.Status == KickRetireStatus.Retired && answer.Finished == 1, answer.Status + " " + answer.Finished);
+            Assert.Equal(IndependentLaunchDisposition.Launched, answer.Last.Disposition);
+        }
+
+        // [Constraint] admits one held attempt, starts Retire under a 30 s cut on its own thread, and applies the
+        //   stimulus only after Retire armed its wake timer (the step before it waits); Retire still running before the
+        //   stimulus, and its return within a bounded real time, are both required.
+        private KickRetireAnswer RetireWhileWaiting(CancellationToken token, Action stimulus)
+        {
+            Assert.Equal(KickAnswer.Enqueued, _tenure.Kick(Kick("root-1", "execution-1", "activation-1")));
+            Assert.True(_launch.AwaitEntered());
+            KickRetireAnswer answer = null;
+            var cut = new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+            var retiring = new Thread(() => { answer = _tenure.Retire(cut, token); }) { IsBackground = true };
+            retiring.Start();
+            Assert.True(_clock.AwaitArmed(), "Retire never armed its wait");
+            Assert.True(retiring.IsAlive, "Retire answered before the stimulus: " + (answer == null ? "none" : answer.Status.ToString()));
+            stimulus();
+            Assert.True(retiring.Join(TimeSpan.FromSeconds(10)), "Retire did not return after the stimulus");
+            return answer;
+        }
     }
 }
