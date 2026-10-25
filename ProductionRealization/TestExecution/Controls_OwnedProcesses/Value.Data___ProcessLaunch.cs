@@ -17,6 +17,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public string Value { get; }
     }
 
+    // [Constraint] Environment: an empty array means the parent's environment unchanged; explicit entries are applied
+    //   over the inherited entries, adding or replacing by case-insensitive name, and nothing is ever deleted. A
+    //   default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null value) or two
+    //   entries whose names differ only by case are refused Invalid before any native submission. Stdio OwnedPipes
+    //   is refused Unsupported, before any native submission, until its consumer defines it.
     public sealed class LaunchRequest
     {
         public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, MonotonicCut cut)
@@ -47,6 +52,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         { Status = status; Process = process; Win32Error = win32Error; Refusal = refusal; }
         public LaunchStatus Status { get; }
         public ProcessRef Process { get; }
+        // [Constraint] With Failed, the Win32 error of the failed creation, or 0 when no error code was established (a
+        //   failure of unknown cause, never ERROR_SUCCESS); 0 with every other status.
         public int Win32Error { get; }
         public OwnedRefusal Refusal { get; }
     }

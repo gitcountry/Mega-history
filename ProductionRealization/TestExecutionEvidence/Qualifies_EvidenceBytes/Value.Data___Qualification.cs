@@ -7,6 +7,20 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public enum RepresentationKind { Jpeg, Mp4, Utf8Text }
+
+    // [Constraint] The only admitted (Version, RuleId) per RepresentationKind; any other pair, missing included, is
+    //   refused UnsupportedRule before the candidate is read or decoded. Each id names one immutable rule: a changed
+    //   rule gets a new id, never new semantics under a recorded one. Declaring an id does not certify its rule.
+    public sealed class RepresentationRules
+    {
+        private RepresentationRules() { }
+        public const string JpegV1Version = "1";
+        public const string JpegV1RuleId = "jpeg-decoded-facts-v1";
+        public const string Mp4V1Version = "1";
+        public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
+        public const string Utf8TextV1Version = "1";
+        public const string Utf8TextV1RuleId = "utf8-strict-v1";
+    }
     public enum CandidateSourceKind { InlineBytes, Locator }
 
     public sealed class CandidateSource

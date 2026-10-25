@@ -11,10 +11,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Expectations come from the contract Constraints, PRODUCT REQ-019/020/021/023/042/047 and the
-    //   contractor rulings on Q1-Q16 and N1-N3. Terminal and fact identities, revision stamps, CommandCut and the
-    //   Unavailable time shape are asserted as decided; refusal words only where decided. No store, gate, clock or
-    //   ambient service.
+    // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
+    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it. SourceKnown
+    //   false, an empty ClockDomain and UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded
+    //   Guarantee. The terminal and fact identity forms, the proposed revisions, CommandCut and the zero ticks and
+    //   one-tick Precision of the Unavailable time pin implemented TerminalElection behaviour that is not
+    //   contractual. No store, gate, clock or ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();

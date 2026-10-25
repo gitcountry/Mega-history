@@ -23,7 +23,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     }
 
     // [Constraint] RetiredScope: the scope was already closed by its retirement, so nothing new is admitted to it.
-    public enum OwnedRefusal { None, Invalid, ForeignScope, InvalidImage, Foreign, RetiredScope }
+    //   Unsupported: a valid request this box does not yet perform (InterventionKind.Stop,
+    //   StdioInheritance.OwnedPipes), refused before any native submission; it never means Invalid and never reports
+    //   success.
+    public enum OwnedRefusal { None, Invalid, ForeignScope, InvalidImage, Foreign, RetiredScope, Unsupported }
 
     // [Constraint] the exact Mega processes of one execution as this box holds them: Self, this host process, and
     //   Members, the processes launched or adopted into the scope and not yet retired (each by PID and start time).
