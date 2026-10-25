@@ -1,0 +1,421 @@
+// ◆ Owns this box's one reusable native acquisition activity: the single in-flight Create or Pin, its caller's bounded
+//   handoff, the late settlement when that caller is gone, and the activity's own join.
+using System;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+
+namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
+{
+    // [Constraint] Lifetime: one background activity per composed box, started by the first Begin and parked between
+    //   acquisitions; construction starts nothing, and a box never used retires without an activity. At most one
+    //   acquisition acts at a time, from Begin until it is delivered to its caller or, when that caller lost to its
+    //   lapse, its withdrawal or root closure, settled here. The native result stays this owner's until the caller's
+    //   own handoff check passes; only then may the caller admit or publish. The handoff, admission to the slot and
+    //   closure are memory steps under one monitor; no native, cancellation, timer, thread or disposal call runs under
+    //   it. Root retirement closes admission for good, releases waiting callers, and the activity ends once idle and
+    //   is joined. A background thread never keeps a host alive by accident: the root decides process exit from
+    //   Retired or Owed.
+    internal sealed class AcquisitionSlot : IAcquisitionSlot, IOwnedProcessesRetirement
+    {
+        // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
+        //   exit), an internal operation of this owner with its own cut, never a caller's; not a configuration knob.
+        private static readonly TimeSpan UnpublishedCleanupBudget = TimeSpan.FromSeconds(5);
+        private readonly IProcessHost _host;
+        private readonly OwnedProcessRegistry _registry;
+        private readonly TimeProvider _time;
+        private readonly object _gate = new object();
+        private Thread _activity;
+        private bool _creating;
+        private bool _activityEnded;
+        private bool _closed;
+        private long _numbers;
+        private long _wakes;
+        private Course _course;
+
+        internal AcquisitionSlot(IProcessHost host, OwnedProcessRegistry registry, TimeProvider time)
+        {
+            _host = host;
+            _registry = registry;
+            _time = time;
+        }
+
+        public AcquisitionStart BeginCreate(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Begin(new Course(CourseKind.Create, reservation, spec, 0, cut, cancellation));
+        }
+
+        public AcquisitionStart BeginPin(Reservation reservation, int pid, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Begin(new Course(CourseKind.Pin, reservation, null, pid, cut, cancellation));
+        }
+
+        public AcquisitionStart BeginIndependent(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Begin(new Course(CourseKind.Independent, null, spec, 0, cut, cancellation));
+        }
+
+        // [Constraint] The caller's handoff: each pass notes the wake count, reads the cut's elapsed time, then the
+        //   caller's token, then decides under the monitor; it waits only while no wake arrived since that note, so a
+        //   wake between the reading and the decision is never lost. A ready result with neither ended and the slot
+        //   open is delivered; an ended cut, a withdrawal or closure abandons the acquisition to this owner, whatever
+        //   the result's readiness.
+        public AcquisitionHandoff Await(AcquisitionTicket ticket)
+        {
+            Course course;
+            lock (_gate) course = _course;
+            if (ticket == null || course == null || course.Number != ticket.Number) throw new ArgumentException("no acquisition of this slot matches the ticket", nameof(ticket));
+            ITimer timer = null;
+            CancellationTokenRegistration withdrawal = default(CancellationTokenRegistration);
+            try
+            {
+                timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                if (course.Token.CanBeCanceled) withdrawal = course.Token.Register(Wake, null);
+            }
+            catch (Exception)
+            {
+                lock (_gate) Abandon(course);
+                ReleaseWait(timer, withdrawal);
+                throw;
+            }
+            try
+            {
+                while (true)
+                {
+                    long seen;
+                    lock (_gate) seen = _wakes;
+                    CutEnd end = Ended(course.Cut, course.Token);
+                    lock (_gate)
+                    {
+                        if (end != CutEnd.None)
+                        {
+                            Abandon(course);
+                            return new AcquisitionHandoff(end == CutEnd.Expired ? HandoffStatus.Lapsed : HandoffStatus.Withdrawn, null, null, null);
+                        }
+                        if (_closed)
+                        {
+                            Abandon(course);
+                            return new AcquisitionHandoff(HandoffStatus.Closed, null, null, null);
+                        }
+                        if (course.Ready)
+                        {
+                            course.Owner = CourseOwner.Delivered;
+                            _course = null;
+                            _wakes++;
+                            Monitor.PulseAll(_gate);
+                            return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Fault);
+                        }
+                    }
+                    timer.Change(MonotonicCut.ArmInterval(course.Cut.Remaining(_time.GetElapsedTime(course.Cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
+                    lock (_gate)
+                    {
+                        if (_wakes == seen && !course.Ready && !_closed) Monitor.Wait(_gate);
+                    }
+                }
+            }
+            finally
+            {
+                ReleaseWait(timer, withdrawal);
+            }
+        }
+
+        public bool SettleUnpublished(Reservation reservation, PinnedProcess created)
+        {
+            bool released = false;
+            try
+            {
+                var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
+                if (_host.Terminate(created, InterventionKind.Kill, cleanup, CancellationToken.None).Status == NativeExitStatus.Exited)
+                {
+                    _host.Release(created);
+                    released = true;
+                }
+            }
+            finally
+            {
+                if (!released) _registry.Retain(reservation, created);
+                _registry.EndAcquisition(reservation);
+            }
+            return released;
+        }
+
+        public void ReleaseNeverOwned(Reservation reservation, PinnedProcess pin)
+        {
+            _host.Release(pin);
+            _registry.EndAcquisition(reservation);
+        }
+
+        public void ReleaseTemporary(PinnedProcess created)
+        {
+            _host.Release(created);
+        }
+
+        // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
+        //   and was joined within the cut; Owed otherwise. A result delivered before closure is its caller's, and that
+        //   caller's own retirement covers what it then does.
+        public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Thread activity;
+            lock (_gate)
+            {
+                _closed = true;
+                _wakes++;
+                Monitor.PulseAll(_gate);
+                if (_activity == null && !_creating) return AcquisitionRetirementStatus.Retired;
+            }
+            if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+            lock (_gate) activity = _activity;
+            if (activity == null) return AcquisitionRetirementStatus.Retired;
+            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+            return activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero) ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+        }
+
+        // [Constraint] Admission to the slot is decided under the monitor; the first admission creates and starts the
+        //   activity outside it, marked creating meanwhile so retirement waits for that outcome. A failed creation or
+        //   start frees the slot before the failure is thrown, with nothing submitted.
+        private AcquisitionStart Begin(Course course)
+        {
+            bool create = false;
+            lock (_gate)
+            {
+                if (_closed) return new AcquisitionStart(AcquisitionStartStatus.Closed, null);
+                if (_course != null) return new AcquisitionStart(AcquisitionStartStatus.Busy, null);
+                course.Number = ++_numbers;
+                _course = course;
+                if (_activity == null && !_creating)
+                {
+                    _creating = true;
+                    create = true;
+                }
+                else Monitor.PulseAll(_gate);
+            }
+            if (create)
+            {
+                Thread activity;
+                try
+                {
+                    activity = new Thread(Run) { IsBackground = true, Name = "Mega owned-process acquisition" };
+                    activity.Start();
+                }
+                catch (Exception)
+                {
+                    lock (_gate)
+                    {
+                        _course = null;
+                        _creating = false;
+                        _wakes++;
+                        Monitor.PulseAll(_gate);
+                    }
+                    throw;
+                }
+                lock (_gate)
+                {
+                    _activity = activity;
+                    _creating = false;
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
+                }
+            }
+            return new AcquisitionStart(AcquisitionStartStatus.Started, new AcquisitionTicket(course.Number));
+        }
+
+        // [Constraint] The activity: take the one started course, run its native call outside the monitor, publish the
+        //   result and keep it until the caller takes delivery (which frees the slot in the same monitor step) or
+        //   abandons it; an abandoned result is settled here before the slot is freed, so the slot stays busy while
+        //   that settlement acts. It ends once root retirement closed admission and no course is left.
+        private void Run()
+        {
+            while (true)
+            {
+                Course course;
+                lock (_gate)
+                {
+                    while (_course == null || _course.Started)
+                    {
+                        if (_closed && _course == null)
+                        {
+                            _activityEnded = true;
+                            Monitor.PulseAll(_gate);
+                            return;
+                        }
+                        Monitor.Wait(_gate);
+                    }
+                    course = _course;
+                    course.Started = true;
+                }
+                Acquire(course);
+            }
+        }
+
+        private void Acquire(Course course)
+        {
+            NativeLaunchOutcome created = null;
+            PinnedProcess pinned = null;
+            Exception fault = null;
+            try
+            {
+                if (course.Kind == CourseKind.Pin) pinned = _host.Pin(course.Pid, course.Cut, course.Token);
+                else created = _host.Create(course.Spec, course.Cut, course.Token);
+            }
+            catch (Exception failure)
+            {
+                fault = failure;
+            }
+            bool abandoned;
+            lock (_gate)
+            {
+                course.Created = created;
+                course.Pinned = pinned;
+                course.Fault = fault;
+                course.Ready = true;
+                _wakes++;
+                Monitor.PulseAll(_gate);
+                while (course.Owner == CourseOwner.Waiting) Monitor.Wait(_gate);
+                abandoned = course.Owner == CourseOwner.Abandoned;
+            }
+            if (!abandoned) return;
+            try
+            {
+                Settle(course);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _course = null;
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
+                }
+            }
+        }
+
+        // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
+        //   unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
+        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends.
+        //   A throwing port leaves the resource retained or the reservation owed and is not rethrown, so the activity
+        //   keeps serving its box; the scope's Retire still shows what stays owed.
+        private void Settle(Course course)
+        {
+            try
+            {
+                if (course.Fault != null)
+                {
+                    if (course.Reservation != null) _registry.EndAcquisition(course.Reservation);
+                    return;
+                }
+                if (course.Kind == CourseKind.Pin)
+                {
+                    if (course.Pinned != null) ReleaseNeverOwned(course.Reservation, course.Pinned);
+                    else _registry.EndAcquisition(course.Reservation);
+                    return;
+                }
+                PinnedProcess capability = course.Created != null && course.Created.Status == NativeLaunchStatus.Created ? course.Created.Process : null;
+                if (course.Kind == CourseKind.Independent)
+                {
+                    if (capability != null) ReleaseTemporary(capability);
+                    return;
+                }
+                if (capability != null) SettleUnpublished(course.Reservation, capability);
+                else _registry.EndAcquisition(course.Reservation);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private void Abandon(Course course)
+        {
+            course.Owner = CourseOwner.Abandoned;
+            _wakes++;
+            Monitor.PulseAll(_gate);
+        }
+
+        // [Constraint] Waits, elapsed first, for the activity to end (or for its setup to have failed), until the cut
+        //   lapses or the caller withdraws.
+        private bool AwaitActivityEnd(MonotonicCut cut, CancellationToken cancellation)
+        {
+            ITimer timer = null;
+            CancellationTokenRegistration withdrawal = default(CancellationTokenRegistration);
+            try
+            {
+                timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                if (cancellation.CanBeCanceled) withdrawal = cancellation.Register(Wake, null);
+                while (true)
+                {
+                    long seen;
+                    lock (_gate) seen = _wakes;
+                    CutEnd end = Ended(cut, cancellation);
+                    lock (_gate)
+                    {
+                        if (ActivityGone()) return true;
+                        if (end != CutEnd.None) return false;
+                    }
+                    timer.Change(MonotonicCut.ArmInterval(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
+                    lock (_gate)
+                    {
+                        if (_wakes == seen && !ActivityGone()) Monitor.Wait(_gate);
+                    }
+                }
+            }
+            finally
+            {
+                ReleaseWait(timer, withdrawal);
+            }
+        }
+
+        private bool ActivityGone()
+        {
+            return !_creating && (_activity == null || _activityEnded);
+        }
+
+        private void Wake(object state)
+        {
+            lock (_gate)
+            {
+                _wakes++;
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        private static void ReleaseWait(ITimer timer, CancellationTokenRegistration withdrawal)
+        {
+            withdrawal.Dispose();
+            if (timer != null) timer.Dispose();
+        }
+
+        private enum CourseKind { Create, Pin, Independent }
+
+        private enum CourseOwner { Waiting, Delivered, Abandoned }
+
+        private sealed class Course
+        {
+            internal Course(CourseKind kind, Reservation reservation, NativeLaunchSpec spec, int pid, MonotonicCut cut, CancellationToken token)
+            {
+                Kind = kind;
+                Reservation = reservation;
+                Spec = spec;
+                Pid = pid;
+                Cut = cut;
+                Token = token;
+            }
+
+            internal CourseKind Kind { get; }
+            internal Reservation Reservation { get; }
+            internal NativeLaunchSpec Spec { get; }
+            internal int Pid { get; }
+            internal MonotonicCut Cut { get; }
+            internal CancellationToken Token { get; }
+            internal long Number { get; set; }
+            internal bool Started { get; set; }
+            internal bool Ready { get; set; }
+            internal CourseOwner Owner { get; set; }
+            internal NativeLaunchOutcome Created { get; set; }
+            internal PinnedProcess Pinned { get; set; }
+            internal Exception Fault { get; set; }
+        }
+    }
+}

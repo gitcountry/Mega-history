@@ -15,15 +15,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] every native-effect admission checks elapsed time before cancellation. A late created process takes
     //   a separate bounded cleanup route, never a late success. A never-owned pin is released without termination.
     //   Failed observations never establish exit, and Owed includes in-flight acquisitions even when their ProcessRef
-    //   is not known yet. Each attempt answer is classified after the attempt's last native call has returned (an
-    //   unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation, else the reason
-    //   established in time. Memory-only ledger steps after it do not resample.
+    //   is not known yet. Each answer to a delivered attempt is classified after its last native call has returned
+    //   (an unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation, else the
+    //   reason established in time. Memory-only ledger steps after it do not resample.
     // [Constraint] Owns: the independent launch too, over the same native host and noninheritance launch: it pins only
     //   to read identity, releases that pin before answering and never enters the registry, so no scope operation can
     //   reach the process. A Created capability with no start identity answers CreatedIdentityUnknown with no Process,
     //   disposition Expired, else Cancelled, else Unknown; it still releases only its temporary pin, exactly once,
     //   before answering, and never retains, terminates or waits for the worker. Its disposition, like an owned
-    //   launch's answer, is decided when it answers, after that release: elapsed first, then cancellation.
+    //   launch's answer, is decided when it answers, after that release: elapsed first, then cancellation. An answer
+    //   given while Create still acts is the exception: a bounded snapshot with creation Unknown, after which the
+    //   slot releases any temporary pin.
+    // [Constraint] Create and Pin run on this box's one acquisition slot, never on the caller's thread; the caller
+    //   waits for delivery at most until its cut. A Lapsed, Withdrawn or Closed handoff answers Expired, Cancelled or
+    //   Unknown (Unavailable for a registration) as a bounded snapshot with no process or creation fact; the slot then
+    //   owns the reservation and settles any late result itself, never admitting. Only a delivered result is admitted
+    //   or published, here, after its own passing check. A busy or closed slot answers Refused AcquisitionBusy or
+    //   AcquisitionClosed with nothing submitted, the reservation ended at once.
     // [Constraint] an owned created process whose start identity is unavailable is never admitted or published: elapsed
     //   first, then Cancelled, else Unknown, with no ProcessRef. It takes the same bounded exact-handle cleanup and
     //   otherwise stays retained in its reserved entry, owed by its scope until an observed exit and Release, and
@@ -40,19 +48,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   box reads no boot domain), so it orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
-        // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
-        //   exit), an internal operation of this owner with its own cut, never the caller's; not a configuration knob.
-        private static readonly TimeSpan UnpublishedCleanupBudget = TimeSpan.FromSeconds(5);
         private readonly IProcessHost _host;
+        private readonly IAcquisitionSlot _slot;
+        private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
         private readonly string _independentImage;
-        private readonly OwnedProcessRegistry _registry = new OwnedProcessRegistry();
 
-        internal OwnedProcesses(IProcessHost host, TimeProvider time) : this(host, time, null) { }
-        // [Constraint] the composed form; independentImage null means every independent launch is Refused.
-        internal OwnedProcesses(IProcessHost host, TimeProvider time, string independentImage)
+        // [Constraint] the composed form: the slot and this Protocol share the one registry; independentImage null
+        //   means every independent launch is Refused.
+        internal OwnedProcesses(IProcessHost host, IAcquisitionSlot slot, OwnedProcessRegistry registry, TimeProvider time, string independentImage)
         {
             _host = host;
+            _slot = slot;
+            _registry = registry;
             _time = time;
             _independentImage = independentImage;
         }
@@ -72,7 +80,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return Independent(Decided(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
             var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
-            NativeLaunchOutcome outcome = _host.Create(spec, request.Cut, cancellation);
+            AcquisitionStart start = _slot.BeginIndependent(spec, request.Cut, cancellation);
+            if (start.Status != AcquisitionStartStatus.Started) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, Unadmitted(start));
+            AcquisitionHandoff handoff = _slot.Await(start.Ticket);
+            if (handoff.Status != HandoffStatus.Delivered) return Independent(Decided(Lost(handoff.Status), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
+            if (handoff.Fault != null) throw handoff.Fault;
+            NativeLaunchOutcome outcome = handoff.Created;
             if (outcome == null || (outcome.Status == NativeLaunchStatus.Created && outcome.Process == null))
                 return Independent(Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
             if (outcome.Status == NativeLaunchStatus.Failed)
@@ -88,59 +101,66 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             PinnedProcess created = outcome.Process;
             int pid = created.Pid;
             DateTimeOffset? started = created.StartTime;
-            _host.Release(created);
+            _slot.ReleaseTemporary(created);
             CutEnd end = Ended(request.Cut, cancellation);
             if (started == null) return Independent(Decided(end, IndependentLaunchDisposition.Unknown), IndependentCreation.CreatedIdentityUnknown, null, 0, OwnedRefusal.None);
             return Independent(Decided(end, IndependentLaunchDisposition.Launched), IndependentCreation.Created, new ProcessRef(pid, started.Value, null), 0, OwnedRefusal.None);
         }
         // [Constraint] No unobserved created process is forgotten, including when unpublished cleanup throws. That
         //   cleanup's bound is private to this owner, not a product configuration knob.
-        // [Constraint] Order: refusals, the elapsed-first check, the reservation, Create, then admission of an
-        //   identified process under a passing check. Anything else created (unidentified, late, withdrawn, or refused
-        //   by a closed scope) takes the unpublished cleanup and is retained when no exit was observed; the reservation
-        //   ends only after that. A throwing Create ends the reservation (the port never throws after creating).
+        // [Constraint] Order: refusals, the elapsed-first check, the reservation, Create on the slot, its delivery,
+        //   then admission of an identified process under a passing check. Anything else delivered (unidentified, late,
+        //   withdrawn, or refused by a closed scope) takes the slot's unpublished cleanup and is retained when no exit
+        //   was observed; the reservation ends only after that. A delivered port exception ends the reservation (the
+        //   port never throws after creating). An undelivered Create is the slot's to settle: Expired, Cancelled, or
+        //   Unknown when root retirement closed the slot first.
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
             OwnedRefusal refused = LaunchRefusal(request);
             if (refused != OwnedRefusal.None) return new LaunchResult(LaunchStatus.Refused, null, 0, refused);
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return new LaunchResult(Decided(before, LaunchStatus.Expired), null, 0, OwnedRefusal.None);
-            object receipt = _registry.BeginAcquisition(request.Scope);
-            if (receipt == null) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.RetiredScope);
+            Reservation reservation = _registry.BeginAcquisition(request.Scope);
+            if (reservation == null) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.RetiredScope);
             var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
-            NativeLaunchOutcome outcome;
+            AcquisitionStart start;
             try
             {
-                outcome = _host.Create(spec, request.Cut, cancellation);
+                start = _slot.BeginCreate(reservation, spec, request.Cut, cancellation);
             }
             catch (Exception)
             {
-                _registry.EndAcquisition(receipt);
+                _registry.EndAcquisition(reservation);
                 throw;
             }
+            if (start.Status != AcquisitionStartStatus.Started)
+            {
+                _registry.EndAcquisition(reservation);
+                return new LaunchResult(LaunchStatus.Refused, null, 0, Unadmitted(start));
+            }
+            AcquisitionHandoff handoff = _slot.Await(start.Ticket);
+            if (handoff.Status != HandoffStatus.Delivered) return new LaunchResult(Decided(Lost(handoff.Status), LaunchStatus.Unknown), null, 0, OwnedRefusal.None);
+            if (handoff.Fault != null)
+            {
+                _registry.EndAcquisition(reservation);
+                throw handoff.Fault;
+            }
+            NativeLaunchOutcome outcome = handoff.Created;
             if (outcome == null || outcome.Status != NativeLaunchStatus.Created || outcome.Process == null)
             {
-                _registry.EndAcquisition(receipt);
+                _registry.EndAcquisition(reservation);
                 LaunchStatus notCreated = Decided(Ended(request.Cut, cancellation), NotCreated(outcome));
                 return new LaunchResult(notCreated, null, notCreated == LaunchStatus.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
             }
             PinnedProcess created = outcome.Process;
             CutEnd admission = Ended(request.Cut, cancellation);
-            if (admission == CutEnd.None && created.StartTime != null && _registry.TryAdmit(receipt, created))
+            if (admission == CutEnd.None && created.StartTime != null && _registry.TryAdmit(reservation, created))
             {
-                _registry.EndAcquisition(receipt);
+                _registry.EndAcquisition(reservation);
                 return new LaunchResult(LaunchStatus.Launched, Reference(created, request.Scope), 0, OwnedRefusal.None);
             }
             bool closedScope = admission == CutEnd.None && created.StartTime != null;
-            bool released;
-            try
-            {
-                released = CleanUpUnpublished(created, receipt);
-            }
-            finally
-            {
-                _registry.EndAcquisition(receipt);
-            }
+            bool released = _slot.SettleUnpublished(reservation, created);
             LaunchStatus reason = created.StartTime == null ? LaunchStatus.Unknown : closedScope ? LaunchStatus.Refused : Decided(admission, LaunchStatus.Expired);
             LaunchStatus status = Decided(Ended(request.Cut, cancellation), reason);
             ProcessRef retained = released || created.StartTime == null ? null : Reference(created, request.Scope);
@@ -157,30 +177,45 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] One nonblocking exit observation of the held pin under this request's own cut and token. Only an
         //   explicit StillRunning admits, and Registered only for an admitted exact process; Exited answers
         //   AlreadyExited; Failed, Expired or Cancelled from the port never become adoption.
-        // [Constraint] Order: refusals, the elapsed-first check, the reservation (a closed scope is never pinned), Pin,
-        //   then the decision on the pinned capability: this host process (Invalid), self unobservable (Unavailable), a
-        //   start time other than the expected one (Foreign), else the one exit observation. A pin that is not admitted
-        //   is released before the reservation ends; a Release that throws leaves the reservation owed.
+        // [Constraint] Order: refusals, the elapsed-first check, the reservation (a closed scope is never pinned), Pin
+        //   on the slot, its delivery, then the decision on the pinned capability: this host process (Invalid), self
+        //   unobservable (Unavailable), a start time other than the expected one (Foreign), else the one exit
+        //   observation. A delivered pin that is not admitted is released before the reservation ends; a Release that
+        //   throws leaves the reservation owed. An undelivered Pin is the slot's to release: Expired, Cancelled, or
+        //   Unavailable when root retirement closed the slot first.
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidScope(request.Scope) || request.Pid <= 0) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return new RegisterResult(Decided(before, RegisterStatus.Expired), null, OwnedRefusal.None);
-            object receipt = _registry.BeginAcquisition(request.Scope);
-            if (receipt == null) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.RetiredScope);
-            PinnedProcess pin;
+            Reservation reservation = _registry.BeginAcquisition(request.Scope);
+            if (reservation == null) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.RetiredScope);
+            AcquisitionStart start;
             try
             {
-                pin = _host.Pin(request.Pid, request.Cut, cancellation);
+                start = _slot.BeginPin(reservation, request.Pid, request.Cut, cancellation);
             }
             catch (Exception)
             {
-                _registry.EndAcquisition(receipt);
+                _registry.EndAcquisition(reservation);
                 throw;
             }
+            if (start.Status != AcquisitionStartStatus.Started)
+            {
+                _registry.EndAcquisition(reservation);
+                return new RegisterResult(RegisterStatus.Refused, null, Unadmitted(start));
+            }
+            AcquisitionHandoff handoff = _slot.Await(start.Ticket);
+            if (handoff.Status != HandoffStatus.Delivered) return new RegisterResult(Decided(Lost(handoff.Status), RegisterStatus.Unavailable), null, OwnedRefusal.None);
+            if (handoff.Fault != null)
+            {
+                _registry.EndAcquisition(reservation);
+                throw handoff.Fault;
+            }
+            PinnedProcess pin = handoff.Pinned;
             if (pin == null)
             {
-                _registry.EndAcquisition(receipt);
+                _registry.EndAcquisition(reservation);
                 return new RegisterResult(Decided(Ended(request.Cut, cancellation), RegisterStatus.Unavailable), null, OwnedRefusal.None);
             }
             bool admitted = false;
@@ -201,7 +236,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     {
                         CutEnd admission = Ended(request.Cut, cancellation);
                         if (admission != CutEnd.None) reason = Decided(admission, RegisterStatus.Expired);
-                        else if (_registry.TryAdmit(receipt, pin)) admitted = true;
+                        else if (_registry.TryAdmit(reservation, pin)) admitted = true;
                         else refusal = OwnedRefusal.RetiredScope;
                     }
                     else if (observed.Status == NativeExitStatus.Expired) reason = RegisterStatus.Expired;
@@ -211,8 +246,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             finally
             {
-                if (!admitted) _host.Release(pin);
-                _registry.EndAcquisition(receipt);
+                if (admitted) _registry.EndAcquisition(reservation);
+                else _slot.ReleaseNeverOwned(reservation, pin);
             }
             if (admitted) return new RegisterResult(RegisterStatus.Registered, Reference(pin, request.Scope), OwnedRefusal.None);
             if (refusal != OwnedRefusal.None) reason = RegisterStatus.Refused;
@@ -352,26 +387,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return allReleased ? ExitPinRelease.Released : ExitPinRelease.Owed;
         }
 
-        // [Constraint] Kill under this owner's own cleanup cut and no token, Release only on an observed exit, else the
-        //   capability is retained in its entry; a throwing port leaves it retained too, so nothing created is
-        //   forgotten.
-        private bool CleanUpUnpublished(PinnedProcess created, object receipt)
+        private static OwnedRefusal Unadmitted(AcquisitionStart start)
         {
-            bool released = false;
-            try
-            {
-                var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
-                if (_host.Terminate(created, InterventionKind.Kill, cleanup, CancellationToken.None).Status == NativeExitStatus.Exited)
-                {
-                    _host.Release(created);
-                    released = true;
-                }
-            }
-            finally
-            {
-                if (!released) _registry.Retain(receipt, created);
-            }
-            return released;
+            return start.Status == AcquisitionStartStatus.Busy ? OwnedRefusal.AcquisitionBusy : OwnedRefusal.AcquisitionClosed;
         }
 
         private static OwnedRefusal LaunchRefusal(LaunchRequest request)
@@ -429,6 +447,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (outcome == null || outcome.Status == NativeLaunchStatus.Created) return LaunchStatus.Unknown;
             if (outcome.Status == NativeLaunchStatus.Failed) return LaunchStatus.Failed;
             return outcome.Status == NativeLaunchStatus.Cancelled ? LaunchStatus.Cancelled : LaunchStatus.Expired;
+        }
+
+        // [Constraint] How a caller lost its handoff, as the cut end it classifies: closure ended no cut.
+        private static CutEnd Lost(HandoffStatus status)
+        {
+            if (status == HandoffStatus.Lapsed) return CutEnd.Expired;
+            return status == HandoffStatus.Withdrawn ? CutEnd.Withdrawn : CutEnd.None;
         }
 
         private static LaunchStatus Decided(CutEnd end, LaunchStatus established)

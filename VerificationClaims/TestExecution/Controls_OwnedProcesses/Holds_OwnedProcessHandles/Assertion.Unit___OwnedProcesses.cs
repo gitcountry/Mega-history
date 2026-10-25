@@ -1,6 +1,6 @@
 // ◆ Cases for OwnedProcesses over its own-unit IProcessHost substitute: controlled ownership order, never OS or
-//   handle behavior. Time is the neutral UndeliveredTimerClock: readings move only when a test moves them and no timer
-//   callback ever runs.
+//   handle behavior. Time is the ControlledClock: readings move only when a test moves them and no timer callback runs
+//   unless a case delivers it.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -9,7 +9,6 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
-using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
@@ -20,13 +19,43 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Construction_CallsNoPort()
         {
             var host = new ScriptedProcessHost();
-            var clock = new UndeliveredTimerClock();
+            var clock = new ControlledClock();
 
-            new OwnedProcesses(host, clock);
-            new OwnedProcesses(host, clock, ControlledOwnedProcesses.Image);
+            new ComposedOwnedProcesses(host, clock);
+            new ComposedOwnedProcesses(host, clock, ControlledOwnedProcesses.Image);
 
             Assert.Empty(host.Calls);
             Assert.Equal(0, clock.ArmedTimers);
+        }
+
+        // [Constraint] An unused box retires Retired at once, even under a lapsed cut, without arming a wait; a later
+        //   launch is refused AcquisitionClosed with nothing submitted and its reservation ended, and the box still
+        //   retires without an activity. The twin: a used box's retirement arms its wait for the activity's join.
+        [Fact]
+        public void UnusedBox_RetiresWithoutAnActivity_AndThenRefusesAcquisitionClosed_WhileAUsedBoxWaitsForItsJoin()
+        {
+            var host = new ScriptedProcessHost();
+            var clock = new ControlledClock();
+            var scope = new OwnedScope("exec-1", OwnedScopeKind.Execution);
+            var unused = new ComposedOwnedProcesses(host, clock);
+            var used = new ControlledOwnedProcesses();
+            Assert.Equal(LaunchStatus.Launched, used.LaunchNow().Status);
+            int armedByTheLaunch = used.Clock.ArmedTimers;
+
+            var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+            clock.Advance(TimeSpan.FromSeconds(2));
+            Assert.Equal(AcquisitionRetirementStatus.Retired, unused.RetireAcquisitions(lapsed, CancellationToken.None));
+            var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
+            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, live), CancellationToken.None);
+            Assert.Equal(LaunchStatus.Refused, closed.Status);
+            Assert.Equal(OwnedRefusal.AcquisitionClosed, closed.Refusal);
+            Assert.Null(closed.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, unused.RetireAcquisitions(lapsed, CancellationToken.None));
+            Assert.Empty(host.Calls);
+            Assert.Equal(0, clock.ArmedTimers);
+            Assert.Equal(RetireOwnedStatus.Retired, unused.Processes.Retire(new RetireOwnedRequest(scope, live), CancellationToken.None).Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, used.Quiesce());
+            Assert.Equal(armedByTheLaunch + 1, used.Clock.ArmedTimers);
         }
 
         [Fact]
@@ -42,7 +71,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchStatus.Launched, launched.Status);
             Assert.Equal(OwnedRefusal.None, launched.Refusal);
             Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), launched.Process));
-            Assert.Equal(requested, o.Host.Calls.Single(call => call.Name == "Create").Cut);
+            ScriptedProcessHost.Call create = o.Host.Calls.Single(call => call.Name == "Create");
+            Assert.Equal(requested, create.Cut);
+            Assert.NotEqual(o.Processes.LastCaller, create.Thread);
             Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Equal(0, o.Host.Count("Release"));
             Assert.True(ControlledOwnedProcesses.Same(launched.Process, o.Processes.ReadMembers(o.Scope).Members.Single()));
@@ -81,8 +112,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, read.Members.Length);
         }
 
-        // [Constraint] The cut lapses while Create is in progress and the clock's timers are held: the answer reads
-        //   elapsed time, never a timer.
+        // [Constraint] The cut lapses while Create acts and no timer is delivered: the result's arrival wakes the
+        //   caller, whose elapsed-first check answers an Expired snapshot with no process fact. The slot alone then
+        //   takes the unpublished cleanup under its own cut and no token; once joined, nothing stays owed.
         [Fact]
         public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld()
         {
@@ -99,13 +131,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             Assert.Equal(LaunchStatus.Expired, late.Status);
             Assert.Null(late.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             ScriptedProcessHost.Call cleanup = o.Host.Calls.Single(call => call.Name == "Terminate");
             Assert.Equal(created.Pid, cleanup.Pid);
             Assert.NotEqual(requested, cleanup.Cut);
             Assert.False(cleanup.Token.CanBeCanceled);
+            Assert.NotEqual(o.Processes.LastCaller, cleanup.Thread);
             Assert.Same(created, o.Host.Released.Single());
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
-            Assert.Equal(0, o.Clock.ArmedTimers);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
@@ -126,11 +159,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                 Assert.Equal(LaunchStatus.Cancelled, withdrawn.Status);
                 Assert.Null(withdrawn.Process);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
                 Assert.Same(created, o.Host.Released.Single());
+                Assert.Equal(1, o.Host.Count("Terminate", created.Pid));
                 Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+                Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             }
         }
 
+        // [Constraint] The slot's cleanup of a late creation observes no exit: the process stays retained in its
+        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and that Retire settles it
+        //   once its exit is observed.
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -146,14 +185,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             LaunchResult late = o.Processes.Launch(o.Launch(o.Cut()), CancellationToken.None);
 
             Assert.Equal(LaunchStatus.Expired, late.Status);
-            Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), late.Process));
+            Assert.Null(late.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Empty(o.Host.Released);
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            RetireOwnedResult owed = o.Retire();
+            Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
+            Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), owed.StillOwned.Single()));
             o.Host.OnTerminate = null;
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Same(created, o.Host.Released.Single());
-            Assert.Equal(2, o.Host.Count("Terminate", created.Pid));
+            Assert.Equal(3, o.Host.Count("Terminate", created.Pid));
         }
 
         [Fact]
@@ -216,6 +259,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             Assert.Equal(RegisterStatus.Expired, late.Status);
             Assert.Null(late.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(1, o.Host.Count("Release", 77));
             Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Equal(0, o.Host.Count("ObserveExit"));
@@ -380,7 +424,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Launch_AndLaunchIndependent_CarryTheCreationErrorOnlyWhenTheAnswerIsFailed()
         {
             var o = new ControlledOwnedProcesses();
-            var independent = new OwnedProcesses(o.Host, o.Clock, ControlledOwnedProcesses.Image);
+            BoundedOwnedProcesses independent = new ComposedOwnedProcesses(o.Host, o.Clock, ControlledOwnedProcesses.Image).Processes;
             bool lapse = false;
             o.Host.OnCreate = (spec, cut, token) =>
             {
@@ -403,6 +447,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, expired.Win32Error);
             Assert.Equal(IndependentLaunchDisposition.Expired, independentExpired.Disposition);
             Assert.Equal(0, independentExpired.Win32Error);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 

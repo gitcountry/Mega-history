@@ -62,7 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new OwnedProcesses(host, clock);
+            var processes = new ComposedOwnedProcesses(host, clock).Processes;
             var execution = new OwnedScope("x", OwnedScopeKind.Execution);
             var worker = new OwnedScope("x", OwnedScopeKind.SharedWorker);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
@@ -168,7 +168,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new OwnedProcesses(host, clock);
+            var processes = new ComposedOwnedProcesses(host, clock).Processes;
             var scopeA = new OwnedScope("a", OwnedScopeKind.Execution);
             var scopeB = new OwnedScope("b", OwnedScopeKind.Execution);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));

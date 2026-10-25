@@ -44,8 +44,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(77, o.Processes.ReadMembers(o.Scope).Members.Single().Pid);
         }
 
-        // [Constraint] The lapse lands inside Pin, and also inside ObserveSelf: Register checks the cut again before
-        //   its observation, so neither observes, and the pin is released untouched.
+        // [Constraint] The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot releases
+        //   the pin, and inside ObserveSelf, where Register checks the cut again before its observation and releases
+        //   the delivered pin itself. Neither observes, and each pin is released untouched.
         [Fact]
         public void Register_LapseBeforeObservation_AnswersExpired_WithoutObserving_AndReleasesThePin()
         {
@@ -56,20 +57,21 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 return ScriptedProcessHost.Process(pid);
             };
             RegisterResult duringPin = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
-            o.Host.OnPin = null;
-            o.Host.OnObserveSelf = () =>
+            var other = new ControlledOwnedProcesses();
+            other.Host.OnObserveSelf = () =>
             {
-                o.Lapse();
+                other.Lapse();
                 return new NativeSelf(NativeSelfStatus.Observed, ScriptedProcessHost.SelfPid, ScriptedProcessHost.SelfStart, 0);
             };
-            RegisterResult duringSelf = o.Processes.Register(o.Register(78, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult duringSelf = other.Processes.Register(other.Register(78, ScriptedProcessHost.StartOf, other.Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.Expired, duringPin.Status);
             Assert.Equal(RegisterStatus.Expired, duringSelf.Status);
-            Assert.Equal(0, o.Host.Count("ObserveExit"));
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(0, o.Host.Count("ObserveExit") + other.Host.Count("ObserveExit"));
             Assert.Equal(1, o.Host.Count("Release", 77));
-            Assert.Equal(1, o.Host.Count("Release", 78));
-            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(1, other.Host.Count("Release", 78));
+            Assert.Equal(0, o.Host.Count("Terminate") + other.Host.Count("Terminate"));
         }
 
         [Fact]
@@ -87,8 +89,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 RegisterResult cancelled = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), withdrawal.Token);
 
                 Assert.Equal(RegisterStatus.Cancelled, cancelled.Status);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
                 Assert.Equal(0, o.Host.Count("ObserveExit"));
                 Assert.Equal(1, o.Host.Count("Release", 77));
+                Assert.Equal(0, o.Host.Count("Terminate"));
             }
         }
 

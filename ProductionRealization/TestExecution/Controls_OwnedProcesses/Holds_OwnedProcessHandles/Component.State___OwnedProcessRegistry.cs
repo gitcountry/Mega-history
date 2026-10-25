@@ -9,36 +9,37 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   capability once admitted (a member) or retained (owned, not a member). An entry leaves the ledger only when
     //   its acquisition ended with no capability, or when a claim of it finishes released. A scope is one exact
     //   (kind, id) pair compared ordinally; ClaimRetirement closes that scope's admission for good, the only closure
-    //   kept. Capabilities are held and enumerated, never called; entries are found by reference.
+    //   kept. Capabilities are held and enumerated, never called; an entry is found by its reservation's number, and
+    //   a claim by its capability's reference.
     internal sealed class OwnedProcessRegistry
     {
         private readonly object _gate = new object();
         private readonly List<Entry> _entries = new List<Entry>();
         private readonly List<OwnedScope> _closed = new List<OwnedScope>();
+        private long _reservations;
 
         // [Constraint] a pending entry exists before the native call and remains owed until that call's ownership is
-        //   settled. The opaque receipt is used only by this Protocol's try/finally; it grants no native access and is
-        //   never public.
+        //   settled. Its Reservation names the entry for that acquisition's owner; it grants no native access.
         // [Constraint] null when the scope's admission is already closed by its retirement: nothing is reserved.
-        internal object BeginAcquisition(OwnedScope scope)
+        internal Reservation BeginAcquisition(OwnedScope scope)
         {
             lock (_gate)
             {
                 if (IsClosed(scope)) return null;
-                var entry = new Entry(scope);
+                var entry = new Entry(new Reservation(++_reservations, scope));
                 _entries.Add(entry);
-                return entry;
+                return entry.Reservation;
             }
         }
 
         // [Constraint] Only an established identity becomes a member; an unidentified capability can only be retained.
         // [Constraint] false, admitting nothing, once the scope's admission closed or for a capability without a start
         //   time; the caller still owns the capability.
-        internal bool TryAdmit(object receipt, PinnedProcess process)
+        internal bool TryAdmit(Reservation reservation, PinnedProcess process)
         {
             lock (_gate)
             {
-                Entry entry = Find(receipt);
+                Entry entry = Find(reservation);
                 if (entry == null || entry.Process != null || process.StartTime == null || IsClosed(entry.Scope)) return false;
                 entry.Process = process;
                 entry.Member = true;
@@ -47,22 +48,22 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] The entry keeps the capability owned, not a member, until a claim of it finishes released.
-        internal void Retain(object receipt, PinnedProcess process)
+        internal void Retain(Reservation reservation, PinnedProcess process)
         {
             lock (_gate)
             {
-                Entry entry = Find(receipt);
+                Entry entry = Find(reservation);
                 if (entry == null || entry.Process != null) return;
                 entry.Process = process;
                 entry.Member = false;
             }
         }
 
-        internal void EndAcquisition(object receipt)
+        internal void EndAcquisition(Reservation reservation)
         {
             lock (_gate)
             {
-                Entry entry = Find(receipt);
+                Entry entry = Find(reservation);
                 if (entry == null) return;
                 entry.Pending = false;
                 if (entry.Process == null) Remove(entry);
@@ -174,11 +175,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        private Entry Find(object receipt)
+        private Entry Find(Reservation reservation)
         {
+            if (reservation == null) return null;
             foreach (Entry entry in _entries)
             {
-                if (entry == receipt) return entry;
+                if (entry.Reservation.Number == reservation.Number) return entry;
             }
             return null;
         }
@@ -221,12 +223,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private sealed class Entry
         {
-            internal Entry(OwnedScope scope)
+            internal Entry(Reservation reservation)
             {
-                Scope = scope;
+                Reservation = reservation;
+                Scope = reservation.Scope;
                 Pending = true;
             }
 
+            internal Reservation Reservation { get; }
             internal OwnedScope Scope { get; }
             internal PinnedProcess Process { get; set; }
             internal bool Member { get; set; }
