@@ -22,7 +22,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
     //   committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
     //   staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
-    //   frozen terms is the one disclosed neighbour stand-in. The seal is owed and not claimed here.
+    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays owed.
+    //   The seal is owed and not claimed here, and this is the intake path of M2, not full M2.
     public sealed class Qualifies_EvidenceBytesPairTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -59,12 +60,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return read.Snapshot;
         }
 
-        // [Constraint] the inventory persists the qualification's RuleId as raw UTF-16 code units inside its committed
-        //   log; the case looks for the exact identity the real qualifier answers for a JPEG.
-        private bool LogHolds(ExecutionBinding binding, string text)
+        // [Constraint] the inventory persists the qualification's RuleId in its committed log as a framed text: a
+        //   presence byte, the UTF-16 length as a little-endian int32 and the code units. The framed match holds only
+        //   for that exact text, so a longer or prefixed text does not pass.
+        private bool LogHoldsExactly(ExecutionBinding binding, string text)
         {
             byte[] log = File.ReadAllBytes(Path.Combine(_setup.Folder(binding), "log"));
-            byte[] wanted = Encoding.Unicode.GetBytes(text);
+            byte[] units = Encoding.Unicode.GetBytes(text);
+            byte[] wanted = new byte[5 + units.Length];
+            wanted[0] = 1;
+            BitConverter.GetBytes(text.Length).CopyTo(wanted, 1);
+            units.CopyTo(wanted, 5);
             for (int i = 0; i + wanted.Length <= log.Length; i++)
             {
                 int j = 0;
@@ -89,7 +95,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, accepted.Status);
             Assert.Equal(jpeg.Length, accepted.Item.Length);
             Assert.Equal(Sha(jpeg), accepted.Item.Sha256);
-            Assert.True(LogHolds(binding, RepresentationRules.JpegV1RuleId), "the committed record does not carry the returned RuleId");
+            Assert.True(LogHoldsExactly(binding, RepresentationRules.JpegV1RuleId), "the committed record does not carry the returned RuleId exactly");
+            Assert.False(LogHoldsExactly(binding, RepresentationRules.JpegV1RuleId + "x"));
             Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, live));
 
             SingleExecutionWriterOffer restartedWriter = _setup.ComposeWriter();
@@ -100,7 +107,30 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(accepted.Item.ItemId, snapshot.Items[0].Item.ItemId);
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             Assert.Equal(jpeg, payload.Bytes.ToArray());
+            long log = new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length;
             Assert.Equal(AcceptStatus.StaleAuthority, restarted.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(320, 200, 90), "frame-2"), CancellationToken.None).Status);
+            Assert.Equal(AcceptStatus.Existing, restarted.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-1"), CancellationToken.None).Status);
+            Assert.Equal(1, _setup.PayloadCount(binding));
+            Assert.Equal(log, new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length);
+        }
+
+        [Fact]
+        public void AcceptCandidate_RefusesARealJpegOneColumnBeyondTheFrozenWidth_AndAcceptsOneExactlyAtIt()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-bound");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant live = _setup.Acquire(writer, binding);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, writer.WriteTail);
+            Register(inventory, live);
+
+            AcceptAnswer beyond = inventory.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(961, 600), "frame-1"), CancellationToken.None);
+            int afterRefusal = _setup.PayloadCount(binding);
+            AcceptAnswer atBound = inventory.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(960, 600), "frame-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Refused, beyond.Status);
+            Assert.Equal(EvidenceRefusal.QualificationRefused, beyond.Refusal);
+            Assert.Equal(0, afterRefusal);
+            Assert.Equal(AcceptStatus.Accepted, atBound.Status);
             Assert.Equal(1, _setup.PayloadCount(binding));
         }
 

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -348,6 +349,189 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(ProducerStatus.StaleAuthority, stale.Status);
             Assert.Equal(ProducerStatus.Registered, current.Status);
             Assert.Single(Read(offer).Producers);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersExpired_WhenARefusalAFailureOrAMismatchReturnsAfterTheCutLapsed_AndRefusedWithoutTheLapse()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            long log = _box.LogLength;
+            _box.Qualification.Answer = QualificationStatus.Refused;
+            _box.Qualification.Refusal = QualificationRefusal.Truncated;
+            AcceptAnswer control = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            _box.Qualification.AfterQualify = () => _box.Clock.Advance(TimeSpan.FromSeconds(31));
+
+            AcceptAnswer lapsedRefusal = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+            AcceptAnswer lapsedFailure = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            _box.Qualification.Answer = QualificationStatus.Qualified;
+            _box.Qualification.RuleIdOverride = RepresentationRules.Mp4V1RuleId;
+            AcceptAnswer lapsedMismatch = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Refused, control.Status);
+            Assert.Equal(AcceptStatus.Expired, lapsedRefusal.Status);
+            Assert.Equal(AcceptStatus.Expired, lapsedFailure.Status);
+            Assert.Equal(AcceptStatus.Expired, lapsedMismatch.Status);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Equal(0, _box.PayloadCount);
+        }
+
+        // [Constraint] the codec writes a text as a presence byte, its UTF-16 length as a little-endian int32 and its
+        //   code units, so the framed text matches only that exact text.
+        private static byte[] Framed(string text)
+        {
+            byte[] units = Encoding.Unicode.GetBytes(text);
+            byte[] framed = new byte[5 + units.Length];
+            framed[0] = 1;
+            BitConverter.GetBytes(text.Length).CopyTo(framed, 1);
+            units.CopyTo(framed, 5);
+            return framed;
+        }
+
+        private static int IndexOf(byte[] hay, byte[] needle)
+        {
+            for (int i = 0; i + needle.Length <= hay.Length; i++)
+            {
+                int j = 0;
+                while (j < needle.Length && hay[i + j] == needle[j]) j++;
+                if (j == needle.Length) return i;
+            }
+            return -1;
+        }
+
+        [Fact]
+        public void AcceptCandidate_PersistsTheReturnedRuleIdExactly_AsItsFramedTextInTheLog()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            byte[] before = File.ReadAllBytes(Path.Combine(_box.Folder, "log"));
+
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            byte[] after = File.ReadAllBytes(Path.Combine(_box.Folder, "log"));
+
+            Assert.True(IndexOf(before, Framed(RepresentationRules.JpegV1RuleId)) < 0);
+            Assert.True(IndexOf(after, Framed(RepresentationRules.JpegV1RuleId)) >= 0);
+            Assert.True(IndexOf(after, Framed(RepresentationRules.JpegV1RuleId + "x")) < 0);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersExistingForANewUseOnTheRecordedOccurrence_CommittingTheUseWithoutASecondPayload()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            long log = _box.LogLength;
+
+            AcceptAnswer newUse = offer.Intake.AcceptCandidate(_box.Candidate(Frame, windowId: "w-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Existing, newUse.Status);
+            Assert.Equal(first.Item.ItemId, newUse.Item.ItemId);
+            Assert.True(_box.LogLength > log);
+            Assert.Equal(1, _box.PayloadCount);
+            Assert.Equal(2, Read(offer).Items[0].Uses.Length);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersStaleAuthorityBeforeAnyPayload_ForAGrantThatIsNotCurrent_AndAcceptsUnderTheCurrentOne()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            long log = _box.LogLength;
+            var relabelled = new WriterGrant(_box.Binding, "live-holder", 3, "fence-3", GrantPurpose.Recovery);
+            CandidateRequest real = _box.Candidate(Frame);
+
+            AcceptAnswer stale = offer.Intake.AcceptCandidate(new CandidateRequest(relabelled, real.Producer, real.Bytes, real.Kind, real.Occurrence, real.Use, real.Cut), CancellationToken.None);
+            int payloadsAfterStale = _box.PayloadCount;
+            long logAfterStale = _box.LogLength;
+            AcceptAnswer current = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.StaleAuthority, stale.Status);
+            Assert.Equal(0, payloadsAfterStale);
+            Assert.Equal(log, logAfterStale);
+            Assert.Equal(AcceptStatus.Accepted, current.Status);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersStaleAuthority_WhenTheGrantIsSupersededBetweenThePayloadWriteAndTheCommit()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            long log = _box.LogLength;
+            var successor = new WriterGrant(_box.Binding, "other-holder", 4, "fence-4", GrantPurpose.Live);
+            int givenBack = 0;
+            _box.Tail.AfterGiveBack = n => { if (++givenBack == 1) _box.Tail.Current = successor; };
+
+            AcceptAnswer answer = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            _box.Tail.AfterGiveBack = null;
+
+            Assert.Equal(AcceptStatus.StaleAuthority, answer.Status);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Equal(1, _box.PayloadCount);
+            Assert.Equal(0, _box.Tail.Held);
+        }
+
+        [Fact]
+        public void Writes_FromTwoCompositionsAlternatingOnOneRoot_AllCommit_SoACachedRecordNeverOutlivesAnotherWritersRevision()
+        {
+            EvidenceInventoryOffer a = Registered();
+            EvidenceInventoryOffer b = _box.Compose();
+
+            GapAnswer first = a.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-a1"), _box.Cut()), CancellationToken.None);
+            GapAnswer rival = b.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-b1"), _box.Cut()), CancellationToken.None);
+            GapAnswer again = a.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-a2"), _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Accepted, rival.Status);
+            Assert.Equal(AcceptStatus.Accepted, again.Status);
+            Assert.Equal(3, Read(a).Gaps.Length);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersUncertain_WhenAnotherWriterPublishesBetweenItsPayloadWriteAndCommit_AndTheRetrySettlesByReading()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            EvidenceInventoryOffer rival = _box.Compose();
+            GapAnswer rivalGap = null;
+            int givenBack = 0;
+            _box.Tail.AfterGiveBack = n =>
+            {
+                if (++givenBack != 1) return;
+                _box.Tail.AfterGiveBack = null;
+                rivalGap = rival.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("rival-gap"), _box.Cut()), CancellationToken.None);
+            };
+
+            AcceptAnswer raced = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            AcceptAnswer retry = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            EvidenceSnapshot snapshot = Read(offer);
+
+            Assert.Equal(AcceptStatus.Accepted, rivalGap.Status);
+            Assert.Equal(AcceptStatus.Uncertain, raced.Status);
+            Assert.Equal(AcceptStatus.Accepted, retry.Status);
+            Assert.Single(snapshot.Items);
+            Assert.Single(snapshot.Gaps);
+        }
+
+        [Fact]
+        public void ReadEvidence_AnswersChanging_WhileThisProcessCommitActs_AndFoundOnceItEnds()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            MonotonicCut holding = _box.Cut(60);
+            Task<EvidenceAnswer> reading;
+            bool readReturned;
+            bool finished;
+            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log")))
+            {
+                Task<GapAnswer> writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
+                reading = Task.Factory.StartNew(() => offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                readReturned = reading.Wait(Watchdog);
+                oplock.Close();
+                finished = writer.Wait(Watchdog);
+            }
+            EvidenceAnswer after = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
+
+            Assert.True(readReturned, "the read waited on the write instead of answering");
+            Assert.Equal(EvidenceReadStatus.Changing, reading.Result.Status);
+            Assert.True(finished);
+            Assert.Equal(EvidenceReadStatus.Found, after.Status);
+            Assert.Single(after.Snapshot.Gaps);
         }
     }
 }

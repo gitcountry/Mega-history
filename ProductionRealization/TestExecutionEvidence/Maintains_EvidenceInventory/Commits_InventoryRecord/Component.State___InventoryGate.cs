@@ -12,7 +12,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   box (except that admission), a callback or a wait on another gate. Cross-box order: this gate, then the
     //   Enforces_SingleExecutionWriter ledger, never the reverse. Qualifies_EvidenceBytes happens before entering.
     // [Constraint] the holder is a thread: Exit runs on the thread whose Enter answered true. Executions never share a
-    //   gate, so one execution's stalled store call never delays another's entry.
+    //   gate, so one execution's stalled store call never delays another's entry. The gate is keyed by the whole
+    //   binding (root, execution and activation) while the inventory on disk is shared by every activation of the
+    //   execution, so two activations do not share a gate: their exclusion rests on the authority's single writer
+    //   and on the store's head Conflict.
     internal sealed class InventoryGate
     {
         // [Constraint] the longest single real wait between rechecks of the logical cut and the caller's withdrawal;
