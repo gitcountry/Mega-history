@@ -1015,5 +1015,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(RefusalExplanation.Conflict, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), otherExecution.Build(), GrantPurpose.Live).Refusal);
             Assert.Equal(RefusalExplanation.Conflict, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), otherAdmission.Build(), GrantPurpose.Live).Refusal);
         }
+
+        // [Constraint] the terminal identity folds exactly the ASCII capitals: the edge letters A and Z fold, and a
+        //   non-ASCII letter such as the Kelvin sign or dotted capital I is left as it is.
+        [Fact]
+        public void Election_FoldsTheEdgeLettersAAndZ_AndLeavesOtherCharactersAlone()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            string[][] cases = { new[] { "AZ-1", "terminal-az-1" }, new[] { "aZ-Zz", "terminal-az-zz" }, new[] { "ZA.A_Z", "terminal-za.a_z" }, new[] { "x-\u212A", "terminal-x-\u212A" }, new[] { "x-\u0130", "terminal-x-\u0130" } };
+            foreach (string[] c in cases)
+            {
+                EndingView ending = new EndingView(c[0], 10, 4, ImmutableArray<LifecycleFact>.Empty, null, null);
+                Assert.Equal(c[1], outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live).Proposal.Elected.Identity);
+            }
+        }
     }
 }

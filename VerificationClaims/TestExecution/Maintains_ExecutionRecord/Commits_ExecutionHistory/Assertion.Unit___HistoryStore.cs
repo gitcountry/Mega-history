@@ -537,6 +537,42 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryHeadStatus.Foreign, NewStore().ReadHead(new ExecutionBinding(lower.Root, "exec-\u0131lias", lower.ActivationId), Cut(), CancellationToken.None).Status);
             Assert.Equal(new[] { "exec-alias" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
         }
+
+        // [Constraint] the fold's edge letters: 'A' and 'Z' are folded, so every spelling of one id names one directory
+        //   and reads the same head.
+        [Fact]
+        public void ReadHead_FoldsTheEdgeLettersAAndZ_ToOneDirectoryPerExecution()
+        {
+            ExecutionBinding first = Binding("AZ-hist");
+            HistoryHead head = Commit(NewStore(), first, null, HistorySpecimen.ActivationDelta(first, "m")).Head;
+            Assert.Equal(new[] { "az-hist" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
+            foreach (string spelling in new[] { "az-hist", "aZ-HIST", "Az-Hist", "AZ-HIST" })
+            {
+                HistoryHeadRead read = NewStore().ReadHead(new ExecutionBinding(first.Root, spelling, first.ActivationId), Cut(), CancellationToken.None);
+                Assert.Equal(HistoryHeadStatus.Found, read.Status);
+                Assert.True(HistoryFormat.SameHead(head, read.Head));
+            }
+            ExecutionBinding z = Binding("ZZ-z");
+            Commit(NewStore(), z, null, HistorySpecimen.ActivationDelta(z, "m"));
+            Assert.Equal(HistoryHeadStatus.Found, NewStore().ReadHead(new ExecutionBinding(z.Root, "zz-Z", z.ActivationId), Cut(), CancellationToken.None).Status);
+            Assert.Equal(2, Directory.GetDirectories(_root.Path).Length);
+        }
+
+        // [Constraint] a grant for another activation id that differs only in case submits nothing and creates no
+        //   directory; a record for a root that differs only in case is Foreign, the exact root is Valid.
+        [Fact]
+        public void Commit_AndFold_KeepActivationIdAndRootCaseExact()
+        {
+            ExecutionBinding binding = Binding("exec-g");
+            var otherActivation = new ExecutionBinding(binding.Root, "exec-g", binding.ActivationId.ToUpperInvariant());
+            byte[] chunks = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
+            Assert.Equal(HistoryCommitStatus.NotSubmitted, NewStore().Commit(HistorySpecimen.Grant(otherActivation, 3), binding, null, chunks, Cut(), CancellationToken.None).Status);
+            Assert.Empty(Directory.GetDirectories(_root.Path));
+            var otherRoot = new ExecutionBinding(new StorageRoot(binding.Root.Identity.ToUpperInvariant()), binding.ExecutionId, binding.ActivationId);
+            Assert.NotEqual(binding.Root.Identity, otherRoot.Root.Identity);
+            Assert.Equal(HistoryFrameStatus.Foreign, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, otherRoot).Status);
+            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, binding).Status);
+        }
     }
 
     internal static class OrderedNames

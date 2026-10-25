@@ -309,5 +309,52 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, new CatalogItem(new ExecutionBinding(_root.Root, "exec-\u0131lias", "act"), committed.ExternalReferences)));
             Assert.Equal(before, File.ReadAllBytes(_root.Files().Single()));
         }
+
+        // [Constraint] the fold's edge letters: 'A' and 'Z' are folded, so the spellings of one id are one entry; an
+        //   alias append of the same fact never writes a second file.
+        [Fact]
+        public void Append_FoldsTheEdgeLettersAAndZ_ToOneEntryPerExecution()
+        {
+            CatalogStore store = NewStore();
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, Make("AZ-id", "act-1", "r", null, "")));
+            Assert.Equal("az-id.entry", Path.GetFileName(_root.Files().Single()));
+            foreach (string spelling in new[] { "az-id", "aZ-ID", "Az-Id", "AZ-ID" }) Assert.Equal(CatalogWriteStatus.Existing, Append(store, Make(spelling, "act-1", "r", null, "")));
+            Assert.Single(_root.Files());
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, Make("zzz", "act-2", "r", null, "")));
+            Assert.Equal(CatalogWriteStatus.Existing, Append(store, Make("ZZZ", "act-2", "r", null, "")));
+            Assert.Equal(2, _root.Files().Length);
+        }
+
+        // [Constraint] only the ExecutionId ignores case: under an alias spelling the Run, Test and Attempt references
+        //   and the activation id stay exact, so a case difference in any of them is a Conflict, never the same fact.
+        [Fact]
+        public void Append_UnderAnAliasSpelling_KeepsReferencesAndActivationCaseExact()
+        {
+            CatalogStore store = NewStore();
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, Make("exec-q", "act-1", "run-A", "t", "a")));
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, Make("EXEC-Q", "act-1", "RUN-a", "t", "a")));
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, Make("EXEC-Q", "act-1", "run-A", "T", "a")));
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, Make("EXEC-Q", "act-1", "run-A", "t", "A")));
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, Make("EXEC-Q", "ACT-1", "run-A", "t", "a")));
+            Assert.Equal(CatalogWriteStatus.Existing, Append(store, Make("EXEC-Q", "act-1", "run-A", "t", "a")));
+            Assert.Single(_root.Files());
+        }
+
+        // [Constraint] a grant naming another activation id that differs only in case is not the item's grant: nothing
+        //   is admitted and nothing is written; the same activation under an alias execution spelling is.
+        [Fact]
+        public void Append_RefusesAGrantWhoseActivationIdDiffersOnlyInCase_AndAdmitsTheAliasExecutionSpelling()
+        {
+            CatalogStore store = NewStore();
+            CatalogItem item = Make("exec-z", "act-z", "r", null, "");
+            Assert.Equal(CatalogWriteStatus.Unavailable, store.Append(ActivationSpecimen.Grant(new ExecutionBinding(_root.Root, "EXEC-Z", "ACT-Z"), 3), item, Cut(), CancellationToken.None).Status);
+            Assert.Empty(_root.Files());
+            Assert.Equal(CatalogWriteStatus.Committed, store.Append(ActivationSpecimen.Grant(new ExecutionBinding(_root.Root, "EXEC-Z", "act-z"), 3), item, Cut(), CancellationToken.None).Status);
+        }
+
+        private CatalogItem Make(string id, string activation, string run, string test, string attempt)
+        {
+            return new CatalogItem(new ExecutionBinding(_root.Root, id, activation), new ExternalReferences(run, test, attempt));
+        }
     }
 }
