@@ -164,6 +164,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal bool ThrowDisposeOnce;
         internal bool HoldDispose;
         internal bool HoldCallback;
+        internal Action ArmFailureEffect;
         internal int Arms { get { return Volatile.Read(ref _arms); } }
         internal int ArmFailures { get { return Volatile.Read(ref _armFailures); } }
         internal int FalseArms { get { return Volatile.Read(ref _falseArms); } }
@@ -253,12 +254,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     if (_clock.ThrowChangeOnce && dueTime != Timeout.InfiniteTimeSpan)
                     {
                         _clock.ThrowChangeOnce = false;
+                        if (_clock.ArmFailureEffect != null) _clock.ArmFailureEffect();
                         Interlocked.Increment(ref _clock._armFailures);
                         throw new InvalidOperationException("controlled wake arming fault");
                     }
                     if (_clock.FalseChangeOnce && dueTime != Timeout.InfiniteTimeSpan)
                     {
                         _clock.FalseChangeOnce = false;
+                        if (_clock.ArmFailureEffect != null) _clock.ArmFailureEffect();
                         Interlocked.Increment(ref _clock._falseArms);
                         return false;
                     }

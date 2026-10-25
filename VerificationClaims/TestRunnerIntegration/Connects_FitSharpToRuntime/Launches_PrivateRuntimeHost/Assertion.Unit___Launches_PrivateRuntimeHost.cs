@@ -462,13 +462,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             using (var test = new LaunchCase())
             {
                 test.Clock.ThrowChangeOnce = true;
+                test.Clock.ArmFailureEffect = () => test.Host.Exited = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
                 LaunchCase.Until(() => test.Clock.ArmFailures == 1, "wake arming fault");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
-                test.Host.Exited = true;
                 LaunchCase.Until(() => test.Clock.Joined == 1, "autonomous retry after wake failure backoff");
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
             }
         }
 
@@ -478,11 +479,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             using (var test = new LaunchCase())
             {
                 test.Clock.FalseChangeOnce = true;
+                test.Clock.ArmFailureEffect = () => test.Host.Exited = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
                 LaunchCase.Until(() => test.Clock.FalseArms == 1, "unarmed wake refusal");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
                 Assert.Equal(0, test.Clock.Arms);
-                test.Host.Exited = true;
                 LaunchCase.Until(() => test.Clock.Joined == 1, "autonomous cleanup after unarmed wake backoff");
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
