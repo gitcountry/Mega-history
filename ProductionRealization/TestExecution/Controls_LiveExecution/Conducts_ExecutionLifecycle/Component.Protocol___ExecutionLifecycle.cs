@@ -232,7 +232,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   applies, and a host that dies first leaves it to the later writer
     //   5 RecordLifecycle(TerminalDelivery: Delivered on AwaitRelease; Undeliverable on an observed runner exit or
     //   channel loss)
-    //   6 CloseCommandRecording, once the authored line in progress (if any) has returned   7 OfferLiveHandoff, passing
+    //   6 CloseCommandRecording, once the authored line in progress (if any) has returned and SettleOwed, run again
+    //   here, answers None (a fact Run could not make durable is owed there, never in LineInProgress)   7
+    //   OfferLiveHandoff, passing
     //   TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred file and no temporary
     //   operation acting)
     //   8 Release, once ExecutionDeadline.Retire has answered Retired: the release step of Owed progress

@@ -54,9 +54,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   D4 absent -> Abandoning without reviving it.
         internal bool TryEnterAbandoning(AbandonCause cause) { throw new NotImplementedException(); }
         internal AbandonCause Abandoned { get { throw new NotImplementedException(); } }
-        // [Constraint] a line begins only while Admitting; LineInProgress stays true until that line's protocol has
-        //   returned, its result recorded or its uncertainty recorded, so ending step 6 (CloseCommandRecording) waits
-        //   for it.
+        // [Constraint] a line begins only while Admitting. LineInProgress is true from TryBeginLine until that line's
+        //   Run has returned (EndLine in its finally), whatever its facts' durability: a result, uncertainty or closing
+        //   boundary that Run could not make durable stays owed in the line unit (ILineExecution.SettleOwed), never in
+        //   this flag, so an ending never waits on a settlement it drives itself. Each ending step that needs a line's
+        //   facts (the normal end's terminal step, CloseCommandRecording) waits for LineInProgress false, then runs
+        //   SettleOwed itself and proceeds only on None.
         internal bool TryBeginLine() { throw new NotImplementedException(); }
         internal void EndLine() { throw new NotImplementedException(); }
         internal bool LineInProgress { get { throw new NotImplementedException(); } }

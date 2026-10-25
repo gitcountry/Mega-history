@@ -31,6 +31,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   - a line still in progress at End or the lapse whose provider must stop: the stops are requested without
     //     waiting for it; its late result and closing boundary are recorded; NormalEnd and RetireCapture wait for its
     //     return. Twin: no line in progress;
+    //   - a line whose result write answered Unavailable has returned: LineInProgress is false at once, the result
+    //     stays owed in the line unit, and End's terminal step runs SettleOwed itself, records the result, then the
+    //     losses and NormalEnd, never waiting on its own settlement. Twin: the result durable within Run;
     //   - losses: one received before the End receipt is recorded before NormalEnd; the exits the ending's own
     //     RetireBrowser caused are received after it and append after the terminal; an ended session's exits carry
     //     their exact session. Twin: no loss;
