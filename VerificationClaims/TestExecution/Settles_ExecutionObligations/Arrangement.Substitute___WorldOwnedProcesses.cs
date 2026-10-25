@@ -1,6 +1,6 @@
-// ◆ Consumer-local owned-process neighbour: adoption (every recorded participant has exited, so Register answers
-//   AlreadyExited and Retire Retired) and an independent launch that records each vector and can hold a call until
-//   the case releases it (bounded); journaled.
+// ◆ Consumer-local owned-process neighbour: adoption (Register and the scope Retire answer as the case sets them; by
+//   default the participant has exited and the scope retires) and an independent launch that records each vector and
+//   can hold a call until the case releases it (bounded); journaled.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -16,6 +16,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private readonly ObligationsWorld _world;
         private readonly List<IndependentLaunchRequest> _launches = new List<IndependentLaunchRequest>();
         private readonly List<CancellationToken> _tokens = new List<CancellationToken>();
+        private readonly List<RegisterRequest> _registrations = new List<RegisterRequest>();
         private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _released = new ManualResetEventSlim(true);
 
@@ -23,6 +24,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         internal IReadOnlyList<IndependentLaunchRequest> Launches { get { lock (_world.Gate) return _launches.ToArray(); } }
         internal IReadOnlyList<CancellationToken> LaunchTokens { get { lock (_world.Gate) return _tokens.ToArray(); } }
+
+        // [Constraint] what adoption answers: Register (AlreadyExited by default, the participant gone) and the scope's
+        //   Retire (Retired by default); every Register request is kept.
+        internal RegisterStatus RegisterAnswer { get; set; } = RegisterStatus.AlreadyExited;
+        internal RetireOwnedStatus RetireAnswer { get; set; } = RetireOwnedStatus.Retired;
+        internal IReadOnlyList<RegisterRequest> Registrations { get { lock (_world.Gate) return _registrations.ToArray(); } }
 
         // [Constraint] while held, a launch call waits (bounded by the watchdog) until Release.
         internal void Hold() { _released.Reset(); }
@@ -32,13 +39,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
             _world.Note("Register " + request.Scope.ScopeId + " pid " + request.Pid);
-            return new RegisterResult(RegisterStatus.AlreadyExited, null, OwnedRefusal.None);
+            lock (_world.Gate) _registrations.Add(request);
+            RegisterStatus status = RegisterAnswer;
+            return new RegisterResult(status, status == RegisterStatus.Registered ? new ProcessRef(request.Pid, request.ExpectedStartTime, request.Scope) : null, OwnedRefusal.None);
         }
 
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             _world.Note("RetireScope " + request.Scope.ScopeId);
-            return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            return new RetireOwnedResult(RetireAnswer, ImmutableArray<ProcessRef>.Empty);
         }
 
         public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request, CancellationToken cancellation)

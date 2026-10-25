@@ -1,7 +1,6 @@
-// ◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create over consumer-local neighbours and
-//   controlled time: the kick launches only the shared-worker vector and its retirement joins that attempt; the worker
-//   reconciles its kicked execution first and then the census through the box's own reconciliation; and boxes composed
-//   over one exclusion directory coordinate through the real Run and Waiter lock files.
+// ◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create, consumer-local neighbours and
+//   controlled time: the kick's vector and retirement, the kicked-first worker and its census, and boxes over one
+//   exclusion directory coordinating through the real Run and Waiter lock files.
 using System;
 using System.Linq;
 using System.Threading;
@@ -9,13 +8,20 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    public sealed class WorkDispatchBoxTest
+    // [Constraint] one setup per case, disposed by xUnit after the case, so incomplete worker cleanup is reported
+    //   alongside any primary failure.
+    public sealed class WorkDispatchBoxTest : IDisposable
     {
+        private readonly SettlesExecutionObligationsSetup _setup = new SettlesExecutionObligationsSetup();
+
+        public void Dispose() { _setup.Dispose(); }
+
         private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(250);
         private const int Steps = 240;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(60);
@@ -56,13 +62,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         [Fact]
         public void Kick_LaunchesOnlyTheSharedWorkerVector_OffTheCallersPath_AndRetireJoinsThatAttempt()
         {
-            using (var setup = new SettlesExecutionObligationsSetup())
+            SettlesExecutionObligationsSetup setup = _setup;
             {
                 ExecutionObligationsOffer box = setup.Compose();
                 ExecutionBinding binding = ObligationsWorld.Binding("execution-1");
                 setup.Processes.Hold();
 
-                Assert.Equal(KickAnswer.Enqueued, box.Kick.Kick(new KickRequest(binding)));
+                Task<KickAnswer> kick = Task.Run(() => box.Kick.Kick(new KickRequest(binding)));
+                Assert.True(kick.Wait(AtOnce), "the kick did not return while its launch was held");
+                Assert.Equal(KickAnswer.Enqueued, kick.Result);
                 Assert.True(setup.Processes.AwaitLaunch(), "the admitted launch never started");
                 Assert.Equal(KickAnswer.Busy, box.Kick.Kick(new KickRequest(binding)));
                 IndependentLaunchRequest launch = Assert.Single(setup.Processes.Launches);
@@ -95,7 +103,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         [Fact]
         public void RunDispatch_ReconcilesTheKickedExecutionFirst_ThenWhatTheCensusFinds_AndExitsIdle()
         {
-            using (var setup = new SettlesExecutionObligationsSetup())
+            SettlesExecutionObligationsSetup setup = _setup;
             {
                 setup.World.KilledHost("execution-1");
                 WriterGrant live = setup.World.ReleasedLive("execution-2");
@@ -132,7 +140,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         [Fact]
         public void RunDispatch_TheWaiterHolderOwnsACoalescedKick_AndAThirdWorkerExitsAtOnce_OverRealLockFiles()
         {
-            using (var setup = new SettlesExecutionObligationsSetup())
+            SettlesExecutionObligationsSetup setup = _setup;
             {
                 setup.World.KilledHost("execution-1");
                 Task<DispatchSummary> first = setup.StartWorker(setup.Compose(), Dispatch("execution-1", TimeSpan.FromSeconds(2)));
@@ -156,6 +164,50 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(1, second.Result.Reconciled);
                 Assert.Equal(new[] { "Acquire execution-1", "Acquire execution-2" }, setup.World.Journal.Where(e => e.StartsWith("Acquire")).ToArray());
                 Assert.Equal(1, setup.World.Find(ObligationsWorld.Binding("execution-2")).Publications);
+            }
+        }
+
+        // [Constraint] a live participant whose adoption scope will not retire: the first worker records Cleanup
+        //   Unknown, keeps that scope as a retained route (its grant released), binds nothing, and exits Idle with the
+        //   duty in StillPending, settling nothing. A fresh process running only its census does not select the
+        //   execution (no product work, no open inventory duty: Cleanup Unknown alone is not selectable). A fresh
+        //   process kicked for the exact binding re-adopts the participant from the durable history alone (its recorded
+        //   PID and start time) into a new scope of its own epoch, never the predecessor's scope, and settles it.
+        [Fact]
+        public void RunDispatch_LeavesARetainedAdoptionPending_AndAnExactKickRecoversItFromDurableIdentities()
+        {
+            SettlesExecutionObligationsSetup setup = _setup;
+            {
+                setup.World.KilledHost("execution-1");
+                setup.Processes.RegisterAnswer = RegisterStatus.Registered;
+                setup.Processes.RetireAnswer = RetireOwnedStatus.Owed;
+                ExecutionBinding binding = ObligationsWorld.Binding("execution-1");
+
+                Task<DispatchSummary> first = setup.StartWorker(setup.Compose(), Dispatch("execution-1", TimeSpan.FromSeconds(1)));
+                Assert.True(Drive(setup, first), "the first worker never finished");
+                Assert.True(first.Result.Exit == DispatchExit.Idle && first.Result.StillPending == 1, first.Result.Exit + " " + first.Result.StillPending);
+                WorldExecution execution = setup.World.Find(binding);
+                Assert.True(execution.Handoff == null && execution.Holder == null && execution.Publications == 0, "the first worker bound, held or published");
+                LifecycleFact unknown = execution.Events.Last(e => e.Kind == LifecycleFactKind.Cleanup);
+                Assert.Equal(ObservedEffect.Unknown, unknown.Effect);
+
+                setup.World.ClearJournal();
+                Task<DispatchSummary> censusOnly = setup.StartWorker(setup.Compose(), Dispatch(null, TimeSpan.FromSeconds(1)));
+                Assert.True(Drive(setup, censusOnly), "the census-only worker never finished");
+                Assert.True(censusOnly.Result.Exit == DispatchExit.Idle && censusOnly.Result.Reconciled == 0 && censusOnly.Result.StillPending == 0, censusOnly.Result.Exit + " " + censusOnly.Result.Reconciled);
+                Assert.DoesNotContain(setup.World.Journal, e => e.StartsWith("Acquire"));
+
+                setup.World.ClearJournal();
+                setup.Processes.RetireAnswer = RetireOwnedStatus.Retired;
+                int before = setup.Processes.Registrations.Count;
+                Task<DispatchSummary> kicked = setup.StartWorker(setup.Compose(), Dispatch("execution-1", TimeSpan.FromSeconds(1)));
+                Assert.True(Drive(setup, kicked), "the kicked worker never finished");
+                Assert.True(kicked.Result.Exit == DispatchExit.Idle && kicked.Result.StillPending == 0, kicked.Result.Exit + " " + kicked.Result.StillPending);
+                RegisterRequest readopted = setup.Processes.Registrations.Skip(before).Single();
+                Assert.True(readopted.Scope.ScopeId == "execution-1/recovery-7-1" && readopted.Pid == ObligationsWorld.Chrome().Pid && readopted.ExpectedStartTime == ObligationsWorld.Chrome().StartTime, readopted.Scope.ScopeId + " pid " + readopted.Pid);
+                Assert.DoesNotContain(setup.World.Journal, e => e.Contains("recovery-6-"));
+                Assert.Equal(ObservedEffect.Observed, execution.Events.Last(e => e.Kind == LifecycleFactKind.Cleanup).Effect);
+                Assert.True(execution.Handoff.BoundEpoch == 7 && execution.Publications == 1 && execution.Holder == null, "the kicked worker did not settle it");
             }
         }
     }

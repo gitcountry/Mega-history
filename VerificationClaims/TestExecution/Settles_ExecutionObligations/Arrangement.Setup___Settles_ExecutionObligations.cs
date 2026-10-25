@@ -16,9 +16,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     // [Constraint] every port the box receives is a substitute over one ObligationsWorld; the ports the box must never
     //   reach are absent (null): the record's activation, command history and effect authorization, the authority's
     //   write tail. Each Compose builds a new box instance over the same world, clock and exclusion directory, as two
-    //   processes on one data root are. Every worker started here runs on its own thread under this
-    //   setup's token; Dispose cancels it and joins them (bounded) before removing the directory, so a failed case
-    //   leaves no worker parked on the controlled clock.
+    //   processes on one data root are. Every worker started here runs on its own thread under this setup's token;
+    //   Dispose cancels it and joins them (bounded) before removing the directory, so a failed case leaves no worker
+    //   parked on the controlled clock, and reports any cleanup it could not complete.
     internal sealed class SettlesExecutionObligationsSetup : IDisposable
     {
         internal static readonly TimeSpan LaunchBudget = TimeSpan.FromSeconds(5);
@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal string DispatchDirectory { get; }
 
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
-        private readonly List<Task> _workers = new List<Task>();
+        private readonly List<Task<DispatchSummary>> _workers = new List<Task<DispatchSummary>>();
 
         internal Task<DispatchSummary> StartWorker(ExecutionObligationsOffer box, RunDispatchRequest request)
         {
@@ -72,11 +72,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return ExecutionObligationsBox.Create(options, record, writer, evidence, Video, publication, Frames, Processes, Processes, Observation);
         }
 
+        // [Constraint] cancels and joins every started worker (bounded, 10 s), releases held launches and removes the
+        //   directory, then reports incomplete cleanup (a worker still running, or the directory left) by throwing;
+        //   the owning test class disposes this through xUnit, which reports that alongside any primary failure.
         public void Dispose()
         {
             _stop.Cancel();
-            try { Task.WaitAll(_workers.ToArray(), TimeSpan.FromSeconds(10)); }
-            catch (AggregateException) { }
+            bool joined;
+            try { joined = Task.WaitAll(_workers.ToArray(), TimeSpan.FromSeconds(10)); }
+            catch (AggregateException) { joined = _workers.TrueForAll(w => w.IsCompleted); }
             Processes.Dispose();
             for (int attempt = 0; attempt < 40 && Directory.Exists(DispatchDirectory); attempt++)
             {
@@ -84,7 +88,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 catch (IOException) { Thread.Sleep(50); }
                 catch (UnauthorizedAccessException) { Thread.Sleep(50); }
             }
-            _stop.Dispose();
+            if (joined) _stop.Dispose();
+            int running = _workers.FindAll(w => !w.IsCompleted).Count;
+            bool left = Directory.Exists(DispatchDirectory);
+            if (running > 0 || left) throw new InvalidOperationException("box setup cleanup incomplete: " + running + " dispatch worker(s) still running after the bounded join" + (left ? ", exclusion directory not removed" : ""));
         }
     }
 }

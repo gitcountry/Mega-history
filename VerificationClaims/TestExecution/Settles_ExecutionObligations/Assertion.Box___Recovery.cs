@@ -1,7 +1,6 @@
-// ◆ Box cases for Recovery through ExecutionObligationsBox.Create over consumer-local neighbours: the later writer
-//   settles a killed host's execution through every wired neighbour so that the runner gate then reads it discharged,
-//   a held writer keeps it out before anything is read, a stale live writer binds nothing, and a lost reply is retried
-//   to the same publication.
+// ◆ Box cases for Recovery through ExecutionObligationsBox.Create over consumer-local neighbours: a killed host settled
+//   so the runner gate reads it discharged, a held writer kept out before any read, a stale live writer binding
+//   nothing, and a lost reply retried to the same publication.
 using System;
 using System.Linq;
 using System.Threading;

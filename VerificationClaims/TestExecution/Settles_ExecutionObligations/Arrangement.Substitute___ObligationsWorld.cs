@@ -1,7 +1,6 @@
-// ◆ The durable state behind this box's consumer-local neighbour substitutes: per execution its history record, writer
-//   authority, evidence inventory, publication and temporary frames, kept in one place so that what one neighbour
-//   commits is what every other neighbour reads next, as the real owners' durable stores are. Each substitute answers
-//   by its public Contract from this state; nothing here is another box's implementation.
+// ◆ Durable state behind this box's consumer-local neighbour substitutes: per execution its history, authority,
+//   inventory, publication and frames, in one place so what one neighbour commits is what every other reads next;
+//   each substitute answers by its public Contract from it.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
