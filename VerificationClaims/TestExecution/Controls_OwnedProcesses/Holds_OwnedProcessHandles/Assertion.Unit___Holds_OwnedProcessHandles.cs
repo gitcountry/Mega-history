@@ -214,39 +214,99 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
-        //   time, then in the observation before the poll and before the exit-code read. The lapse lands on the
-        //   observation's first check (the fourth reading) and the withdrawal on its second (the fifth), after a
-        //   signalled wait: the answer is the stop, the handle stays owned, and a later poll gives Exited 137.
+        //   time, then in the observation before the poll and before the exit-code read. After a signalled wait, a
+        //   lapse and a withdrawal each land on the observation's first check (the fourth reading) and on its second
+        //   (the fifth, after the poll): the answer is the stop, the handle stays owned, and a later poll gives
+        //   Exited 137.
         [Fact]
         public void Terminate_LapseOrWithdrawalAfterTheSignalledWait_AnswersTheStop_AndALaterObservationEstablishesTheExit()
         {
             var clock = new SteppingClock();
             var host = new NativeProcessHost(clock);
             Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            foreach (int reading in new[] { 4, 5 })
+            {
+                ChildRoot lapsedRoot = Root("worker-");
+                PinnedProcess lapsedPin = Track(host, host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                Assert.True(ChildRoot.ReadPublished(lapsedRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                MonotonicCut cut = fresh();
+                clock.LapseAt(clock.Reads + reading);
+                Assert.Equal(NativeExitStatus.Expired, host.Terminate(lapsedPin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+                Assert.False(lapsedPin.Handle.IsClosed);
+                NativeExitOutcome lapsedEnd = AwaitExit(host, lapsedPin, fresh);
+                Assert.Equal(NativeExitStatus.Exited, lapsedEnd.Status);
+                Assert.Equal(KillExitCode, lapsedEnd.ExitCode);
 
-            ChildRoot lapsedRoot = Root("worker-");
-            PinnedProcess lapsedPin = Track(host, host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), fresh(), CancellationToken.None).Process, fresh);
-            Assert.True(ChildRoot.ReadPublished(lapsedRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    ChildRoot withdrawnRoot = Root("worker-");
+                    PinnedProcess withdrawnPin = Track(host, host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                    Assert.True(ChildRoot.ReadPublished(withdrawnRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                    MonotonicCut live = fresh();
+                    clock.WithdrawAt(clock.Reads + reading, withdrawal);
+                    Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(withdrawnPin, InterventionKind.Kill, live, withdrawal.Token).Status);
+                    NativeExitOutcome withdrawnEnd = AwaitExit(host, withdrawnPin, fresh);
+                    Assert.Equal(NativeExitStatus.Exited, withdrawnEnd.Status);
+                    Assert.Equal(KillExitCode, withdrawnEnd.ExitCode);
+                }
+            }
+        }
+
+        // [Constraint] ObserveExit reads the clock before the poll and again after it, before the exit-code read; the
+        //   step lands on the second reading, after a poll that saw the exited process signalled. The stop is the
+        //   answer and the handle stays owned; the same observation under a passing check reads Exited 29.
+        [Fact]
+        public void ObserveExit_LapseOrWithdrawalAfterThePoll_AnswersTheStop_WhileAPassingCheckReadsTheExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("worker-");
+            PinnedProcess pin = Track(host, host.Create(LaunchedChild.WorkerSpec(root.Path), fresh(), CancellationToken.None).Process, fresh);
+            root.Release();
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, pin, fresh).Status);
+
             MonotonicCut cut = fresh();
-            clock.LapseAt(clock.Reads + 4);
-            Assert.Equal(NativeExitStatus.Expired, host.Terminate(lapsedPin, InterventionKind.Kill, cut, CancellationToken.None).Status);
-            Assert.False(lapsedPin.Handle.IsClosed);
-            NativeExitOutcome lapsedEnd = AwaitExit(host, lapsedPin, fresh);
-            Assert.Equal(NativeExitStatus.Exited, lapsedEnd.Status);
-            Assert.Equal(KillExitCode, lapsedEnd.ExitCode);
-
+            clock.LapseAt(clock.Reads + 2);
+            Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, cut, CancellationToken.None).Status);
             using (var withdrawal = new CancellationTokenSource())
             {
-                ChildRoot withdrawnRoot = Root("worker-");
-                PinnedProcess withdrawnPin = Track(host, host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), fresh(), CancellationToken.None).Process, fresh);
-                Assert.True(ChildRoot.ReadPublished(withdrawnRoot.Path, Watchdog, out _, out _), "the worker published nothing");
                 MonotonicCut live = fresh();
-                clock.WithdrawAt(clock.Reads + 5, withdrawal);
-                Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(withdrawnPin, InterventionKind.Kill, live, withdrawal.Token).Status);
-                NativeExitOutcome withdrawnEnd = AwaitExit(host, withdrawnPin, fresh);
-                Assert.Equal(NativeExitStatus.Exited, withdrawnEnd.Status);
-                Assert.Equal(KillExitCode, withdrawnEnd.ExitCode);
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, live, withdrawal.Token).Status);
             }
+            Assert.False(pin.Handle.IsClosed);
+            NativeExitOutcome passing = host.ObserveExit(pin, fresh(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, passing.Status);
+            Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
+        }
+
+        // [Constraint] Kill on a process that already exited: Windows refuses TerminateProcess, and one admitted
+        //   observation decides. A lapse or withdrawal on the reading right after the refused kill answers the stop;
+        //   under a passing check the answer is the process's own exit code 29, so nothing was killed.
+        [Fact]
+        public void Terminate_OfAnExitedProcess_LapseOrWithdrawalAfterTheRefusedKill_AnswersTheStop_ElseItsOwnExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("worker-");
+            PinnedProcess pin = Track(host, host.Create(LaunchedChild.WorkerSpec(root.Path), fresh(), CancellationToken.None).Process, fresh);
+            root.Release();
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, pin, fresh).Status);
+
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 2);
+            Assert.Equal(NativeExitStatus.Expired, host.Terminate(pin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(pin, InterventionKind.Kill, live, withdrawal.Token).Status);
+            }
+            NativeExitOutcome passing = host.Terminate(pin, InterventionKind.Kill, fresh(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, passing.Status);
+            Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
         }
 
         // [Constraint] Windows keeps per-drive current directories as hidden entries named =X:, which the managed
