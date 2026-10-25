@@ -312,6 +312,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(reviewCopy: false)));
             Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(lifecycleRevision: 32)));
             Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.SparseManifest()));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(executionId: "exec-2")));
+        }
+
+        // [Constraint] the specimen's digest written out: it pins the canonical Version 1 bytes, the codec version and
+        //   the ExecutionId written beside the shared body, so any change to them is a reviewed format change.
+        [Fact]
+        public void ManifestDigest_OfTheSpecimen_IsItsGoldenValue()
+        {
+            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest()));
         }
 
         [Fact]

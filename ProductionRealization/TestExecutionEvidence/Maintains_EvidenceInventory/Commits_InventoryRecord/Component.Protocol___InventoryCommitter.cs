@@ -52,7 +52,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   command-recording closure leaves the source unestablished. Absent/Changing/Unavailable/Refused and an
     //   unestablished source cannot establish a new seal. Before answering that NotReady(SourceUnread), re-enter/read
     //   the own record so a seal committed meanwhile can still answer Existing. Expired and Cancelled of the original
-    //   cut answer as such. A successfully read non-Resolved frozen policy is final, never re-resolved.
+    //   cut, and the port's own Expired and Cancelled answers, answer as such. A successfully read non-Resolved frozen
+    //   policy is final, never re-resolved. Missing frozen settings leave the source unestablished only after step 3's
+    //   terminal check, so a positively observed other terminal stays Refused(Conflict).
     //   3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
     //   execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
     //   pinned snapshot. Use every current producer/job/item/readiness fact and current head as the commit
@@ -369,10 +371,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
             late = Late(request.Cut, cancellation);
             if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
+            if (read != null && (read.Status == ReadExecutionStatus.Expired || read.Status == ReadExecutionStatus.Cancelled)) return SealOf(read.Status == ReadExecutionStatus.Expired ? SealStatus.Expired : SealStatus.Cancelled, null, EvidenceRefusal.None);
             ExecutionSnapshot snapshot = read != null && read.Status == ReadExecutionStatus.Found ? read.Snapshot : null;
             ActivationSnapshot activation = snapshot == null ? null : snapshot.Activation;
             if (activation != null && !InventoryFormat.SameBinding(activation.Binding, binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null || activation.Settings == null)
+            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null)
             {
                 SealAnswer meanwhile = EstablishedSeal(request, binding, cancellation);
                 return meanwhile ?? NotReady(SealNotReadyReason.SourceUnread);
@@ -385,6 +388,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
                 if (record.Seal != null) return SealOf(SealStatus.Existing, record.Seal, EvidenceRefusal.None);
                 if (record.Handoff != null && !string.Equals(record.Handoff.TerminalIdentity, snapshot.Terminal.Identity)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
+                if (activation.Settings == null) return NotReady(SealNotReadyReason.SourceUnread);
                 ImmutableArray<PayloadCheck> checks = ImmutableArray<PayloadCheck>.Empty;
                 if (Prerequisites(record))
                 {
@@ -814,10 +818,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   this binding naming the requested terminal establishes it (null: proceed); a Found snapshot of another
         //   activation, or naming another terminal, is Refused(Conflict); a Found snapshot without a terminal, Absent
         //   or Changing leaves durability unestablished, Owed(TerminalNotDurable), which never claims that no terminal
-        //   was durable; any other answer is Unavailable.
+        //   was durable; the port's own Expired or Cancelled answers as such; any other answer is Unavailable.
         private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
         {
             if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (read.Status == ReadExecutionStatus.Expired) return HandoffOf(HandoffStatus.Expired, null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (read.Status == ReadExecutionStatus.Cancelled) return HandoffOf(HandoffStatus.Cancelled, null, HandoffOwedReason.None, EvidenceRefusal.None);
             if (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Changing) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
             if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
             if (!InventoryFormat.SameBinding(read.Snapshot.Activation.Binding, binding)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);

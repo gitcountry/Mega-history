@@ -61,8 +61,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             return new ObligationHistoryView(Execution, terminal, commands, events, settings ?? Settings());
         }
 
-        // [Constraint] frozen lifecycle settings with the given soft-failure maximum (4 is the product default, stated here as
-        //   data, never assumed by the rules).
+        // [Constraint] frozen lifecycle settings with the given soft-failure maximum (4 is the product default, stated
+        //   here as data, never assumed by the rules).
         internal static LifecycleSettings Settings(int softFailureMaximum = 4) { return new LifecycleSettings(TimeSpan.FromMinutes(20), false, softFailureMaximum, false); }
 
         internal static ObligationHistoryView History(params CommandFact[] commands) { return History(ImmutableArray.Create(commands), ImmutableArray<LifecycleFact>.Empty); }

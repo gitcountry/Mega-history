@@ -52,7 +52,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 null), 9, 77);
         }
 
-        internal static SourceManifest Manifest(string digest = "digest-1", long inventoryRevision = 11, long historyRevision = 21, bool reviewCopy = true, long lifecycleRevision = 31)
+        internal static SourceManifest Manifest(string digest = "digest-1", long inventoryRevision = 11, long historyRevision = 21, bool reviewCopy = true, long lifecycleRevision = 31,
+            string executionId = "exec-1")
         {
             ItemSummary item = InventorySpecimen.Item("item-1", 1, ImmutableArray.Create(InventorySpecimen.Window(), InventorySpecimen.Still()));
             var entries = ImmutableArray.Create(
@@ -68,7 +69,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     ContinuationKind.Stop, true, EvidenceRequirement.Optional, ImmutableArray.Create(JobRef(), null), "footage-1", "coverage-1"),
                 new TriggerFact(null, TriggerClass.ContinuedFailure, null, null, null, null, false, null, default(ImmutableArray<JobRef>), null, ""),
                 null);
-            return new SourceManifest("exec-1", digest, inventoryRevision, entries, jobs, triggers, Policy(), new SampleSeriesReference(1L << 40, "series-sha", 12),
+            return new SourceManifest(executionId, digest, inventoryRevision, entries, jobs, triggers, Policy(), new SampleSeriesReference(1L << 40, "series-sha", 12),
                 Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision));
         }
 

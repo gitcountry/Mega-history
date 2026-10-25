@@ -488,5 +488,104 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Equal(Digest(Execution, "cleanup", "TemporaryFrames"), handoff.TemporaryFrames.DutyId);
             Assert.NotEqual(TriggerId("Command", "ADM-1"), triggers.Single().TriggerId);
         }
+
+        [Fact]
+        public void Assess_ClassedDiagnosticsAndStills_ApplyOnlyToTheirOwnClassesCommands_UnderTheClassScope()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.InterruptionOrBoundaryLoss));
+            ObligationHistoryView history = History(
+                ImmutableArray.Create(
+                    Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking, CommandIntent.VerifyProperty, collection: DiagnosticsCollection.NotCollected),
+                    Fact(2, ObjectiveResultKind.Failed, ContinuationKind.Continue, EffectiveClassification.ContinuationPermitted, CommandIntent.VerifyProperty, collection: DiagnosticsCollection.NotCollected)),
+                ImmutableArray.Create(Event("chrome", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)));
+            ObligationView view = View(series: Series(1), items: ImmutableArray.Create(Item("input-1", false, Input(EvidenceRequirement.Required))));
+
+            CompletenessAssessment a = rules.Assess(rules.Expected(policy, history), view, history, policy);
+
+            Assert.NotNull(GapOf(a, Digest(Execution, "diagnostics", "adm-1", "BlockingFailure")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "still", "adm-1", "BlockingFailure")));
+            Assert.Null(GapOf(a, Digest(Execution, "diagnostics", "adm-2", "BlockingFailure")));
+            Assert.Null(GapOf(a, Digest(Execution, "still", "adm-2", "BlockingFailure")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "lifecycle", "ContinuedFailure", TriggerId("Command", "adm-2"))));
+            Assert.Null(GapOf(a, Digest(Execution, "lifecycle", "InterruptionOrBoundaryLoss", TriggerId("Lifecycle", "chrome"))));
+            Assert.DoesNotContain(a.Gaps, g => g.Stage == "CommandAssociationUnestablished");
+            Assert.Equal(3, a.Gaps.Length);
+        }
+
+        [Fact]
+        public void Triggers_ClassEveryInterruptionBoundaryAndEveryEstablishedObservation_AndNothingUnestablished()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.InterruptionOrBoundaryLoss),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.EvidenceDegradation));
+            ObligationHistoryView history = History(ImmutableArray<CommandFact>.Empty, ImmutableArray.Create(
+                Event("runner", LifecycleFactKind.BoundaryObservation, BoundaryKind.Runner, BoundaryObservationKind.Disconnected),
+                Event("host", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.StopObserved),
+                Event("page", LifecycleFactKind.BoundaryObservation, BoundaryKind.PageLifecycle, BoundaryObservationKind.LiveAuthorityEnded),
+                Event("chrome", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.StopObserved),
+                Event("encoder", LifecycleFactKind.BoundaryObservation, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded),
+                Event("none", LifecycleFactKind.BoundaryObservation, BoundaryKind.None, BoundaryObservationKind.Disconnected),
+                Event("unknown", LifecycleFactKind.BoundaryObservation, BoundaryKind.Runner, BoundaryObservationKind.Unknown),
+                Event("ambiguous", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Ambiguous)));
+
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, history, View());
+
+            Assert.Equal(new[] { "runner", "host", "page", "chrome", "encoder" }, triggers.Select(t => t.Source.SourceId));
+            Assert.Equal(new[] { TriggerClass.InterruptionOrBoundaryLoss, TriggerClass.InterruptionOrBoundaryLoss, TriggerClass.InterruptionOrBoundaryLoss, TriggerClass.InterruptionOrBoundaryLoss,
+                TriggerClass.EvidenceDegradation }, triggers.Select(t => t.TriggerClass));
+        }
+
+        [Fact]
+        public void Triggers_TakeEachIntakeDegradationKindAsADegradation_AndNoCaptureMissingRecordMissingOrOmittedGap()
+        {
+            FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.EvidenceDegradation));
+            GapKind[] kinds = { GapKind.SourceNeverStarted, GapKind.Degraded, GapKind.CandidateRefused, GapKind.CaptureMissing, GapKind.ExpectedRecordMissing, GapKind.Omitted, GapKind.DeliveryUnconfirmed, GapKind.ProducerLost };
+            EvidenceGap[] gaps = new EvidenceGap[kinds.Length];
+            for (int i = 0; i < kinds.Length; i++)
+                gaps[i] = new EvidenceGap("gap-" + i, Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, kinds[i], null, Time(30 + i), null, null);
+
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, History(), View(gaps: ImmutableArray.Create(gaps)));
+
+            Assert.Equal(new[] { "gap-0", "gap-1", "gap-2", "gap-6", "gap-7" }, triggers.Select(t => t.Source.SourceId));
+            Assert.All(triggers, t => Assert.Equal(TriggerClass.EvidenceDegradation, t.TriggerClass));
+            Assert.All(triggers, t => Assert.Equal(TriggerSourceKind.EvidenceGap, t.Source.Kind));
+        }
+
+        [Fact]
+        public void Triggers_MarkTheTerminalBasisByItsKindAndFactId_AndNeverADegradation()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.ExecutionTimeout),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.EvidenceDegradation));
+            ImmutableArray<CommandFact> commands = ImmutableArray.Create(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking), Fact(2, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking));
+            ImmutableArray<LifecycleFact> events = ImmutableArray.Create(Event("adm-1", LifecycleFactKind.Deadline), Event("encoder", LifecycleFactKind.BoundaryObservation, BoundaryKind.Encoder, BoundaryObservationKind.StopObserved));
+            ObligationHistoryView byCommand = History(commands, events, new TerminalSnapshot("terminal-1", TerminalOutcome.Failed, 2, 2, Time(600), new TerminalBasis(BasisKind.Command, "adm-1")));
+            ObligationHistoryView byEncoder = History(commands, events, new TerminalSnapshot("terminal-1", TerminalOutcome.Failed, 2, 2, Time(600), new TerminalBasis(BasisKind.Lifecycle, "encoder")));
+
+            ImmutableArray<TriggerFact> command = rules.Triggers(policy, byCommand, View());
+            ImmutableArray<TriggerFact> encoder = rules.Triggers(policy, byEncoder, View());
+
+            Assert.Equal(new[] { "adm-1", "adm-2", "adm-1", "encoder" }, command.Select(t => t.Source.SourceId));
+            Assert.Equal(new[] { true, false, false, false }, command.Select(t => t.Terminal));
+            Assert.Equal(new[] { false, false, false, false }, encoder.Select(t => t.Terminal));
+        }
+
+        [Fact]
+        public void SealReadiness_CarriesEveryRecordedGapIntoTheProposal()
+        {
+            ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Succeeded));
+            var recorded = new EvidenceGap("gap-recorded", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.Omitted, "stage", Time(30), null, "text");
+            ObligationView view = View(handoff: Bound(), series: Series(2), gaps: ImmutableArray.Create(recorded));
+
+            SourceManifest m = rules.SealReadiness(view, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, Unresolved(FrozenPolicyKind.NoConfiguredCoverage)).Proposal;
+
+            Assert.Same(recorded, m.Gaps.Single(g => g.GapId == "gap-recorded"));
+            Assert.Equal(Completeness.Complete, m.Completeness);
+        }
     }
 }

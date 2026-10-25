@@ -13,8 +13,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     //   sealed payload (execution id, "expected-record-missing", ItemId); the baseline series never started (execution
     //   id, "source-never-started", "ResourceSeries"); a missing diagnostics or still instance (execution id,
     //   "diagnostics" or "still", AdmissionId, class name or "run"); missing lifecycle coverage per run (execution id,
-    //   "lifecycle", "run") and per trigger (execution id, "lifecycle", class name, TriggerId); the TemporaryFrames
-    //   cleanup duty (execution id, "cleanup", "TemporaryFrames"). Class and kind names are the declared enum names.
+    //   "lifecycle", "run") and per trigger (execution id, "lifecycle", class name, TriggerId); a classed trigger
+    //   without an established command (execution id, "diagnostics" or "still", "command-unestablished", class name,
+    //   TriggerId); the TemporaryFrames cleanup duty (execution id, "cleanup", "TemporaryFrames"). Class and kind names
+    //   are the declared enum names.
     internal sealed class ObligationRules : IObligationRules
     {
         public ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy, ObligationHistoryView history)

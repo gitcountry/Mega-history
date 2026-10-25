@@ -442,5 +442,196 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, missing.NotReady);
             Assert.Equal(log, _box.LogLength);
         }
+
+        [Fact]
+        public void SealEvidenceSource_IsRefusedConflict_ForASnapshotNamingAnotherTerminal_EvenWithoutFrozenSettings()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            long log = _box.LogLength;
+            Terminated(identity: "terminal-2");
+            _box.History.Settings = null;
+
+            SealAnswer other = Seal(offer);
+
+            Assert.Equal(SealStatus.Refused, other.Status);
+            Assert.Equal(EvidenceRefusal.Conflict, other.Refusal);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void BindHandoffAndSeal_KeepTheHistoryPortsOwnExpiredAndCancelled()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            long log = _box.LogLength;
+
+            _box.History.Status = ReadExecutionStatus.Expired;
+            HandoffAnswer bindExpired = Bind(offer);
+            _box.History.Status = ReadExecutionStatus.Cancelled;
+            HandoffAnswer bindCancelled = Bind(offer);
+            long logUnbound = _box.LogLength;
+            _box.History.Status = ReadExecutionStatus.Found;
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            long logBound = _box.LogLength;
+            _box.History.Status = ReadExecutionStatus.Expired;
+            SealAnswer sealExpired = Seal(offer);
+            _box.History.Status = ReadExecutionStatus.Cancelled;
+            SealAnswer sealCancelled = Seal(offer);
+
+            Assert.Equal(HandoffStatus.Expired, bindExpired.Status);
+            Assert.Equal(HandoffStatus.Cancelled, bindCancelled.Status);
+            Assert.Equal(log, logUnbound);
+            Assert.Equal(SealStatus.Expired, sealExpired.Status);
+            Assert.Equal(SealStatus.Cancelled, sealCancelled.Status);
+            Assert.Empty(sealExpired.NotReady);
+            Assert.Equal(logBound, _box.LogLength);
+        }
+
+        [Fact]
+        public void BindHandoffAndSeal_AnswerCancelled_ForAWithdrawalAfterTheHistoryRead_OrBeforeTheCall()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            HandoffAnswer bind;
+            SealAnswer seal;
+            SealAnswer early;
+            HandoffAnswer earlyBind;
+            using (var withdraw = new CancellationTokenSource())
+            {
+                _box.History.AfterRead = () => withdraw.Cancel();
+                bind = offer.Finalization.BindHandoff(new HandoffRequest(_box.Grant, Terminal, true, _box.Cut()), withdraw.Token);
+            }
+            _box.History.AfterRead = null;
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            using (var withdraw = new CancellationTokenSource())
+            {
+                _box.History.AfterRead = () => withdraw.Cancel();
+                seal = offer.Finalization.SealEvidenceSource(new SealRequest(_box.Grant, _box.Cut()), withdraw.Token);
+            }
+            _box.History.AfterRead = null;
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                early = offer.Finalization.SealEvidenceSource(new SealRequest(_box.Grant, _box.Cut()), withdrawn.Token);
+                earlyBind = offer.Finalization.BindHandoff(new HandoffRequest(_box.Grant, Terminal, true, _box.Cut()), withdrawn.Token);
+            }
+
+            Assert.Equal(HandoffStatus.Cancelled, bind.Status);
+            Assert.Equal(SealStatus.Cancelled, seal.Status);
+            Assert.Equal(SealStatus.Cancelled, early.Status);
+            Assert.Equal(HandoffStatus.Cancelled, earlyBind.Status);
+        }
+
+        [Fact]
+        public void BindHandoff_ARetryOfTheBoundHandoff_IsExisting_WhateverTheHistoryNowAnswers()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            HandoffAnswer bound = Bind(offer);
+            Assert.Equal(HandoffStatus.Bound, bound.Status);
+
+            foreach (ReadExecutionStatus status in new[] { ReadExecutionStatus.Changing, ReadExecutionStatus.Absent, ReadExecutionStatus.Unavailable, ReadExecutionStatus.Refused })
+            {
+                _box.History.Status = status;
+                HandoffAnswer retry = Bind(_box.Compose());
+                Assert.True(retry.Status == HandoffStatus.Existing, status + " => " + retry.Status);
+                Assert.Equal(bound.Handoff.Revision, retry.Handoff.Revision);
+            }
+        }
+
+        [Fact]
+        public void SealEvidenceSource_CarriesARecordedGapIntoTheManifest()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = _box.Compose();
+            Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+
+            SealAnswer sealedAnswer = Seal(offer);
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal("lost", sealedAnswer.Manifest.Gaps.Single(g => g.GapId == "gap-1").Diagnostics);
+        }
+
+        [Fact]
+        public void SealEvidenceSource_SealsAPayloadOfTheRecordedLengthButOtherBytes_OrLonger_UnavailableAsAMismatch()
+        {
+            foreach (bool longer in new[] { false, true })
+            {
+                using (var box = new MaintainsEvidenceInventorySetup())
+                {
+                    box.History.Terminal = new TerminalSnapshot(Terminal, TerminalOutcome.Succeeded, 3, 7, MaintainsEvidenceInventorySetup.Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
+                    box.History.Closure = new CommandRecordingClosure(8, MaintainsEvidenceInventorySetup.Time(80));
+                    box.History.Revision = 8;
+                    EvidenceInventoryOffer offer = box.Compose();
+                    Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(box.Grant, box.Producer(), box.Cut()), CancellationToken.None).Status);
+                    Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(box.Candidate(Frame), CancellationToken.None).Status);
+                    Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(box.Grant, box.Producer(), ImmutableArray<EvidenceGap>.Empty, box.Cut()), CancellationToken.None).Status);
+                    Assert.Equal(HandoffStatus.Bound, offer.Finalization.BindHandoff(new HandoffRequest(box.Grant, Terminal, true, box.Cut()), CancellationToken.None).Status);
+                    EvidenceAnswer read = offer.Read.ReadEvidence(new ReadEvidenceRequest(box.Binding, null, box.Cut()), CancellationToken.None);
+                    byte[] changed = longer ? Frame.Concat(new byte[] { 1, 2, 3 }).ToArray() : (byte[])Frame.Clone();
+                    if (!longer) changed[4] = 99;
+                    File.WriteAllBytes(box.PayloadPath(read.Snapshot.Items.Single().Item.Generation), changed);
+
+                    SealAnswer sealedAnswer = offer.Finalization.SealEvidenceSource(new SealRequest(box.Grant, box.Cut()), CancellationToken.None);
+
+                    Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+                    Assert.Equal(SealedPayload.Unavailable, sealedAnswer.Manifest.Entries.Single().Payload);
+                    Assert.Contains(sealedAnswer.Manifest.Gaps, g => g.Kind == GapKind.ExpectedRecordMissing && g.Stage == "ConfirmedMismatch");
+                }
+            }
+        }
+
+        [Fact]
+        public void OpenSourceAndRecordCleanup_AnswerExpiredForALapsedCut_AndCancelledForAWithdrawnCall()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer).Status);
+            SealAnswer sealedAnswer = Seal(offer);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            string duty = Read(offer).OpenCleanup.Single().DutyId;
+            long log = _box.LogLength;
+            MonotonicCut cut = _box.Cut(5);
+            _box.Clock.Advance(TimeSpan.FromSeconds(10));
+
+            SourceAnswer sourceLapsed = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, cut), CancellationToken.None);
+            CleanupAnswer cleanupLapsed = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, cut), CancellationToken.None);
+            SourceAnswer sourceWithdrawn;
+            CleanupAnswer cleanupWithdrawn;
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                sourceWithdrawn = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), withdrawn.Token);
+                cleanupWithdrawn = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), withdrawn.Token);
+            }
+
+            Assert.Equal(SourceStatus.Expired, sourceLapsed.Status);
+            Assert.Equal(CleanupStatus.Expired, cleanupLapsed.Status);
+            Assert.Equal(SourceStatus.Cancelled, sourceWithdrawn.Status);
+            Assert.Equal(CleanupStatus.Cancelled, cleanupWithdrawn.Status);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void SealEvidenceSource_AnswersExisting_ForARivalSealCommittedAfterItsOwnFoundRead()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            EvidenceInventoryOffer rival = _box.Compose();
+            SealAnswer rivalSeal = null;
+            _box.History.AfterRead = () => { _box.History.AfterRead = null; rivalSeal = Seal(rival); };
+
+            SealAnswer meanwhile = Seal(offer);
+
+            Assert.Equal(SealStatus.Sealed, rivalSeal.Status);
+            Assert.Equal(SealStatus.Existing, meanwhile.Status);
+            Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
+        }
     }
 }
