@@ -1,17 +1,28 @@
-// ◆ The shared-worker command-line entry: accepts only the kick's startup vector, runs one dispatch and exits through
-//   the process-exit protocol.
+// ◆ The exact-kick shared-worker startup helper and its once-selected process linger.
 using System;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Protocol: Run: accept exactly the startup vector declared on
-    //   Settles_ExecutionObligations.WorkerLaunchTerms, under its refusal rule there, applied before any construction
-    //   (this Entry's configured root is the root that rule compares). Otherwise compose through
-    //   RuntimeHostComposition.CreateSharedWorker with this Entry's typed deployment configuration, which also supplies
-    //   RunDispatchRequest.ReconciliationBudget (required, positive, finite; no default), call RunDispatch with the
-    //   decoded kicked binding, and leave through the existing process-exit protocol for the shared worker.
-    internal static class SharedWorkerEntry
+    internal static partial class RuntimeCommandEntry
     {
-        internal static int Run(string[] arguments) { throw new NotImplementedException(); }
+        // [Constraint] Accept exactly WorkerLaunchTerms' unchanged vector/refusal rule before any construction; no
+        //   malformed-vector census fallback. Compose one CreateSharedWorker root with Main's one clock/context.
+        //   Before RunDispatch, read only its exact kicked binding through the already-constructed ExecutionRead offer:
+        //   ReadExecutionRequest(binding, 0, "", one fresh finite cut from deployment.ReconciliationBudget).
+        //   Select IdleBound once from that binding's resolved frozen Policy.Terms.Admission.WorkerIdleBound, when
+        //   valid nonnegative finite terms were actually read. Otherwise use PRODUCT's 60000-ms operational default
+        //   and disclose the selection origin/reason. Never reread the deployed policy, select an arbitrary census row,
+        //   override a frozen term, or create a second environment knob. This is process linger, not any job's expiry;
+        //   pending/unknown or CPU-paused work still prevents idle exit and dispatch still performs its final census.
+        //   Pass the required positive finite ReconciliationBudget unchanged to RunDispatchRequest, with configured
+        //   WaiterBound and that selection. After the one RunDispatch returns, retain its summary and enter the
+        //   arranged Processes, Video, Qualification exit. Summary/Idle is not physical retirement or settlement.
+        private static class SharedWorkerEntry
+        {
+            internal static int Run(string[] arguments, RuntimeDeployment deployment, TimeProvider time) { throw new NotImplementedException(); }
+            private static WorkerLingerSelection SelectLinger(IExecutionRead execution, ExecutionBinding kicked, TimeSpan readBudget, TimeProvider time) { throw new NotImplementedException(); }
+        }
     }
 }
