@@ -1,5 +1,5 @@
 // ◆ Unit cases for the WindowsCounters adapter on the real OS: exact-process standing, exit facts, least rights,
-//   machine counters, the boot domain, and where each original-cut check falls between native steps.
+//   machine counters, the producing clock context, and where each original-cut check falls between native steps.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] the test process itself, by its exact PID and start time: Alive, exit code Absent, exit source
         //   Unavailable, its processor time, private bytes and I/O counters readable, and the finding taken during the
-        //   call in this boot's domain.
+        //   call in the context's clock domain.
         [Fact]
         public void ReadProcesses_ObservesTheExactLiveProcess_Alive_WithItsResources()
         {
@@ -141,8 +141,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] machine counters: processor capacity at least idle, physical memory in use and available, free
-        //   bytes on an existing root's volume, and a finding in this boot's domain; a root that does not exist makes
-        //   only the disk value unreadable.
+        //   bytes on an existing root's volume, and a finding in the context's clock domain; a root that does not exist
+        //   makes only the disk value unreadable.
         [Fact]
         public void ReadMachine_ReadsProcessorMemoryAndDisk_AndOnlyTheDiskIsUnreadableForAMissingRoot()
         {

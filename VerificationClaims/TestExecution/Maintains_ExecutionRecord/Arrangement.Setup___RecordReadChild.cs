@@ -19,7 +19,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     //   its own system clock (a scripted authority that admits nothing, so it cannot write), reads the execution, and
     //   writes "key=value" lines: the activation's deadline tick and domain, each command's Started domain, source
     //   and receipt ticks and UTC bracket (in record order), and the domain of a fresh reading of a producing clock
-    //   context it acquired for itself. Run answers null when the child did not complete normally.
+    //   context it acquired for itself (a disclosed reach into Observes_HostMachine's public box factory, used only
+    //   for that acquisition and reading). Run answers null when the child did not complete normally.
     public static class RecordReadChildSetup
     {
         private const int Usage = 2;

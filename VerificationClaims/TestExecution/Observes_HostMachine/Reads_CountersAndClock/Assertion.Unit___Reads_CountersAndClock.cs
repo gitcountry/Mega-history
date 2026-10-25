@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] each unreadable machine or own-process field is Unavailable on its own, and a previous sample of
-        //   another boot domain gives no CPU share, while the readable fields stay Observed.
+        //   another clock domain gives no CPU share, while the readable fields stay Observed.
         [Fact]
         public void SampleMachine_MarksEachUnreadableField_AndAnotherDomain_Unavailable()
         {
@@ -241,7 +241,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(ReadingStatus.Found, observation.SampleMachine(request(Cut()), CancellationToken.None).Status);
         }
 
-        // [Constraint] ReadClock keeps the tick (persisted units of the received timestamp) and the boot domain, and
+        // [Constraint] ReadClock keeps the tick (persisted units of the received timestamp) and the clock domain, and
         //   makes only UTC Unavailable when a backward step is detected inside the one read; an equal pair of reads is
         //   no step, and an unresolved (empty) domain is passed through.
         [Fact]

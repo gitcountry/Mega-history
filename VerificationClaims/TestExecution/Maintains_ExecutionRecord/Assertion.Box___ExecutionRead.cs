@@ -44,7 +44,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         //   in its original domain, while its own fresh reading is in another domain. Two Started observations of
         //   different domains with overlapping UTC are Unordered by time (the same coordinates in one domain order by
         //   ticks), and the record still orders them by sequence. Representative of stored observations only; frame
-        //   and video selection is not exercised here.
+        //   and video selection is not exercised here. Disclosed cross-box reach: this box case and its child use
+        //   Observes_HostMachine's public box factory to acquire the two contexts and the child's fresh reading; no
+        //   other H1 behaviour is relied on.
         [Fact]
         public void ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains()
         {

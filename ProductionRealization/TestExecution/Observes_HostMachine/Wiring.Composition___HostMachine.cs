@@ -10,7 +10,9 @@ namespace Mega.TestExecution.Observes_HostMachine
     // [Constraint] Time is the process's one TimeProvider and ClockContext the namespace its entry acquired once for it
     //   through CreateClockContextSource().Acquire(), never configuration, environment, an inherited argument or a
     //   label. Together they are one producing clock context: readings of Time are in its ClockDomain. An empty
-    //   ClockContext was never acquired and Create refuses it.
+    //   ClockContext was never acquired and Create refuses it. Once-per-entry acquisition is the entry's duty and is
+    //   not enforced here: a non-empty context is accepted whatever its origin, and RequireOneClock compares the
+    //   owners' TimeProviders, not their contexts.
     public sealed class HostMachineOptions
     {
         public HostMachineOptions(TimeProvider time, Guid clockContext) { Time = time; ClockContext = clockContext; }

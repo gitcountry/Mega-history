@@ -164,11 +164,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
         }
 
-        // [Constraint] observations of two different producing clock contexts never compare by ticks: the duration is
-        //   Unavailable; order falls to their UTC intervals, Unordered while they overlap and Before once they are
-        //   disjoint; within one context the duration is Observed.
+        // [Constraint] observations of two different producing clock contexts give no duration by ticks (Unavailable),
+        //   while two of one context do (Observed). Order is not tested here: these findings have no known source time,
+        //   so ObservedOrder uses only their UTC whatever their domains; the discriminating order case is the D1 box
+        //   read case.
         [Fact]
-        public void DifferentContexts_GiveNoDuration_AndOrderOnlyByUtc()
+        public void DifferentContexts_GiveNoDuration_WhileOneContextDoes()
         {
             IHostObservation one = ObservesHostMachineSetup.Compose(), other = ObservesHostMachineSetup.Compose();
             ImmutableArray<ProcessRef> own = ImmutableArray.Create(ObservesHostMachineSetup.Own());
@@ -177,12 +178,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             ObservationTime again = one.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
             Assert.Equal(Disposition.Unavailable, ObservedDuration.Between(a, b).Disposition);
             Assert.Equal(Disposition.Observed, ObservedDuration.Between(a, again).Disposition);
-            var overlapping = new ObservationTime(b.ClockDomain, b.SourceKnown, b.SourceTick, b.ReceiptTick, b.UtcDisposition, a.UtcBefore, a.UtcAfter, b.Shape, b.Precision);
-            Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(a, overlapping));
-            Thread.Sleep(50);
-            ObservationTime later = other.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
-            Assert.True(later.UtcBefore > a.UtcAfter);
-            Assert.Equal(OccurrenceOrder.Before, ObservedOrder.Compare(a, later));
         }
     }
 }

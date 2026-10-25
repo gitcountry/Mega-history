@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         private static int Main(string[] args)
         {
-            if (args.Length != 2 || args[0] != "boot-domain") return Usage;
+            if (args.Length != 2 || args[0] != "clock-domain") return Usage;
             File.WriteAllText(args[1], new WindowsCounters(TimeProvider.System, new ClockContextSource().Acquire()).ReadClock().ClockDomain);
             return 0;
         }
@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             try
             {
                 string output = Path.Combine(control, "domain.txt");
-                string command = "\"" + BoundEntry() + "\" boot-domain \"" + output + "\"";
+                string command = "\"" + BoundEntry() + "\" clock-domain \"" + output + "\"";
                 JobLaunchResult result = JobLaunch.Run(command, control, Path.Combine(control, "stdout.txt"), Path.Combine(control, "stderr.txt"), 60000, IntPtr.Zero);
                 if (!result.NormalCompletion || result.ExitCode != 0 || !File.Exists(output)) return null;
                 return File.ReadAllText(output);
