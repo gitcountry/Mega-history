@@ -235,17 +235,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             var clock = new WakeClock();
             var standing = new RunStanding(clock);
             Begin(standing, clock);
-            Assert.Throws<InvalidOperationException>(() => standing.Abandoned);
+            AbandonCause? before = standing.Abandoned;
 
             bool abandoned = standing.TryEnterAbandoning(AbandonCause.Fenced);
             bool again = standing.TryEnterAbandoning(AbandonCause.NothingDurable);
             bool ending = standing.TryEnterEnding("deadline");
             standing.MarkReleased();
 
+            Assert.Null(before);
             Assert.True(abandoned);
             Assert.False(again);
             Assert.False(ending);
-            Assert.Equal(AbandonCause.Fenced, standing.Abandoned);
+            Assert.Equal((AbandonCause?)AbandonCause.Fenced, standing.Abandoned);
             Assert.Null(standing.EndingCause);
         }
 
@@ -275,7 +276,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             Assert.True(fromPrepared);
             Assert.Equal(RunPhase.Abandoning, prepared.Phase);
-            Assert.Equal(AbandonCause.NothingDurable, prepared.Abandoned);
+            Assert.Equal((AbandonCause?)AbandonCause.NothingDurable, prepared.Abandoned);
             Assert.False(fromDurable);
             Assert.Equal(RunPhase.Ending, durable.Phase);
             Assert.False(whileAdmitting);

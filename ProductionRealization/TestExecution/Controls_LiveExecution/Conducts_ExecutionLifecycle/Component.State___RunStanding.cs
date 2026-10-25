@@ -36,8 +36,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private RunPhase _phase = RunPhase.Starting;
         private string _invocationId;
         private StartupStanding _startup;
-        private bool _abandonedSet;
-        private AbandonCause _abandoned;
+        private AbandonCause? _abandoned;
         private bool _endedFromStarting;
         private string _endingCause;
         private long _normalEndReceipt;
@@ -153,24 +152,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (!fromStarting && !preActivationEnding) return false;
                 _phase = RunPhase.Abandoning;
                 _abandoned = cause;
-                _abandonedSet = true;
                 return true;
             }
         }
 
-        // [Constraint] the cause TryEnterAbandoning recorded, kept after Released; reading it when nothing was
-        //   abandoned is a caller defect (InvalidOperationException).
-        internal AbandonCause Abandoned
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    if (!_abandonedSet) throw new InvalidOperationException("nothing was abandoned");
-                    return _abandoned;
-                }
-            }
-        }
+        // [Constraint] the cause TryEnterAbandoning recorded, kept after Released; null while nothing was abandoned.
+        internal AbandonCause? Abandoned { get { lock (_gate) return _abandoned; } }
 
         // [Constraint] a line begins only while Admitting. LineInProgress is true from TryBeginLine until that line's
         //   Run has returned (EndLine in its finally), whatever its facts' durability: a result, uncertainty or closing
