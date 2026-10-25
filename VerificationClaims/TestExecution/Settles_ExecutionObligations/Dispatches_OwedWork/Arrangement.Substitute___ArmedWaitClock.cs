@@ -1,5 +1,5 @@
-// ◆ Controlled clock for the kick's retirement: a FakeTimeProvider that signals once a timer it created is armed with
-//   a finite due time, the last step before the owner waits, so a case releases the wait only after it began.
+// ◆ Controlled clock for the kick's retirement: a FakeTimeProvider that signals once a timer it created is registered
+//   with a finite due time, the last step before the owner waits, so a case releases the wait only after it began.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,8 +19,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
         {
+            var timer = new SignallingTimer(base.CreateTimer(callback, state, dueTime, period), _armed);
             if (dueTime != Timeout.InfiniteTimeSpan) _armed.Set();
-            return new SignallingTimer(base.CreateTimer(callback, state, dueTime, period), _armed);
+            return timer;
         }
 
         private sealed class SignallingTimer : ITimer
