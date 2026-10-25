@@ -29,7 +29,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   Request bounded best-effort cancellation/stop without waiting for provider cancellation callbacks; late
         //   FreshIssued never reopens admission. Report observed, failed or unknown from actual provider/integration
         //   facts, never from queueing cancellation alone. No storage read or write. Its owned cancellation tail
-        //   remains due through RetireBrowser.
+        //   remains due through RetireBrowser. The closure and the stop request are made first, whatever the cut or
+        //   token (a lapsed or withdrawn caller never skips them); it then returns with the observation in hand,
+        //   never waiting for a provider callback or join, also while an operation's provider call is still acting.
         BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation);
     }
 }

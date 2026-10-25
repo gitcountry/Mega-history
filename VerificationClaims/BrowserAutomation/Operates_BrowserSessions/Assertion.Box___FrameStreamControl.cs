@@ -5,7 +5,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
     // [Constraint] Owed intent (no Fact added here): RetireFrames requested by capture's early stop before
     //   RetireBrowser latches the first cutoff and delivers no later frame; after RetireBrowser ended the provider,
-    //   RetireFrames answers its join with that actual end, not a failure. Twin: RetireFrames after a healthy stream.
+    //   RetireFrames reaches Retired from that actual end, not a failure. RetireFrames returns at once while a provider
+    //   callback or a sink call is held, answering Owed(Callbacks) or Owed(Delivery); when the held callback ends, the
+    //   stream itself closes the queue and requests the delivery stop, and a later call answers Retired with the
+    //   final summaries, with no frame after the cutoff delivered. Twin: RetireFrames after a healthy stream.
     public sealed class FrameStreamControlBoxTest
     {
         [global::Xunit.Fact]

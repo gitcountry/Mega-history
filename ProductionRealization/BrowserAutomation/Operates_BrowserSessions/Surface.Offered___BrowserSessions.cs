@@ -41,7 +41,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   Only Status Retired establishes the whole browser retirement. It may be called before the execution's
         //   terminal is durable, again, or concurrently (the execution lifecycle requests it from its end or deadline
         //   point without any slot and re-drives it later): the first call closes admission and requests every stop,
-        //   the cleanup it starts progresses without a further call, and each call answers current standing.
+        //   the cleanup it starts progresses without a further call, and each call answers current standing. The
+        //   closure and the stop requests are made first, whatever the cut or token (a lapsed or withdrawn caller never
+        //   skips or cancels owned cleanup); the cut bounds only how long this call waits to observe joins.
         BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation);
     }
 }
