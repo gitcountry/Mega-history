@@ -6,10 +6,11 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
     // [Constraint] Protocol: ResolvePolicy, in order:
+    //   0 a null request or a null or empty RequiredSchema is refused as a caller defect before any read;
     //   1 one whole read of the file under the request's original cut and token;
     //   2 classification of that one snapshot: Absent is NoConfiguredCoverage (no file deployed); TornReplacement or
-    //     Unavailable is Unavailable; OverBound is Invalid(Malformed); Expired is Expired; Read goes to
-    //     PolicyTermsGrammar.Validate with exactly those bytes;
+    //     Unavailable is Unavailable; Expired is Expired; Read goes to PolicyTermsGrammar.Validate with exactly
+    //     those bytes;
     //   3 the answer is decided elapsed first after the read returned: a lapsed cut is Expired, else a withdrawn
     //     caller is Cancelled, else the classification. Only a Resolved answer carries terms, and only an answer
     //     from read bytes carries their digest; no answer is ever a default or partial terms.
@@ -27,6 +28,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         public PolicyResolutionResult ResolvePolicy(PolicyResolutionRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            if (string.IsNullOrEmpty(request.RequiredSchema)) throw new ArgumentException("a required schema must be supplied", nameof(request));
             MonotonicCut cut = request.Cut;
             SettingsSnapshot snapshot = _file.Read(cut, cancellation);
             PolicyResolutionResult classified = Classify(snapshot, request);
@@ -46,8 +48,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                     return PolicyTermsGrammar.Validate(snapshot, request);
                 case SettingsReadStatus.Absent:
                     return Without(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None);
-                case SettingsReadStatus.OverBound:
-                    return Without(PolicyResolutionStatus.Invalid, InvalidSettingsReason.Malformed);
                 case SettingsReadStatus.Expired:
                     return Without(PolicyResolutionStatus.Expired, InvalidSettingsReason.None);
                 default:
