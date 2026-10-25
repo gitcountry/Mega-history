@@ -24,7 +24,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal static CutView Cut(HistoryRecord record)
         {
-            return new CutView(record.Terminal != null, record.Terminal == null ? 0 : record.Terminal.CommandCut);
+            return new CutView(record.Terminal != null);
         }
 
         internal static EndingView Ending(HistoryRecord record)
@@ -72,7 +72,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal static TerminalSnapshot Stamp(TerminalSnapshot terminal, long revision)
         {
-            return new TerminalSnapshot(terminal.Identity, terminal.Outcome, terminal.CommandCut, revision, terminal.Observed, terminal.Basis);
+            return new TerminalSnapshot(terminal.Identity, terminal.Outcome, terminal.AdmittedThroughSequence, revision, terminal.Observed, terminal.Basis);
         }
 
         internal static CommandRecordingClosure Stamp(CommandRecordingClosure closure, long revision)

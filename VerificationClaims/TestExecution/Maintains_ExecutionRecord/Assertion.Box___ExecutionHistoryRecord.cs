@@ -211,6 +211,46 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
+        // [Constraint] verifies the TerminalSnapshot.AdmittedThroughSequence declaration through the real committer.
+        [Fact]
+        public void HistoryRecord_FreezesAdmittedThroughSequenceAtElection_AgainstLaterCompletionsAndAdmissions()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-cut");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-cut", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning first = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference firstReference = offer.History.AdmitCommand(new AdmitRequest(grant, first, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, firstReference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(first), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AdmitStatus.Accepted, offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(2500), _setup.Cut()), CancellationToken.None).Status);
+
+            LifecycleAnswer deadline = offer.History.RecordLifecycle(new LifecycleRequest(grant, ExecutionRecordSpecimen.Fact("deadline-1", LifecycleFactKind.Deadline, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(2, deadline.Terminal.AdmittedThroughSequence);
+            ResultAnswer later = offer.History.RecordCommandResult(new ResultRequest(grant, firstReference, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Failed, 5000), _setup.Cut()), CancellationToken.None);
+            AdmitResult afterTerminal = offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-3", 5), ExecutionRecordSpecimen.Time(6000), _setup.Cut()), CancellationToken.None);
+
+            Assert.Equal(ResultStatus.Accepted, later.Status);
+            Assert.Equal(AdmitStatus.Refused, afterTerminal.Status);
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, deadline.Terminal.Identity, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(2, read.Snapshot.Terminal.AdmittedThroughSequence);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        [Fact]
+        public void HistoryRecord_RecordsZeroAdmittedThroughSequence_WhenTheTerminalIsElectedBeforeAnyAdmission()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-zero");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-zero", _setup.Cut()), CancellationToken.None).Status);
+
+            LifecycleAnswer end = offer.History.RecordLifecycle(new LifecycleRequest(grant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+
+            Assert.Equal(0, end.Terminal.AdmittedThroughSequence);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
         private static void AssertUnchanged(SortedDictionary<string, byte[]> before, SortedDictionary<string, byte[]> after)
         {
             Assert.Equal(before.Keys, after.Keys);
