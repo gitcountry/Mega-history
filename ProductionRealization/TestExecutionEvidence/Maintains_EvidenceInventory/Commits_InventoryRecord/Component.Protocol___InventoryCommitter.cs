@@ -1,13 +1,17 @@
 // ◆ The single serialized writer of the inventory record: snapshot and qualify before the gate, revalidate current
 //   state and apply rule proposals under it, one store operation per commit, settle its own uncertain commits.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
@@ -22,10 +26,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   3 Under the gate: the rule decides on current facts (producer, bounds, job standing, exact-retry identity) and
     //   requires qualified binding == request binding. A qualification never authorizes a changed payload or a stale
     //   state.
-    //   4 One store operation: WritePayload(the qualified snapshot) or AdoptScratch(expected = the qualified binding).
-    //   A proposal that only appends a use to a recorded occurrence (NewPayload false) writes no payload: one Replace
-    //   of the record. A job's first Processing proposal commits its one EncoderScratch cleanup duty (the request's
-    //   ScratchLocator) before any scratch exists, in the same Replace.
+    //   4 Store operations under the gate: WritePayload(the qualified snapshot) or AdoptScratch(expected = the
+    //   qualified binding), then one commit of the revision that names it. A proposal that only appends a use to a
+    //   recorded occurrence (NewPayload false) writes no payload: one commit. A job's first Processing proposal commits
+    //   its one EncoderScratch cleanup duty (the request's ScratchLocator) before any scratch exists, in the same
+    //   commit.
     //   5 Answer from the committed record: Accepted, or Existing for an exact retry; an uncertain commit is settled by
     //   re-reading.
     // [Constraint] Protocol: SealEvidenceSource, always the original request Cut across both gate entries:
@@ -38,7 +43,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   re-resolved.
     //   3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
     //   execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
-    //   pinned snapshot. Use every current producer/job/item/readiness fact and current revision as the Replace
+    //   pinned snapshot. Use every current producer/job/item/readiness fact and current head as the commit
     //   expectation; never an old pre-snapshot inventory.
     //   4 Under this own gate read/re-hash accepted payloads against recorded length/digest: Present,
     //   ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads.
@@ -65,8 +70,20 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] Protocol: Job admission (AcceptVideoWork) requires the handoff not to be bound; job progress
     //   (RecordWorkProgress) is allowed while the job is non-terminal, including after the handoff: background
     //   completion is its normal path. Build JobView with the current recorded gaps. A JobProposal atomically commits
-    //   its Job and NewGaps in one Replace (plus existing output/duty fields when present); no separate gap-write race.
+    //   its Job and NewGaps in one commit (plus existing output/duty fields when present); no separate gap-write race.
     //   Preserve original Producer/TriggerClass/Missing across progress.
+    // [Constraint] Protocol: AcceptCandidate admits JPEG candidates only (IIntakeRules.Accept admits only JPEG uses):
+    //   another kind is refused Invalid before any read, qualification or write. The frozen terms come from one
+    //   IExecutionRead read per activation (FrozenTerms); a policy that is not Resolved admits no media and is refused
+    //   Invalid unqualified. The request carries Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and
+    //   the frozen capture bounds; a Qualified answer counts only when its kind, exact length, digest and RuleId equal
+    //   the request's, and that RuleId is committed with the new item unchanged. A lapse after the history read or the
+    //   qualification answers Expired or Cancelled and writes nothing.
+    // [Constraint] Protocol: every write reads the published head under the gate; the writer's own folded record
+    //   serves it only when WriterRecords matches the exact grant and that head, otherwise the committed region is
+    //   folded again. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they fold [0, head.EndOffset)
+    //   and answer Changing only while this process's commit of the execution acts. ReadPayload re-hashes the whole
+    //   recorded payload against its length and digest before returning a bounded range.
     // [Constraint] Lifetime: Uncertain commit: first settle authoritative state: re-read the record. If the item is
     //   committed, its bytes are accepted and stay. If a definitive read shows no committed item names that write
     //   identity, the payload becomes cleanup work for RemoveUnreferenced. If the read is not definitive, nothing is
@@ -77,11 +94,155 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
-        internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time) { throw new NotImplementedException(); }
-        public ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public AcceptAnswer AcceptCandidate(CandidateRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] a mechanism value, not a product limit: the most log bytes one region read asks for while
+        //   folding (always at least one whole frame).
+        private const long ReadPageBytes = 1 << 20;
+        private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
+
+        private readonly IExecutionRead _history;
+        private readonly IRepresentationQualification _qualification;
+        private readonly IIntakeRules _intake;
+        private readonly IInventoryStore _store;
+        private readonly TimeProvider _time;
+        private readonly InventoryGate _gate;
+        private readonly WriterRecords _records = new WriterRecords();
+        private readonly FrozenTerms _terms = new FrozenTerms();
+
+        internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time)
+        {
+            _history = history;
+            _qualification = qualification;
+            _intake = intake;
+            _store = store;
+            _time = time;
+            _gate = new InventoryGate(time);
+        }
+
+        public ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant)) return new ProducerAnswer(ProducerStatus.Refused, 0, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return new ProducerAnswer(Late(request.Cut, cancellation) == Outcome.Cancelled ? ProducerStatus.Cancelled : ProducerStatus.Expired, 0, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
+                IntakeDecision decision = _intake.Register(IntakeViewOf(loaded, binding), request.Producer);
+                if (decision.Kind == IntakeDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
+                if (decision.Kind == IntakeDecisionKind.NoChange) return new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None);
+                InventoryDelta delta = Delta(ImmutableArray.Create(decision.Proposal.Producer), Items(), Qualifications(), Gaps());
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return new ProducerAnswer(written == Outcome.Done ? ProducerStatus.Registered : ProducerStatusOf(written), 0, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        public ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || request.Producer == null) return new ProducerAnswer(ProducerStatus.Refused, 0, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return new ProducerAnswer(Late(request.Cut, cancellation) == Outcome.Cancelled ? ProducerStatus.Cancelled : ProducerStatus.Expired, 0, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                var view = new ProducerRetirementView(binding.ExecutionId, record.Revision, FindProducer(record, request.Producer), SharedGaps(record, request.FinalGaps), request.Grant.Purpose);
+                RetirementDecision decision = _intake.Retire(view, request.Producer, request.FinalGaps);
+                if (decision.Kind == RetirementDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
+                if (decision.Kind == RetirementDecisionKind.Existing) return new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None);
+                ProducerRetirementProposal proposal = decision.Proposal;
+                var retired = new ProducerSummary(proposal.Producer, ProducerStanding.Retired, proposal.RetiredBy);
+                InventoryDelta delta = Delta(ImmutableArray.Create(retired), Items(), Qualifications(), proposal.NewGaps);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return written == Outcome.Done ? new ProducerAnswer(ProducerStatus.Retired, proposal.NewGaps.Length, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(written), 0, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        public AcceptAnswer AcceptCandidate(CandidateRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || request.Occurrence == null || request.Occurrence.Binding == null || request.Use == null || request.Bytes.IsDefault) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
+            if (request.Kind != CandidateKind.Jpeg) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
+            ImmutableArray<byte> snapshot = request.Bytes;
+            FrozenPolicyResolution policy = _terms.Find(binding);
+            if (policy == null)
+            {
+                ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
+                if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
+                if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null || read.Snapshot.Activation.Policy == null) return Accepted(HistoryFailure(read), null, EvidenceRequirement.Required);
+                policy = read.Snapshot.Activation.Policy;
+                _terms.Remember(binding, policy);
+            }
+            PolicyTerms terms = policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null;
+            if (terms == null || terms.Capture == null) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
+            ContentBinding expected = request.Occurrence.Binding;
+            var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.InlineBytes, snapshot, null), RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId,
+                new ProducerBinding(expected.Length, expected.Sha256), new RepresentationBounds(terms.Capture.MaxJpegBytes, terms.Capture.FrameWidth, terms.Capture.FrameHeight), request.Cut);
+            QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
+            if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
+            if (result == null) return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
+            if (result.Status == QualificationStatus.Refused) return Refused(EvidenceRefusal.QualificationRefused, RejectionOf(result.Refusal));
+            if (result.Status != QualificationStatus.Qualified) return Accepted(QualificationFailure(result.Status), null, EvidenceRequirement.Required);
+            QualifiedRepresentation qualified = result.Qualified;
+            if (qualified == null || qualified.Kind != RepresentationKind.Jpeg || qualified.Length != expected.Length || !string.Equals(qualified.Sha256, expected.Sha256)
+                || !string.Equals(qualified.RuleId, RepresentationRules.JpegV1RuleId)) return Refused(EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
+                IntakeDecision decision = _intake.Accept(IntakeViewOf(loaded, binding), terms, request, qualified);
+                if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
+                ItemSummary item = decision.Proposal.Item;
+                if (decision.Kind == IntakeDecisionKind.NoChange) return new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+                ImmutableArray<ItemQualification> identity = Qualifications();
+                if (decision.Proposal.NewPayload)
+                {
+                    StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
+                    if (payload.Status != StoreOutcomeStatus.Committed) return Accepted(AcceptStatusOf(PayloadFailure(payload.Status, request.Cut, cancellation)), null, EvidenceRequirement.Required);
+                    identity = ImmutableArray.Create(new ItemQualification(item.Item.ItemId, CandidateKind.Jpeg, qualified.RuleId));
+                }
+                InventoryDelta delta = Delta(Producers(), ImmutableArray.Create(item), identity, Gaps());
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return written == Outcome.Done ? new AcceptAnswer(AcceptStatus.Accepted, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant)) return new GapAnswer(AcceptStatus.Refused, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return new GapAnswer(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new GapAnswer(AcceptStatusOf(loaded.Failure), loaded.Refusal);
+                IntakeDecision decision = _intake.Gap(IntakeViewOf(loaded, binding), request.Producer, request.Gap);
+                if (decision.Kind == IntakeDecisionKind.Refused) return new GapAnswer(AcceptStatus.Refused, decision.Refusal);
+                if (decision.Kind == IntakeDecisionKind.NoChange) return new GapAnswer(AcceptStatus.Existing, EvidenceRefusal.None);
+                InventoryDelta delta = Delta(Producers(), Items(), Qualifications(), ImmutableArray.Create(decision.Proposal.Gap));
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return new GapAnswer(written == Outcome.Done ? AcceptStatus.Accepted : AcceptStatusOf(written), EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
         public SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
@@ -89,9 +250,372 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidBinding(request.Binding)) return new EvidenceAnswer(EvidenceReadStatus.Refused, null, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Binding;
+            if (_gate.Acting(binding)) return new EvidenceAnswer(EvidenceReadStatus.Changing, null, EvidenceRefusal.None);
+            Loaded loaded = Load(null, binding, request.Cut, cancellation);
+            if (loaded.Failure != Outcome.Done) return new EvidenceAnswer(EvidenceReadStatusOf(loaded.Failure), null, loaded.Refusal);
+            EvidenceExpectation expected = request.Expected;
+            if (loaded.Record == null)
+            {
+                bool expectsRecords = expected != null && (expected.InventoryRevision > 0 || !expected.Items.IsDefault && expected.Items.Length > 0 || !expected.Jobs.IsDefault && expected.Jobs.Length > 0);
+                return new EvidenceAnswer(expectsRecords ? EvidenceReadStatus.Unavailable : EvidenceReadStatus.Absent, null, EvidenceRefusal.None);
+            }
+            InventoryRecord record = loaded.Record;
+            if (expected != null && expected.InventoryRevision > record.Revision) return new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, EvidenceRefusal.None);
+            var snapshot = new EvidenceSnapshot(record.Revision, record.Seal != null ? EvidenceStage.Sealed : record.Handoff != null ? EvidenceStage.HandoffBound : EvidenceStage.Open,
+                record.Producers, record.Items, record.Gaps, null, record.Jobs, record.Handoff, record.Seal == null ? null : record.Seal.ManifestDigest,
+                record.Seal == null ? Completeness.Unknown : record.Seal.Completeness, Missing(record, expected), OpenCleanup(record));
+            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+        }
+
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidBinding(request.Binding) || request.Item == null || request.Offset < 0 || request.MaxBytes <= 0) return Payload(PayloadStatus.Refused, RetainedDataUnavailableReason.None);
+            ExecutionBinding binding = request.Binding;
+            Loaded loaded = Load(null, binding, request.Cut, cancellation);
+            if (loaded.Failure != Outcome.Done) return Payload(PayloadStatusOf(loaded.Failure), loaded.Failure == Outcome.Unavailable ? RetainedDataUnavailableReason.Storage : RetainedDataUnavailableReason.None);
+            ItemSummary item = loaded.Record == null ? null : FindItem(loaded.Record, request.Item);
+            if (item == null) return Payload(PayloadStatus.Missing, RetainedDataUnavailableReason.None);
+            if (item.DeletionEstablished) return Payload(PayloadStatus.Retired, RetainedDataUnavailableReason.None);
+            EvidenceReference reference = item.Item;
+            if (reference.Length < 0 || reference.Length >= int.MaxValue) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+            StoredPayload stored = _store.ReadPayload(binding, reference.Generation, 0, reference.Length + 1, request.Cut, cancellation);
+            Outcome end = Late(request.Cut, cancellation);
+            if (end != Outcome.Done) return Payload(PayloadStatusOf(end), RetainedDataUnavailableReason.None);
+            if (stored.Status == StoredPayloadStatus.Absent) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
+            if (stored.Status != StoredPayloadStatus.Read) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+            if (stored.TotalLength != reference.Length || stored.Bytes.Length != reference.Length || !string.Equals(InventoryFormat.Sha256Hex(stored.Bytes), reference.Sha256)) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+            long from = Math.Min(request.Offset, reference.Length);
+            long count = Math.Min(request.MaxBytes, reference.Length - from);
+            byte[] page = new byte[count];
+            for (long i = 0; i < count; i++) page[i] = stored.Bytes[from + i];
+            return new PayloadAnswer(PayloadStatus.Bytes, ImmutableArray.Create(page), reference.Length, reference.Sha256, RetainedDataUnavailableReason.None);
+        }
+
+        // [Constraint] the published head and the record folded to it. A writer (grant given) reuses its own record
+        //   only when WriterRecords matches the exact grant and that head; a reader always folds [0, head.EndOffset).
+        //   Absent is the genesis state with no record; a corrupt, incompatible or unreadable log is Unavailable and a
+        //   foreign one Refused(Foreign); a lapse or withdrawal is Expired or Cancelled, elapsed first.
+        private Loaded Load(WriterGrant grant, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            InventoryHeadRead head = _store.ReadHead(binding, cut, cancellation);
+            if (head.Status == InventoryHeadStatus.Absent) return new Loaded(Outcome.Done, EvidenceRefusal.None, Genesis, null);
+            if (head.Status != InventoryHeadStatus.Found) return LoadFailure(head.Status == InventoryHeadStatus.Foreign, cut, cancellation);
+            if (grant != null)
+            {
+                InventoryRecord cached = _records.Find(binding, grant, head.Head);
+                if (cached != null) return new Loaded(Outcome.Done, EvidenceRefusal.None, head.Head, cached);
+            }
+            InventoryRecord record = null;
+            InventoryHead at = Genesis;
+            while (at.EndOffset < head.Head.EndOffset)
+            {
+                InventoryRegion page = _store.ReadRegion(binding, head.Head, at.EndOffset, ReadPageBytes, cut, cancellation);
+                if (page.Status != InventoryRegionStatus.Found) return LoadFailure(false, cut, cancellation);
+                InventoryFold fold = InventoryFormat.Fold(record, at, page.Content, binding);
+                if (fold.Status != InventoryFrameStatus.Valid) return LoadFailure(fold.Status == InventoryFrameStatus.Foreign, cut, cancellation);
+                record = fold.Record;
+                at = fold.End;
+            }
+            if (!InventoryFormat.SameHead(at, head.Head)) return LoadFailure(false, cut, cancellation);
+            if (grant != null) _records.Remember(binding, grant, head.Head, record);
+            return new Loaded(Outcome.Done, EvidenceRefusal.None, head.Head, record);
+        }
+
+        private Loaded LoadFailure(bool foreign, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Outcome end = Late(cut, cancellation);
+            if (end != Outcome.Done) return new Loaded(end, EvidenceRefusal.None, null, null);
+            return foreign ? new Loaded(Outcome.Refused, EvidenceRefusal.Foreign, null, null) : new Loaded(Outcome.Unavailable, EvidenceRefusal.None, null, null);
+        }
+
+        // [Constraint] one revision for `delta` on the loaded head. Committed refreshes the writer's own record; one
+        //   published after the cut lapsed is Uncertain (established, not denied). NotPublished is Expired or
+        //   Cancelled by the cut, otherwise Unavailable. EndedUnestablished and Conflict are Uncertain and drop the
+        //   writer's record, so the next call settles by re-reading. Stale or Closed admission is StaleAuthority. A
+        //   Corrupt, Foreign or Incompatible head, a NotSubmitted request or a native fault is Unavailable.
+        private Outcome Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, InventoryDelta delta, MonotonicCut cut, CancellationToken cancellation)
+        {
+            long revision = loaded.Head.Revision + 1;
+            InventoryRecord next = InventoryRevision.Apply(loaded.Record, binding, revision, delta);
+            if (next == null) return Outcome.Unavailable;
+            byte[] frame = InventoryFormat.EncodeFrame(binding, revision, delta, loaded.Head.TailDigest);
+            InventoryCommit commit;
+            _gate.MarkActing(binding, true);
+            try
+            {
+                commit = _store.Commit(grant, binding, loaded.Head, frame, cut, cancellation);
+            }
+            finally
+            {
+                _gate.MarkActing(binding, false);
+            }
+            switch (commit.Status)
+            {
+                case InventoryCommitStatus.Committed:
+                    _records.Remember(binding, grant, commit.Head, next);
+                    return Late(cut, cancellation) == Outcome.Done ? Outcome.Done : Outcome.Uncertain;
+                case InventoryCommitStatus.NotPublished:
+                    Outcome end = Late(cut, cancellation);
+                    return end == Outcome.Done ? Outcome.Unavailable : end;
+                case InventoryCommitStatus.Stale:
+                case InventoryCommitStatus.Closed:
+                    return Outcome.Stale;
+                case InventoryCommitStatus.EndedUnestablished:
+                case InventoryCommitStatus.Conflict:
+                    _records.Forget(binding);
+                    return Outcome.Uncertain;
+                default:
+                    _records.Forget(binding);
+                    return Outcome.Unavailable;
+            }
+        }
+
+        private Outcome PayloadFailure(StoreOutcomeStatus status, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (status == StoreOutcomeStatus.Stale || status == StoreOutcomeStatus.Closed) return Outcome.Stale;
+            Outcome end = Late(cut, cancellation);
+            return status == StoreOutcomeStatus.NotPublished && end != Outcome.Done ? end : Outcome.Unavailable;
+        }
+
+        // [Constraint] Done while the cut still permits work; otherwise Expired (elapsed first) or Cancelled.
+        private Outcome Late(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            return end == CutEnd.None ? Outcome.Done : end == CutEnd.Expired ? Outcome.Expired : Outcome.Cancelled;
+        }
+
+        private static IntakeView IntakeViewOf(Loaded loaded, ExecutionBinding binding)
+        {
+            InventoryRecord record = loaded.Record;
+            if (record == null) return new IntakeView(binding.ExecutionId, 0, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, 0, 0, false, ImmutableArray<EvidenceGap>.Empty);
+            long bytes = 0;
+            int frames = 0;
+            for (int i = 0; i < record.Items.Length; i++)
+            {
+                ItemSummary item = record.Items[i];
+                if (!IsFrame(item)) continue;
+                bytes += item.Item.Length;
+                frames++;
+            }
+            return new IntakeView(record.Binding.ExecutionId, record.Revision, record.Producers, record.Items, bytes, frames, record.Handoff != null, record.Gaps);
+        }
+
+        // [Constraint] a captured frame (any VideoInput or AdmittedStill use) is charged to the frame and byte bounds
+        //   once, however many uses it gains, and stays charged after its input is retired.
+        private static bool IsFrame(ItemSummary item)
+        {
+            if (item.Uses.IsDefault) return false;
+            for (int i = 0; i < item.Uses.Length; i++)
+            {
+                if (item.Uses[i].Role == ItemRole.VideoInput || item.Uses[i].Role == ItemRole.AdmittedStill) return true;
+            }
+            return false;
+        }
+
+        private static ProducerSummary FindProducer(InventoryRecord record, ProducerRef producer)
+        {
+            for (int i = 0; i < record.Producers.Length; i++)
+            {
+                ProducerRef p = record.Producers[i].Producer;
+                if (string.Equals(p.ExecutionId, producer.ExecutionId) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
+            }
+            return null;
+        }
+
+        private static ImmutableArray<EvidenceGap> SharedGaps(InventoryRecord record, ImmutableArray<EvidenceGap> finalGaps)
+        {
+            if (finalGaps.IsDefault) return ImmutableArray<EvidenceGap>.Empty;
+            EvidenceGap[] shared = new EvidenceGap[record.Gaps.Length];
+            int count = 0;
+            for (int i = 0; i < record.Gaps.Length; i++)
+            {
+                for (int j = 0; j < finalGaps.Length; j++)
+                {
+                    if (finalGaps[j] == null || !string.Equals(finalGaps[j].GapId, record.Gaps[i].GapId)) continue;
+                    shared[count++] = record.Gaps[i];
+                    break;
+                }
+            }
+            EvidenceGap[] exact = new EvidenceGap[count];
+            for (int i = 0; i < count; i++) exact[i] = shared[i];
+            return ImmutableArray.Create(exact);
+        }
+
+        private static ItemSummary FindItem(InventoryRecord record, EvidenceReference wanted)
+        {
+            for (int i = 0; i < record.Items.Length; i++)
+            {
+                EvidenceReference e = record.Items[i].Item;
+                if (string.Equals(e.ExecutionId, wanted.ExecutionId) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
+                    && string.Equals(e.Generation, wanted.Generation) && e.Length == wanted.Length && string.Equals(e.Sha256, wanted.Sha256)) return record.Items[i];
+            }
+            return null;
+        }
+
+        // [Constraint] the expected items and jobs this record does not hold exactly, by id: Unavailable expected
+        //   records, never silently empty.
+        private static ImmutableArray<string> Missing(InventoryRecord record, EvidenceExpectation expected)
+        {
+            if (expected == null) return ImmutableArray<string>.Empty;
+            int items = expected.Items.IsDefault ? 0 : expected.Items.Length;
+            int jobs = expected.Jobs.IsDefault ? 0 : expected.Jobs.Length;
+            string[] missing = new string[items + jobs];
+            int count = 0;
+            for (int i = 0; i < items; i++)
+            {
+                EvidenceReference e = expected.Items[i];
+                if (e != null && FindItem(record, e) == null) missing[count++] = e.ItemId;
+            }
+            for (int i = 0; i < jobs; i++)
+            {
+                JobRef job = expected.Jobs[i];
+                if (job == null) continue;
+                bool found = false;
+                for (int j = 0; j < record.Jobs.Length && !found; j++) found = string.Equals(record.Jobs[j].Job.JobId, job.JobId);
+                if (!found) missing[count++] = job.JobId;
+            }
+            string[] exact = new string[count];
+            for (int i = 0; i < count; i++) exact[i] = missing[i];
+            return ImmutableArray.Create(exact);
+        }
+
+        private static ImmutableArray<CleanupDuty> OpenCleanup(InventoryRecord record)
+        {
+            CleanupDuty[] open = new CleanupDuty[record.Cleanup.Length];
+            int count = 0;
+            for (int i = 0; i < record.Cleanup.Length; i++) if (!record.Cleanup[i].Done) open[count++] = record.Cleanup[i];
+            CleanupDuty[] exact = new CleanupDuty[count];
+            for (int i = 0; i < count; i++) exact[i] = open[i];
+            return ImmutableArray.Create(exact);
+        }
+
+        private static bool ValidGrant(WriterGrant grant) { return grant != null && ValidBinding(grant.Binding); }
+
+        private static bool ValidBinding(ExecutionBinding binding)
+        {
+            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.ExecutionId);
+        }
+
+        private static InventoryDelta Delta(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<ItemQualification> qualifications, ImmutableArray<EvidenceGap> gaps)
+        {
+            return new InventoryDelta(producers, items, qualifications, gaps, 0, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray<CleanupDuty>.Empty);
+        }
+
+        private static ImmutableArray<ProducerSummary> Producers() { return ImmutableArray<ProducerSummary>.Empty; }
+        private static ImmutableArray<ItemSummary> Items() { return ImmutableArray<ItemSummary>.Empty; }
+        private static ImmutableArray<ItemQualification> Qualifications() { return ImmutableArray<ItemQualification>.Empty; }
+        private static ImmutableArray<EvidenceGap> Gaps() { return ImmutableArray<EvidenceGap>.Empty; }
+
+        // [Constraint] a qualification refusal keeps its reason; UnsupportedRule has no candidate rejection of its own
+        //   and is reported as UnsupportedLayout.
+        private static CandidateRejection RejectionOf(QualificationRefusal refusal)
+        {
+            switch (refusal)
+            {
+                case QualificationRefusal.BindingMismatch: return CandidateRejection.BindingMismatch;
+                case QualificationRefusal.OverBound: return CandidateRejection.OverBound;
+                case QualificationRefusal.Malformed: return CandidateRejection.Malformed;
+                case QualificationRefusal.Truncated: return CandidateRejection.Truncated;
+                case QualificationRefusal.UnsupportedLayout: return CandidateRejection.UnsupportedLayout;
+                case QualificationRefusal.UnsupportedRule: return CandidateRejection.UnsupportedLayout;
+                case QualificationRefusal.Changed: return CandidateRejection.Changed;
+                default: return CandidateRejection.None;
+            }
+        }
+
+        private static AcceptStatus QualificationFailure(QualificationStatus status)
+        {
+            return status == QualificationStatus.Expired ? AcceptStatus.Expired : status == QualificationStatus.Cancelled ? AcceptStatus.Cancelled : AcceptStatus.Unavailable;
+        }
+
+        // [Constraint] an Absent, Changing, Refused or Unavailable read gives no frozen terms: Unavailable, never a
+        //   refusal of the candidate; Expired and Cancelled keep their answer.
+        private static AcceptStatus HistoryFailure(ReadExecutionResult read)
+        {
+            if (read == null) return AcceptStatus.Unavailable;
+            return read.Status == ReadExecutionStatus.Expired ? AcceptStatus.Expired : read.Status == ReadExecutionStatus.Cancelled ? AcceptStatus.Cancelled : AcceptStatus.Unavailable;
+        }
+
+        private static AcceptAnswer Refused(EvidenceRefusal refusal, CandidateRejection rejection)
+        {
+            return new AcceptAnswer(AcceptStatus.Refused, null, EvidenceRequirement.Required, rejection, refusal);
+        }
+
+        private static AcceptAnswer Accepted(AcceptStatus status, EvidenceReference item, EvidenceRequirement requirement)
+        {
+            return new AcceptAnswer(status, item, requirement, CandidateRejection.None, EvidenceRefusal.None);
+        }
+
+        private static PayloadAnswer Payload(PayloadStatus status, RetainedDataUnavailableReason reason)
+        {
+            return new PayloadAnswer(status, ImmutableArray<byte>.Empty, 0, null, reason);
+        }
+
+        private static AcceptStatus AcceptStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return AcceptStatus.Uncertain;
+                case Outcome.Stale: return AcceptStatus.StaleAuthority;
+                case Outcome.Expired: return AcceptStatus.Expired;
+                case Outcome.Cancelled: return AcceptStatus.Cancelled;
+                case Outcome.Refused: return AcceptStatus.Refused;
+                default: return AcceptStatus.Unavailable;
+            }
+        }
+
+        private static ProducerStatus ProducerStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return ProducerStatus.Uncertain;
+                case Outcome.Stale: return ProducerStatus.StaleAuthority;
+                case Outcome.Expired: return ProducerStatus.Expired;
+                case Outcome.Cancelled: return ProducerStatus.Cancelled;
+                case Outcome.Refused: return ProducerStatus.Refused;
+                default: return ProducerStatus.Unavailable;
+            }
+        }
+
+        private static EvidenceReadStatus EvidenceReadStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Expired: return EvidenceReadStatus.Expired;
+                case Outcome.Cancelled: return EvidenceReadStatus.Cancelled;
+                case Outcome.Refused: return EvidenceReadStatus.Refused;
+                default: return EvidenceReadStatus.Unavailable;
+            }
+        }
+
+        private static PayloadStatus PayloadStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Expired: return PayloadStatus.Expired;
+                case Outcome.Cancelled: return PayloadStatus.Cancelled;
+                case Outcome.Refused: return PayloadStatus.Refused;
+                default: return PayloadStatus.Unavailable;
+            }
+        }
+
+        private enum Outcome { Done, Uncertain, Stale, Unavailable, Refused, Expired, Cancelled }
+
+        private sealed class Loaded
+        {
+            internal Loaded(Outcome failure, EvidenceRefusal refusal, InventoryHead head, InventoryRecord record) { Failure = failure; Refusal = refusal; Head = head; Record = record; }
+            internal Outcome Failure { get; }
+            internal EvidenceRefusal Refusal { get; }
+            internal InventoryHead Head { get; }
+            internal InventoryRecord Record { get; }
+        }
     }
 }
