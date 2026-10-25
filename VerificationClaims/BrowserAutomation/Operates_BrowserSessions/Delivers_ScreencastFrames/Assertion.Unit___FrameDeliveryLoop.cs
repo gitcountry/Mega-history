@@ -51,8 +51,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         // [Constraint] each admitted frame reaches the sink once, in Sequence, as the same JPEG/session/source tuple
-        //   (Held kept), even when the sink's own store answers OverBound; a second Start is AlreadyStarted and its
-        //   sink is never offered; after the joined drain Start answers Stopped.
+        //   (Held kept), even when the sink's own store answers OverBound, which adds no ingress loss; an admitted
+        //   provider report is never offered; a second Start is AlreadyStarted and its sink is never offered; after the
+        //   joined drain Start answers Stopped.
         [Fact]
         public void Start_OffersEachAdmittedFrameOnceInSequence_EvenWhenTheSinkRefuses()
         {
@@ -61,6 +62,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             FrameEvent held = FrameSamples.Held(100, 40);
             FrameEvent fresh = FrameSamples.Frame(110);
             Admit(held);
+            Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 90, 95), 105, null)));
+            _loop.Notify();
             Admit(fresh);
             Assert.True(_sink.AwaitOffers(2), "the admitted frames were not offered");
             using (var other = new RecordingFrameSink())
@@ -78,6 +81,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(offers[1].Sequence == 2 && offers[1].Kind == FrameOfferKind.Frame && ReferenceEquals(offers[1].Source, fresh.Source), "second offer");
             Assert.True(offers[0].ExecutionId == FrameSamples.Execution && ReferenceEquals(offers[0].Session, held.Session) && offers[0].Jpeg == held.Jpeg
                 && offers[0].Width == held.Width && offers[0].Height == held.Height, "offer tuple");
+            Assert.Equal("Provider|Ordinary|8|1|True|1|0|1|True|90/90|95/95|105/105|105/105|0;", FrameSamples.Describe(_queue.Losses()));
             Assert.Equal(1, _sink.MostActing);
             Assert.Equal(FrameDeliveryStart.Stopped, _loop.Start(_sink, FrameSamples.Bounds()));
         }

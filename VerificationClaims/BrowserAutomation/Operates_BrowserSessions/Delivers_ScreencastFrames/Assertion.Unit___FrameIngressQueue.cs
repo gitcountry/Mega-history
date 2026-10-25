@@ -99,7 +99,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         // [Constraint] once closing latched (cutoff 1000) a JPEG is judged by its sample point: a held old image (50)
-        //   sampled at 2000 is trailing Closed with no loss; an unknown-provenance image sampled at 500 is admitted;
+        //   sampled at 2000 is trailing Closed with no loss while the same old image sampled at 600 is admitted; an
+        //   unknown-provenance image sampled at 500 is admitted;
         //   1001 (unordered) and a sample with no observation are Closed and recorded only as Ingress Cutoff; the
         //   earlier Full envelope (120) is not widened.
         [Fact]
@@ -116,10 +117,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.BeginClosing(FrameSamples.Point(1000));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Held(2000, 50)));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 500, null, 10, 100, 100)));
+            Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Held(600, 50)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(1001)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, (ObservationTime)null, 10, 100, 100)));
 
-            Assert.Equal(3, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(4, _queue.AdmittedFor(FrameSamples.Binding()));
             Assert.Equal(4, _queue.Discarded);
             ImmutableArray<FrameLoss> losses = _queue.Losses();
             Assert.Equal(2, losses.Length);
