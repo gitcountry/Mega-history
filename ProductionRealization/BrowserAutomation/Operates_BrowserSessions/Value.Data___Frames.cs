@@ -105,15 +105,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRefusal Refusal { get; }
     }
 
+    // [Constraint] no cut: retirement is a nonblocking request whose progress the stream owns, so nothing the caller
+    //   holds can skip or bound it.
     public sealed class RetireFramesRequest
     {
-        public RetireFramesRequest(ExecutionBinding binding, ObservationTime captureCutoff, MonotonicCut cut) { Binding = binding; CaptureCutoff = captureCutoff; Cut = cut; }
+        public RetireFramesRequest(ExecutionBinding binding, ObservationTime captureCutoff) { Binding = binding; CaptureCutoff = captureCutoff; }
         public ObservationTime CaptureCutoff { get; }
         public ExecutionBinding Binding { get; }
-        public MonotonicCut Cut { get; }
     }
 
-    public enum FrameRetireStatus { Retired, Owed, Expired, Cancelled }
+    public enum FrameRetireStatus { Retired, Owed }
     public enum FrameOwedStage { None, Callbacks, Delivery }
 
     public sealed class FrameRetireAnswer
