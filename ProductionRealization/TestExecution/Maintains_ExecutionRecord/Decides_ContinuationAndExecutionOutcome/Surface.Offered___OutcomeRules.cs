@@ -35,14 +35,28 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   Unobservable result of a non-Neutral command), else Succeeded; a recorded loss fact is not itself an
         //   input to that choice.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: an established loss of a required boundary is always kept
-        //   as the objective fact exactly as presented (kind, boundary, observation, Source, closure scope and target),
-        //   whether or not it elects; a boundary observation is evidence, not an outcome. It is a necessary loss, and
-        //   elects, only from the committed typed facts: first a supported failure elects Failed and a loss never
-        //   replaces it; else Interrupted when the loss prevents an outcome-determining result or a required
-        //   observation, meaning a non-Neutral command is unfinished (Admitted, Issued or Uncertain) or completed
-        //   Unobservable; else the fact is appended without electing, because every relevant ordinary result is
-        //   already established, no outcome is manufactured from the observation alone, and a later truthful NormalEnd
-        //   can still be Succeeded. An unfinished Neutral command never makes a loss necessary.
+        //   as the objective fact exactly as presented (kind, boundary, observation, Source, closure scope and target,
+        //   Session), whether or not it elects; a boundary observation is evidence, not an outcome. It elects only from
+        //   the committed typed facts, in this order: an existing terminal is kept and the fact appended; a supported
+        //   failure (a Completed Failed result, also a Neutral one) elects Failed and a loss never replaces it; an
+        //   expected stop (below) is appended; else the loss is necessary and elects Interrupted when it can prevent an
+        //   outcome-determining result or a required observation, meaning a command is unfinished (Admitted, Issued or
+        //   Uncertain), whatever its classification, or a non-Neutral command completed Unobservable; else the fact is
+        //   appended without electing, because every relevant result is established, no outcome is manufactured from
+        //   the observation alone, and a later truthful NormalEnd can still be Succeeded.
+        // [Constraint] a Neutral command is not outcome-irrelevant while it is unfinished: a standalone wait can still
+        //   conclude Failed, so a required loss that prevents it is necessary. Once Completed, a Neutral WaitExpired or
+        //   Unobservable result is an established neutral result and makes no loss necessary. The categories stay
+        //   distinct: a known failed wait (a supported failure), a Completed neutral expiry or Unobservable
+        //   (established), an unknown required observation (an unfinished command, or a non-Neutral Unobservable
+        //   result), an expected stop (Session equals an EndedSession), and a generic Unknown or Ambiguous observation,
+        //   which never elects.
+        // [Constraint] Seam: CommandOutcome does not carry the unfinished command's authored session id or page, so ER
+        //   cannot tell whether that command depended on the lost session or boundary. Until a typed dependency exists
+        //   (the command's authored SessionId matched against LifecycleFact.Session, supplied by the committed
+        //   fact), any unfinished command makes a required loss necessary, and an incidental member stop of an
+        //   unrelated session during it is over-classified. Concurrency and layer names never stand in for that
+        //   dependency, and nothing is inferred here.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: a loss is an expected session stop, appended without
         //   electing, only when the fact's Session is, exactly (session id and occurrence), the EndedSession of a
         //   command in the view (a Succeeded authored EndSession). A null Session, another occurrence, a RuntimeHost

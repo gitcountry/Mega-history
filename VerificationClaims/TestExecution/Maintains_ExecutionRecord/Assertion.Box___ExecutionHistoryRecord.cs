@@ -339,5 +339,43 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(before.Keys, after.Keys);
             foreach (KeyValuePair<string, byte[]> file in before) Assert.True(file.Value.SequenceEqual(after[file.Key]), file.Key + " changed");
         }
+
+        // [Constraint] a lifecycle fact's Session goes through the real record and its reads: recorded once, read back
+        //   unchanged by a fresh composition (distinct from the closure target), an exact retry is ExistingFact, and a
+        //   fact under the same identity with a changed Session is Refused(Conflict) and publishes nothing.
+        [Fact]
+        public void HistoryRecord_KeepsALifecycleFactsSession_AcrossAFreshReadExactRetryAndAChangedSession()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-session");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-session", _setup.Cut()), CancellationToken.None).Status);
+            LifecycleFact loss = Loss("loss-1", new ObservedSession("other", 2));
+            LifecycleAnswer first = offer.History.RecordLifecycle(new LifecycleRequest(grant, loss, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.Accepted, first.Status);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            LifecycleFact stored = read.Snapshot.Events.Single(e => e.Identity == "loss-1");
+            Assert.Equal("other", stored.Session.SessionId);
+            Assert.Equal(2, stored.Session.Occurrence);
+            Assert.Equal("main", stored.ClosureTarget.SessionId);
+
+            Assert.Equal(LifecycleStatus.ExistingFact, offer.History.RecordLifecycle(new LifecycleRequest(grant, Loss("loss-1", new ObservedSession("other", 2)), _setup.Cut()), CancellationToken.None).Status);
+            foreach (ObservedSession changed in new[] { null, new ObservedSession("another", 2), new ObservedSession("other", 3) })
+            {
+                LifecycleAnswer conflict = offer.History.RecordLifecycle(new LifecycleRequest(grant, Loss("loss-1", changed), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(LifecycleStatus.Refused, conflict.Status);
+                Assert.Equal(RefusalExplanation.Conflict, conflict.Refusal);
+            }
+            AssertUnchanged(committed, _setup.HistoryFiles());
+        }
+
+        private static LifecycleFact Loss(string identity, ObservedSession session)
+        {
+            return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.StopObserved, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, null,
+                ExecutionRecordSpecimen.Time(4100), null, null, OwnClosureScope.Session, new ObservedSession("main", 1), session, null, 0);
+        }
     }
 }

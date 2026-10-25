@@ -66,10 +66,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   stop of an ended session from the loss of a current one. Null when the observation named none, and for
         //   every other kind. ClosureScope, ClosureTarget and OwnClosureBegan are context only and never stand in
         //   for it.
-        // [Constraint] Owed, durable-format effect awaiting Root's decision: HistoryFormat does not yet write or read
-        //   Session (its decoded value is null), so a stored fact loses it. Carrying it changes the stored fact
-        //   bytes: a new field in the lifecycle-fact frame, a format version that old data is read under as Session
-        //   null, and the chain digests of facts that carry one.
+        // [Constraint] stored under history format version 2 (after the closure target in the lifecycle-fact frame); a
+        //   fact read from a version 1 frame has Session null, meaning unknown. Two facts under one Identity are equal
+        //   only if their Session is equal (both null, or the same id and occurrence).
         public ObservedSession Session { get; }
         public string Identity { get; }
         public LifecycleFactKind Kind { get; }

@@ -164,7 +164,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                     && SameProcess(recorded.Participant, fact.Participant) && SameCommand(recorded.Command, fact.Command)
                     && SameTime(recorded.Observed, fact.Observed) && SameTime(recorded.Source, fact.Source)
                     && SameTime(recorded.OwnClosureBegan, fact.OwnClosureBegan) && recorded.ClosureScope == fact.ClosureScope
-                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
+                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameSession(recorded.Session, fact.Session) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
                 return same ? EqualContent : ChangedContent;
             }
             return NoContent;
