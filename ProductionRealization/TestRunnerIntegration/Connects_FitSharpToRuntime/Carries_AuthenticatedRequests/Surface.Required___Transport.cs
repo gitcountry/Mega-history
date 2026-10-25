@@ -9,6 +9,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 {
     internal interface ITransport
     {
+        // [Constraint] One connection per transport, made once by Accept (host) or Connect (fixture) within its cut and
+        //   token. Done only when the peer's exact process identity (PID and start time) equals expectedPeer and the
+        //   fixture's credential matched the host's authenticationDigest; each side checks the other's identity before
+        //   any credential byte moves, so a credential reaches only the expected host. A mismatch answers Refused; an
+        //   identity or credential that could not be established is never Done. Reads and Writes need a Done
+        //   connection; setup a cut left unfinished stays held until Close.
         TransportOutcome Accept(string endpoint, ProcessRef expectedPeer, string authenticationDigest, MonotonicCut cut, CancellationToken cancellation);
         TransportOutcome Connect(string endpoint, ProcessRef expectedPeer, string credential, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] Write and Read answer within their own cut and token. A native operation that has not returned
@@ -18,6 +24,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //   notification, never waits, invokes user work or runs native completion/disposal on the cancelling thread.
         //   Registration/setup and their cleanup remain owned by this Mechanism; a failed notification is not completed
         //   native work, and Close still establishes the actual join.
+        // [Constraint] Frames keep their boundaries across held work: a later Write starts only after an earlier held
+        //   write has completed, and a later Read resumes a held read's partial frame, so an Expired operation loses
+        //   or interleaves no byte. A frame longer than Read's maxFrameBytes answers OverBound; an operation the
+        //   caller's token ended, a peer end or any failed native operation answers Disconnected. Either ends the
+        //   connection's admission (later Reads and Writes answer Disconnected); a lapsed cut answers Expired first.
+        //   One caller at a time per direction.
         TransportOutcome Write(ImmutableArray<byte> frame, MonotonicCut cut, CancellationToken cancellation);
         TransportRead Read(int maxFrameBytes, MonotonicCut cut, CancellationToken cancellation);
 

@@ -1,8 +1,349 @@
-// ◆ Intent only: owed unit cases for NamedPipeTransport; no Fact exists yet.
+// ◆ NamedPipeTransport real-effects unit claims: actual pipes to an independent raw peer in a second process (exact
+//   identity, credential digest, framing, held operations, loss and Close), on the system clock.
+using System;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
+using Xunit;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    internal sealed class NamedPipeTransportUnitTest
+    public sealed class NamedPipeTransportUnitTest
     {
+        // [Constraint] Literal vectors computed outside Mega (Windows PowerShell SHA256 over ValueDigest's declared
+        //   canonical bytes for the one-element list): the credential and its uppercase form have distinct digests.
+        private const string Credential = "6b1f0e9a4c2d7385f0a1b2c3d4e5f607";
+        private const string Digest = "55a4ff9d53ff80f3326c2cd39279205cd603bd21c841b3fa92166df3c4738b45";
+        private const string UpperCredential = "6B1F0E9A4C2D7385F0A1B2C3D4E5F607";
+        private const string UpperCredentialDigest = "53d27e8396429caeed8a961e3200a55d1fb5965b6bc4eab1e2246527866d57b6";
+
+        private static readonly TimeProvider Clock = TimeProvider.System;
+
+        private static MonotonicCut Cut(double seconds)
+        {
+            return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(seconds));
+        }
+
+        private static string Endpoint()
+        {
+            return "mega-c5-" + Guid.NewGuid().ToString("N");
+        }
+
+        private static ProcessRef Identity(PipePeerRun child, long tickOffset = 0)
+        {
+            return new ProcessRef(child.Pid, new DateTimeOffset(child.StartTicks + tickOffset, TimeSpan.Zero), null);
+        }
+
+        private static ProcessRef Self()
+        {
+            long ticks;
+            Assert.True(PipePeerChildSetup.SelfStart(out ticks));
+            return new ProcessRef(Process.GetCurrentProcess().Id, new DateTimeOffset(ticks, TimeSpan.Zero), null);
+        }
+
+        private static byte[] Pattern(int length)
+        {
+            byte[] bytes = new byte[length];
+            for (int i = 0; i < length; i++) bytes[i] = (byte)(i * 7 + 3);
+            return bytes;
+        }
+
+        private static void Echoes(NamedPipeTransport transport, byte[] frame)
+        {
+            Assert.Equal(TransportStatus.Done, transport.Write(ImmutableArray.Create(frame), Cut(10), CancellationToken.None).Status);
+            TransportRead read = transport.Read(4 * 1024 * 1024, Cut(10), CancellationToken.None);
+            Assert.Equal(TransportStatus.Done, read.Status);
+            Assert.Equal(frame, read.Frame);
+        }
+
+        [Fact]
+        public void CredentialMatches_AcceptsTheLiteralVector_AndRefusesCaseVariantsAndMalformedDigests()
+        {
+            Assert.True(NamedPipeTransport.CredentialMatches(Credential, Digest));
+            Assert.True(NamedPipeTransport.CredentialMatches(UpperCredential, UpperCredentialDigest));
+            Assert.False(NamedPipeTransport.CredentialMatches(UpperCredential, Digest));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, UpperCredentialDigest));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.ToUpperInvariant()));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.Substring(0, 63)));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest + "0"));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.Substring(0, 63) + "4"));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, "g" + Digest.Substring(1)));
+            Assert.False(NamedPipeTransport.CredentialMatches(Credential, null));
+            Assert.False(NamedPipeTransport.CredentialMatches(null, Digest));
+        }
+
+        [Fact]
+        public void Accept_AnswersDoneForTheExactPeerAndMatchingCredential_AndFramesCrossBothWaysUnchanged()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "echo"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                TransportOutcome accepted = transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, accepted.Status);
+                Assert.Equal(child.Pid, accepted.PeerPid);
+                Assert.Equal("ack 1", child.Await("ack"));
+                Echoes(transport, new byte[] { 1, 2, 3 });
+                Echoes(transport, new byte[0]);
+                Echoes(transport, Pattern(150000));
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.Equal("ended", child.Await("ended"));
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Accept_AnswersRefused_ForTheCredentialsUppercaseForm_AndReleasesTheEndpoint()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, UpperCredential, "silent"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("ack 0", child.Await("ack"));
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                var again = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Accept_AnswersRefused_WhenThePeersStartTimeDiffersFromTheExpectedPeer()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Identity(child, 1), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("ack 0", child.Await("ack"));
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Accept_AnswersRefused_WhenAnotherProcessConnectsThanTheExpectedPeer()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Self(), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("ack 0", child.Await("ack"));
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Accept_AnswersDisconnected_WhenThePeerLeavesBeforeItsCredential_AndCloseReleasesTheEndpoint()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "vanish"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Disconnected, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                var again = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Accept_AnswersExpiredWithoutAPeer_HoldsTheOnlyInstanceUntilClose_AndAcceptsOnce()
+        {
+            string endpoint = Endpoint();
+            var first = new NamedPipeTransport(Clock);
+            var second = new NamedPipeTransport(Clock);
+            var third = new NamedPipeTransport(Clock);
+            Assert.Equal(TransportStatus.Expired, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportStatus.Disconnected, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportStatus.Disconnected, second.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, first.Close(Cut(10), CancellationToken.None));
+            Assert.Equal(TransportStatus.Expired, third.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, third.Close(Cut(10), CancellationToken.None));
+            Assert.Equal(TransportCloseStatus.Closed, second.Close(Cut(10), CancellationToken.None));
+        }
+
+        [Fact]
+        public void Accept_RefusesAMalformedDigestBeforeCreatingAnyPipe()
+        {
+            string endpoint = Endpoint();
+            var transport = new NamedPipeTransport(Clock);
+            Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Self(), Digest.ToUpperInvariant(), Cut(1), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+            var probe = new NamedPipeTransport(Clock);
+            Assert.Equal(TransportStatus.Expired, probe.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, probe.Close(Cut(10), CancellationToken.None));
+        }
+
+        [Fact]
+        public void Connect_AnswersDoneForTheExactHost_PresentsTheCredential_AndFramesCrossBothWaysUnchanged()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("host", endpoint, Credential, "echo"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                TransportOutcome connected = transport.Connect(endpoint, Identity(child), Credential, Cut(30), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, connected.Status);
+                Assert.Equal(child.Pid, connected.PeerPid);
+                Assert.Equal("credential " + Credential, child.Await("credential"));
+                Echoes(transport, new byte[] { 9, 8, 7 });
+                Echoes(transport, Pattern(100000));
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.Equal("ended", child.Await("ended"));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Connect_AnswersRefusedWithoutSendingTheCredential_WhenTheHostIdentityDiffers()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("host", endpoint, Credential, "echo"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Refused, transport.Connect(endpoint, Identity(child, 1), Credential, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.Equal("credential none", child.Await("credential"));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Connect_AnswersRefused_WhenTheHostRefusesTheCredential()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("host", endpoint, UpperCredential, "echo"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Refused, transport.Connect(endpoint, Identity(child), Credential, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("credential " + Credential, child.Await("credential"));
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Connect_AnswersExpired_WhenNoHostExists()
+        {
+            var transport = new NamedPipeTransport(Clock);
+            Assert.Equal(TransportStatus.Expired, transport.Connect(Endpoint(), Self(), Credential, Cut(0.3), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+        }
+
+        [Fact]
+        public void Read_ResumesAHeldPartialFrameAfterExpired_LosingNoByte()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "split"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("half", child.Await("half"));
+                Assert.Equal(TransportStatus.Expired, transport.Read(64, Cut(0.3), CancellationToken.None).Status);
+                child.Order("rest");
+                TransportRead whole = transport.Read(64, Cut(10), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, whole.Status);
+                Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, whole.Frame);
+                Echoes(transport, new byte[] { 42 });
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Read_AnswersOverBoundForAFrameBeyondTheBound_AndEndsAdmission()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "oversize"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.OverBound, transport.Read(99999, Cut(10), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(200000, Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Read_AnswersDisconnectedBeforeItsCut_WhenThePeerProcessIsKilled()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "echo"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Echoes(transport, new byte[] { 5 });
+                child.Kill();
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(20), CancellationToken.None).Status);
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(15));
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Write_AnswersExpiredWhileThePeerReadsNothing_KeepsFrameOrder_AndCloseEndsTheHeldWrite()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(Pattern(1024 * 1024)), Cut(0.5), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create<byte>(1), Cut(0.3), CancellationToken.None).Status);
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Read_AnswersDisconnectedWhenItsTokenEndsTheWait_AndAdmissionStaysEnded()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            using (var source = new CancellationTokenSource())
+            {
+                var transport = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                source.CancelAfter(TimeSpan.FromMilliseconds(200));
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(20), source.Token).Status);
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(15));
+                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Close_AnswersClosedWithoutAConnection_AndRefusesLaterIo()
+        {
+            var transport = new NamedPipeTransport(Clock);
+            Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(1), CancellationToken.None));
+            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(1), CancellationToken.None));
+            Assert.Equal(TransportStatus.Disconnected, transport.Accept(Endpoint(), Self(), Digest, Cut(1), CancellationToken.None).Status);
+            Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
+        }
     }
 }
