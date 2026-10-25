@@ -274,6 +274,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ResultRequest resultRequest = new ResultRequest(aliasGrant, aliasCommand, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut());
             Assert.Equal(ResultStatus.Accepted, offer.History.RecordCommandResult(resultRequest, CancellationToken.None).Status);
             SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+            byte[] aliasUtf16 = System.Text.Encoding.Unicode.GetBytes(alias.ExecutionId);
+            byte[] aliasUtf8 = System.Text.Encoding.UTF8.GetBytes(alias.ExecutionId);
+            Assert.NotEqual(binding.ExecutionId, alias.ExecutionId);
+            foreach (KeyValuePair<string, byte[]> file in committed) Assert.False(Contains(file.Value, aliasUtf16) || Contains(file.Value, aliasUtf8), file.Key + " carries the alias spelling");
 
             foreach (ExecutionRecordOffer reader in new[] { offer, _setup.Compose() })
             {
@@ -311,6 +315,17 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Foreign, otherAnswer.Refusal);
             Assert.NotEqual(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, new CommandReference(binding.ExecutionId.ToUpperInvariant(), command.AdmissionId.ToUpperInvariant(), command.Sequence), "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
             AssertUnchanged(committed, _setup.HistoryFiles());
+        }
+
+        private static bool Contains(byte[] bytes, byte[] part)
+        {
+            for (int at = 0; at + part.Length <= bytes.Length; at++)
+            {
+                int i = 0;
+                while (i < part.Length && bytes[at + i] == part[i]) i++;
+                if (i == part.Length) return true;
+            }
+            return false;
         }
 
         private static void AssertUnchanged(SortedDictionary<string, byte[]> before, SortedDictionary<string, byte[]> after)

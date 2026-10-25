@@ -537,8 +537,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   classified elapsed-first at the actual end (Expired, then Cancelled, before Unavailable, StaleAuthority or
         //   Refused(Corrupt)), so a call that stalled past the cut and then failed answers Expired. The writer's memory
         //   follows only a known publication and is dropped on conflict, damage or unknown publication. A
-        //   revision written after the first keeps the committed record's ExecutionId spelling, whatever case the
-        //   request used.
+        //   revision written after the first, and the head that publishes it, keep the committed record's ExecutionId
+        //   spelling, whatever case the request used.
         private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryRecord next, out RefusalExplanation refusal)
         {
             long revision = loaded.Record == null ? 1 : loaded.Record.Revision + 1;
@@ -552,7 +552,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             next = HistoryRevision.Apply(loaded.Record, recorded, revision, delta);
             HistoryCommit commit;
             _gate.MarkActing(binding, true);
-            try { commit = _store.Commit(grant, binding, expected, chunks, cut, cancellation); }
+            try { commit = _store.Commit(grant, recorded, expected, chunks, cut, cancellation); }
             finally { _gate.MarkActing(binding, false); }
             switch (commit.Status)
             {
