@@ -39,10 +39,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   1 Under the own gate settle uncertain own commits and read current inventory. An established Seal answers
     //   Existing with its same identity/digest. Otherwise release the gate before any cross-box call.
     //   2 Read one Found ExecutionSnapshot through IExecutionRead outside the gate; it already contains the activation
-    //   and exact FrozenPolicyResolution. Pin its one settled history revision as SealedExecution. Changing/Unavailable
-    //   cannot establish a new seal. Before answering that NotReady, re-enter/read the own record so a seal committed
-    //   meanwhile can still answer Existing. A successfully read non-Resolved frozen policy is final, never
-    //   re-resolved.
+    //   and exact FrozenPolicyResolution. Pin its one settled history revision as SealedExecution. The read is the
+    //   current one, unpinned, so its terminal and activation are checked explicitly: another activation, or a
+    //   terminal other than the bound handoff's (checked in step 3), is Refused(Conflict); a missing terminal or
+    //   command-recording closure leaves the source unestablished. Absent/Changing/Unavailable/Refused and an
+    //   unestablished source cannot establish a new seal. Before answering that NotReady(SourceUnread), re-enter/read
+    //   the own record so a seal committed meanwhile can still answer Existing. Expired and Cancelled of the original
+    //   cut answer as such. A successfully read non-Resolved frozen policy is final, never re-resolved.
     //   3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
     //   execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
     //   pinned snapshot. Use every current producer/job/item/readiness fact and current head as the commit
@@ -56,8 +59,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   later cleanup/retirement/progress never changes it.
     // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
     //   derives from it alone.
-    // [Constraint] Protocol: BindHandoff adds a TemporaryFrames CleanupDuty unless the request establishes their
-    //   removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an equal retry is
+    // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound
+    //   handoff answers Existing with its bound value (same terminal) or Refused(Conflict); outside the gate one
+    //   current history read establishes the terminal's durability (IObligationRules-independent, checked explicitly:
+    //   the requested terminal on this activation, else Conflict or Owed(TerminalNotDurable)); re-entering the gate,
+    //   IObligationRules.HandoffWork on the current record decides the work, the committer stamps the commit revision
+    //   and the grant's epoch, and one commit binds it with its TemporaryFrames CleanupDuty unless the request
+    //   establishes their removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an equal retry is
     //   Existing), Remaining keeps it owed; allowed after seal and publication; it never names an accepted payload, so
     //   no accepted byte is touched.
     // [Constraint] Protocol: RetireProducer: enter the gate (no store operation holds it once its native work has
@@ -104,6 +112,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private readonly IExecutionRead _history;
         private readonly IRepresentationQualification _qualification;
         private readonly IIntakeRules _intake;
+        private readonly IObligationRules _obligations;
         private readonly IInventoryStore _store;
         private readonly TimeProvider _time;
         private readonly InventoryGate _gate;
@@ -115,6 +124,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             _history = history;
             _qualification = qualification;
             _intake = intake;
+            _obligations = obligations;
             _store = store;
             _time = time;
             _gate = new InventoryGate(time);
@@ -250,9 +260,121 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.TerminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            Outcome late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return HandoffOf(HandoffStatusOf(late), null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return HandoffOf(HandoffStatusOf(Lapse(request.Cut, cancellation)), null, HandoffOwedReason.None, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return HandoffOf(HandoffStatusOf(loaded.Failure), null, HandoffOwedReason.None, loaded.Refusal);
+                if (loaded.Record != null && loaded.Record.Handoff != null) return BoundAlready(loaded.Record.Handoff, request.TerminalIdentity);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
+            late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return HandoffOf(HandoffStatusOf(late), null, HandoffOwedReason.None, EvidenceRefusal.None);
+            HandoffAnswer durability = Durability(read, binding, request.TerminalIdentity);
+            if (durability != null) return durability;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return HandoffOf(HandoffStatusOf(Lapse(request.Cut, cancellation)), null, HandoffOwedReason.None, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return HandoffOf(HandoffStatusOf(loaded.Failure), null, HandoffOwedReason.None, loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                if (record.Handoff != null) return BoundAlready(record.Handoff, request.TerminalIdentity);
+                HandoffDecision decision = _obligations.HandoffWork(ObligationViewOf(record, binding), request.TerminalIdentity, request.TemporaryFramesRemoved);
+                if (decision.Owed != HandoffOwedReason.None || decision.Proposal == null) return HandoffOf(HandoffStatus.Owed, null, decision.Owed, EvidenceRefusal.None);
+                Handoff proposal = decision.Proposal;
+                var handoff = new Handoff(proposal.TerminalIdentity, proposal.FrozenJobCount, proposal.Work, loaded.Head.Revision + 1, request.Grant.Epoch);
+                ImmutableArray<CleanupDuty> duties = decision.TemporaryFrames == null ? ImmutableArray<CleanupDuty>.Empty : ImmutableArray.Create(decision.TemporaryFrames);
+                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, handoff, null, duties);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return written == Outcome.Done ? HandoffOf(HandoffStatus.Bound, handoff, HandoffOwedReason.None, EvidenceRefusal.None) : HandoffOf(HandoffStatusOf(written), null, HandoffOwedReason.None, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        public SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            Outcome late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
+            SealAnswer established = EstablishedSeal(request, binding, cancellation);
+            if (established != null) return established;
+            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
+            late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
+            ExecutionSnapshot snapshot = read != null && read.Status == ReadExecutionStatus.Found ? read.Snapshot : null;
+            ActivationSnapshot activation = snapshot == null ? null : snapshot.Activation;
+            if (activation != null && !InventoryFormat.SameBinding(activation.Binding, binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
+            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null)
+            {
+                SealAnswer meanwhile = EstablishedSeal(request, binding, cancellation);
+                return meanwhile ?? NotReady(SealNotReadyReason.SourceUnread);
+            }
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return SealOf(SealStatusOf(loaded.Failure), null, loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                if (record.Seal != null) return SealOf(SealStatus.Existing, record.Seal, EvidenceRefusal.None);
+                if (record.Handoff != null && !string.Equals(record.Handoff.TerminalIdentity, snapshot.Terminal.Identity)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
+                ImmutableArray<PayloadCheck> checks = ImmutableArray<PayloadCheck>.Empty;
+                if (Prerequisites(record))
+                {
+                    checks = Checks(record, binding, request.Cut, cancellation);
+                    late = Late(request.Cut, cancellation);
+                    if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
+                }
+                var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
+                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Policy);
+                if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
+                SourceManifest manifest = Finalized(decision.Proposal, loaded.Head.Revision + 1);
+                var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return written == Outcome.Done ? SealOf(SealStatus.Sealed, manifest, EvidenceRefusal.None) : SealOf(SealStatusOf(written), null, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        public CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.DutyId)) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return new CleanupAnswer(CleanupStatusOf(Lapse(request.Cut, cancellation)), EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new CleanupAnswer(CleanupStatusOf(loaded.Failure), loaded.Refusal);
+                CleanupDuty duty = loaded.Record == null ? null : FindDuty(loaded.Record, request.DutyId);
+                if (duty == null) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
+                if (duty.Done) return new CleanupAnswer(CleanupStatus.Existing, EvidenceRefusal.None);
+                if (request.Outcome == CleanupOutcome.Remaining) return new CleanupAnswer(CleanupStatus.Owed, EvidenceRefusal.None);
+                var closed = new CleanupDuty(duty.DutyId, duty.Kind, duty.Job, duty.Locator, true);
+                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray.Create(closed));
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return new CleanupAnswer(written == Outcome.Done ? CleanupStatus.Done : CleanupStatusOf(written), EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
         {
@@ -276,7 +398,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidBinding(request.Binding) || string.IsNullOrEmpty(request.ManifestDigest)) return new SourceAnswer(SourceStatus.Refused, null);
+            Loaded loaded = Load(null, request.Binding, request.Cut, cancellation);
+            if (loaded.Failure != Outcome.Done) return new SourceAnswer(SourceStatusOf(loaded.Failure), null);
+            SourceManifest seal = loaded.Record == null ? null : loaded.Record.Seal;
+            if (seal == null) return new SourceAnswer(SourceStatus.NotSealed, null);
+            return string.Equals(seal.ManifestDigest, request.ManifestDigest) ? new SourceAnswer(SourceStatus.Opened, seal) : new SourceAnswer(SourceStatus.Refused, null);
+        }
 
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
         {
@@ -607,6 +737,185 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 case Outcome.Cancelled: return PayloadStatus.Cancelled;
                 case Outcome.Refused: return PayloadStatus.Refused;
                 default: return PayloadStatus.Unavailable;
+            }
+        }
+
+
+        // [Constraint] the original-cut lapse a failed gate entry stands for: Cancelled when withdrawn, otherwise Expired.
+        private Outcome Lapse(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Late(cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired;
+        }
+
+        // [Constraint] an already bound handoff: the same terminal answers Existing with the bound value unchanged; another
+        //   terminal is Refused(Conflict) and binds nothing.
+        private static HandoffAnswer BoundAlready(Handoff handoff, string terminalIdentity)
+        {
+            return string.Equals(handoff.TerminalIdentity, terminalIdentity) ? HandoffOf(HandoffStatus.Existing, handoff, HandoffOwedReason.None, EvidenceRefusal.None)
+                : HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
+        }
+
+        // [Constraint] the terminal's durability from one current history read, checked explicitly: a Found snapshot of
+        //   this binding naming the requested terminal establishes it (null: proceed); a Found snapshot of another
+        //   activation, or naming another terminal, is Refused(Conflict); a Found snapshot without a terminal, Absent or
+        //   Changing leaves durability unestablished, Owed(TerminalNotDurable), which never claims that no terminal was
+        //   durable; any other answer is Unavailable.
+        private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
+        {
+            if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Changing) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
+            if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (!InventoryFormat.SameBinding(read.Snapshot.Activation.Binding, binding)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
+            if (read.Snapshot.Terminal == null) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
+            if (!string.Equals(read.Snapshot.Terminal.Identity, terminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
+            return null;
+        }
+
+        // [Constraint] under the own gate: a committed seal answers Existing with its stored manifest; otherwise null.
+        //   A failed read answers its own status.
+        private SealAnswer EstablishedSeal(SealRequest request, ExecutionBinding binding, CancellationToken cancellation)
+        {
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return SealOf(SealStatusOf(loaded.Failure), null, loaded.Refusal);
+                return loaded.Record != null && loaded.Record.Seal != null ? SealOf(SealStatus.Existing, loaded.Record.Seal, EvidenceRefusal.None) : null;
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot proceed.
+        private static bool Prerequisites(InventoryRecord record)
+        {
+            if (record.Handoff == null) return false;
+            for (int i = 0; i < record.Jobs.Length; i++) if (record.Jobs[i].Disposition == JobDisposition.Pending || record.Jobs[i].Disposition == JobDisposition.Processing) return false;
+            for (int i = 0; i < record.Producers.Length; i++) if (record.Producers[i].Standing != ProducerStanding.Retired) return false;
+            return true;
+        }
+
+        // [Constraint] the store's observation of every accepted payload whose deletion is not established: Present
+        //   (read with the recorded length and digest), ConfirmedMismatch (read, another length or digest),
+        //   ConfirmedAbsent (a successful read found no file), Unreadable (the read failed or a length the read cannot
+        //   hold).
+        private ImmutableArray<PayloadCheck> Checks(InventoryRecord record, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            PayloadCheck[] checks = new PayloadCheck[record.Items.Length];
+            int count = 0;
+            for (int i = 0; i < record.Items.Length; i++)
+            {
+                ItemSummary item = record.Items[i];
+                if (item.DeletionEstablished) continue;
+                EvidenceReference reference = item.Item;
+                PayloadAssessment assessment = PayloadAssessment.Unreadable;
+                if (reference.Length >= 0 && reference.Length < int.MaxValue)
+                {
+                    StoredPayload stored = _store.ReadPayload(binding, reference.Generation, 0, reference.Length + 1, cut, cancellation);
+                    if (stored.Status == StoredPayloadStatus.Absent) assessment = PayloadAssessment.ConfirmedAbsent;
+                    else if (stored.Status == StoredPayloadStatus.Read)
+                        assessment = stored.TotalLength == reference.Length && stored.Bytes.Length == reference.Length && string.Equals(InventoryFormat.Sha256Hex(stored.Bytes), reference.Sha256)
+                            ? PayloadAssessment.Present : PayloadAssessment.ConfirmedMismatch;
+                }
+                checks[count++] = new PayloadCheck(reference, assessment);
+            }
+            PayloadCheck[] exact = new PayloadCheck[count];
+            for (int i = 0; i < count; i++) exact[i] = checks[i];
+            return ImmutableArray.Create(exact);
+        }
+
+        // [Constraint] the proposal with its final fields resolved: the commit revision as InventoryRevision, then the
+        //   manifest digest over every other field.
+        private static SourceManifest Finalized(SourceManifest p, long revision)
+        {
+            var draft = new SourceManifest(p.ExecutionId, null, revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+            return new SourceManifest(p.ExecutionId, InventoryFormat.ManifestDigestOf(draft), revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+        }
+
+        // [Constraint] the inputs the seal entered Retired whose deletion was not yet established: their deletion is
+        //   confirmed in the seal's own commit.
+        private static ImmutableArray<ItemSummary> RetiredByTheSeal(InventoryRecord record, SourceManifest manifest)
+        {
+            ItemSummary[] retired = new ItemSummary[record.Items.Length];
+            int count = 0;
+            for (int i = 0; i < manifest.Entries.Length; i++)
+            {
+                if (manifest.Entries[i].Payload != SealedPayload.Retired) continue;
+                ItemSummary item = FindItem(record, manifest.Entries[i].Item);
+                if (item == null || item.DeletionEstablished) continue;
+                retired[count++] = new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, item.RetirementMarked, true);
+            }
+            ItemSummary[] exact = new ItemSummary[count];
+            for (int i = 0; i < count; i++) exact[i] = retired[i];
+            return ImmutableArray.Create(exact);
+        }
+
+        // [Constraint] the record as the obligation rules see it. The series reference is null until sample intake
+        //   exists, so the O75 baseline reads as never started.
+        private static ObligationView ObligationViewOf(InventoryRecord record, ExecutionBinding binding)
+        {
+            return new ObligationView(binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, null);
+        }
+
+        private static CleanupDuty FindDuty(InventoryRecord record, string dutyId)
+        {
+            for (int i = 0; i < record.Cleanup.Length; i++) if (string.Equals(record.Cleanup[i].DutyId, dutyId)) return record.Cleanup[i];
+            return null;
+        }
+
+        private static HandoffAnswer HandoffOf(HandoffStatus status, Handoff handoff, HandoffOwedReason owed, EvidenceRefusal refusal) { return new HandoffAnswer(status, handoff, owed, refusal); }
+        private static SealAnswer SealOf(SealStatus status, SourceManifest manifest, EvidenceRefusal refusal) { return new SealAnswer(status, manifest, ImmutableArray<SealNotReadyReason>.Empty, refusal); }
+        private static SealAnswer NotReady(SealNotReadyReason reason) { return new SealAnswer(SealStatus.NotReady, null, ImmutableArray.Create(reason), EvidenceRefusal.None); }
+
+        private static HandoffStatus HandoffStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return HandoffStatus.Uncertain;
+                case Outcome.Stale: return HandoffStatus.StaleAuthority;
+                case Outcome.Expired: return HandoffStatus.Expired;
+                case Outcome.Cancelled: return HandoffStatus.Cancelled;
+                case Outcome.Refused: return HandoffStatus.Refused;
+                default: return HandoffStatus.Unavailable;
+            }
+        }
+
+        private static SealStatus SealStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return SealStatus.Uncertain;
+                case Outcome.Stale: return SealStatus.StaleAuthority;
+                case Outcome.Expired: return SealStatus.Expired;
+                case Outcome.Cancelled: return SealStatus.Cancelled;
+                case Outcome.Refused: return SealStatus.Refused;
+                default: return SealStatus.Unavailable;
+            }
+        }
+
+        private static CleanupStatus CleanupStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return CleanupStatus.Uncertain;
+                case Outcome.Stale: return CleanupStatus.StaleAuthority;
+                case Outcome.Expired: return CleanupStatus.Expired;
+                case Outcome.Cancelled: return CleanupStatus.Cancelled;
+                case Outcome.Refused: return CleanupStatus.Refused;
+                default: return CleanupStatus.Unavailable;
+            }
+        }
+
+        private static SourceStatus SourceStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Expired: return SourceStatus.Expired;
+                case Outcome.Cancelled: return SourceStatus.Cancelled;
+                case Outcome.Refused: return SourceStatus.Refused;
+                default: return SourceStatus.Unavailable;
             }
         }
 
