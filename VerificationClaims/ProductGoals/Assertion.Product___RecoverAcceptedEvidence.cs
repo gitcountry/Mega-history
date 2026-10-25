@@ -20,7 +20,7 @@ namespace Mega.Tests.ProductGoals
         public void RecoverAcceptedEvidence_StartsTheSharedWorker_ForTheExactKickedVector()
         {
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateSharedWorker);
-            throw new global::System.NotImplementedException("owed: I1/M5: the literal vector [\"--mega-shared-worker\", \"C:\\\\mega data\\\\root\", \"execution-1\", \"activation-1\"] (a root with spaces) round-trips through the launch to RunDispatchRequest.Kicked unchanged and runs one dispatch");
+            throw new global::System.NotImplementedException("owed: I1/M5: the literal vector [\"--mega-shared-worker\", \"C:\\mega data\\root\", \"execution-1\", \"activation-1\"] (a root with spaces) round-trips through the launch to RunDispatchRequest.Kicked unchanged and runs one dispatch");
         }
 
         [global::Xunit.Fact]

@@ -20,7 +20,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //   the idle bound and census again; with still none, close Run and exit Idle. Each ReconcileRequest carries only
     //   the binding and a cut stamped for it; the reconciliation owns its own Holder. Cleanup still owed after its
     //   attempt in this run does not hold the worker: the next trigger's census selects it again. Cancellation closes
-    //   whatever lock is held before answering Cancelled.
+    //   whatever lock is held before answering Cancelled. A ReconciliationBudget that is not positive and finite is
+    //   refused (Unavailable) before any lock is taken; this loop does not rely on its Entry alone.
     // [Constraint] Excludes: decide what work is owed (Maintains_EvidenceInventory), reconcile itself (IRecovery),
     //   launch anything or kill a process.
     internal sealed class DispatchLoop : IWorkDispatch
