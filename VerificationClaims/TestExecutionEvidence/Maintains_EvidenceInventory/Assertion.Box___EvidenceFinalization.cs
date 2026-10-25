@@ -371,5 +371,28 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SourceStatus.NotSealed, answer.Status);
             Assert.Null(answer.Manifest);
         }
+
+        [Fact]
+        public void SealEvidenceSource_AnswersExisting_WhenAnotherCompositionSealedWhileItsOwnReadFoundTheSourceChanging()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            EvidenceInventoryOffer rival = _box.Compose();
+            SealAnswer rivalSeal = null;
+            _box.History.Status = ReadExecutionStatus.Changing;
+            _box.History.AfterRead = () =>
+            {
+                _box.History.AfterRead = null;
+                _box.History.Status = ReadExecutionStatus.Found;
+                rivalSeal = Seal(rival);
+            };
+
+            SealAnswer meanwhile = Seal(offer);
+
+            Assert.Equal(SealStatus.Sealed, rivalSeal.Status);
+            Assert.Equal(SealStatus.Existing, meanwhile.Status);
+            Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
+        }
     }
 }
