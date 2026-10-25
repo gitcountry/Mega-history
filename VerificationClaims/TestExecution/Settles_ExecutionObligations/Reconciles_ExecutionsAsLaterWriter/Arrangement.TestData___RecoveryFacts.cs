@@ -43,12 +43,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal static LifecycleFact Participant(ParticipantIdentity participant, long revision)
         {
-            return new LifecycleFact("participant-" + revision, LifecycleFactKind.Participant, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "participant-" + participant.Pid, participant, null, null, null, null, OwnClosureScope.None, null, null, revision);
+            return new LifecycleFact("participant-" + revision, LifecycleFactKind.Participant, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "participant-" + participant.Pid, participant, null, null, null, null, OwnClosureScope.None, null, null, null, revision);
         }
 
         internal static LifecycleFact Cleanup(ObservedEffect effect, long revision)
         {
-            return new LifecycleFact("cleanup-" + revision, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, revision);
+            return new LifecycleFact("cleanup-" + revision, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, null, revision);
         }
 
         internal static ExecutionSnapshot History(TerminalSnapshot terminal, CommandRecordingClosure closure, params LifecycleFact[] events)

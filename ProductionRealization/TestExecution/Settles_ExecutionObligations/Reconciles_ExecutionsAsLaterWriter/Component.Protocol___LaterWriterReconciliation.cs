@@ -306,7 +306,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (retired.Status != RetireOwnedStatus.Retired) allExited = false;
             }
             ObservedEffect effect = allExited ? ObservedEffect.Observed : ObservedEffect.Unknown;
-            var fact = new LifecycleFact(RecoveryIdentities.CleanupFactIdentity(grant.Epoch, effect), LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Now(), Unestablished(), Unestablished(), OwnClosureScope.Execution, null, null, 0);
+            // Session is null: a recovered Cleanup is no BoundaryObservation, and the record keeps an observed Session
+            // only for those.
+            var fact = new LifecycleFact(RecoveryIdentities.CleanupFactIdentity(grant.Epoch, effect), LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Now(), Unestablished(), Unestablished(), OwnClosureScope.Execution, null, null, null, 0);
             LifecycleAnswer recorded = _recovery.RecordRecoveredCleanup(new LifecycleRequest(grant, fact, cut), cancellation);
             switch (recorded.Status)
             {
