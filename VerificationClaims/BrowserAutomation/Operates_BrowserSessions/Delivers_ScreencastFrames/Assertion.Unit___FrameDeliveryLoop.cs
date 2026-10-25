@@ -177,5 +177,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(joined.Joined && joined.Delivered == 2, "joined " + joined.Joined + " delivered " + joined.Delivered);
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
         }
+
+        // [Constraint] a sink answering Unavailable (retention failed or unestablished, recorded by the consumer) still
+        //   receives each queued Sequence once, both count as delivered, and the queue records no ingress loss.
+        [Fact]
+        public void Start_RecordsNoIngressLoss_WhenTheSinkAnswersUnavailable()
+        {
+            _sink.Answer = SinkAnswer.Unavailable;
+            Assert.Equal(FrameDeliveryStart.Started, _loop.Start(_sink, FrameSamples.Bounds()));
+            Admit(FrameSamples.Frame(100));
+            Admit(FrameSamples.Frame(110));
+            Assert.True(_sink.AwaitOffers(2), "the frames were not offered");
+            Seal();
+            FrameDeliveryStop joined = StopUntilJoined();
+            Assert.True(joined.Joined && joined.Delivered == 2, "joined " + joined.Joined + " delivered " + joined.Delivered);
+            Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
+            Assert.Empty(_queue.Losses());
+        }
     }
 }
