@@ -151,6 +151,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             AssertRefused(rules.Retire(view, IntakeValues.Producer(), ImmutableArray.Create(IntakeValues.Gap("gap-1"), IntakeValues.Gap("gap-1", diagnostics: "other"))), EvidenceRefusal.Invalid);
         }
 
+        [Fact]
+        public void Retire_ProposesRetirementWithNoGaps_WhenTheFinalGapsArePresentButEmpty_OrOneIdRepeatsEqually()
+        {
+            var view = new ProducerRetirementView(IntakeValues.ExecutionId, 5, IntakeValues.Registered(), ImmutableArray<EvidenceGap>.Empty, GrantPurpose.Live);
+
+            RetirementDecision empty = rules.Retire(view, IntakeValues.Producer(), ImmutableArray<EvidenceGap>.Empty);
+            RetirementDecision repeated = rules.Retire(view, IntakeValues.Producer(), ImmutableArray.Create(IntakeValues.Gap("gap-1"), IntakeValues.Gap("gap-1")));
+
+            Assert.Equal(RetirementDecisionKind.Proposed, empty.Kind);
+            Assert.Empty(empty.Proposal.NewGaps);
+            Assert.Equal(RetirementDecisionKind.Proposed, repeated.Kind);
+            Assert.Single(repeated.Proposal.NewGaps);
+        }
+
         // ---- candidate acceptance
 
         [Fact]
@@ -338,12 +352,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         }
 
         [Fact]
-        public void Accept_RefusesOverBound_WhenOneJpegExceedsTheFrozenPayloadBound()
+        public void Accept_RefusesOverBound_WhenOneJpegExceedsTheFrozenPayloadBound_AndAcceptsOneExactlyAtIt()
         {
             IntakeView view = IntakeValues.View(One(IntakeValues.Registered()));
-            PolicyTerms terms = IntakeValues.Terms(maxJpegBytes: 99);
+            CandidateRequest request = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window());
 
-            AssertRefused(rules.Accept(view, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()), EvidenceRefusal.OverBound);
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(maxJpegBytes: IntakeValues.Length - 1), request, IntakeValues.Qualified()), EvidenceRefusal.OverBound);
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(view, IntakeValues.Terms(maxJpegBytes: IntakeValues.Length), request, IntakeValues.Qualified()).Kind);
         }
 
         [Fact]

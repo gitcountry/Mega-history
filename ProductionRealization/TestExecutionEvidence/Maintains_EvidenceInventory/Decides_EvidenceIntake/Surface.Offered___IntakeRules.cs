@@ -48,7 +48,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   Capture.EvidenceByteBound, or, for an Optional use, into the last Capture.RequiredReserveBytes of it
         //   (REQ-045 priority). VideoInput uses of one item are at most Capture.MaxWindows, one per WindowId (the same
         //   WindowId with other use content is Refused(Conflict)); AdmittedStill uses carry no numeric cap beyond their
-        //   distinct (command, class) identity (no still count is frozen, E1 Q1.3).
+        //   distinct (command, class) identity (no still count is frozen, E1 Q1.3), which is not a proven memory bound
+        //   (a held resource claim). The requirement always comes from the frozen obligation, never the request.
         // [Constraint] an equal retry is NoChange even after the producer retired; a new item or use after that is
         //   Refused(ProducerRetired), an unregistered producer Refused(Invalid). NoChange and Proposed carry the item.
         IntakeDecision Accept(IntakeView view, PolicyTerms terms, CandidateRequest request, QualifiedRepresentation qualified);
