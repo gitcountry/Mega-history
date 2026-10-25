@@ -13,6 +13,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 
     public enum WindowDecisionKind { Release, Window }
 
+    // [Constraint] Release carries no window: From and To are null and Clamped is false. A Window's To is never later
+    //   than the observed end; Clamped is true only when the frozen cap shortened it. A reversed span (end before
+    //   From) is passed through unrepaired.
     public sealed class WindowDecision
     {
         internal WindowDecision(WindowDecisionKind kind, ObservationTime from, ObservationTime to, bool clamped) { Kind = kind; From = from; To = to; Clamped = clamped; }
