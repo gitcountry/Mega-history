@@ -241,9 +241,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _queued = work;
                 EnsureThread();
                 Monitor.PulseAll(_gate);
+                // [Constraint] A body that finished by the time the lapse is seen is returned (its caller answers it
+                //   Unfinished through After, keeping its facts), never dropped for a bare refusal.
                 while (!work.Done)
                 {
-                    if (!WaitTurn(cut, cancellation))
+                    if (!WaitTurn(cut, cancellation) && !work.Done)
                     {
                         refused = EncodeStatus.Unfinished;
                         return null;
