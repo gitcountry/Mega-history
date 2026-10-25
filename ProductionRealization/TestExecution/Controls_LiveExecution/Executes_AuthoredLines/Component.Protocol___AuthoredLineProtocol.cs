@@ -37,10 +37,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //     the observations, even when a loss was also observed: under its issued attempt after FreshIssued; with a
     //     null attempt for a read-only line; and for a state-changing line without FreshIssued, Failed with a null
     //     attempt through the record's narrow pre-issuance route, where the committed stage decides. A
-    //     Refused(Foreign) there is no issuance certificate: the line may read back its exact committed
-    //     CommandReference and records under its original attempt only when that read shows this attempt issued; a
-    //     foreign reference, another attempt, a stale grant or a still-unsettled write keeps its real refusal or owed
-    //     standing;
+    //     Refused(Foreign) there is no issuance certificate. Its one read-back is IExecutionRead.ReadExecution of the
+    //     exact binding, matching the full committed CommandReference and then the original attempt; that read grants
+    //     no effect permission, and AuthorizeEffect is never called for it (its settlement of this process's own
+    //     landed issuance would answer FreshIssued, a new permission). The line records under its original attempt
+    //     only when that read shows this attempt issued; a Changing, unreadable, stale or foreign read, another
+    //     attempt or a still-unsettled write keeps its real refusal or owed standing. When the line's own cut has
+    //     ended, its frozen facts stay for SettleOwed under that later call's own cut: no effect budget restarts and
+    //     no new attempt is made to keep them;
     //   - an unknown or withdrawn answer that returned a response (CompletionUnknown or Cancelled, a session Unknown or
     //     Cancelled) never records success. An issued line (state-changing or session) records uncertainty under its
     //     own attempt with the observations: ProviderLost when EndedByLoss names a loss, else CompletionUnobserved when
@@ -63,7 +67,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   classification or outcome rules.
     internal sealed class AuthoredLineProtocol : ILineExecution
     {
-        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time) { throw new NotImplementedException(); }
+        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time) { throw new NotImplementedException(); }
         public LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation) { throw new NotImplementedException(); }
         public OwedLineFacts SettleOwed(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public CommandReference AttributedCommand(long lossSequence) { throw new NotImplementedException(); }
