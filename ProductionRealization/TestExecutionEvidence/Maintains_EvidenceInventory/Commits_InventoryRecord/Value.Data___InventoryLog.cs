@@ -6,9 +6,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] the sections one commit changes, applied in this order by InventoryRevision.Apply: producers
     //   replace the summary of the equal whole ProducerRef or are appended; items replace the item of the equal ItemId
     //   or are appended; qualifications and gaps are appended (a repeated ItemId or GapId is Corrupt); Samples adds to
-    //   the stored count; jobs replace the equal JobId or are appended; Handoff and Seal are set once; cleanup duties
-    //   replace the equal DutyId or are appended. Every array is present (Empty when unchanged); a missing one is
-    //   Corrupt on fold.
+    //   the stored count; jobs replace the equal JobId or are appended; Handoff and Seal are set once, the Seal only
+    //   with or after the Handoff; cleanup duties replace the equal DutyId or are appended. Every array is present
+    //   (Empty when unchanged); a missing one is Corrupt on fold.
     internal sealed class InventoryDelta
     {
         internal InventoryDelta(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<ItemQualification> qualifications, ImmutableArray<EvidenceGap> gaps, int samples, ImmutableArray<JobSummary> jobs, Handoff handoff, SourceManifest seal, ImmutableArray<CleanupDuty> cleanup)

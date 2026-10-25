@@ -125,7 +125,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryHeadStatus.Absent, store.ReadHead(Binding(), Cut(), CancellationToken.None).Status);
             Assert.Equal(InventoryHeadStatus.Unavailable, missing.ReadHead(missingBinding, Cut(), CancellationToken.None).Status);
             Assert.Equal(InventoryHeadStatus.Foreign, store.ReadHead(missingBinding, Cut(), CancellationToken.None).Status);
-            Assert.Equal(InventoryHeadStatus.Foreign, store.ReadHead(InventorySpecimen.Binding(_root.Path, "Exec-Upper"), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Absent, store.ReadHead(InventorySpecimen.Binding(_root.Path, "Exec-Upper"), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Foreign, store.ReadHead(InventorySpecimen.Binding(_root.Path, "exec 1"), Cut(), CancellationToken.None).Status);
         }
 
         [Fact]
@@ -852,6 +853,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             var observed = Assert.IsType<AggregateException>(Assert.Single(reported.InnerExceptions));
             Assert.Same(fault, Assert.Single(observed.InnerExceptions));
             Assert.True(read.IsFaulted);
+        }
+
+        [Fact]
+        public void ReadHead_FindsTheSameHead_UnderAnAsciiCaseAliasOfTheExecutionId_ButNotUnderAnotherExecution()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 2);
+            ExecutionBinding alias = InventorySpecimen.Binding(_root.Path, "EXEC-1");
+
+            InventoryHeadRead read = NewStore().ReadHead(alias, Cut(), CancellationToken.None);
+            InventoryHeadRead other = NewStore().ReadHead(Binding("exec-2"), Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryHeadStatus.Found, read.Status);
+            Assert.True(InventoryFormat.SameHead(head, read.Head));
+            Assert.Equal(InventoryHeadStatus.Absent, other.Status);
         }
     }
 }
