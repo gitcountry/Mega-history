@@ -27,7 +27,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         internal static ObservationTime Finding(RawClock clock, long frequency)
         {
             Disposition utc = UtcUsable(clock) ? Disposition.Observed : Disposition.Unavailable;
-            return new ObservationTime(clock.BootDomain, false, 0, Tick(clock, frequency), utc, clock.UtcBefore, clock.UtcAfter, TimeShape.Point, Precision(frequency));
+            return new ObservationTime(clock.ClockDomain, false, 0, Tick(clock, frequency), utc, clock.UtcBefore, clock.UtcAfter, TimeShape.Point, Precision(frequency));
         }
 
         // [Constraint] an exit occurrence the OS recorded as system UTC at its own resolution: UTC Observed as the
@@ -38,13 +38,13 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         {
             bool related = UtcUsable(finding) && exitUtc >= startUtc && exitUtc <= finding.UtcAfter && resolution > TimeSpan.Zero;
             if (!related) return Unestablished(finding, frequency);
-            return new ObservationTime(finding.BootDomain, false, 0, Tick(finding, frequency), Disposition.Observed, exitUtc, exitUtc + resolution, TimeShape.Interval, Precision(frequency));
+            return new ObservationTime(finding.ClockDomain, false, 0, Tick(finding, frequency), Disposition.Observed, exitUtc, exitUtc + resolution, TimeShape.Interval, Precision(frequency));
         }
 
         // [Constraint] no established occurrence: source coordinates and UTC Unavailable; ReceiptTick is the finding's.
         internal static ObservationTime Unestablished(RawClock finding, long frequency)
         {
-            return new ObservationTime(finding.BootDomain, false, 0, Tick(finding, frequency), Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, Precision(frequency));
+            return new ObservationTime(finding.ClockDomain, false, 0, Tick(finding, frequency), Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, Precision(frequency));
         }
     }
 }

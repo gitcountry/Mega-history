@@ -8,7 +8,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     internal static class ResourceInterval
     {
         // [Constraint] (partNow - partBefore) / (capacityNow - capacityBefore) x 100, clamped to at most 100
-        //   (measurement skew), never raised. Unavailable when the boot domains differ or are empty, any input is not
+        //   (measurement skew), never raised. Unavailable when the clock domains differ or are empty, any input is not
         //   Observed, either difference is negative (a counter reset) or no capacity elapsed. Machine CPU: part = busy,
         //   capacity = machine capacity. Own process: part = its processor time, capacity = the same machine capacity
         //   of the same two samples, so both shares cover one interval. The caller matches a process to its previous

@@ -108,6 +108,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long ToSequence { get; }
         public ImmutableArray<ItemRole> Roles { get; }
         public bool GapsOnly { get; }
+        // [Constraint] the bounds address the stored producing clock domain and its coordinate units, taken from the
+        //   data being queried: a stored observation, or a known stored anchor plus an offset in its units. The reading
+        //   process's own clock is not an anchor (its domain differs). An entry of another domain, or under a bound
+        //   with an unestablished domain, is excluded and counted in UnknownExcluded; no UTC-to-monotonic guess is
+        //   made.
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedFrom { get; }
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedTo { get; }
         public ImmutableArray<string> ProducerIds { get; }

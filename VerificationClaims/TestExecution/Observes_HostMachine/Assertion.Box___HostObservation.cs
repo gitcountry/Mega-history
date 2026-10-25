@@ -97,21 +97,92 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
         }
 
         // [Constraint] REQ-025: UTC Observed within the caller's bracket, the tick in persisted units of the process
-        //   clock, and one boot domain across reads whose tick difference covers the time that passed between them.
+        //   clock, and the options' producing clock domain ("mega-clock-" and the acquired context) on every reading,
+        //   whose tick difference covers the time that passed between them.
         [Fact]
-        public void ReadClock_GivesUtcTheTickAndOneBootDomain_AcrossReads()
+        public void ReadClock_GivesUtcTheTickAndTheContextsDomain_AcrossReads()
         {
-            IHostObservation box = ObservesHostMachineSetup.Compose();
+            HostMachineOptions options = ObservesHostMachineSetup.Options();
+            IHostObservation box = HostMachineBox.Create(options);
             DateTimeOffset utcBefore = TimeProvider.System.GetUtcNow();
             ClockReading first = box.ReadClock();
             DateTimeOffset utcAfter = TimeProvider.System.GetUtcNow();
             Assert.Equal(Disposition.Observed, first.UtcDisposition);
             Assert.InRange(first.Utc, utcBefore, utcAfter);
-            Assert.StartsWith("windows-qpc-boot-", first.BootDomain);
+            Assert.Equal("mega-clock-" + options.ClockContext.ToString("N"), first.ClockDomain);
             Thread.Sleep(50);
             ClockReading second = box.ReadClock();
-            Assert.Equal(first.BootDomain, second.BootDomain);
+            Assert.Equal(first.ClockDomain, second.ClockDomain);
             Assert.True(second.MonotonicTick - first.MonotonicTick >= TimeSpan.FromMilliseconds(50).Ticks);
+        }
+
+        // [Constraint] two views over one actual context (two boxes from the same options) name one domain, and the
+        //   clock reading, process findings and machine sample of one box all carry it; a box over a separately
+        //   acquired context names another.
+        [Fact]
+        public void Domain_IsOneForOneContext_AcrossViewsAndReadings_AndAnotherForAnotherContext()
+        {
+            HostMachineOptions options = ObservesHostMachineSetup.Options();
+            IHostObservation first = HostMachineBox.Create(options), second = HostMachineBox.Create(options);
+            string domain = first.ReadClock().ClockDomain;
+            Assert.Equal(domain, second.ReadClock().ClockDomain);
+            ObserveProcessesResult standings = first.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(ObservesHostMachineSetup.Own()), ObservesHostMachineSetup.Cut()), CancellationToken.None);
+            Assert.Equal(domain, standings.Standings[0].Observed.ClockDomain);
+            Assert.Equal(domain, standings.Standings[0].SourceTime.ClockDomain);
+            MachineSampleResult sample = second.SampleMachine(new MachineSampleRequest(Path.GetTempPath(), ImmutableArray<ProcessRef>.Empty, null, ObservesHostMachineSetup.Cut()), CancellationToken.None);
+            Assert.Equal(domain, sample.Sample.Observed.ClockDomain);
+            Assert.NotEqual(domain, ObservesHostMachineSetup.Compose().ReadClock().ClockDomain);
+        }
+
+        // [Constraint] the acquisition path draws a fresh, non-empty namespace on every Acquire; Create refuses an
+        //   unacquired (empty) context as a startup failure, and composes with an acquired one.
+        [Fact]
+        public void ClockContext_IsAcquiredFresh_AndAnUnacquiredContextFailsAtCreate()
+        {
+            IClockContextSource source = HostMachineBox.CreateClockContextSource();
+            Guid first = source.Acquire(), second = source.Acquire();
+            Assert.NotEqual(Guid.Empty, first);
+            Assert.NotEqual(first, second);
+            Assert.Throws<ArgumentException>(() => HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, Guid.Empty)));
+            Assert.Equal("mega-clock-" + first.ToString("N"), HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, first)).ReadClock().ClockDomain);
+        }
+
+        // [Constraint] a test clock is bound like the system clock: its context names the domain and two samples over
+        //   it give a machine CPU share (one interval of one domain); there is no fake-clock exception.
+        [Fact]
+        public void SampleMachine_GivesAShare_OverATestClockBoundToItsContext()
+        {
+            var controlled = new Mega.Tests.TestFacilities.Controls_TestTime.UndeliveredTimerClock();
+            Guid context = HostMachineBox.CreateClockContextSource().Acquire();
+            IHostObservation box = HostMachineBox.Create(new HostMachineOptions(controlled, context));
+            Func<MachineSample, MachineSampleResult> sample = previous => box.SampleMachine(new MachineSampleRequest(Path.GetTempPath(), ImmutableArray<ProcessRef>.Empty, previous, new MonotonicCut(controlled.GetTimestamp(), ObservesHostMachineSetup.Bound)), CancellationToken.None);
+            MachineSampleResult first = sample(null);
+            Assert.Equal("mega-clock-" + context.ToString("N"), first.Sample.Observed.ClockDomain);
+            Thread.Sleep(200);
+            MachineSampleResult second = sample(first.Sample);
+            Assert.Equal(Disposition.Observed, second.Sample.CpuPercent.Disposition);
+            Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
+        }
+
+        // [Constraint] observations of two different producing clock contexts never compare by ticks: the duration is
+        //   Unavailable; order falls to their UTC intervals, Unordered while they overlap and Before once they are
+        //   disjoint; within one context the duration is Observed.
+        [Fact]
+        public void DifferentContexts_GiveNoDuration_AndOrderOnlyByUtc()
+        {
+            IHostObservation one = ObservesHostMachineSetup.Compose(), other = ObservesHostMachineSetup.Compose();
+            ImmutableArray<ProcessRef> own = ImmutableArray.Create(ObservesHostMachineSetup.Own());
+            ObservationTime a = one.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
+            ObservationTime b = other.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
+            ObservationTime again = one.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
+            Assert.Equal(Disposition.Unavailable, ObservedDuration.Between(a, b).Disposition);
+            Assert.Equal(Disposition.Observed, ObservedDuration.Between(a, again).Disposition);
+            var overlapping = new ObservationTime(b.ClockDomain, b.SourceKnown, b.SourceTick, b.ReceiptTick, b.UtcDisposition, a.UtcBefore, a.UtcAfter, b.Shape, b.Precision);
+            Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(a, overlapping));
+            Thread.Sleep(50);
+            ObservationTime later = other.ObserveProcesses(new ObserveProcessesRequest(own, ObservesHostMachineSetup.Cut()), CancellationToken.None).Standings[0].Observed;
+            Assert.True(later.UtcBefore > a.UtcAfter);
+            Assert.Equal(OccurrenceOrder.Before, ObservedOrder.Compare(a, later));
         }
     }
 }

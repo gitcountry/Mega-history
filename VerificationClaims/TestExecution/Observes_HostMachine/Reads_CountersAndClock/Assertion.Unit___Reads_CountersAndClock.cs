@@ -253,18 +253,18 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(Disposition.Observed, usable.UtcDisposition);
             Assert.Equal(HostSpecimen.Now, usable.Utc);
             Assert.Equal(ObservedDuration.ToPersistedUnits(12345, _clock.TimestampFrequency), usable.MonotonicTick);
-            Assert.Equal(HostSpecimen.Domain, usable.BootDomain);
+            Assert.Equal(HostSpecimen.Domain, usable.ClockDomain);
 
             _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain);
             ClockReading backward = observation.ReadClock();
             Assert.Equal(Disposition.Unavailable, backward.UtcDisposition);
             Assert.Equal(usable.MonotonicTick, backward.MonotonicTick);
-            Assert.Equal(HostSpecimen.Domain, backward.BootDomain);
+            Assert.Equal(HostSpecimen.Domain, backward.ClockDomain);
 
             _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now, "");
             ClockReading unresolved = observation.ReadClock();
             Assert.Equal(Disposition.Observed, unresolved.UtcDisposition);
-            Assert.Equal("", unresolved.BootDomain);
+            Assert.Equal("", unresolved.ClockDomain);
         }
 
         // [Constraint] an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the

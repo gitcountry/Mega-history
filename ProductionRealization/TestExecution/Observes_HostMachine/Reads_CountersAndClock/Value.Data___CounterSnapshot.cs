@@ -50,16 +50,15 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
     internal sealed class RawClock
     {
-        internal RawClock(DateTimeOffset utcBefore, long timestamp, DateTimeOffset utcAfter, string bootDomain)
-        { UtcBefore = utcBefore; Timestamp = timestamp; UtcAfter = utcAfter; BootDomain = bootDomain; }
+        internal RawClock(DateTimeOffset utcBefore, long timestamp, DateTimeOffset utcAfter, string clockDomain)
+        { UtcBefore = utcBefore; Timestamp = timestamp; UtcAfter = utcAfter; ClockDomain = clockDomain; }
         // [Constraint] the system UTC read just before and just after Timestamp, in that order.
         internal DateTimeOffset UtcBefore { get; }
         // [Constraint] the process TimeProvider's raw timestamp; converted only with that TimeProvider's frequency
         //   (ObservedDuration).
         internal long Timestamp { get; }
         internal DateTimeOffset UtcAfter { get; }
-        // [Constraint] this boot's domain name for Timestamp, empty when unresolved or when Timestamp is not the system
-        //   performance counter.
-        internal string BootDomain { get; }
+        // [Constraint] the producing clock context's domain of Timestamp.
+        internal string ClockDomain { get; }
     }
 }

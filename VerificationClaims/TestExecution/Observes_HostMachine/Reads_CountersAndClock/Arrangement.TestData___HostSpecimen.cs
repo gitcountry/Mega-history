@@ -9,7 +9,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     internal static class HostSpecimen
     {
-        internal const string Domain = "windows-qpc-boot-133000000000000000";
+        internal const string Domain = "mega-clock-0f8fad5bd9cb469fa165708677289a39";
         internal static readonly DateTimeOffset Now = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
 
         internal static readonly OwnedScope Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);

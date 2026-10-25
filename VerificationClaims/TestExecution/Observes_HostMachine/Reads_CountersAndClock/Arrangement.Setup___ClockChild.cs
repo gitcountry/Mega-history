@@ -1,5 +1,6 @@
 // ◆ Real-OS arrangement: this test assembly's own compiled entry, run as a separate process inside the
-//   Controls_TestProcesses owned Job, reads the actual WindowsCounters clock and writes its boot domain to a file.
+//   Controls_TestProcesses owned Job, acquires a producing clock context through the product's acquisition path and
+//   writes the domain of its WindowsCounters clock to a file.
 using System;
 using System.IO;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
@@ -7,8 +8,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] the child is an independent process of the same boot running the subject with the process's system
-    //   clock; it writes exactly the domain it read (possibly empty). Run answers null when the child did not complete
+    // [Constraint] the child is an independently started process running the subject with its own system clock and its
+    //   own acquired context; it writes exactly the domain it read. Run answers null when the child did not complete
     //   normally or wrote nothing.
     public static class ClockChildSetup
     {
@@ -17,7 +18,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private static int Main(string[] args)
         {
             if (args.Length != 2 || args[0] != "boot-domain") return Usage;
-            File.WriteAllText(args[1], new WindowsCounters(TimeProvider.System).ReadClock().BootDomain);
+            File.WriteAllText(args[1], new WindowsCounters(TimeProvider.System, new ClockContextSource().Acquire()).ReadClock().ClockDomain);
             return 0;
         }
 

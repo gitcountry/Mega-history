@@ -7,13 +7,16 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine
 {
-    // [Constraint] each Compose is a fresh box over TimeProvider.System; Own names the test process by its exact PID
-    //   and start time as .NET reads them, an oracle independent of the box.
+    // [Constraint] Options acquires one producing clock context through the box's own acquisition path, as a process
+    //   entry does, with TimeProvider.System; each Compose is a fresh box over a fresh context. Own names the test
+    //   process by its exact PID and start time as .NET reads them, an oracle independent of the box.
     internal static class ObservesHostMachineSetup
     {
         internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
-        internal static IHostObservation Compose() { return HostMachineBox.Create(new HostMachineOptions(TimeProvider.System)); }
+        internal static HostMachineOptions Options() { return new HostMachineOptions(TimeProvider.System, HostMachineBox.CreateClockContextSource().Acquire()); }
+
+        internal static IHostObservation Compose() { return HostMachineBox.Create(Options()); }
 
         internal static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound); }
 

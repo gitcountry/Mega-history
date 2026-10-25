@@ -22,12 +22,20 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
         private const long FileTimeEpochTicks = 504911232000000000L;
-        private const int SystemTimeOfDayInformation = 3;
-        private const string BootDomainPrefix = "windows-qpc-boot-";
+        private const string DomainPrefix = "mega-clock-";
 
         private readonly TimeProvider _time;
+        private readonly string _domain;
 
-        internal WindowsCounters(TimeProvider time) { _time = time; }
+        // [Constraint] the producing clock context: time is the process's one TimeProvider and context the namespace
+        //   its entry acquired once for it; every reading of time is in the domain "mega-clock-" and that namespace. An
+        //   unacquired (empty) context is refused: construction fails, so the process does not start observing.
+        internal WindowsCounters(TimeProvider time, Guid context)
+        {
+            if (context == Guid.Empty) throw new ArgumentException("the producing clock context was not acquired", nameof(context));
+            _time = time;
+            _domain = DomainPrefix + context.ToString("N");
+        }
 
         public CounterSnapshot ReadMachine(string storageRoot, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -50,7 +58,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 diskReadable = GetDiskFreeSpaceEx(storageRoot, out toCaller, out total, out totalFree);
                 if (diskReadable) freeDisk = (long)toCaller;
             }
-            return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, Finding(cut, cancellation));
+            return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
         }
 
         public ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation)
@@ -60,30 +68,13 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return rows.MoveToImmutable();
         }
 
-        // [Constraint] the domain is named only when the TimeProvider's timestamp is the system performance counter:
-        //   its frequency equals QueryPerformanceFrequency and the timestamp lies between two QueryPerformanceCounter
-        //   reads taken around it. Any other provider's ticks get an empty domain.
+        // [Constraint] a reading of the producing clock: UTC before and after its timestamp, in this context's domain.
+        //   It submits no native call.
         public RawClock ReadClock()
         {
-            string domain = BootDomain();
-            long counterBefore, counterAfter, counterFrequency;
-            DateTimeOffset before = _time.GetUtcNow();
-            bool counterRead = QueryPerformanceCounter(out counterBefore);
-            long timestamp = _time.GetTimestamp();
-            counterRead = QueryPerformanceCounter(out counterAfter) && counterRead;
-            DateTimeOffset after = _time.GetUtcNow();
-            bool performanceCounter = counterRead && QueryPerformanceFrequency(out counterFrequency) && counterFrequency == _time.TimestampFrequency && counterBefore <= timestamp && timestamp <= counterAfter;
-            return new RawClock(before, timestamp, after, performanceCounter ? domain : "");
-        }
-
-        // [Constraint] a reading's finding clock: the native clock reads only while the original cut and token are
-        //   open; otherwise just the TimeProvider's UTC and timestamp, with an empty domain.
-        private RawClock Finding(MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (Open(cut, cancellation)) return ReadClock();
             DateTimeOffset before = _time.GetUtcNow();
             long timestamp = _time.GetTimestamp();
-            return new RawClock(before, timestamp, _time.GetUtcNow(), "");
+            return new RawClock(before, timestamp, _time.GetUtcNow(), _domain);
         }
 
         // [Constraint] the exact process: opened, its creation time equal to the reference's start time, then a zero
@@ -126,7 +117,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                     }
                 }
             }
-            RawClock finding = Finding(cut, cancellation);
+            RawClock finding = ReadClock();
             long frequency = _time.TimestampFrequency;
             Measured<int> exitCode;
             ObservationTime source;
@@ -157,23 +148,6 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             uint adjustment, increment;
             bool disabled;
             return GetSystemTimeAdjustment(out adjustment, out increment, out disabled) ? new TimeSpan(increment) : TimeSpan.Zero;
-        }
-
-        // [Constraint] the source is NtQuerySystemInformation(SystemTimeOfDayInformation), the 48-byte layout
-        //   BootTime, CurrentTime, TimeZoneBias, TimeZoneId, Reserved, BootTimeBias, SleepTimeBias (FILETIME units).
-        //   The boot start is BootTime less BootTimeBias, the time-change correction the kernel has applied to
-        //   BootTime. Any failure, other returned length or implausible value (a non-positive start, or a start after
-        //   CurrentTime) leaves the domain empty. It names a boot, not a machine.
-        private static string BootDomain()
-        {
-            TimeOfDay day;
-            int returned;
-            int length = Marshal.SizeOf(typeof(TimeOfDay));
-            if (length != 48 || NtQuerySystemInformation(SystemTimeOfDayInformation, out day, length, out returned) != 0 || returned != length) return "";
-            if (day.BootTimeBias > long.MaxValue) return "";
-            long boot = day.BootTime - (long)day.BootTimeBias;
-            if (boot <= 0 || boot > day.CurrentTime) return "";
-            return BootDomainPrefix + boot.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -217,18 +191,6 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             public ulong OtherTransferCount;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct TimeOfDay
-        {
-            public long BootTime;
-            public long CurrentTime;
-            public long TimeZoneBias;
-            public uint TimeZoneId;
-            public uint Reserved;
-            public ulong BootTimeBias;
-            public ulong SleepTimeBias;
-        }
-
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
@@ -266,16 +228,5 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetSystemTimeAdjustment(out uint adjustment, out uint increment, [MarshalAs(UnmanagedType.Bool)] out bool disabled);
-
-        [DllImport("kernel32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool QueryPerformanceCounter(out long counter);
-
-        [DllImport("kernel32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool QueryPerformanceFrequency(out long frequency);
-
-        [DllImport("ntdll.dll")]
-        private static extern int NtQuerySystemInformation(int informationClass, out TimeOfDay information, int length, out int returned);
     }
 }
