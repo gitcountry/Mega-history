@@ -287,7 +287,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
                 new WriterGrant(grant.Binding, grant.Holder, grant.Epoch, grant.Fence + "0", grant.Purpose),
                 new WriterGrant(grant.Binding, grant.Holder, grant.Epoch, grant.Fence, GrantPurpose.Recovery),
                 new WriterGrant(Binding("exec-1", "act-2"), grant.Holder, grant.Epoch, grant.Fence, grant.Purpose),
-                new WriterGrant(Binding("EXEC-1"), grant.Holder, grant.Epoch, grant.Fence, grant.Purpose),
                 new WriterGrant(new ExecutionBinding(new StorageRoot(@"C:\controlled\other-root"), "exec-1", "act-1"), grant.Holder, grant.Epoch, grant.Fence, grant.Purpose),
             };
             foreach (WriterGrant forged in changed)
@@ -538,6 +537,62 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
             Assert.Equal(AcquireStatus.Acquired, Acquire(Binding(new string('a', 96)), "holder-a", GrantPurpose.Live).Status);
             Assert.Equal(AcquireStatus.Acquired, Acquire(Binding("com10.run_2-b"), "holder-a", GrantPurpose.Live).Status);
+        }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: the
+        //   held grant keeps the acquiring spelling, and Root and ActivationId stay exact.
+        [Fact]
+        public void Acquire_SameHolderUnderAnAliasSpelling_AnswersExistingWithTheHeldGrant_AndTouchesNoStore()
+        {
+            WriterGrant held = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live).Grant;
+            int calls = _store.Calls.Count;
+
+            foreach (string alias in new[] { "EXEC-1", "Exec-1", "eXeC-1" })
+            {
+                AcquireResult again = Acquire(Binding(alias), "holder-a", GrantPurpose.Live);
+
+                Assert.True(again.Status == AcquireStatus.Existing, alias + " is the held execution");
+                Assert.Same(held, again.Grant);
+            }
+            Assert.Equal(calls, _store.Calls.Count);
+            Assert.Equal("exec-1", held.Binding.ExecutionId);
+        }
+
+        [Fact]
+        public void BeginTailReadAuthorityAndRelease_AcceptTheHeldGrantUnderAnAliasSpelling_OnceOnly()
+        {
+            WriterGrant held = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live).Grant;
+            ExecutionBinding alias = Binding("EXEC-1");
+            var aliasGrant = new WriterGrant(alias, held.Holder, held.Epoch, held.Fence, held.Purpose);
+            IWriteTail tail;
+
+            Assert.Equal(AuthorityStanding.Valid, ReadAuthority(alias, held).Standing);
+            Assert.Equal(AuthorityStanding.Valid, ReadAuthority(Binding("exec-1"), aliasGrant).Standing);
+            Assert.Equal(BeginTailStatus.Admitted, Begin(aliasGrant, out tail));
+            tail.Dispose();
+            Assert.Equal(AuthorityReleaseStatus.Released, Release(aliasGrant).Status);
+            Assert.Equal(1, _store.Count(ControlledAuthorityStore.Release));
+            Assert.Equal(AuthorityReleaseStatus.Released, Release(held).Status);
+            Assert.Equal(1, _store.Count(ControlledAuthorityStore.Release));
+            Assert.Equal(BeginTailStatus.Closed, Begin(aliasGrant, out tail));
+        }
+
+        [Fact]
+        public void Identity_KeepsDistinctExecutionsActivationsRootsAndNonAsciiLookalikesApart()
+        {
+            WriterGrant held = Acquire(Binding("exec-1"), "holder-a", GrantPurpose.Live).Grant;
+            IWriteTail tail;
+
+            Assert.Equal(AcquireStatus.Busy, Acquire(Binding("EXEC-1", "ACT-1"), "holder-a", GrantPurpose.Live).Status);
+            Assert.Equal(BeginTailStatus.Stale, Begin(new WriterGrant(Binding("EXEC-1", "ACT-1"), held.Holder, held.Epoch, held.Fence, held.Purpose), out tail));
+            Assert.Equal(BeginTailStatus.Stale, Begin(new WriterGrant(Binding("exec-2"), held.Holder, held.Epoch, held.Fence, held.Purpose), out tail));
+            Assert.Equal(AuthorityRefusal.Foreign, ReadAuthority(Binding("EXEC-1"), new WriterGrant(Binding("exec-2"), held.Holder, held.Epoch, held.Fence, held.Purpose)).Refusal);
+            Assert.Equal(AuthorityRefusal.Foreign, ReadAuthority(Binding("EXEC-1", "ACT-1"), held).Refusal);
+            foreach (string lookalike in new[] { "exec-\u0131", "exec-\u212A", "\u017Fexec-1" })
+            {
+                Assert.Equal(AuthorityRefusal.Invalid, Acquire(Binding(lookalike), "holder-a", GrantPurpose.Live).Refusal);
+            }
+            Assert.Equal(AuthorityStanding.Valid, ReadAuthority(Binding("exec-1"), held).Standing);
         }
 
         // [Constraint] An abandonment release runs under its own live cut, not the caller's lapsed one, and without the

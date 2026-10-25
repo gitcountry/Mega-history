@@ -831,5 +831,46 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 Assert.Null(decision.Proposal.Replacement.Issuance);
             }
         }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so a
+        //   command reference spelled with the alias names the recorded command; the admission id stays exact.
+        [Fact]
+        public void Operations_ResolveACommandReferenceUnderAnAliasExecutionId_AsTheSameCommand()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
+            foreach (string alias in new[] { "EXEC-1", "Exec-1" })
+            {
+                CommandReference reference = new CommandReference(alias, CommandValues.AdmissionId, 7);
+
+                AssertNoChange(rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), issued);
+                Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(issued), reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
+                Assert.Equal(DecisionKind.Proposed, rules.MarkUncertain(CommandValues.View(issued), reference, CommandValues.Attempt, UncertaintyKind.ProviderLost).Kind);
+                AssertNoChange(rules.Complete(CommandValues.View(completed), reference, CommandValues.Attempt, new RichResult().Build()), completed);
+            }
+        }
+
+        [Fact]
+        public void Operations_KeepADifferentExecutionIdForeign_AndTheAdmissionIdExact()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandsView view = CommandValues.View(issued);
+
+            AssertRefused(rules.Complete(view, new CommandReference("exec-2", CommandValues.AdmissionId, 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(view, new CommandReference("EXEC-1", "ADM-7", 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, new CommandReference("exec-\u0131", CommandValues.AdmissionId, 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Foreign);
+        }
+
+        [Fact]
+        public void Admit_StampsTheNewReferenceWithTheViewsStoredSpelling_NotAFoldedOne()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandsView view = new CommandsView("Exec-1", 9, ImmutableArray.Create(existing), 7, 100, false);
+
+            CommandDecision decision = rules.Admit(view, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8"), EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            Assert.Equal("Exec-1", decision.Proposal.Replacement.Admission.Reference.ExecutionId);
+            Assert.Equal("adm-8", decision.Proposal.Replacement.Admission.Reference.AdmissionId);
+        }
     }
 }

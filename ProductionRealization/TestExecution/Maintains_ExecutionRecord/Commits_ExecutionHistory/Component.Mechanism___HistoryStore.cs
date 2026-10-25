@@ -343,9 +343,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         // [Constraint] null unless the binding names this store's root and a canonical execution id (the
-        //   single-writer authority's grammar, already folded: 1-96 of [a-z0-9._-], no leading or trailing '.', no
-        //   reserved device name before the first '.'); a non-canonical id is refused, never folded. A drive-relative
-        //   root "D:" is that volume's root.
+        //   single-writer authority's grammar on the folded id: 1-96 of [a-z0-9._-], no leading or trailing '.', no
+        //   reserved device name before the first '.'); a non-canonical id is refused. The folder is named by the
+        //   ASCII-lower id, so every case spelling of one execution is one directory. A drive-relative root
+        //   "D:" is that volume's root.
         private Paths Locate(ExecutionBinding binding)
         {
             if (binding == null || binding.Root == null || _root == null || !string.Equals(binding.Root.Identity, _root.Identity)) return null;
@@ -354,8 +355,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (root.Length == 2 && root[1] == ':') root += "\\";
             bool volume = root.Length >= 3 && root[1] == ':' && (root[2] == '\\' || root[2] == '/');
             bool share = root.StartsWith("\\\\", StringComparison.Ordinal);
-            if (!volume && !share || !Canonical(binding.ExecutionId)) return null;
-            string folder = Path.Combine(root, binding.ExecutionId, "history");
+            string folded = HistoryFormat.Folded(binding.ExecutionId);
+            if (!volume && !share || !Canonical(folded)) return null;
+            string folder = Path.Combine(root, folded, "history");
             return new Paths { Root = root, Folder = folder, Log = Path.Combine(folder, "log"), Head = Path.Combine(folder, "head"), Temporary = Path.Combine(folder, "head.tmp") };
         }
 
@@ -384,7 +386,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
         {
             if (first == null || second == null || first.Root == null || second.Root == null) return false;
-            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.ActivationId, second.ActivationId);
+            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(first.ActivationId, second.ActivationId);
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

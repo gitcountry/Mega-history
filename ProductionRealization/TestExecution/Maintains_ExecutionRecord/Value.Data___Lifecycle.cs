@@ -47,8 +47,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class LifecycleFact
     {
-        public LifecycleFact(string identity, LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation, ObservedEffect effect, TerminalDeliveryStanding delivery, string participantId, ParticipantIdentity participant, CommandReference command, ObservationTime observed, ObservationTime source, ObservationTime ownClosureBegan, OwnClosureScope closureScope, ObservedSession closureTarget, LiveAuthorityEnd authorityEnd, long revision)
-        { Identity = identity; Kind = kind; Boundary = boundary; Observation = observation; Effect = effect; Delivery = delivery; ParticipantId = participantId; Participant = participant; Command = command; Observed = observed; Source = source; OwnClosureBegan = ownClosureBegan; ClosureScope = closureScope; ClosureTarget = closureTarget; AuthorityEnd = authorityEnd; Revision = revision; }
+        public LifecycleFact(string identity, LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation, ObservedEffect effect, TerminalDeliveryStanding delivery, string participantId, ParticipantIdentity participant, CommandReference command, ObservationTime observed, ObservationTime source, ObservationTime ownClosureBegan, OwnClosureScope closureScope, ObservedSession closureTarget, ObservedSession session, LiveAuthorityEnd authorityEnd, long revision)
+        { Identity = identity; Kind = kind; Boundary = boundary; Observation = observation; Effect = effect; Delivery = delivery; ParticipantId = participantId; Participant = participant; Command = command; Observed = observed; Source = source; OwnClosureBegan = ownClosureBegan; ClosureScope = closureScope; ClosureTarget = closureTarget; Session = session; AuthorityEnd = authorityEnd; Revision = revision; }
         // [Constraint] for BoundaryObservation, the source event time when the observer established it (a process's own
         //   exit time), otherwise Unavailable; never the receipt time. A found-exited recovery records Source
         //   Unavailable.
@@ -61,6 +61,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         // [Constraint] non-null exactly for Session; the record's neutral session id and occurrence, never a browser
         //   type.
         public ObservedSession ClosureTarget { get; }
+        // [Constraint] the exact session whose member or control connection a BoundaryObservation concerns (the
+        //   browser box's loss session, mapped by id and occurrence): an observed identity, so it alone can tell the
+        //   stop of an ended session from the loss of a current one. Null when the observation named none, and for
+        //   every other kind. ClosureScope, ClosureTarget and OwnClosureBegan are context only and never stand in
+        //   for it.
+        // [Constraint] stored under history format version 2 (after the closure target in the lifecycle-fact frame); a
+        //   fact read from a version 1 frame has Session null, meaning unknown. Two facts under one Identity are equal
+        //   only if their Session is equal (both null, or the same id and occurrence).
+        public ObservedSession Session { get; }
         public string Identity { get; }
         public LifecycleFactKind Kind { get; }
         public BoundaryKind Boundary { get; }

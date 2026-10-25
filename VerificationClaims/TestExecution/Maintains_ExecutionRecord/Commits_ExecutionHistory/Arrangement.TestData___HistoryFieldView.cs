@@ -313,6 +313,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Time(lines, path + ".closureBegan", value.OwnClosureBegan);
             Kind(lines, path + ".closureScope", value.ClosureScope);
             Session(lines, path + ".closureTarget", value.ClosureTarget);
+            Session(lines, path + ".session", value.Session);
             if (Present(lines, path + ".authorityEnd", value.AuthorityEnd))
             {
                 Add(lines, path + ".authorityEnd.original", value.AuthorityEnd.OriginalEpoch);

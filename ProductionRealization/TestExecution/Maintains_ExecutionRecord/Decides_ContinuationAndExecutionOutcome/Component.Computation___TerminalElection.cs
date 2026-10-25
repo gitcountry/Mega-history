@@ -7,6 +7,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
+    // [Constraint] Owed: the necessary-loss election, the expected session stop and the recovery Succeeded condition
+    //   are declared on IOutcomeRules, CommandOutcome and LifecycleFact and not yet realised here; OnLifecycle still
+    //   elects on any established required-boundary loss and never reads LifecycleFact.Session or EndedSession.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)
@@ -59,7 +62,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             ObservationTime unavailable = new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
             LifecycleFact lost = new LifecycleFact("live-authority-ended:" + tenure.LiveEpoch.ToString(CultureInfo.InvariantCulture) + ":" + tenure.GrantEpoch.ToString(CultureInfo.InvariantCulture),
                 LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
-                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null,
+                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null, null,
                 new LiveAuthorityEnd(tenure.LiveEpoch, tenure.GrantEpoch), ending.Revision + 1);
             TerminalOutcome outcome = HasSupportedFailure(ending, commands) ? TerminalOutcome.Failed : TerminalOutcome.Interrupted;
             return Elect(ending, lost, outcome);
@@ -161,16 +164,30 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                     && SameProcess(recorded.Participant, fact.Participant) && SameCommand(recorded.Command, fact.Command)
                     && SameTime(recorded.Observed, fact.Observed) && SameTime(recorded.Source, fact.Source)
                     && SameTime(recorded.OwnClosureBegan, fact.OwnClosureBegan) && recorded.ClosureScope == fact.ClosureScope
-                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
+                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameSession(recorded.Session, fact.Session) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
                 return same ? EqualContent : ChangedContent;
             }
             return NoContent;
         }
 
+        // [Constraint] the same command: the ExecutionId ignores ASCII case, the admission id and sequence stay exact.
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return a == null && b == null;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+        }
+
+        // [Constraint] the terminal identity of an execution is derived from its ASCII-lower ExecutionId, so every case
+        //   spelling of one execution elects the same terminal.
+        private static string TerminalName(string executionId)
+        {
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return "terminal-" + new string(folded);
         }
 
         private static bool SameEnd(LiveAuthorityEnd a, LiveAuthorityEnd b)
@@ -195,13 +212,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         private static EndingDecision Elect(EndingView ending, LifecycleFact fact, TerminalOutcome outcome)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(fact, terminal, null), ContinuationKind.Stop, 0, RefusalExplanation.None);
         }
 
         private static EndingDecision ElectFromCommand(EndingView ending, CommandAdmission admission, ObjectiveResult result, int softFailureCount)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(null, terminal, null), ContinuationKind.Stop, softFailureCount, RefusalExplanation.None);
         }
 

@@ -17,6 +17,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (revision != before.Revision + 1) return null;
             if (before.Samples > int.MaxValue - delta.Samples) return null;
             if (delta.Handoff != null && before.Handoff != null || delta.Seal != null && before.Seal != null) return null;
+            if (delta.Seal != null && before.Handoff == null && delta.Handoff == null) return null;
             ImmutableArray<ProducerSummary> producers = before.Producers;
             for (int i = 0; i < delta.Producers.Length; i++)
             {
@@ -84,7 +85,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < values.Length; i++)
             {
                 ProducerRef q = values[i].Producer;
-                if (string.Equals(q.ExecutionId, p.ExecutionId) && string.Equals(q.ProducerId, p.ProducerId) && q.Source == p.Source && q.Generation == p.Generation) return i;
+                if (string.Equals(q.ExecutionId, p.ExecutionId, System.StringComparison.OrdinalIgnoreCase) && string.Equals(q.ProducerId, p.ProducerId) && q.Source == p.Source && q.Generation == p.Generation) return i;
             }
             return -1;
         }

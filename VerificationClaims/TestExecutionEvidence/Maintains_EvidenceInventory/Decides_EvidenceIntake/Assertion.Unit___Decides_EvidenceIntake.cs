@@ -2,6 +2,7 @@
 //   frozen requirement, qualification binding and bounds, and gap recording.
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -564,6 +565,46 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), kind: CandidateKind.Mp4)));
             Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), IntakeValues.Producer(execution: "exec-other"))));
             Assert.Equal(IntakeDecisionKind.NoChange, rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window())).Kind);
+        }
+
+        [Fact]
+        public void ExecutionIdAliases_NameTheRecordedProducerAndCommand_InAcceptRecordedGapAndRegistration()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            IntakeView aliasView = new IntakeView("EXEC-1", 5, One(IntakeValues.Registered()), ImmutableArray.Create(recorded), 0, 0, false, ImmutableArray<EvidenceGap>.Empty);
+            ProducerRef aliasProducer = IntakeValues.Producer(execution: "EXEC-1");
+            var aliasUse = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, new CommandReference("Exec-1", "adm-3", 3), "w-1", TriggerClass.BlockingFailure);
+            CandidateRequest aliasRequest = IntakeValues.Candidate(IntakeValues.Occurrence(), aliasUse, aliasProducer);
+
+            IntakeDecision accept = rules.Accept(aliasView, IntakeValues.Terms(), aliasRequest, IntakeValues.Qualified());
+            IntakeDecision retry = rules.Recorded(aliasView, aliasRequest);
+            IntakeDecision register = rules.Register(aliasView, aliasProducer);
+            IntakeDecision gap = rules.Gap(aliasView, aliasProducer, IntakeValues.Gap("gap-9"));
+
+            Assert.Equal(IntakeDecisionKind.NoChange, accept.Kind);
+            Assert.Same(recorded, accept.Proposal.Item);
+            Assert.Same(recorded, retry.Proposal.Item);
+            Assert.Equal(IntakeDecisionKind.NoChange, register.Kind);
+            Assert.Equal(IntakeDecisionKind.Proposed, gap.Kind);
+            AssertRefused(rules.Gap(aliasView, IntakeValues.Producer(execution: "exec-2"), IntakeValues.Gap("gap-9")), EvidenceRefusal.Foreign);
+            Assert.Null(rules.Recorded(aliasView, IntakeValues.Candidate(IntakeValues.Occurrence(), new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, new CommandReference("EXEC-1", "ADM-3", 3), "w-1", TriggerClass.BlockingFailure), aliasProducer)));
+        }
+
+        [Fact]
+        public void AnAliasSpelledRequest_MatchesAViewSpelledAsRecorded_InRegisterAcceptRecordedGapAndRetire()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            var view = new IntakeView(IntakeValues.ExecutionId, 5, One(IntakeValues.Registered()), ImmutableArray.Create(recorded), 0, 0, false, ImmutableArray<EvidenceGap>.Empty);
+            var retirement = new ProducerRetirementView(IntakeValues.ExecutionId, 5, IntakeValues.Registered(), ImmutableArray<EvidenceGap>.Empty, GrantPurpose.Live);
+            ProducerRef alias = IntakeValues.Producer(execution: "EXEC-1");
+            var aliasUse = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, new CommandReference("EXEC-1", "adm-3", 3), "w-1", TriggerClass.BlockingFailure);
+            CandidateRequest request = IntakeValues.Candidate(IntakeValues.Occurrence(), aliasUse, alias);
+
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Register(view, alias).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(view, IntakeValues.Terms(), request, IntakeValues.Qualified()).Kind);
+            Assert.Same(recorded, rules.Recorded(view, request).Proposal.Item);
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Gap(view, alias, IntakeValues.Gap("gap-9")).Kind);
+            Assert.Equal(RetirementDecisionKind.Proposed, rules.Retire(retirement, alias, ImmutableArray<EvidenceGap>.Empty).Kind);
         }
     }
 }
