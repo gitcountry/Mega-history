@@ -1,8 +1,220 @@
-// ◆ Intent only: owed Box cases for ExecutionHistoryRecord; no Fact exists yet.
+// ◆ Box cases for ExecutionHistoryRecord through the public box factory with the real decision units: controlled box
+//   evidence with the scripted write authority, not the M1 join.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    internal sealed class ExecutionHistoryRecordBoxTest
+    public sealed class ExecutionHistoryRecordBoxTest : IDisposable
     {
+        private readonly MaintainsExecutionRecordSetup _setup = new MaintainsExecutionRecordSetup();
+
+        public void Dispose() { _setup.Dispose(); }
+
+        // [Constraint] one supported line end to end, each step its own committed revision: admission, fresh issuance,
+        //   the first objective result with its continuation, a normal end electing Succeeded (PRODUCT outcome
+        //   vocabulary: a truthful normal completion with no supported-operation failure), then the closure, after
+        //   which nothing is admitted; a fresh box reads the same history.
+        [Fact]
+        public void HistoryRecord_CommitsLineToTerminalAndClosure_ThenRefusesAdmission()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            CommandReference command = admitted.Admission.Reference;
+            IssueResult issued = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.FreshIssued, issued.Status);
+            ResultAnswer result = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, result.Status);
+            Assert.Equal(ContinuationKind.Continue, result.Receipt.Continuation);
+            Assert.False(result.Receipt.TerminalElected);
+            Assert.Equal(ResultStatus.Existing, offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None).Status);
+            LifecycleAnswer end = offer.History.RecordLifecycle(new LifecycleRequest(grant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.Accepted, end.Status);
+            Assert.Equal(TerminalOutcome.Succeeded, end.Terminal.Outcome);
+            CloseRecordingAnswer closed = offer.History.CloseCommandRecording(new CloseRecordingRequest(grant, ExecutionRecordSpecimen.Time(5000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(CloseRecordingStatus.Closed, closed.Status);
+            AdmitResult late = offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(6000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, late.Status);
+            Assert.Equal(RefusalExplanation.RecordingClosed, late.Refusal);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, closed.Closure.Revision, end.Terminal.Identity, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Single(read.Snapshot.Commands);
+            Assert.Equal(CommandStage.Completed, read.Snapshot.Commands[0].Stage);
+            Assert.Equal("attempt-1", read.Snapshot.Commands[0].Issuance.AttemptId);
+            Assert.True(read.Snapshot.Commands[0].Issuance.IssuedRevision < read.Snapshot.Commands[0].Revision);
+            Assert.True(end.Terminal.Revision < closed.Closure.Revision);
+            Assert.Equal(closed.Closure.Revision, read.Snapshot.Revision);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] REQ-021/042: an issued line marked uncertain gains no result for its attempt (Conflict) and is
+        //   never replayed; the normal end then elects Failed because a line is unfinished; the line stays Uncertain.
+        [Fact]
+        public void HistoryRecord_UncertainLineStaysUnknown_AndNormalEndElectsFailed()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            UncertaintyAnswer uncertain = offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, "attempt-1", UncertaintyKind.DeliveryUnconfirmed, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, uncertain.Status);
+            Assert.Equal(CommandStage.Uncertain, uncertain.Fact.Stage);
+            ResultAnswer late = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Refused, late.Status);
+            Assert.Equal(RefusalExplanation.Conflict, late.Refusal);
+            LifecycleAnswer end = offer.History.RecordLifecycle(new LifecycleRequest(grant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.Accepted, end.Status);
+            Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, end.Revision, end.Terminal.Identity, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(CommandStage.Uncertain, read.Snapshot.Commands[0].Stage);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, read.Snapshot.Commands[0].Uncertainty);
+            Assert.Null(read.Snapshot.Commands[0].Result);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] REQ-020/023: a Blocking line's Failed result stops at once and elects Failed with that command
+        //   as its basis; the terminal then closes new admission (Refused(Closed)).
+        [Fact]
+        public void HistoryRecord_BlockingFailureStopsAndElectsFailed_ThenRefusesNewAdmission()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            ResultAnswer failed = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Failed, 3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, failed.Status);
+            Assert.Equal(ContinuationKind.Stop, failed.Receipt.Continuation);
+            Assert.True(failed.Receipt.TerminalElected);
+            Assert.Equal(TerminalOutcome.Failed, failed.Receipt.Terminal.Outcome);
+            AdmitResult next = offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, next.Status);
+            Assert.Equal(RefusalExplanation.Closed, next.Refusal);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, failed.Receipt.Revision, failed.Receipt.Terminal.Identity, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Single(read.Snapshot.Commands);
+            Assert.Equal(TerminalOutcome.Failed, read.Snapshot.Terminal.Outcome);
+        }
+
+        // [Constraint] a result whose committed revision would exceed the admitted commit bound (4 MiB) answers
+        //   Refused(Invalid) and publishes nothing: a fresh reader still finds the issued line at the earlier revision.
+        [Fact]
+        public void HistoryRecord_RefusesAResultOverTheCommitBound_AsInvalid_AndPublishesNothing()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            IssueResult issued = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.FreshIssued, issued.Status);
+            ObjectiveResult huge = ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000, new string('p', 5 * 1024 * 1024));
+            ResultAnswer refused = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", huge, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Refused, refused.Status);
+            Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, issued.Issuance.IssuedRevision, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(issued.Issuance.IssuedRevision, read.Snapshot.Revision);
+            Assert.Equal(CommandStage.Issued, read.Snapshot.Commands[0].Stage);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] damage inside the committed region is never repaired or read past: a fresh box answers
+        //   Refused(Corrupt) to an admission and to a read, the closure, whose answer has no refusal field, answers a
+        //   bare Refused, and the log and head bytes are left exactly as found.
+        [Fact]
+        public void HistoryRecord_AnswersCorrupt_ForDamageInsideTheCommittedRegion()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AdmitStatus.Accepted, offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-1", 3), ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(1, _setup.DamageHistoryLogs());
+            SortedDictionary<string, byte[]> damaged = _setup.HistoryFiles();
+
+            ExecutionRecordOffer fresh = _setup.Compose();
+            AdmitResult admitted = fresh.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, admitted.Status);
+            Assert.Equal(RefusalExplanation.Corrupt, admitted.Refusal);
+            ReadExecutionResult read = fresh.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Refused, read.Status);
+            Assert.Equal(RefusalExplanation.Corrupt, read.Refusal);
+            Assert.Equal(CloseRecordingStatus.Refused, fresh.History.CloseCommandRecording(new CloseRecordingRequest(grant, ExecutionRecordSpecimen.Time(4000), _setup.Cut()), CancellationToken.None).Status);
+            AssertUnchanged(damaged, _setup.HistoryFiles());
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] 244: a log shorter than its published end is Corrupt, never zero-filled: a fresh box traverses the
+        //   published region and answers Refused(Corrupt) to a read and to an admission; nothing is written.
+        [Fact]
+        public void HistoryRecord_AnswersCorrupt_ForALogShorterThanItsPublishedEnd_InAFreshBox()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AdmitStatus.Accepted, offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-1", 3), ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(1, _setup.TruncateHistoryLogs(1));
+            SortedDictionary<string, byte[]> shortened = _setup.HistoryFiles();
+
+            ExecutionRecordOffer fresh = _setup.Compose();
+            ReadExecutionResult read = fresh.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Refused, read.Status);
+            Assert.Equal(RefusalExplanation.Corrupt, read.Refusal);
+            AdmitResult admitted = fresh.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, admitted.Status);
+            Assert.Equal(RefusalExplanation.Corrupt, admitted.Refusal);
+            AssertUnchanged(shortened, _setup.HistoryFiles());
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] 244: the writer that last published finds the log shorter than its own published end while
+        //   committing (its cached head, no traversal): the commit refuses before any append, Refused(Corrupt), and the
+        //   log is neither extended nor further truncated.
+        [Fact]
+        public void HistoryRecord_RefusesTheCommitAsCorrupt_WhenTheLogShrankUnderTheSameWriter()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-1", _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AdmitStatus.Accepted, offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-1", 3), ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(1, _setup.TruncateHistoryLogs(1));
+            SortedDictionary<string, byte[]> shortened = _setup.HistoryFiles();
+
+            AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, admitted.Status);
+            Assert.Equal(RefusalExplanation.Corrupt, admitted.Refusal);
+            AssertUnchanged(shortened, _setup.HistoryFiles());
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        private static void AssertUnchanged(SortedDictionary<string, byte[]> before, SortedDictionary<string, byte[]> after)
+        {
+            Assert.Equal(before.Keys, after.Keys);
+            foreach (KeyValuePair<string, byte[]> file in before) Assert.True(file.Value.SequenceEqual(after[file.Key]), file.Key + " changed");
+        }
     }
 }
