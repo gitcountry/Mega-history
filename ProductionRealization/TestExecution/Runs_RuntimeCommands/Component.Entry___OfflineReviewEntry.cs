@@ -11,7 +11,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   an observed successful read/output, 1 its completed non-success status, 2 invalid startup/input/output;
         //   always disclose typed status/readiness/Partial/Final/UnknownExcluded and the actual applied selection.
         // [Constraint] locate: --execution ID and --run R/--test T/--attempt A are optional conjunctions in
-        //   ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)). Absent predicates constrain nothing.
+        //   ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)).
+        //   Absent predicates constrain nothing.
         //   Require --max-items N (1..20) and --max-bytes N (>0 Int64). First page has null Continuation. A resumed
         //   page requires --after-key KEY --from-start BOOL --clean-so-far BOOL from the exact prior returned
         //   CatalogContinuation; Root/Selector/MaxItems/MaxBytes repeat the request, never inferred as clean from an
