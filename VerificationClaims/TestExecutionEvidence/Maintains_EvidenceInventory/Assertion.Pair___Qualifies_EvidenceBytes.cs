@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
     //   committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
     //   staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
-    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays owed.
-    //   The seal is owed and not claimed here, and this is the intake path of M2, not full M2.
+    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays
+    //   owed. The seal is owed and not claimed here, and this is the intake path of M2, not full M2.
     public sealed class Qualifies_EvidenceBytesPairTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -129,6 +129,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(AcceptStatus.Refused, beyond.Status);
             Assert.Equal(EvidenceRefusal.QualificationRefused, beyond.Refusal);
+            Assert.Equal(CandidateRejection.OverBound, beyond.Rejection);
             Assert.Equal(0, afterRefusal);
             Assert.Equal(AcceptStatus.Accepted, atBound.Status);
             Assert.Equal(1, _setup.PayloadCount(binding));
