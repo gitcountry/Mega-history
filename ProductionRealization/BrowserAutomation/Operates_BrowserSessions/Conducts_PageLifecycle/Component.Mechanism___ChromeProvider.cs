@@ -17,9 +17,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode) { throw new NotImplementedException(); }
 
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public ProviderDisconnect ReadDisconnect() { throw new NotImplementedException(); }
 
-        // [Constraint] Holds the SDK browser, context and page objects for one session; screencast and disconnect
-        //   callbacks only enqueue into ingress or record their receipt time, never call back into the Coordinator.
+        // [Constraint] Holds the SDK browser, context and page objects for one session; screencast, disconnect and
+        //   page-closed callbacks only enqueue into ingress or record their receipt time, never call back into the
+        //   Coordinator.
         private sealed class SdkPage : IProviderPage
         {
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
@@ -28,7 +30,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             public void BeginOperationSpan() { throw new NotImplementedException(); }
             public ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
             public ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-            public ProviderDisconnect ReadDisconnect() { throw new NotImplementedException(); }
+            public ProviderPageClosure ReadPageClosed() { throw new NotImplementedException(); }
         }
     }
 }
