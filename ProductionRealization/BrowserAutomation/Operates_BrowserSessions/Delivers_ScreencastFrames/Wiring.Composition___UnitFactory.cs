@@ -13,7 +13,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         public static void Create(TimeProvider time, out IFrameIngress ingress, out IFrameSubscription subscription, out IFrameStreamControl control)
         {
             FrameIngressQueue queue = new FrameIngressQueue();
-            ScreencastFrameStream frames = new ScreencastFrameStream(queue, new FrameDeliveryLoop(queue, time), time);
+            ScreencastFrameStream frames = new ScreencastFrameStream(queue, new FrameDeliveryLoop(queue), time);
             ingress = frames;
             subscription = frames;
             control = frames;

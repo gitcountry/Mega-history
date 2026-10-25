@@ -1,0 +1,244 @@
+// ◆ Unit cases for the screencast stream Protocol over its real queue State, a scripted delivery activity and a
+//   controlled clock: start refusals, one binding, subscription reading, nonblocking retirement and its own progress.
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
+
+namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
+{
+    public sealed class ScreencastFrameStreamUnitTest : IDisposable
+    {
+        private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
+        private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
+        private readonly FrameIngressQueue _queue = new FrameIngressQueue();
+        private readonly ScriptedFrameDelivery _delivery;
+        private readonly ScreencastFrameStream _stream;
+        private readonly RecordingFrameSink _sink = new RecordingFrameSink();
+
+        public ScreencastFrameStreamUnitTest()
+        {
+            _delivery = new ScriptedFrameDelivery(_queue);
+            _stream = new ScreencastFrameStream(_queue, _delivery, _clock);
+        }
+
+        public void Dispose()
+        {
+            _delivery.Dispose();
+            _sink.Dispose();
+        }
+
+        private void Started()
+        {
+            FrameControlAnswer started = _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None);
+            Assert.True(started.Status == FrameControlStatus.Started && started.Refusal == BrowserRefusal.None, started.Status + " " + started.Refusal);
+        }
+
+        private static void AssertRefused(BrowserRefusal refusal, FrameControlAnswer answer)
+        {
+            Assert.True(answer.Status == FrameControlStatus.Refused && answer.Refusal == refusal, answer.Status + " " + answer.Refusal);
+        }
+
+        // [Constraint] malformed requests are Invalid; a lapsed cut is Expired even when the caller also withdrew
+        //   (elapsed first); a withdrawn running cut is Cancelled. None of them binds or starts delivery; a valid
+        //   request then starts it once with the request's bounds.
+        [Fact]
+        public void StartFrames_RefusesInvalidExpiredOrCancelled_WithoutBinding()
+        {
+            FrameBounds bounds = FrameSamples.Bounds();
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock), null, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, null, bounds), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(null, FrameSamples.Execution, FrameSamples.Activation), bounds), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(0, 640, 480, TimeSpan.FromMilliseconds(100))), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(64, 640, 480, TimeSpan.Zero)), _sink, CancellationToken.None));
+
+            var lapsing = new StartFramesRequest(FrameSamples.Binding(), bounds, new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(5)));
+            _clock.Advance(TimeSpan.FromSeconds(5));
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                Assert.Equal(FrameControlStatus.Expired, _stream.StartFrames(lapsing, _sink, withdrawn.Token).Status);
+                Assert.Equal(FrameControlStatus.Cancelled, _stream.StartFrames(FrameSamples.Start(_clock), _sink, withdrawn.Token).Status);
+            }
+            Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(FrameSamples.Execution).Status);
+            Assert.Empty(_delivery.Sinks);
+
+            Started();
+            Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+        }
+
+        // [Constraint] one binding: another execution's StartFrames is Foreign, a repeat of the exact binding with
+        //   another sink is ActiveSessionExists, and delivery keeps the first sink. Read reports Active with the
+        //   exact bounds object for the bound execution, OtherExecution for another, Retired after RetireFrames.
+        [Fact]
+        public void StartFrames_BindsOnce_AndReadReportsTheBinding()
+        {
+            Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(FrameSamples.Execution).Status);
+            FrameBounds bounds = FrameSamples.Bounds();
+            Assert.Equal(FrameControlStatus.Started, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), _sink, CancellationToken.None).Status);
+            using (var other = new RecordingFrameSink())
+            {
+                AssertRefused(BrowserRefusal.Foreign, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation), bounds), other, CancellationToken.None));
+                AssertRefused(BrowserRefusal.ActiveSessionExists, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), other, CancellationToken.None));
+            }
+            Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+
+            FrameSubscriptionReading active = _stream.Read(FrameSamples.Execution);
+            Assert.Equal(FrameSubscriptionStatus.Active, active.Status);
+            Assert.Same(bounds, active.Bounds);
+            FrameSubscriptionReading other2 = _stream.Read("execution-2");
+            Assert.True(other2.Status == FrameSubscriptionStatus.OtherExecution && other2.Bounds == null, other2.Status.ToString());
+
+            Assert.True(_stream.BeginSubscription());
+            Assert.Equal(FrameRetireStatus.Owed, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+            FrameSubscriptionReading retired = _stream.Read(FrameSamples.Execution);
+            Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
+        }
+
+        // [Constraint] RetireFrames before any StartFrames answers Retired at once with observed-empty summaries; a
+        //   later StartFrames never opens the source and no reservation is admitted.
+        [Fact]
+        public void RetireFrames_AnswersRetiredBeforeStart_AndALaterStartNeverOpens()
+        {
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None && retired.Delivered == 0, retired.Status + " " + retired.Owed);
+            Assert.False(retired.Losses.IsDefault);
+            Assert.Empty(retired.Losses);
+
+            AssertRefused(BrowserRefusal.SessionClosed, _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+            Assert.Empty(_delivery.Sinks);
+            Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
+            Assert.False(_stream.BeginSubscription());
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+        }
+
+        // [Constraint] while a reservation is held RetireFrames answers Owed(Callbacks) at once with no summaries and
+        //   requests no delivery stop, carrying the delivered count so far; a later latch keeps the first cutoff. Only
+        //   accepted JPEGs wake delivery. The last EndSubscription itself seals the queue and requests the stop, with
+        //   no further call. Then Owed(Delivery) until the activity reports Joined, and Retired with the final
+        //   summaries, identical on retry, and the exact binding's final mark (foreign 0).
+        [Fact]
+        public void RetireFrames_IsOwedCallbacksWhileAReservationIsHeld_AndTheLastEndSubscriptionStopsDelivery()
+        {
+            Started();
+            Assert.True(_stream.BeginSubscription());
+            Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Frame(100)));
+            Assert.Equal(1, _delivery.Wakes);
+            Assert.Equal(IngressAnswer.Accepted, _stream.Enqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 40, 60), 105, null)));
+            Assert.Equal(IngressAnswer.Oversize, _stream.Enqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 110, null, 65, 100, 100)));
+            Assert.Equal(1, _delivery.Wakes);
+
+            _delivery.DeliveredSoFar = 1;
+            FrameRetireAnswer owed = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks && owed.Delivered == 1 && owed.Discarded == 1, owed.Status + " " + owed.Owed);
+            Assert.True(owed.Losses.IsDefault, "an Owed answer observes no summaries");
+            Assert.Equal(FrameOwedStage.Callbacks, _stream.RetireFrames(FrameSamples.Retire(5000)).Owed);
+            Assert.Equal(IngressAnswer.Closed, _stream.Enqueue(FrameSamples.Frame(2000)));
+            Assert.Equal(0, _delivery.Stops);
+
+            _delivery.StopJoined = false;
+            _delivery.StopDelivered = 1;
+            _stream.EndSubscription();
+            Assert.Equal(1, _delivery.Stops);
+            Assert.True(_queue.IsClosed);
+
+            FrameRetireAnswer draining = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(draining.Status == FrameRetireStatus.Owed && draining.Owed == FrameOwedStage.Delivery && draining.Delivered == 1 && draining.Losses.IsDefault, draining.Status + " " + draining.Owed);
+
+            _delivery.StopJoined = true;
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None && retired.Delivered == 1 && retired.Discarded == 2, retired.Status + " " + retired.Discarded);
+            Assert.Equal("Provider|Ordinary|8|2|True|1|0|2|True|40/40|60/60|105/105|105/105|0;Ingress|Ordinary|2|1|True|1|0|1|True|110/110|110/110|110/110|110/110|0;", FrameSamples.Describe(retired.Losses));
+            FrameRetireAnswer again = _stream.RetireFrames(FrameSamples.Retire(7000));
+            Assert.Equal(FrameSamples.Describe(retired.Losses), FrameSamples.Describe(again.Losses));
+            Assert.Equal(FrameRetireStatus.Retired, again.Status);
+            Assert.Equal(0, _delivery.StopsBeforeSeal);
+            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")));
+        }
+
+        // [Constraint] an ingress callback held inside Enqueue (its delivery wake is held) keeps RetireFrames at
+        //   Owed(Callbacks), and RetireFrames returns while it is held; when that callback leaves, it seals the queue
+        //   and requests the delivery stop itself, and RetireFrames then answers Retired.
+        [Fact]
+        public void RetireFrames_IsOwedCallbacksWhileAnIngressCallbackIsHeld_AndThatCallbackStopsDeliveryWhenItLeaves()
+        {
+            Started();
+            _delivery.HoldNextWake();
+            Task<IngressAnswer> callback = Task.Run(() => _stream.Enqueue(FrameSamples.Frame(100)));
+            try
+            {
+                Assert.True(_delivery.AwaitHeldWake(), "the ingress callback never reached its wake");
+                Task<FrameRetireAnswer> retiring = Task.Run(() => _stream.RetireFrames(FrameSamples.Retire(1000)));
+                Assert.True(retiring.Wait(WaitBound), "RetireFrames waited for a held callback");
+                Assert.True(retiring.Result.Status == FrameRetireStatus.Owed && retiring.Result.Owed == FrameOwedStage.Callbacks, retiring.Result.Status + " " + retiring.Result.Owed);
+                Assert.Equal(0, _delivery.Stops);
+            }
+            finally
+            {
+                _delivery.ReleaseWake();
+            }
+            Assert.True(callback.Wait(WaitBound), "the held callback never returned");
+            Assert.Equal(IngressAnswer.Accepted, callback.Result);
+            Assert.Equal(1, _delivery.Stops);
+            Assert.Equal(0, _delivery.StopsBeforeSeal);
+            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+        }
+
+        // [Constraint] when delivery refuses to start after Bind (Stopped: retirement stopped it first, or
+        //   AlreadyStarted), StartFrames answers SessionClosed or ActiveSessionExists and ingress stays unopened: a
+        //   frame is a NotStarted refusal, the mark stays 0 and retirement reports no admitted frame stranded.
+        [Fact]
+        public void StartFrames_AdmitsNothing_WhenDeliveryRefusesToStart()
+        {
+            _delivery.StartAnswer = FrameDeliveryStart.Stopped;
+            AssertRefused(BrowserRefusal.SessionClosed, _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+            Assert.True(_stream.BeginSubscription());
+            Assert.Equal(IngressAnswer.NotStarted, _stream.Enqueue(FrameSamples.Frame(100)));
+            _stream.EndSubscription();
+            Assert.Equal(0, _delivery.Wakes);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 0 && retired.Discarded == 1 && retired.Losses.IsEmpty, retired.Status + " " + retired.Discarded);
+            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+
+            var queue = new FrameIngressQueue();
+            using (var delivery = new ScriptedFrameDelivery(queue))
+            {
+                delivery.StartAnswer = FrameDeliveryStart.AlreadyStarted;
+                var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                AssertRefused(BrowserRefusal.ActiveSessionExists, stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
+                Assert.Equal(IngressAnswer.NotStarted, stream.Enqueue(FrameSamples.Frame(100)));
+                Assert.Equal(0, stream.ReadAdmitted(FrameSamples.Binding()));
+            }
+        }
+
+        // [Constraint] once bound, RetireFrames naming another binding (another activation, or a different id) throws
+        //   ArgumentException and latches nothing: Read stays Active and reservations are still admitted. The bound id
+        //   in another letter case is the same execution: StartFrames answers ActiveSessionExists and RetireFrames
+        //   retires.
+        [Fact]
+        public void RetireFrames_RefusesAnotherBindingWithoutLatching_AndAcceptsTheBoundIdInAnyLetterCase()
+        {
+            Started();
+            ExecutionBinding upper = FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation);
+            AssertRefused(BrowserRefusal.ActiveSessionExists, _stream.StartFrames(FrameSamples.Start(_clock, upper, FrameSamples.Bounds()), _sink, CancellationToken.None));
+            Assert.Throws<ArgumentException>(() => _stream.RetireFrames(new RetireFramesRequest(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Point(1000))));
+            Assert.Throws<ArgumentException>(() => _stream.RetireFrames(new RetireFramesRequest(FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation), FrameSamples.Point(1000))));
+            Assert.Equal(FrameSubscriptionStatus.Active, _stream.Read(FrameSamples.Execution).Status);
+            Assert.True(_stream.BeginSubscription(), "a refused retirement must latch nothing");
+            _stream.EndSubscription();
+            Assert.Equal(0, _delivery.Stops);
+
+            FrameRetireAnswer retired = _stream.RetireFrames(new RetireFramesRequest(upper, FrameSamples.Point(1000)));
+            Assert.Equal(FrameRetireStatus.Retired, retired.Status);
+            Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
+        }
+    }
+}
