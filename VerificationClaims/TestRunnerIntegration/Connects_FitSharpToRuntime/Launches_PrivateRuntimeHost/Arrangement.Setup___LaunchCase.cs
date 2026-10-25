@@ -1,0 +1,265 @@
+// ◆ Owns the launch tests' clock, controlled wake/disposal, callers and unconditional drain after assertion failure.
+using System;
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost;
+
+namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
+{
+    internal sealed class LaunchCase : IDisposable
+    {
+        private readonly List<StartCall> _callers = new List<StartCall>();
+        private Thread _delivery;
+        private ExceptionDispatchInfo _deliveryFault;
+        internal readonly LaunchClock Clock = new LaunchClock();
+        internal readonly OwnedHost Host = new OwnedHost();
+        internal readonly IRuntimeLaunch Subject;
+        internal readonly LaunchBootstrap Bootstrap = new LaunchBootstrap("pipe-private-47", "private-credential", "entry-digest");
+
+        internal LaunchCase()
+        {
+            Subject = UnitFactory.Create(Host, Host, "C:\\Runtime\\host.exe", Clock);
+        }
+
+        internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
+        internal MonotonicCut EndedCut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero); }
+        internal RuntimeLaunchAnswer Start() { return Subject.Start("reused-script-label", Bootstrap, Cut(), CancellationToken.None); }
+        internal StartCall BeginStart(MonotonicCut cut, CancellationToken cancellation)
+        {
+            var call = new StartCall(() => Subject.Start("reused-script-label", Bootstrap, cut, cancellation));
+            _callers.Add(call);
+            call.Begin();
+            return call;
+        }
+        internal void BeginDelivery(TimeSpan amount)
+        {
+            _delivery = new Thread(() =>
+            {
+                try { Clock.Advance(amount); }
+                catch (Exception error) { _deliveryFault = ExceptionDispatchInfo.Capture(error); }
+            }) { IsBackground = true };
+            _delivery.Start();
+        }
+        internal static void Until(Func<bool> condition, string observation)
+        {
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!condition())
+            {
+                if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("missing observation: " + observation);
+                Thread.Sleep(1);
+            }
+        }
+        public void Dispose()
+        {
+            Host.AllowLaunch.Set();
+            Host.AllowRelease.Set();
+            Host.Exited = true;
+            Host.ScopeSettled = true;
+            Clock.AllowCreate.Set();
+            Clock.AllowCallback.Set();
+            Clock.AllowDispose();
+            foreach (StartCall call in _callers) call.Join();
+            if (_delivery != null && !_delivery.Join(TimeSpan.FromSeconds(10)))
+                throw new InvalidOperationException("owned callback delivery did not join");
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (Subject.Retire(EndedCut(), CancellationToken.None) != RuntimeLaunchRetireAnswer.Retired)
+            {
+                Clock.Advance(TimeSpan.FromSeconds(2));
+                if (DateTime.UtcNow >= deadline) throw new InvalidOperationException("launch arrangement retained an unfinished activity");
+                Thread.Sleep(1);
+            }
+            if (Clock.ActiveTimers != 0) throw new InvalidOperationException("launch arrangement retained an undisposed timer");
+            foreach (StartCall call in _callers) call.Dispose();
+            Host.Dispose();
+            Clock.Dispose();
+            if (_deliveryFault != null) _deliveryFault.Throw();
+        }
+    }
+
+    internal sealed class StartCall : IDisposable
+    {
+        private readonly Thread _thread;
+        private ExceptionDispatchInfo _fault;
+        private RuntimeLaunchAnswer _answer;
+        internal StartCall(Func<RuntimeLaunchAnswer> start)
+        {
+            _thread = new Thread(() =>
+            {
+                try { _answer = start(); }
+                catch (Exception error) { _fault = ExceptionDispatchInfo.Capture(error); }
+            }) { IsBackground = true };
+        }
+        internal void Begin() { _thread.Start(); }
+        internal void Join()
+        {
+            if (!_thread.Join(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("owned Start caller did not join");
+        }
+        internal RuntimeLaunchAnswer Answer()
+        {
+            Join();
+            if (_fault != null) _fault.Throw();
+            return _answer;
+        }
+        public void Dispose() { Join(); }
+    }
+
+    internal sealed class LaunchClock : TimeProvider, IDisposable
+    {
+        private readonly object _gate = new object();
+        private readonly List<WakeTimer> _timers = new List<WakeTimer>();
+        private long _ticks;
+        private int _arms;
+        private int _armFailures;
+        private int _disposeCalls;
+        private int _joined;
+        private readonly TaskCompletionSource<bool> _disposeRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly ManualResetEventSlim CreateEntered = new ManualResetEventSlim();
+        internal readonly ManualResetEventSlim AllowCreate = new ManualResetEventSlim(true);
+        internal readonly ManualResetEventSlim CallbackEntered = new ManualResetEventSlim();
+        internal readonly ManualResetEventSlim AllowCallback = new ManualResetEventSlim(true);
+        internal bool ThrowCreate;
+        internal bool ThrowTimestampOnce;
+        internal bool ThrowChangeOnce;
+        internal bool ThrowDisposeOnce;
+        internal bool HoldDispose;
+        internal bool HoldCallback;
+        internal int Arms { get { return Volatile.Read(ref _arms); } }
+        internal int ArmFailures { get { return Volatile.Read(ref _armFailures); } }
+        internal int DisposeCalls { get { return Volatile.Read(ref _disposeCalls); } }
+        internal int Joined { get { return Volatile.Read(ref _joined); } }
+        internal int ActiveTimers
+        {
+            get { lock (_gate) { int count = 0; foreach (WakeTimer timer in _timers) if (!timer.Joined) count++; return count; } }
+        }
+        public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
+        public override long GetTimestamp()
+        {
+            lock (_gate)
+            {
+                if (ThrowTimestampOnce) { ThrowTimestampOnce = false; throw new InvalidOperationException("controlled clock fault"); }
+                return _ticks;
+            }
+        }
+        public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+        {
+            CreateEntered.Set();
+            if (!AllowCreate.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("timer setup hold was not released");
+            if (ThrowCreate) throw new InvalidOperationException("controlled wake setup fault");
+            var timer = new WakeTimer(this, callback, state);
+            lock (_gate) _timers.Add(timer);
+            timer.Change(dueTime, period);
+            return timer;
+        }
+        internal void Advance(TimeSpan amount)
+        {
+            var due = new List<WakeTimer>();
+            lock (_gate)
+            {
+                _ticks += amount.Ticks;
+                foreach (WakeTimer timer in _timers)
+                {
+                    if (!timer.Stopped && timer.Due.HasValue && timer.Due.Value <= _ticks)
+                    {
+                        timer.Due = null;
+                        due.Add(timer);
+                    }
+                }
+            }
+            foreach (WakeTimer timer in due) timer.Deliver();
+        }
+        internal void AllowDispose() { _disposeRelease.TrySetResult(true); }
+        internal void DeliverEarly()
+        {
+            WakeTimer[] timers;
+            lock (_gate) timers = _timers.ToArray();
+            foreach (WakeTimer timer in timers) if (!timer.Stopped && timer.Due.HasValue) timer.Deliver();
+        }
+        public void Dispose()
+        {
+            CreateEntered.Dispose();
+            AllowCreate.Dispose();
+            CallbackEntered.Dispose();
+            AllowCallback.Dispose();
+        }
+        private sealed class WakeTimer : ITimer
+        {
+            private readonly LaunchClock _clock;
+            private readonly TimerCallback _callback;
+            private readonly object _state;
+            private readonly TaskCompletionSource<bool> _callbacksGone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _callbacks;
+            internal long? Due;
+            internal bool Stopped;
+            internal bool Joined;
+            internal WakeTimer(LaunchClock clock, TimerCallback callback, object state) { _clock = clock; _callback = callback; _state = state; }
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (_clock._gate)
+                {
+                    if (_clock.ThrowChangeOnce && dueTime != Timeout.InfiniteTimeSpan)
+                    {
+                        _clock.ThrowChangeOnce = false;
+                        Interlocked.Increment(ref _clock._armFailures);
+                        throw new InvalidOperationException("controlled wake arming fault");
+                    }
+                    if (Stopped) return false;
+                    Due = dueTime == Timeout.InfiniteTimeSpan ? (long?)null : _clock._ticks + dueTime.Ticks;
+                    if (Due.HasValue) Interlocked.Increment(ref _clock._arms);
+                    return true;
+                }
+            }
+            internal void Deliver()
+            {
+                lock (_clock._gate)
+                {
+                    if (Stopped) return;
+                    _callbacks++;
+                }
+                try
+                {
+                    _callback(_state);
+                    if (_clock.HoldCallback)
+                    {
+                        _clock.CallbackEntered.Set();
+                        if (!_clock.AllowCallback.Wait(TimeSpan.FromSeconds(10)))
+                            throw new InvalidOperationException("callback hold was not released");
+                    }
+                }
+                finally
+                {
+                    lock (_clock._gate)
+                    {
+                        _callbacks--;
+                        if (Stopped && _callbacks == 0) _callbacksGone.TrySetResult(true);
+                    }
+                }
+            }
+            public void Dispose()
+            {
+                lock (_clock._gate)
+                {
+                    Stopped = true;
+                    Due = null;
+                    if (_callbacks == 0) _callbacksGone.TrySetResult(true);
+                }
+            }
+            public ValueTask DisposeAsync() { return new ValueTask(Finish()); }
+            private async Task Finish()
+            {
+                Interlocked.Increment(ref _clock._disposeCalls);
+                Dispose();
+                await _callbacksGone.Task;
+                if (_clock.HoldDispose) await _clock._disposeRelease.Task;
+                lock (_clock._gate)
+                {
+                    if (_clock.ThrowDisposeOnce) { _clock.ThrowDisposeOnce = false; throw new InvalidOperationException("controlled disposed-wake fault"); }
+                    if (!Joined) { Joined = true; Interlocked.Increment(ref _clock._joined); }
+                }
+            }
+        }
+    }
+}
