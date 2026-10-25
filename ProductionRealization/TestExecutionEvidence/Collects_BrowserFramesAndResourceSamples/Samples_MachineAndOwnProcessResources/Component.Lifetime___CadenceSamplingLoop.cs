@@ -20,10 +20,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
     //   earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
     //   lapsed (elapsed read first), so at most 1 + floor((executionCut end - t0) / cadence) ticks are admitted, never
-    //   more than 1 + floor(executionCut.Bound / cadence); no tail count or persistence cap is added. At most one tick
-    //   acts at a time: a due time reached while a tick still acts, or passed by a late timer, is never run later or in
-    //   a burst; it is a gap in the series. Once admission has closed, due times that will not come are no gap (an
-    //   intentionally closed future window is not missing evidence).
+    //   more than 1 + floor(executionCut.Bound / cadence); "at most" is the claim, the exact count follows from the
+    //   first tick's actual time and this schedule, and no tail count or persistence cap is added. At most one tick
+    //   acts at a time. The gap rule: due time k runs once, only if no tick still acts when it arrives and due time
+    //   k + 1 has not been reached; a tick due while the previous one is still held, or a due time a late timer
+    //   reaches after k + 1, is a gap, never a late sample and never part of a burst. Once admission has closed, due
+    //   times that will not come are no gap (an intentionally closed future window is not missing evidence).
     // [Constraint] Protocol: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
     //   IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
     //   returns, its late result kept, and is never reported joined. Joining, the final hand-off to

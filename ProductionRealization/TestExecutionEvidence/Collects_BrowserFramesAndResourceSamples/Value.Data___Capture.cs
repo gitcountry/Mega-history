@@ -16,7 +16,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public WriterGrant Grant { get; }
         public OwnedScope Scope { get; }
         // [Constraint] the execution's own MonotonicCut, stamped and armed by ExecutionLifecycle before startup and
-        //   passed unchanged (the same value on every retry): it bounds the resource series' tick admission.
+        //   passed unchanged (the same value on every retry): it bounds the resource series' tick admission. It and Cut
+        //   are distinct values of one type; neither stands in for the other.
         public MonotonicCut ExecutionCut { get; }
         // [Constraint] this StartCapture call's operation cut; it bounds only this call.
         public MonotonicCut Cut { get; }
