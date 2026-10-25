@@ -21,10 +21,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
-            "param($control, $code, $work)\r\n" +
+            "param($control, $code, $work, $malformed)\r\n" +
             "if ($work -eq 1) { $global:held = [Runtime.InteropServices.Marshal]::AllocHGlobal(256MB); $f = Join-Path $control 'io.bin'; [IO.File]::WriteAllBytes($f, (New-Object byte[] (64MB))); $s = [IO.File]::OpenRead($f); $b = New-Object byte[] (3MB); $r = 0; while ($r -lt $b.Length) { $n = $s.Read($b, $r, $b.Length - $r); if ($n -le 0) { break }; $r += $n }; $s.Close() }\r\n" +
             "$p = [Diagnostics.Process]::GetCurrentProcess()\r\n" +
-            "[IO.File]::WriteAllText((Join-Path $control 'ready.tmp'), \"$($p.Id) $($p.StartTime.ToUniversalTime().ToFileTimeUtc())\")\r\n" +
+            "$stamp = if ($malformed -eq 1) { 'not-a-filetime' } else { $p.StartTime.ToUniversalTime().ToFileTimeUtc() }\r\n" +
+            "[IO.File]::WriteAllText((Join-Path $control 'ready.tmp'), \"$($p.Id) $stamp\")\r\n" +
             "Move-Item (Join-Path $control 'ready.tmp') (Join-Path $control 'ready')\r\n" +
             "$w = [Diagnostics.Stopwatch]::StartNew()\r\n" +
             "while (-not (Test-Path (Join-Path $control 'stop')) -and $w.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 20 }\r\n" +
@@ -36,14 +37,19 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private JobLaunchResult _result;
         private Exception _failure;
         private Process _held;
+        private int _reportedPid;
 
-        internal ExactChildProcess(int exitCode, bool workload = false)
+        // [Constraint] malformedReadiness makes the child report an unparsable creation time, so setup fails after the
+        //   child started: the arrangement then stops the child, joins its launcher, closes what it opened, removes its
+        //   directory and rethrows the setup failure, recording on it the child's PID and whether the owned Job confirmed
+        //   cleanup with no live member (cleanup problems never replace the setup failure).
+        internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_control);
             string script = Path.Combine(_control, "child.ps1");
             File.WriteAllText(script, Script);
-            string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode + (workload ? " 1" : " 0");
+            string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode + (workload ? " 1" : " 0") + (malformedReadiness ? " 1" : " 0");
             string stdout = Path.Combine(_control, "stdout.txt"), stderr = Path.Combine(_control, "stderr.txt");
             _launcher = new Thread(() =>
             {
@@ -52,7 +58,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
             _launcher.IsBackground = true;
             _launcher.Start();
-            Reference = WaitReady();
+            try { Reference = WaitReady(); }
+            catch (Exception setup)
+            {
+                ReleaseAfterFailedSetup(setup);
+                throw;
+            }
         }
 
         // [Constraint] the child's exact identity as it reported it (PID and creation time), confirmed against the
@@ -86,6 +97,21 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             if (_result != null && !_result.CleanupConfirmed) throw new InvalidOperationException("the owned Job's cleanup was not confirmed: " + _result.Describe());
         }
 
+        private void ReleaseAfterFailedSetup(Exception setup)
+        {
+            try
+            {
+                try { Stop(); } catch (IOException) { }
+                _launcher.Join(Watchdog);
+                if (_held != null) _held.Dispose();
+                try { Directory.Delete(_control, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                setup.Data["OwnedChildPid"] = _reportedPid;
+                setup.Data["OwnedChildCleanupConfirmed"] = !_launcher.IsAlive && _failure == null && _result != null && _result.CleanupConfirmed;
+                setup.Data["OwnedChildLiveMembers"] = _result == null ? -1 : _result.LiveMembers;
+            }
+            catch (Exception cleanup) { setup.Data["OwnedChildCleanupFailure"] = cleanup.Message; }
+        }
+
         private ProcessRef WaitReady()
         {
             string ready = Path.Combine(_control, "ready");
@@ -96,6 +122,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 {
                     string[] parts = File.ReadAllText(ready).Split(' ');
                     int pid = int.Parse(parts[0]);
+                    _reportedPid = pid;
                     long creation = long.Parse(parts[1]);
                     _held = Process.GetProcessById(pid);
                     IntPtr opened = _held.Handle;

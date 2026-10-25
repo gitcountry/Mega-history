@@ -6,7 +6,6 @@ using System.Threading;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecution.Observes_HostMachine;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
@@ -41,17 +40,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         // [Constraint] a stored record keeps its producing clock coordinates in another process: a child process reads
         //   the activation's deadline (tick and domain) and two commands' Started observations exactly as written, each
-        //   in its original domain, while its own fresh reading is in another domain. Two Started observations of
-        //   different domains with overlapping UTC are Unordered by time (the same coordinates in one domain order by
-        //   ticks), and the record still orders them by sequence. Representative of stored observations only; frame
-        //   and video selection is not exercised here. Disclosed cross-box reach: this box case and its child use
-        //   Observes_HostMachine's public box factory to acquire the two contexts and the child's fresh reading; no
-        //   other H1 behaviour is relied on.
+        //   in its original domain (literal fixture domains). Two Started observations of different domains with
+        //   overlapping UTC are Unordered by time (the same coordinates in one domain order by ticks), and the record
+        //   still orders them by sequence. Representative of stored observations only; frame and video selection is not
+        //   exercised here.
         [Fact]
         public void ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains()
         {
-            IClockContextSource source = HostMachineBox.CreateClockContextSource();
-            string first = "mega-clock-" + source.Acquire().ToString("N"), second = "mega-clock-" + source.Acquire().ToString("N");
+            const string first = "mega-clock-6f1d0c4e2b8a4f7d9e3c5a1b7d2f8e40", second = "mega-clock-0a9b8c7d6e5f40312a3b4c5d6e7f8091";
             var utcBefore = new DateTimeOffset(2026, 10, 25, 4, 0, 0, TimeSpan.Zero);
             var utcAfter = utcBefore.AddSeconds(5);
             var startedA = new ObservationTime(first, true, 5000000, 5000010, Disposition.Observed, utcBefore, utcAfter, TimeShape.Point, TimeSpan.FromTicks(1));
@@ -75,9 +71,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(utcBefore.UtcTicks + "," + utcAfter.UtcTicks, child["command.1.utc"]);
             Assert.Equal(second, child["command.2.domain"]);
             Assert.Equal("9000000", child["command.2.source"]);
-            Assert.StartsWith("mega-clock-", child["fresh.domain"]);
-            Assert.NotEqual(first, child["fresh.domain"]);
-            Assert.NotEqual(second, child["fresh.domain"]);
 
             Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(startedA, startedB));
             var sameDomainB = new ObservationTime(first, true, startedB.SourceTick, startedB.ReceiptTick, startedB.UtcDisposition, startedB.UtcBefore, startedB.UtcAfter, startedB.Shape, startedB.Precision);

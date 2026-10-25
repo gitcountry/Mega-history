@@ -1,6 +1,6 @@
 // ◆ Real-OS arrangement: this test assembly's own compiled entry, run as a separate process inside the
 //   Controls_TestProcesses owned Job, reads one execution's stored record through the actual ExecutionRecord box and
-//   writes the stored clock coordinates, with a fresh reading of its own producing clock context.
+//   writes the stored clock coordinates exactly as read.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,7 +10,6 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecution.Observes_HostMachine;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
@@ -18,9 +17,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     // [Constraint] the child is an independently started process: it composes the record box over the given root with
     //   its own system clock (a scripted authority that admits nothing, so it cannot write), reads the execution, and
     //   writes "key=value" lines: the activation's deadline tick and domain, each command's Started domain, source
-    //   and receipt ticks and UTC bracket (in record order), and the domain of a fresh reading of a producing clock
-    //   context it acquired for itself (a disclosed reach into Observes_HostMachine's public box factory, used only
-    //   for that acquisition and reading). Run answers null when the child did not complete normally.
+    //   and receipt ticks and UTC bracket (in record order). Run answers null when the child did not complete
+    //   normally.
     public static class RecordReadChildSetup
     {
         private const int Usage = 2;
@@ -46,8 +44,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 lines.Add(key + ".receipt=" + started.ReceiptTick.ToString(CultureInfo.InvariantCulture));
                 lines.Add(key + ".utc=" + started.UtcBefore.UtcTicks.ToString(CultureInfo.InvariantCulture) + "," + started.UtcAfter.UtcTicks.ToString(CultureInfo.InvariantCulture));
             }
-            IHostObservation own = HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, HostMachineBox.CreateClockContextSource().Acquire()));
-            lines.Add("fresh.domain=" + own.ReadClock().ClockDomain);
             File.WriteAllLines(args[3], lines);
             return 0;
         }
