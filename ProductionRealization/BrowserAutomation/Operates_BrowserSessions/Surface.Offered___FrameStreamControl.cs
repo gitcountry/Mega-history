@@ -34,6 +34,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   Retired answer, never re-entrantly.
     public interface IFrameSink
     {
+        // [Constraint] Accepted only once the promised retention of this offer is established. OverBound: the
+        //   consumer's capacity/admission bound only. Unavailable: storage retention failed or remains unestablished;
+        //   its actual cause is in the consumer's TemporaryStorage loss summary. A late native write never turns an
+        //   already returned non-retention into acceptance. The stream records none of these answers as an ingress or
+        //   delivery loss and still offers each queued Sequence once.
         SinkAnswer Offer(FrameOffer offer);
     }
 }

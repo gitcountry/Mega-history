@@ -95,7 +95,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ObservationTime Source { get; }
     }
 
-    public enum SinkAnswer { Accepted, OverBound, Closed }
+    public enum SinkAnswer { Accepted, OverBound, Closed, Unavailable }
     public enum FrameControlStatus { Started, Degraded, Refused, Expired, Cancelled }
 
     public sealed class FrameControlAnswer
