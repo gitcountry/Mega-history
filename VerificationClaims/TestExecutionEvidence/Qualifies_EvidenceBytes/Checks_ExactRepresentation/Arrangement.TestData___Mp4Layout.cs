@@ -80,7 +80,16 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         internal static byte[] Stsd(uint entries, params byte[][] entryBoxes) { return Box("stsd", BigEndian32(0), BigEndian32(entries), Concat(entryBoxes)); }
 
         internal static byte[] Stts(uint entries) { return Table("stts", entries, 8); }
-        internal static byte[] Stsc(uint entries) { return Table("stsc", entries, 12); }
+        // [Constraint] one stsc run from chunk 1 with samplesPerChunk samples per chunk and sample description 1.
+        internal static byte[] Stsc(uint samplesPerChunk) { return StscRuns(1, samplesPerChunk, 1); }
+
+        // [Constraint] stsc runs as consecutive (first chunk, samples per chunk, description) triples.
+        internal static byte[] StscRuns(params uint[] triples)
+        {
+            var parts = new List<byte[]> { BigEndian32(0), BigEndian32((uint)(triples.Length / 3)) };
+            foreach (uint value in triples) parts.Add(BigEndian32(value));
+            return Box("stsc", parts.ToArray());
+        }
 
         // [Constraint] a full box with entry count `entries` and that many zero-filled fixed-size entries whose first
         //   field is 1.
@@ -97,6 +106,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             foreach (uint size in sizes) parts.Add(BigEndian32(size));
             return Box("stsz", parts.ToArray());
         }
+
+        internal static byte[] StszUniform(uint size, uint count) { return Box("stsz", BigEndian32(0), BigEndian32(size), BigEndian32(count)); }
 
         internal static byte[] Stco(params uint[] offsets)
         {

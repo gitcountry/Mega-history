@@ -44,24 +44,28 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, Decide(sample).Status);
         }
 
-        // [Constraint] moov first, opaque uuid/free/skip, a 64-bit mdat, a version-1 tkhd and co64 are the same
-        //   layout; the exactly sufficient sizes (an empty 8-byte box, an empty 16-byte 64-bit box, an 8-byte ftyp
-        //   payload, a chunk at mdat's last byte, samples filling mdat exactly) are the twins of the refusals.
+        // [Constraint] opaque uuid/free/skip, a 64-bit mdat, a version-1 tkhd, co64, several chunks and several stsc
+        //   runs are the same layout; the exactly sufficient sizes (an empty 8-byte box, an empty 16-byte 64-bit box,
+        //   an 8-byte ftyp payload, samples ending exactly at mdat's end, a uniform size filling mdat) are the twins of
+        //   the refusals.
         [Fact]
         public void Decide_Qualifies_EquivalentAdmittedForms()
         {
-            byte[] probe = L.VideoMoov(320, 200, 0);
-            uint afterMoov = (uint)(24 + probe.Length + 8);
+            byte[] entry = L.SampleEntry("avc1", 960, 600, L.AvcC());
+            uint d = L.DataPayload;
             byte[][] admitted =
             {
-                L.Concat(L.Ftyp(), L.VideoMoov(320, 200, afterMoov), L.Mdat()),
                 L.Concat(L.Ftyp(), L.Box("uuid", new byte[23]), L.Box("free"), L.LargeBox("skip"), L.Mdat(), L.VideoMoov(320, 200, 24 + 31 + 8 + 16 + 8)),
                 L.Concat(L.Ftyp(), L.LargeBox("mdat", new byte[6]), L.VideoMoov(320, 200, 24 + 16)),
                 L.Concat(L.Box("ftyp", L.Ascii("mp42"), L.BigEndian32(0)), L.Mdat(), L.VideoMoov(320, 200, 16 + 8)),
-                L.Concat(L.Ftyp(), L.Mdat(), L.Moov(L.Box("udta"), L.Trak(L.Box("edts"), L.Tkhd(1, L.Pixels(320), L.Pixels(200)), L.VideoMdia(L.VideoStbl(320, 200, L.DataPayload))), L.Mvhd())),
-                L.WithStbl(L.Stbl(L.Stsd(1, L.SampleEntry("avc1", 960, 600, L.AvcC())), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Co64(L.DataPayload))),
-                L.WithStbl(L.Stbl(L.Stsd(1, L.SampleEntry("avc1", 960, 600, L.AvcC())), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Stco(L.DataPayload + 5))),
-                L.WithStbl(L.Stbl(L.Stsd(1, L.SampleEntry("avc1", 960, 600, L.AvcC())), L.Stts(2), L.Stsc(1), L.Stsz(3, 3), L.Stco(L.DataPayload))),
+                L.Concat(L.Ftyp(), L.Mdat(), L.Moov(L.Box("udta"), L.Trak(L.Box("edts"), L.Tkhd(1, L.Pixels(320), L.Pixels(200)), L.VideoMdia(L.VideoStbl(320, 200, d))), L.Mvhd())),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Co64(d))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(1), L.Stco(d + 5))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(5), L.Stco(d + 1))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.Stsc(2), L.Stsz(3, 3), L.Stco(d))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(2), L.StszUniform(3, 2), L.Stco(d))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.Stsc(1), L.Stsz(3, 3), L.Stco(d, d + 3))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(3), L.StscRuns(1, 1, 1, 2, 2, 1), L.Stsz(2, 2, 2), L.Stco(d, d + 2))),
             };
             for (int i = 0; i < admitted.Length; i++)
             {
@@ -90,7 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Slice(admitted, admitted.Length - 1),
                 L.Ftyp(),
                 L.Concat(L.Ftyp(), L.Mdat()),
-                L.Concat(L.Ftyp(), L.VideoMoov(960, 600, L.DataPayload)),
+                L.Concat(L.Ftyp(), L.Box("uuid", new byte[23]), L.Mdat()),
                 L.Concat(admitted, new byte[] { 0, 0, 0, 9 }),
                 L.Concat(L.Ftyp(), L.Mdat(), L.RawBox(4096, "moov", new byte[16])),
                 L.Concat(admitted, L.BigEndian32(1), L.Ascii("free"), new byte[4]),
@@ -107,7 +111,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             {
                 L.Concat(L.RawBox(4, "ftyp", new byte[4]), L.Mdat(), L.VideoMoov(960, 600, L.DataPayload)),
                 L.Concat(L.Ftyp(), L.BigEndian32(1), L.Ascii("mdat"), L.BigEndian32(0), L.BigEndian32(15), new byte[8], L.VideoMoov(960, 600, L.DataPayload)),
-                L.Concat(L.Box("ftyp", L.Ascii("mp42")), L.Mdat(), L.VideoMoov(960, 600, L.DataPayload)),
+                L.Concat(L.Box("ftyp", L.Ascii("mp42")), L.Mdat(), L.VideoMoov(960, 600, 12 + 8)),
                 L.WithMoov(L.Moov(L.Mvhd(), L.RawBox(4000, "trak", new byte[8]))),
                 L.WithMoov(L.Moov(L.Mvhd(), L.RawBox(0, "trak", new byte[8]))),
                 L.WithTrak(L.Trak(L.Box("tkhd", new byte[50]), L.VideoMdia(L.VideoStbl(960, 600, L.DataPayload)))),
@@ -128,6 +132,24 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Stco(L.DataPayload - 1))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Stco(L.DataPayload + 6))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Co64(0x100000000UL + L.DataPayload))),
+                L.WithStbl(L.VideoStbl(960, 601, L.DataPayload)),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Stco(L.DataPayload + 1))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(3), L.StszUniform(3, 3), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(2), L.StszUniform(3, 4), L.Stco(L.DataPayload, L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(4), L.Stsc(2), L.Stsz(3, 3, 3, 3), L.Stco(L.DataPayload, L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(2), L.Box("stsz", L.BigEndian32(0), L.BigEndian32(3), L.BigEndian32(2), L.BigEndian32(0)), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Box("stsz", L.BigEndian32(0), L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(6), L.BigEndian32(0)), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Box("stts", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(1000), L.BigEndian32(0)), L.Stsc(1), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Box("stsc", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(0)), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Box("stco", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(L.DataPayload), L.BigEndian32(0)))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Box("co64", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(0), L.BigEndian32(L.DataPayload), L.BigEndian32(0)))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.StscRuns(2, 1, 1), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.StscRuns(1, 1, 1, 1, 1, 1), L.Stsz(3, 3), L.Stco(L.DataPayload, L.DataPayload + 3))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.StscRuns(1, 1, 1, 3, 1, 1), L.Stsz(3, 3), L.Stco(L.DataPayload, L.DataPayload + 3))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.StscRuns(1, 0, 1), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.StscRuns(1, 1, 2), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.Stsc(1), L.Stsz(3, 3), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(2), L.Stsz(6), L.Stco(L.DataPayload))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Box("stco", L.BigEndian32(0), L.BigEndian32(0xFFFFFFFF), L.BigEndian32(L.DataPayload)))),
             };
             for (int i = 0; i < malformed.Length; i++) AssertSpecimen(QualificationRefusal.Malformed, malformed, i);
@@ -147,6 +169,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             byte[][] unsupported =
             {
                 L.Concat(L.Mdat(), L.Ftyp(), L.VideoMoov(960, 600, L.DataPayload)),
+                L.Concat(L.Ftyp(), L.VideoMoov(960, 600, (uint)(24 + L.VideoMoov(960, 600, 0).Length + 8)), L.Mdat()),
                 L.Concat(L.Ftyp("isom"), L.Mdat(), L.VideoMoov(960, 600, L.DataPayload)),
                 L.Concat(L.Ftyp(), L.Ftyp(), L.Mdat(), L.VideoMoov(960, 600, L.DataPayload)),
                 L.Concat(L.Ftyp(), L.Mdat(), L.Mdat(), L.VideoMoov(960, 600, L.DataPayload)),

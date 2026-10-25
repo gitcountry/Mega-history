@@ -34,14 +34,15 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private const uint Co64 = 0x636F3634;
 
         // [Constraint] the single-track H.264 layout of the Media Foundation MPEG-4 sink with the video profile's
-        //   writer settings (moov after mdat by default; moov first is also admitted, since the sink offers it). Only
+        //   writer settings, as observed: moov after mdat (the moov-first option is unobserved and not admitted). Only
         //   the boxes named here are entered; every other box is opaque, so the walk's depth and work are fixed
         //   whatever is nested inside opaque boxes. After RequestShape and ExactBinding:
         //   - top level: boxes tile the bytes exactly. The first is ftyp, major brand mp42, at least 8 payload
-        //     bytes. Then exactly one moov and one mdat in either order; uuid, free and skip are opaque. Another
-        //     type, a second ftyp, moov or mdat, another brand, or a size-0 box is UnsupportedLayout (size 0 is
-        //     outside this profile, not proof of corruption). A header or box running past the end, or bytes that
-        //     end without moov or mdat, is Truncated. A size smaller than its own header is Malformed;
+        //     bytes. Then exactly one mdat and, after it, exactly one moov; uuid, free and skip are opaque. Another
+        //     type, a second ftyp, moov or mdat, a moov before mdat, another brand, or a size-0 box is
+        //     UnsupportedLayout (size 0 is outside this profile, not proof of corruption). A header or box running
+        //     past the end, or bytes that end without moov or mdat, is Truncated. A size smaller than its own header
+        //     is Malformed;
         //   - inside moov: every entered box's children tile it, else Malformed (an overrun, an undersized or a
         //     size-0 child). Each required box occurs exactly once, else UnsupportedLayout: mvhd and trak in moov
         //     (an mvex, the fragmented form, is UnsupportedLayout); tkhd and mdia in trak; mdhd, hdlr and minf in
@@ -54,8 +55,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //   - tkhd: version 0 (84 payload bytes) or 1 (96); another version, a longer box, a 16.16 dimension with
         //     a fraction, or a zero dimension is UnsupportedLayout; a shorter box is Malformed;
         //   - tables: stts, stsc, stsz, stco and co64 lengths equal their entry counts (computed without overflow),
-        //     else Malformed; zero samples or zero entries is UnsupportedLayout (no usable media); every chunk
-        //     offset lies inside mdat's payload and the samples' total size does not exceed it, else Malformed;
+        //     else Malformed; zero samples or zero entries is UnsupportedLayout (no usable media); the samples'
+        //     total size fits mdat's payload and every chunk's samples lie inside it (ChunkExtents), else Malformed;
         //   - dimensions above Bounds.MaxWidth or MaxHeight are OverBound.
         //   Sample bytes are not decoded: frame content and timing belong to the encoder's decode-back.
         internal static QualificationResult Decide(CandidateRead read, QualificationRequest request)
@@ -85,6 +86,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                 else if (box.Type == Moov)
                 {
                     if (movie != null) return Refused(QualificationRefusal.UnsupportedLayout);
+                    if (data == null) return Refused(QualificationRefusal.UnsupportedLayout);
                     movie = box;
                 }
                 else if (box.Type == Mdat)
@@ -143,11 +145,61 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (timing != QualificationRefusal.None) return timing;
             QualificationRefusal chunking = Entries(bytes, Only(bytes, table, Stsc), 12);
             if (chunking != QualificationRefusal.None) return chunking;
-            QualificationRefusal sizes = SampleSizes(bytes, Only(bytes, table, Stsz), data);
+            Mp4Box sizeBox = Only(bytes, table, Stsz);
+            QualificationRefusal sizes = SampleSizes(bytes, sizeBox, data);
             if (sizes != QualificationRefusal.None) return sizes;
             Mp4Box offsets = Only(bytes, table, Stco);
-            if (offsets != null) return ChunkOffsets(bytes, offsets, 4, data);
-            return ChunkOffsets(bytes, Only(bytes, table, Co64), 8, data);
+            long offsetSize = 4;
+            if (offsets == null)
+            {
+                offsets = Only(bytes, table, Co64);
+                offsetSize = 8;
+            }
+            QualificationRefusal offsetShape = Entries(bytes, offsets, offsetSize);
+            if (offsetShape != QualificationRefusal.None) return offsetShape;
+            return ChunkExtents(bytes, Only(bytes, table, Stsc), sizeBox, offsets, offsetSize, data);
+        }
+
+        // [Constraint] the stsc runs assign samples to chunks in order: the first run starts at chunk 1, runs start at
+        //   strictly increasing chunks no later than the last chunk, each run has at least one sample per chunk and
+        //   sample description 1, and the chunks consume exactly the stsz sample count. Each chunk starts inside mdat's
+        //   payload and its samples end at or before mdat's end. Else Malformed. The work is bounded by the table
+        //   lengths, never by a declared count alone.
+        private static QualificationRefusal ChunkExtents(byte[] bytes, Mp4Box runs, Mp4Box sizes, Mp4Box offsets, long offsetSize, Mp4Box data)
+        {
+            long runCount = BigEndian32(bytes, runs.Payload + 4);
+            long chunkCount = BigEndian32(bytes, offsets.Payload + 4);
+            long previous = 0;
+            for (long run = 0; run < runCount; run++)
+            {
+                long at = runs.Payload + 8 + run * 12;
+                long first = BigEndian32(bytes, at);
+                if (run == 0 ? first != 1 : first <= previous) return QualificationRefusal.Malformed;
+                if (first > chunkCount || BigEndian32(bytes, at + 4) == 0 || BigEndian32(bytes, at + 8) != 1) return QualificationRefusal.Malformed;
+                previous = first;
+            }
+            long uniform = BigEndian32(bytes, sizes.Payload + 4);
+            long sampleCount = BigEndian32(bytes, sizes.Payload + 8);
+            long sample = 0;
+            long current = 0;
+            for (long chunk = 1; chunk <= chunkCount; chunk++)
+            {
+                while (current + 1 < runCount && BigEndian32(bytes, runs.Payload + 8 + (current + 1) * 12) <= chunk) current++;
+                long perChunk = BigEndian32(bytes, runs.Payload + 8 + current * 12 + 4);
+                long at = offsets.Payload + 8 + (chunk - 1) * offsetSize;
+                ulong start = offsetSize == 8 ? ((ulong)BigEndian32(bytes, at) << 32) | BigEndian32(bytes, at + 4) : BigEndian32(bytes, at);
+                if (start < (ulong)data.Payload || start >= (ulong)data.End) return QualificationRefusal.Malformed;
+                long end = (long)start;
+                for (long k = 0; k < perChunk; k++)
+                {
+                    if (sample >= sampleCount) return QualificationRefusal.Malformed;
+                    end += uniform != 0 ? uniform : BigEndian32(bytes, sizes.Payload + 12 + sample * 4);
+                    sample++;
+                    if (end > data.End) return QualificationRefusal.Malformed;
+                }
+            }
+            if (sample != sampleCount) return QualificationRefusal.Malformed;
+            return QualificationRefusal.None;
         }
 
         private static QualificationRefusal TrackHeader(byte[] bytes, Mp4Box header)
@@ -208,20 +260,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             {
                 total += BigEndian32(bytes, box.Payload + 12 + i * 4);
                 if (total > capacity) return QualificationRefusal.Malformed;
-            }
-            return QualificationRefusal.None;
-        }
-
-        private static QualificationRefusal ChunkOffsets(byte[] bytes, Mp4Box box, long entrySize, Mp4Box data)
-        {
-            QualificationRefusal shape = Entries(bytes, box, entrySize);
-            if (shape != QualificationRefusal.None) return shape;
-            long count = BigEndian32(bytes, box.Payload + 4);
-            for (long i = 0; i < count; i++)
-            {
-                long at = box.Payload + 8 + i * entrySize;
-                ulong offset = entrySize == 8 ? ((ulong)BigEndian32(bytes, at) << 32) | BigEndian32(bytes, at + 4) : BigEndian32(bytes, at);
-                if (offset < (ulong)data.Payload || offset >= (ulong)data.End) return QualificationRefusal.Malformed;
             }
             return QualificationRefusal.None;
         }
