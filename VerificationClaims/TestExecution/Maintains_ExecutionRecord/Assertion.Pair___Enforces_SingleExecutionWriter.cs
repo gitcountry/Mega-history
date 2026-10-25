@@ -387,6 +387,25 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
+        // [Constraint] 248 case 5, after admission (controlled delivery at the real admission boundary): the exact
+        //   retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
+        //   answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
+        //   is FreshIssued once, then UncertainIssued; nothing is appended.
+        [Fact]
+        public void AuthorizeEffect_KeepsTheOwnSettlement_WhenTheCutLapsesAfterTheRealAdmission()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            var delivery = new AdmissionDeliveryTail(writer.WriteTail);
+            ExecutionRecordOffer record = _setup.ComposeRecord(delivery);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            delivery.ArmAfterNextAdmission(() => _setup.Clock.Advance(TimeSpan.FromMinutes(1)));
+
+            Assert.Equal(IssueStatus.Expired, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
 
         // [Constraint] a real landed lost reply on this record instance: activate under a real Live grant, admit one

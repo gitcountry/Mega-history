@@ -29,7 +29,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private int _chunkReads;
         private int _acting;
         private int _maximumActing;
-        private int _admissions;
 
         internal int Commits { get { lock (_sync) return _commits; } }
         internal int HeadReads { get { lock (_sync) return _headReads; } }
@@ -41,15 +40,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //   or withdraw the call while the read is in progress; it never chooses the read's answer.
         internal Action DuringHeadRead { get; set; }
 
-        // [Constraint] the answer AdmitGrant gives (unit simulation of the write tail's admission; the Pair proves the
-        //   real one), and how often it was asked.
-        internal BeginTailStatus Admission { get; set; } = BeginTailStatus.Admitted;
-        internal int Admissions { get { lock (_sync) return _admissions; } }
-
+        // [Constraint] no unit case reaches the settled-permission route (it needs the real decision units); the Pair
+        //   proves the real admission. A call here fails the case rather than answering for the authority.
         public BeginTailStatus AdmitGrant(WriterGrant grant)
         {
-            lock (_sync) _admissions++;
-            return Admission;
+            throw new InvalidOperationException("the held store does not simulate write-tail admission");
         }
 
         internal HistoryHead Head(ExecutionBinding binding) { lock (_sync) { HistoryHead head; return _heads.TryGetValue(binding.ExecutionId, out head) ? head : null; } }

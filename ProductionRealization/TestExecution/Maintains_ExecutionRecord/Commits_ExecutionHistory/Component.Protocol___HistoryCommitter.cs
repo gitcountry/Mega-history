@@ -117,6 +117,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     // [Constraint] a new effect permission from a settlement: the presented grant is admitted by the
                     //   real write tail, then the original cut and withdrawal decide, and only then is the entry
                     //   consumed. A refused grant or an ended cut leaves the entry for the legitimate holder.
+                    // [Constraint] disclosed limits: the tail is given back right after admission, so a Release that
+                    //   completes before this answer still sees FreshIssued returned (the Commit route has the same
+                    //   window: its tail ends before its answer). A landed settlement is lost, safely, if the same
+                    //   holder commits something else before retrying. The other own answers (Accepted, Committed,
+                    //   Elected, AppendedAfterTerminal) acknowledge a durable fact without asking the authority: a
+                    //   read without authority, never a permission.
                     if (_store.AdmitGrant(request.Grant) != BeginTailStatus.Admitted) return new IssueResult(IssueStatus.StaleAuthority, null, null, RefusalExplanation.None);
                     CutEnd end = End(request.Cut, cancellation);
                     if (end != CutEnd.None) return new IssueResult(end == CutEnd.Withdrawn ? IssueStatus.Cancelled : IssueStatus.Expired, null, null, RefusalExplanation.None);
