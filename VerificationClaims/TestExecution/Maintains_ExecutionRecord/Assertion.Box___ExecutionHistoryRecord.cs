@@ -14,9 +14,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     // [Constraint] Owed (the producer half of necessary versus expected loss): through the real record and its reads,
     //   an authored EndSession line that Succeeded with its session occurrence, followed by a stop whose Session is
     //   that exact occurrence, leaves the stop recorded and readable unchanged with no terminal and the execution
-    //   able to end Succeeded; a stop of the next session's occurrence, or one with no Session, elects Interrupted
-    //   while its line is unfinished. Each case reads the committed command outcomes back from a fresh composition,
-    //   so HistoryRevision.Outcomes (EndedSession) is exercised, not a hand-built view.
+    //   able to end Succeeded; a stop whose Command names an Uncertain (ProviderLost) line elects Interrupted, and
+    //   the same stop with no Command elects nothing. Each case reads the committed command outcomes back from a
+    //   fresh composition, so HistoryRevision.Outcomes (EndedSession) is exercised, not a hand-built view.
     public sealed class ExecutionHistoryRecordBoxTest : IDisposable
     {
         private readonly MaintainsExecutionRecordSetup _setup = new MaintainsExecutionRecordSetup();
@@ -376,6 +376,122 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         {
             return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.StopObserved, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, null,
                 ExecutionRecordSpecimen.Time(4100), null, null, OwnClosureScope.Session, new ObservedSession("main", 1), session, null, 0);
+        }
+
+        private ExecutionRecordOffer Started(string invocation, out ExecutionBinding binding, out WriterGrant grant)
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            binding = offer.Activation.BindInvocation(invocation);
+            grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, invocation, _setup.Cut()), CancellationToken.None).Status);
+            return offer;
+        }
+
+        private CommandReference Admit(ExecutionRecordOffer offer, WriterGrant grant, ProtectedCommandMeaning meaning)
+        {
+            AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            return admitted.Admission.Reference;
+        }
+
+        private UncertaintyAnswer MarkUncertain(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind)
+        {
+            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, _setup.Cut()), CancellationToken.None);
+        }
+
+        private static LifecycleFact LossNaming(string identity, CommandReference command)
+        {
+            return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown, TerminalDeliveryStanding.None, null, null, command,
+                ExecutionRecordSpecimen.Time(4100), null, null, OwnClosureScope.None, null, null, null, 0);
+        }
+
+        // [Constraint] the narrow read-only route through the real record: an Admitted verification takes
+        //   Uncertain(ProviderLost) with no attempt, issuance or result, read back unchanged by a fresh composition.
+        //   The exact retry is Existing, another kind Refused(Conflict), an attempt Refused(Foreign) and a later
+        //   completion Refused. Local configuration, a state-changing line, another kind and an attempt are
+        //   Refused(Invalid) as before.
+        [Fact]
+        public void HistoryRecord_RecordsAReadOnlyProviderLost_WithNoIssuance_AndRefusesEveryOtherRoute()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-readonly", out binding, out grant);
+            CommandReference verify = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.VerifyProperty, WaitIntent.NotAWait));
+            CommandReference timeout = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-2", 2, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait));
+            CommandReference navigate = Admit(offer, grant, ExecutionRecordSpecimen.Navigate("line-3", 3));
+
+            Assert.Equal(RefusalExplanation.Invalid, MarkUncertain(offer, grant, timeout, null, UncertaintyKind.ProviderLost).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, MarkUncertain(offer, grant, navigate, null, UncertaintyKind.ProviderLost).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, MarkUncertain(offer, grant, verify, null, UncertaintyKind.DeliveryUnconfirmed).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, MarkUncertain(offer, grant, verify, "attempt-1", UncertaintyKind.ProviderLost).Refusal);
+            UncertaintyAnswer lost = MarkUncertain(offer, grant, verify, null, UncertaintyKind.ProviderLost);
+            Assert.Equal(ResultStatus.Accepted, lost.Status);
+            Assert.Equal(CommandStage.Uncertain, lost.Fact.Stage);
+            Assert.Equal(UncertaintyKind.ProviderLost, lost.Fact.Uncertainty);
+            Assert.Null(lost.Fact.Issuance);
+            Assert.Null(lost.Fact.Result);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            Assert.Equal(ResultStatus.Existing, MarkUncertain(offer, grant, verify, null, UncertaintyKind.ProviderLost).Status);
+            Assert.Equal(RefusalExplanation.Conflict, MarkUncertain(offer, grant, verify, null, UncertaintyKind.DeliveryUnconfirmed).Refusal);
+            Assert.Equal(RefusalExplanation.Foreign, MarkUncertain(offer, grant, verify, "attempt-1", UncertaintyKind.ProviderLost).Refusal);
+            Assert.Equal(ResultStatus.Refused, offer.History.RecordCommandResult(new ResultRequest(grant, verify, null, ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None).Status);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandFact stored = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
+            Assert.Equal(CommandStage.Uncertain, stored.Stage);
+            Assert.Equal(UncertaintyKind.ProviderLost, stored.Uncertainty);
+            Assert.Null(stored.Issuance);
+            Assert.Null(stored.Result);
+            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == timeout.Sequence).Stage);
+        }
+
+        // [Constraint] the election through the real record: the command's own ProviderLost makes NormalEnd
+        //   Interrupted with or without a loss recorded before it, while ordinary unknown delivery of an issued line is
+        //   Failed. A loss naming the command by its whole reference (also under an alias execution spelling) elects
+        //   Interrupted; the same sequence under a foreign execution or a wrong admission, or no Command, is appended
+        //   and borrows nothing.
+        [Fact]
+        public void HistoryRecord_ElectsFromTheCommandsOwnProviderLost_AndKeepsOrdinaryUnknownDeliveryFailed()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-election", out binding, out grant);
+            CommandReference verify = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.VerifyProperty, WaitIntent.NotAWait));
+            Assert.Equal(ResultStatus.Accepted, MarkUncertain(offer, grant, verify, null, UncertaintyKind.ProviderLost).Status);
+            foreach (CommandReference unresolved in new[] { null, new CommandReference("other-execution", verify.AdmissionId, verify.Sequence), new CommandReference(verify.ExecutionId, "adm-99", verify.Sequence) })
+            {
+                LifecycleAnswer appended = offer.History.RecordLifecycle(new LifecycleRequest(grant, LossNaming("loss-" + (unresolved == null ? "none" : unresolved.AdmissionId + unresolved.ExecutionId), unresolved), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(LifecycleStatus.Accepted, appended.Status);
+                Assert.Null(appended.Terminal);
+            }
+            LifecycleAnswer end = offer.History.RecordLifecycle(new LifecycleRequest(grant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(TerminalOutcome.Interrupted, end.Terminal.Outcome);
+
+            ExecutionBinding ordinaryBinding;
+            WriterGrant ordinaryGrant;
+            ExecutionRecordOffer ordinary = Started("inv-ordinary", out ordinaryBinding, out ordinaryGrant);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 1);
+            CommandReference navigate = Admit(ordinary, ordinaryGrant, meaning);
+            Assert.Equal(IssueStatus.FreshIssued, ordinary.Effects.AuthorizeEffect(new IssueRequest(ordinaryGrant, navigate, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ResultStatus.Accepted, MarkUncertain(ordinary, ordinaryGrant, navigate, "attempt-1", UncertaintyKind.DeliveryUnconfirmed).Status);
+            LifecycleAnswer failed = ordinary.History.RecordLifecycle(new LifecycleRequest(ordinaryGrant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 4000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(TerminalOutcome.Failed, failed.Terminal.Outcome);
+
+            foreach (string spelling in new[] { null, "upper" })
+            {
+                ExecutionBinding namedBinding;
+                WriterGrant namedGrant;
+                ExecutionRecordOffer named = Started("inv-named-" + (spelling ?? "exact"), out namedBinding, out namedGrant);
+                CommandReference wait = Admit(named, namedGrant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.WaitCondition, WaitIntent.Neutral));
+                Assert.Equal(ResultStatus.Accepted, MarkUncertain(named, namedGrant, wait, null, UncertaintyKind.ProviderLost).Status);
+                CommandReference ask = spelling == null ? wait : new CommandReference(wait.ExecutionId.ToUpperInvariant(), wait.AdmissionId, wait.Sequence);
+                LifecycleAnswer elected = named.History.RecordLifecycle(new LifecycleRequest(namedGrant, LossNaming("loss-named", ask), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(LifecycleStatus.Accepted, elected.Status);
+                Assert.Equal(TerminalOutcome.Interrupted, elected.Terminal.Outcome);
+                Assert.Equal("loss-named", elected.Terminal.Basis.FactId);
+            }
         }
     }
 }

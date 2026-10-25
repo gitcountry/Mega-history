@@ -29,11 +29,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
         }
 
-        // [Constraint] a line that is not a Succeeded authored EndSession unless endedSession is given: it reaches the
-        //   CommandOutcome constructor explicitly, as null by default only in this arrangement.
-        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, ObservedSession endedSession = null)
+        // [Constraint] the committed projection of one line: its reference is the stored one (execution exec-1 and
+        //   admission adm-<sequence> unless a case gives its own), and endedSession and uncertainty are explicit
+        //   arguments to the CommandOutcome constructor, null and None by default only in this arrangement.
+        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, ObservedSession endedSession = null, UncertaintyKind uncertainty = UncertaintyKind.None, string executionId = "exec-1", string admissionId = null)
         {
-            return new CommandOutcome(sequence, classification, stage, result, softFailureCount, endedSession);
+            return new CommandOutcome(new CommandReference(executionId, admissionId ?? "adm-" + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), sequence), classification, stage, result, softFailureCount, endedSession, uncertainty);
         }
 
         internal static CommandOutcomeView Commands(params CommandOutcome[] commands)
@@ -59,10 +60,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None,
             BoundaryObservationKind observation = BoundaryObservationKind.None, ObservedEffect effect = ObservedEffect.None,
             ParticipantIdentity participant = null, OwnClosureScope scope = OwnClosureScope.None, ObservedSession target = null,
-            ObservationTime closureBegan = null, long observedTick = 7, ObservedSession session = null)
+            ObservationTime closureBegan = null, long observedTick = 7, ObservedSession session = null, CommandReference command = null)
         {
             return new LifecycleFact(identity, kind, boundary, observation, effect, TerminalDeliveryStanding.None,
-                participant == null ? null : "participant", participant, null, Time(observedTick), UnavailableTime(), closureBegan ?? UnavailableTime(),
+                participant == null ? null : "participant", participant, command, Time(observedTick), UnavailableTime(), closureBegan ?? UnavailableTime(),
                 scope, target, session, null, 0);
         }
 

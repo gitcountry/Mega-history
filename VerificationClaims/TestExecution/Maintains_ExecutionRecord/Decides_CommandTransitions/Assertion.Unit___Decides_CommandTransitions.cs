@@ -872,5 +872,75 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             Assert.Equal("Exec-1", decision.Proposal.Replacement.Admission.Reference.ExecutionId);
             Assert.Equal("adm-8", decision.Proposal.Replacement.Admission.Reference.AdmissionId);
         }
+
+        // [Constraint] the narrow read-only route: an Admitted verification or wait (WaitCondition, VerifyProperty,
+        //   VerifyCollection) with a null attempt and ProviderLost becomes Uncertain with no issuance and no result;
+        //   the continuation, count and revision stamping follow the other transitions.
+        [Fact]
+        public void MarkUncertain_ProposesProviderLostWithNoIssuance_ForAnAdmittedReadOnlyBrowserCommand()
+        {
+            CommandIntent[] readOnly = { CommandIntent.WaitCondition, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection };
+            foreach (CommandIntent intent in readOnly)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost);
+
+                Assert.Equal(DecisionKind.Proposed, decision.Kind);
+                CommandFact proposed = decision.Proposal.Replacement;
+                Assert.Equal(CommandStage.Uncertain, proposed.Stage);
+                Assert.Equal(UncertaintyKind.ProviderLost, proposed.Uncertainty);
+                Assert.Null(proposed.Issuance);
+                Assert.Null(proposed.Result);
+                Assert.Same(admitted.Admission, proposed.Admission);
+                Assert.Equal(admitted.Continuation, proposed.Continuation);
+                Assert.Equal(admitted.SoftFailureCount, proposed.SoftFailureCount);
+                Assert.Equal(10, proposed.Revision);
+            }
+        }
+
+        // [Constraint] everything outside that route is refused as before: another kind, an attempt, a state-changing
+        //   or local-configuration intent, and a closed recording.
+        [Fact]
+        public void MarkUncertain_RefusesTheReadOnlyRoute_ForOtherKindsAttemptsIntentsAndAClosedRecording()
+        {
+            CommandIntent[] readOnly = { CommandIntent.WaitCondition, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection };
+            foreach (CommandIntent intent in readOnly)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.None), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted, recordingClosed: true), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.RecordingClosed);
+            }
+            CommandIntent[] others = { CommandIntent.Navigate, CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.EnterText, CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout };
+            foreach (CommandIntent intent in others)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+            }
+        }
+
+        // [Constraint] an established read-only uncertainty: the exact retry is NoChange with the fact, another
+        //   kind is Refused(Conflict), another attempt Refused(Foreign); it gains no result and is never replayed
+        //   (a completion is Refused(Conflict), an issuance Refused(Invalid)), and a first Completed result keeps its
+        //   result against a later uncertainty.
+        [Fact]
+        public void MarkUncertain_KeepsAReadOnlyProviderLost_AsFirstEstablished_WithoutReplayOrResult()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Uncertain, null, null, UncertaintyKind.ProviderLost);
+            CommandsView view = CommandValues.View(uncertain);
+
+            AssertNoChange(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.ProviderLost), uncertain);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Conflict);
+            AssertRefused(rules.Issue(view, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.VerifyProperty)), RefusalExplanation.Invalid);
+            CommandFact completed = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+        }
     }
 }
