@@ -48,6 +48,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
 
+        // [Constraint] retires the most recently composed real qualification box: from then on it answers Unavailable
+        //   by its own contract (no new decode starts). Disposal retires it again, which is safe.
+        internal QualificationRetirement RetireLastQualifier()
+        {
+            return _qualifiers[_qualifiers.Count - 1].Retirement.Retire(Cut(), CancellationToken.None);
+        }
+
         internal string Folder(ExecutionBinding binding) { return Path.Combine(RootPath, binding.ExecutionId, "inventory"); }
 
         internal int PayloadCount(ExecutionBinding binding)
