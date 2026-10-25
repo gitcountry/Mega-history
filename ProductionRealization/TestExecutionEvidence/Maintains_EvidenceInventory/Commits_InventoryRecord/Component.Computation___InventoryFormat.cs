@@ -33,12 +33,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   and the manifest digests stored with them are read as written and never rewritten. A manifest's digest covers
     //   the version it was sealed under (ManifestDigestOf).
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
-    //   keeps its earlier bytes. The private series file is a chain of batch records: magic, Version, the revision
-    //   that pins the batch, its batch index, its first sample index, its sample count, the previous record's digest
-    //   (SeriesGenesis before the first), the body length, the body (producer, BatchSequence and samples) and the
-    //   SHA-256 of all the record's preceding bytes. That digest is the chain digest: SampleSeriesReference.Sha256 is
-    //   the digest of the last record of the pinned prefix, so with its Count and Revision it commits to every byte,
+    //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
+    //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
+    //   digest (SeriesGenesis before the first), the body length, the body (producer, BatchSequence and samples) and
+    //   the SHA-256 of all the record's preceding bytes. That digest is the chain digest: SampleSeriesReference.Sha256
+    //   is the digest of the last record of the pinned prefix, so with its Count and Revision it commits to every byte,
     //   order, count, batch identity and the binding of that prefix. It is not the file's digest.
+    // [Constraint] the series has its own version, SeriesVersion, in its genesis and every record header, independent
+    //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
         internal const int Version = 2;
@@ -50,6 +52,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private const int DigestBytes = 32;
         private const int FrameHeaderBytes = 8 + 4 + 8 + DigestBytes + 4;
         private const long SeriesMagic = 0x5352455349564E45;
+        internal const int SeriesVersion = 1;
         private const int SeriesHeaderBytes = 8 + 4 + 8 + 8 + 8 + 4 + DigestBytes + 4;
         private const string Hex = "0123456789abcdef";
         // [Constraint] the platform calendar's last tick (DateTime.MaxValue.Ticks); the first is 0.
@@ -291,16 +294,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] the bytes of a series record header, which carries the whole record's length.
         internal const int SeriesHeaderLength = SeriesHeaderBytes;
 
-        // [Constraint] the digest a series chain starts from: SHA-256 of the series magic, Version, the root identity,
-        //   the execution id's ASCII-lower key and the activation id. A chain names its binding; an alias names the
-        //   same.
+        // [Constraint] the digest a series chain starts from: SHA-256 of the series magic, SeriesVersion, the root
+        //   identity, the execution id's ASCII-lower key and the activation id. A chain names its binding; an alias
+        //   names the same.
         internal static string SeriesGenesis(ExecutionBinding binding)
         {
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
             {
                 writer.Write(SeriesMagic);
-                writer.Write(Version);
+                writer.Write(SeriesVersion);
                 WriteText(writer, binding == null || binding.Root == null ? null : binding.Root.Identity);
                 WriteText(writer, binding == null ? null : ExecutionKey(binding.ExecutionId));
                 WriteText(writer, binding == null ? null : binding.ActivationId);
@@ -352,7 +355,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
             {
                 writer.Write(SeriesMagic);
-                writer.Write(Version);
+                writer.Write(SeriesVersion);
                 writer.Write(revision);
                 writer.Write(batch);
                 writer.Write(firstSample);
@@ -379,7 +382,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   digest and chain are checked by readers, against the pinned prefix.
         internal static bool SeriesRecordFor(byte[] record, long revision)
         {
-            return record != null && SeriesRecordLength(record, 0) == record.Length && ReadInt32(record, 8) == Version && ReadInt64(record, 12) == revision;
+            return record != null && SeriesRecordLength(record, 0) == record.Length && ReadInt32(record, 8) == SeriesVersion && ReadInt64(record, 12) == revision;
         }
 
         // [Constraint] the record at `offset` of `bytes` when it is one intact record of this version, chained to
@@ -391,7 +394,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (length < 0 || length > bytes.Length - offset) return null;
             long revision = ReadInt64(bytes, offset + 12);
             int count = ReadInt32(bytes, offset + 36);
-            if (ReadInt32(bytes, offset + 8) != Version || revision <= afterRevision || ReadInt64(bytes, offset + 20) != batch || ReadInt64(bytes, offset + 28) != firstSample || count <= 0) return null;
+            if (ReadInt32(bytes, offset + 8) != SeriesVersion || revision <= afterRevision || ReadInt64(bytes, offset + 20) != batch || ReadInt64(bytes, offset + 28) != firstSample || count <= 0) return null;
             if (!string.Equals(HexOf(bytes, offset + 40), previous)) return null;
             int content = (int)length - DigestBytes;
             byte[] hash;

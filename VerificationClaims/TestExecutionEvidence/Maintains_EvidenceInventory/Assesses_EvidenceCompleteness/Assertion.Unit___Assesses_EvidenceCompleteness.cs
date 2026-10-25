@@ -603,6 +603,38 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         }
 
         [Fact]
+        public void SealReadiness_JudgesThePinnedSeries_UnreadableNotReady_ConfirmedDefectsOneRequiredGap_AndIgnoresItWithoutAPin()
+        {
+            ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Succeeded));
+            FrozenPolicyResolution policy = Unresolved(FrozenPolicyKind.NoConfiguredCoverage);
+            ObligationView pinned = new ObligationView("EXEC-1", 5, ImmutableArray.Create(Retired(EvidenceSourceKind.BrowserFrames), Retired(EvidenceSourceKind.ResourceSeries)),
+                ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty, ImmutableArray<JobSummary>.Empty, Bound(), Series(2));
+            ObligationView unpinned = View(handoff: Bound());
+            string id = Digest(Execution, "series-unavailable", "ResourceSeries");
+
+            SealDecision unreadable = rules.SealReadiness(pinned, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Unreadable, Sealed(history), history.Settings, policy);
+            SourceManifest absent = rules.SealReadiness(pinned, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.ConfirmedAbsent, Sealed(history), history.Settings, policy).Proposal;
+            SourceManifest mismatch = rules.SealReadiness(pinned, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.ConfirmedMismatch, Sealed(history), history.Settings, policy).Proposal;
+            SourceManifest present = rules.SealReadiness(pinned, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present, Sealed(history), history.Settings, policy).Proposal;
+            SourceManifest noPin = rules.SealReadiness(unpinned, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Unreadable, Sealed(history), history.Settings, policy).Proposal;
+
+            Assert.Null(unreadable.Proposal);
+            Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, unreadable.NotReady);
+            EvidenceGap gap = absent.Gaps.Single(g => g.GapId == id);
+            Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
+            Assert.Equal(GapKind.ExpectedRecordMissing, gap.Kind);
+            Assert.Equal("ConfirmedAbsent", gap.Stage);
+            Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Obligation.Source);
+            Assert.Equal(Completeness.Incomplete, absent.Completeness);
+            Assert.Equal(2, absent.Series.Count);
+            Assert.Equal("ConfirmedMismatch", mismatch.Gaps.Single(g => g.GapId == id).Stage);
+            Assert.Empty(present.Gaps);
+            Assert.Equal(Completeness.Complete, present.Completeness);
+            Assert.DoesNotContain(noPin.Gaps, g => g.GapId == id);
+            Assert.Contains(noPin.Gaps, g => g.GapId == Digest(Execution, "source-never-started", "ResourceSeries"));
+        }
+
+        [Fact]
         public void SealReadiness_CarriesEveryRecordedGapIntoTheProposal()
         {
             ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Succeeded));

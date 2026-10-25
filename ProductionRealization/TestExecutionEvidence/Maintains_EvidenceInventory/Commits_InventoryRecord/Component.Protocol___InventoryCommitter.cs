@@ -392,7 +392,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             long samples;
             SeriesTail tip = _series.Tip(binding, out samples);
             Outcome caught = tip != null && tip.End <= record.Series.End ? CatchUp(binding, record, tip, samples, cut, cancellation) : Outcome.Unavailable;
-            if (caught == Outcome.Unavailable && Late(cut, cancellation) == Outcome.Done) caught = CatchUp(binding, record, null, 0, cut, cancellation);
+            if (caught == Outcome.Unavailable)
+            {
+                Outcome late = Late(cut, cancellation);
+                caught = late == Outcome.Done ? CatchUp(binding, record, null, 0, cut, cancellation) : late;
+            }
             if (caught != Outcome.Done) _series.Forget(binding);
             return caught;
         }

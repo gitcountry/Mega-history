@@ -343,5 +343,160 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(SealStatus.Sealed, Seal(offer).Status);
         }
+
+        private EvidenceInventoryOffer Counted(ReadingCountClock clock)
+        {
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock), _box.History, _box.Tail, _box.Qualification);
+        }
+
+        // [Constraint] reading counts follow the committer's elapsed checks on a fresh composition's exact retry: the
+        //   gate, the head read, the index's series read and its rebuild decision, then the answer's own check. A check
+        //   added, removed or moved changes these counts, and the Fact then fails.
+        [Fact]
+        public void AnExactRetry_FromAFreshComposition_IsExpiredForALapseAtEachCheck_IncludingTheIndexAndTheAnswer()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+            var atZero = new MonotonicCut(0, TimeSpan.FromSeconds(30));
+
+            SamplesAnswer atIndex = Counted(new ReadingCountClock(10)).Intake.RecordSamples(new SamplesRequest(_box.Grant, Sampler(), 0, Batch(1, 3), atZero), CancellationToken.None);
+            SamplesAnswer atAnswer = Counted(new ReadingCountClock(16)).Intake.RecordSamples(new SamplesRequest(_box.Grant, Sampler(), 0, Batch(1, 3), atZero), CancellationToken.None);
+            SamplesAnswer timely = Counted(new ReadingCountClock(17)).Intake.RecordSamples(new SamplesRequest(_box.Grant, Sampler(), 0, Batch(1, 3), atZero), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Expired, atIndex.Status);
+            Assert.Equal(AcceptStatus.Expired, atAnswer.Status);
+            Assert.Equal(AcceptStatus.Existing, timely.Status);
+            Assert.Equal(3, timely.Recorded);
+        }
+
+        [Fact]
+        public void AnAppendWhoseCommitLapsed_IsRetriedAsNewWork_AppendingExactlyOneRecord()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+            long accepted = new FileInfo(SeriesPath).Length;
+            int gave = 0;
+            _box.Tail.AfterGiveBack = n => { if (++gave == 1) _box.Clock.Advance(TimeSpan.FromSeconds(31)); };
+            SamplesAnswer lapsed = Record(offer, 1, Batch(4, 2));
+            _box.Tail.AfterGiveBack = null;
+            long afterLapse = new FileInfo(SeriesPath).Length;
+
+            SamplesAnswer retry = Record(offer, 1, Batch(4, 2));
+            long afterRetry = new FileInfo(SeriesPath).Length;
+            SamplesAnswer again = Record(_box.Compose(), 1, Batch(4, 2));
+
+            Assert.Equal(AcceptStatus.Expired, lapsed.Status);
+            Assert.True(afterLapse > accepted, "the lapsed attempt's append did not land");
+            Assert.Equal(AcceptStatus.Accepted, retry.Status);
+            Assert.Equal(2, retry.Recorded);
+            Assert.Equal(afterLapse, afterRetry);
+            Assert.Equal(AcceptStatus.Existing, again.Status);
+            Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, Ticks(Page(offer, 0, 20)));
+        }
+
+        [Fact]
+        public void ACommitPublishedAfterTheCut_IsUncertain_AndTheRetryIsExistingWithoutAppending()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+            int gave = 0;
+            _box.Tail.AfterGiveBack = n => { if (++gave == 2) _box.Clock.Advance(TimeSpan.FromSeconds(31)); };
+            SamplesAnswer late = Record(offer, 1, Batch(4, 2));
+            _box.Tail.AfterGiveBack = null;
+            long series = new FileInfo(SeriesPath).Length;
+            long log = _box.LogLength;
+
+            SamplesAnswer retry = Record(offer, 1, Batch(4, 2));
+            SamplesAnswer fresh = Record(_box.Compose(), 1, Batch(4, 2));
+
+            Assert.Equal(AcceptStatus.Uncertain, late.Status);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(2, retry.Recorded);
+            Assert.Equal(AcceptStatus.Existing, fresh.Status);
+            Assert.Equal(series, new FileInfo(SeriesPath).Length);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void AnAppendThatCannotWrite_PinsNothing_AndTheNextAttemptIsNewWork()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+            long log = _box.LogLength;
+            SamplesAnswer blocked;
+            using (new FileStream(SeriesPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                blocked = Record(offer, 1, Batch(4, 2));
+            }
+            long logAfter = _box.LogLength;
+
+            SamplesAnswer retry = Record(offer, 1, Batch(4, 2));
+
+            Assert.Equal(AcceptStatus.Unavailable, blocked.Status);
+            Assert.Equal(log, logAfter);
+            Assert.Equal(AcceptStatus.Accepted, retry.Status);
+            Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, Ticks(Page(offer, 0, 20)));
+        }
+
+        [Fact]
+        public void ASeriesRead_WhileThisProcessesCommitActs_AnswersChanging()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+            SeriesAnswer during = null;
+            int gave = 0;
+            _box.Tail.AfterGiveBack = n => { if (++gave == 2 && during == null) during = Page(offer, 0, 10); };
+            Record(offer, 1, Batch(4, 1));
+            _box.Tail.AfterGiveBack = null;
+
+            Assert.NotNull(during);
+            Assert.Equal(SeriesReadStatus.Changing, during.Status);
+            Assert.Equal(new long[] { 1, 2, 3, 4 }, Ticks(Page(offer, 0, 10)));
+        }
+
+        [Fact]
+        public void TheSameIdentityAndCountWithOtherSamples_IsConflict_InTheSameAndAFreshComposition()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+
+            SamplesAnswer changed = Record(offer, 0, Batch(10, 3));
+            SamplesAnswer fresh = Record(_box.Compose(), 0, Batch(10, 3));
+
+            Assert.Equal(AcceptStatus.Refused, changed.Status);
+            Assert.Equal(EvidenceRefusal.Conflict, changed.Refusal);
+            Assert.Equal(AcceptStatus.Refused, fresh.Status);
+            Assert.Equal(EvidenceRefusal.Conflict, fresh.Refusal);
+        }
+
+        [Fact]
+        public void APinWithANegativeRevision_IsRefused()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
+
+            Assert.Equal(SeriesReadStatus.Refused, Page(offer, 0, 10, new SampleSeriesReference(1, new string('a', 64), -1)).Status);
+        }
+
+        [Fact]
+        public void TheSeriesGap_UsesTheLowerSpelling_OfAnUpperCaseRecordedExecution()
+        {
+            Terminated();
+            var upper = new ExecutionBinding(_box.Root, "EXEC-1", "act-1");
+            var grant = new WriterGrant(upper, "live-holder", 3, "fence-3", GrantPurpose.Live);
+            _box.Tail.Current = grant;
+            var sampler = new ProducerRef("EXEC-1", "sampler", EvidenceSourceKind.ResourceSeries, 1);
+            EvidenceInventoryOffer offer = _box.Compose();
+            Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(grant, sampler, _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.RecordSamples(new SamplesRequest(grant, sampler, 0, Batch(1, 2), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(grant, sampler, ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(HandoffStatus.Bound, offer.Finalization.BindHandoff(new HandoffRequest(grant, Terminal, true, _box.Cut()), CancellationToken.None).Status);
+            File.Delete(SeriesPath);
+
+            SealAnswer sealedAnswer = offer.Finalization.SealEvidenceSource(new SealRequest(grant, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Contains(sealedAnswer.Manifest.Gaps, g => g.GapId == SeriesGapId);
+        }
     }
 }
