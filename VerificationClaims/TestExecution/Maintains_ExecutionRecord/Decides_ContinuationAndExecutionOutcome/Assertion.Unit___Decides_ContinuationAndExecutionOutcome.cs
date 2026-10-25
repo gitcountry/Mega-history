@@ -13,9 +13,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 {
     // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
     //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it. SourceKnown
-    //   false and UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal
-    //   and fact identity forms, the proposed revisions, CommandCut and the placeholder fields of the Unavailable
-    //   time (empty ClockDomain, one-tick Precision) pin implemented TerminalElection behaviour that is not
+    //   false, an empty ClockDomain and UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded
+    //   Guarantee. The terminal and fact identity forms, the proposed revisions, CommandCut and the zero ticks and
+    //   one-tick Precision of the Unavailable time pin implemented TerminalElection behaviour that is not
     //   contractual. No store, gate, clock or ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {

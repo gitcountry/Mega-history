@@ -40,11 +40,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   ExistingTerminal), nothing appended. A grant that is not Recovery, or whose epoch is not above LiveEpoch:
         //   Refused(UnsupportedLoss), nothing appended. Otherwise Proposed: append one LifecycleFact
         //   (BoundaryObservation, RuntimeHost, LiveAuthorityEnded, effect Unknown, observed = Established, AuthorityEnd
-        //   = {LiveEpoch, GrantEpoch}; Source and OwnClosureBegan Unavailable, meaning SourceKnown false and UTC
-        //   Unavailable, so no source-clock order or duration is derived from them) and elect Failed when the committed
-        //   facts already establish a supported failure (a failed command result, blocking, threshold, deadline), else
-        //   Interrupted, with that fact as basis. Never Succeeded; never a death, stop or disconnect; never a replayed
-        //   or completed command. An exact retry finds the terminal and answers NoChange.
+        //   = {LiveEpoch, GrantEpoch}; Source and OwnClosureBegan Unavailable, meaning SourceKnown false, an empty
+        //   ClockDomain and UTC Unavailable, so no source-clock order or duration is derived from them) and elect
+        //   Failed when the committed facts already establish a supported failure (a failed command result, blocking,
+        //   threshold, deadline), else Interrupted, with that fact as basis. Never Succeeded; never a death, stop or
+        //   disconnect; never a replayed or completed command. An exact retry finds the terminal and answers NoChange.
         EndingDecision OnLiveAuthorityEnded(EndingView ending, CommandOutcomeView commands, LiveTenureView tenure);
         // [Constraint] an existing closure is NoChange; closing before the terminal is Refused(Invalid); otherwise the
         //   closure is proposed at the next revision with the supplied observation.
