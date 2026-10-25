@@ -12,11 +12,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //   total capped at 90.
         ProtectionSpec OnStart(CaptureTerms terms, System.TimeSpan lineTimeout, ObservationTime operationStart);
         // [Constraint] Precondition: phase is an ending phase (EndSucceeded, EndFailed or NotPerformed); Start is
-        //   refused with ArgumentException. EndSucceeded and NotPerformed answer Release. EndFailed answers a Window
-        //   from protection.From through the observed end, never beyond it, shortened to protection.From plus
-        //   protection.Cap (Clamped true) only when the requested span is established longer than that cap; a span of
-        //   exactly the cap is not clamped. When protection.From and end share no known clock domain the span cannot be
-        //   established: the Window keeps end unchanged and Clamped is false, never a guessed shortening.
+        //   refused with ArgumentException. EndSucceeded and NotPerformed answer Release. EndFailed measures the span
+        //   from protection.From to end and answers:
+        //   - Window from protection.From through end, when the span is established and not negative; shortened to
+        //     protection.From plus protection.Cap (Clamped true) only when it is longer than the cap, so a span of
+        //     exactly the cap or of zero is not clamped;
+        //   - Unestablished, with protection.From and end unchanged and Clamped false, when the span cannot be
+        //     established (unavailable or foreign clock domain, arithmetic failure) or is negative. No end is
+        //     synthesized, and a caller records the gap rather than submitting or widening anything.
         WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase, ObservationTime end);
     }
 }

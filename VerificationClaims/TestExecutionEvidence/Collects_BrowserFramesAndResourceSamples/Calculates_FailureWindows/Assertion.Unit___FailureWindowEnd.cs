@@ -1,4 +1,4 @@
-// ◆ Unit cases for FailureWindowBounds.OnEnd: release or window, the cap clamp, and the unknown-domain answer. Pure.
+// ◆ Unit cases for FailureWindowBounds.OnEnd: release, window, the cap clamp and the unestablished answer. Pure.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -198,7 +198,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
-        public void OnEnd_KeepsTheEndUnchangedAndUnclamped_WhenNoCommonKnownDomainEstablishesTheSpan()
+        public void OnEnd_AnswersUnestablishedWithTheOriginalEndpoints_WhenNoCommonKnownDomainEstablishesTheSpan()
         {
             ProtectionSpec protection = Protect(1000, 30);
             ProtectionSpec unknownStart = new FailureWindowBounds().OnStart(WindowSpecimen.FrozenTerms(), TimeSpan.FromSeconds(30), WindowSpecimen.Ticks("", true, 1000 * Second, 1003 * Second));
@@ -211,30 +211,112 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             WindowDecision startWithoutDomain = End(unknownStart, BoundaryPhase.EndFailed, sameDomain);
             WindowDecision neitherHasDomain = End(unknownStart, BoundaryPhase.EndFailed, noDomain);
 
-            Assert.Equal(WindowDecisionKind.Window, differentDomains.Kind);
+            Assert.Equal(WindowDecisionKind.Unestablished, differentDomains.Kind);
             Assert.Same(protection.From, differentDomains.From);
             Assert.Same(otherDomain, differentDomains.To);
             Assert.False(differentDomains.Clamped);
+            Assert.Equal(WindowDecisionKind.Unestablished, endWithoutDomain.Kind);
+            Assert.Same(protection.From, endWithoutDomain.From);
             Assert.Same(noDomain, endWithoutDomain.To);
             Assert.False(endWithoutDomain.Clamped);
+            Assert.Equal(WindowDecisionKind.Unestablished, startWithoutDomain.Kind);
             Assert.Same(unknownStart.From, startWithoutDomain.From);
             Assert.Same(sameDomain, startWithoutDomain.To);
             Assert.False(startWithoutDomain.Clamped);
+            Assert.Equal(WindowDecisionKind.Unestablished, neitherHasDomain.Kind);
+            Assert.Same(unknownStart.From, neitherHasDomain.From);
             Assert.Same(noDomain, neitherHasDomain.To);
             Assert.False(neitherHasDomain.Clamped);
         }
 
         [Fact]
-        public void OnEnd_PassesAReversedSpanThroughUnrepaired_WhenTheEndPrecedesProtectionStart()
+        public void OnEnd_AnswersAWindow_WhenTheEndSharesTheProtectionDomain()
         {
             ProtectionSpec protection = Protect(1000, 30);
-            ObservationTime end = WindowSpecimen.At(900);
+            ObservationTime withinCap = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 1020 * Second, 1023 * Second);
+            ObservationTime beyondCap = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 1100 * Second, 1103 * Second);
 
-            WindowDecision decision = End(protection, BoundaryPhase.EndFailed, end);
+            WindowDecision within = End(protection, BoundaryPhase.EndFailed, withinCap);
+            WindowDecision beyond = End(protection, BoundaryPhase.EndFailed, beyondCap);
 
-            Assert.Same(protection.From, decision.From);
-            Assert.Same(end, decision.To);
-            Assert.False(decision.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, within.Kind);
+            Assert.Same(protection.From, within.From);
+            Assert.Same(withinCap, within.To);
+            Assert.False(within.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, beyond.Kind);
+            Assert.True(beyond.Clamped);
+            Assert.Equal(1030 * Second, beyond.To.SourceTick);
+            Assert.Equal(1033 * Second, beyond.To.ReceiptTick);
+        }
+
+        [Fact]
+        public void OnEnd_AnswersUnestablishedWithTheOriginalEndpoints_WhenTheEndPrecedesProtectionStart()
+        {
+            ProtectionSpec protection = Protect(1000, 30);
+            ObservationTime farBefore = WindowSpecimen.At(900);
+            ObservationTime oneUnitBefore = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 990 * Second - 1, 993 * Second - 1);
+
+            WindowDecision far = End(protection, BoundaryPhase.EndFailed, farBefore);
+            WindowDecision near = End(protection, BoundaryPhase.EndFailed, oneUnitBefore);
+
+            Assert.Equal(WindowDecisionKind.Unestablished, far.Kind);
+            Assert.Same(protection.From, far.From);
+            Assert.Same(farBefore, far.To);
+            Assert.False(far.Clamped);
+            Assert.Equal(WindowDecisionKind.Unestablished, near.Kind);
+            Assert.Same(protection.From, near.From);
+            Assert.Same(oneUnitBefore, near.To);
+            Assert.False(near.Clamped);
+        }
+
+        [Fact]
+        public void OnEnd_AnswersAWindow_WhenTheEndIsAtProtectionStartOrJustAfterIt()
+        {
+            ProtectionSpec protection = Protect(1000, 30);
+            ObservationTime atStart = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 990 * Second, 993 * Second);
+            ObservationTime oneUnitAfter = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 990 * Second + 1, 993 * Second + 1);
+
+            WindowDecision zero = End(protection, BoundaryPhase.EndFailed, atStart);
+            WindowDecision tiny = End(protection, BoundaryPhase.EndFailed, oneUnitAfter);
+
+            Assert.Equal(WindowDecisionKind.Window, zero.Kind);
+            Assert.Same(protection.From, zero.From);
+            Assert.Same(atStart, zero.To);
+            Assert.False(zero.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, tiny.Kind);
+            Assert.Same(oneUnitAfter, tiny.To);
+            Assert.False(tiny.Clamped);
+        }
+
+        [Fact]
+        public void OnEnd_AnswersUnestablished_WhenTheSpanOrItsClampedBoundCannotBeComputed()
+        {
+            var cap = TimeSpan.FromSeconds(10);
+            var unrepresentableBound = new ProtectionSpec(WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 0, long.MaxValue - 5 * Second), cap);
+            var representableBound = new ProtectionSpec(WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 0, 1000 * Second), cap);
+            var overflowingSpan = new ProtectionSpec(WindowSpecimen.Ticks(WindowSpecimen.Domain, true, -4611686018427387904L, 0), cap);
+            ObservationTime end = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 100 * Second, 100 * Second);
+            ObservationTime farEnd = WindowSpecimen.Ticks(WindowSpecimen.Domain, true, 4611686018427387904L, 0);
+
+            WindowDecision boundFails = End(unrepresentableBound, BoundaryPhase.EndFailed, end);
+            WindowDecision boundHolds = End(representableBound, BoundaryPhase.EndFailed, end);
+            WindowDecision spanFails = End(overflowingSpan, BoundaryPhase.EndFailed, farEnd);
+            WindowDecision spanHolds = End(overflowingSpan, BoundaryPhase.EndFailed, WindowSpecimen.Ticks(WindowSpecimen.Domain, true, -4611686018427387904L + 5 * Second, 0));
+
+            Assert.Equal(WindowDecisionKind.Unestablished, boundFails.Kind);
+            Assert.Same(unrepresentableBound.From, boundFails.From);
+            Assert.Same(end, boundFails.To);
+            Assert.False(boundFails.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, boundHolds.Kind);
+            Assert.True(boundHolds.Clamped);
+            Assert.Equal(10 * Second, boundHolds.To.SourceTick);
+            Assert.Equal(1010 * Second, boundHolds.To.ReceiptTick);
+            Assert.Equal(WindowDecisionKind.Unestablished, spanFails.Kind);
+            Assert.Same(overflowingSpan.From, spanFails.From);
+            Assert.Same(farEnd, spanFails.To);
+            Assert.False(spanFails.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, spanHolds.Kind);
+            Assert.False(spanHolds.Clamped);
         }
     }
 }

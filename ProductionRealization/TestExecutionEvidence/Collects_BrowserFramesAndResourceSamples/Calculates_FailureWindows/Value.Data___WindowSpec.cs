@@ -6,19 +6,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 {
     public sealed class ProtectionSpec
     {
-        internal ProtectionSpec(ObservationTime from, TimeSpan cap) { From = from; Cap = cap; }
+        public ProtectionSpec(ObservationTime from, TimeSpan cap) { From = from; Cap = cap; }
         public ObservationTime From { get; }
         public TimeSpan Cap { get; }
     }
 
-    public enum WindowDecisionKind { Release, Window }
+    public enum WindowDecisionKind { Release, Window, Unestablished }
 
-    // [Constraint] Release carries no window: From and To are null and Clamped is false. A Window's To is never later
-    //   than the observed end; Clamped is true only when the frozen cap shortened it. A reversed span (end before
-    //   From) is passed through unrepaired.
+    // [Constraint] Release: no window; From and To are null. Window: the established bounded span From..To, usable as
+    //   footage; To is never later than the observed end, and Clamped is true only when the frozen cap shortened it.
+    //   Unestablished: the span could not be established, so From and To are the protection's start and the observed
+    //   end unchanged, Clamped is false (no shortening established) and no bounded span is known; it is evidence of a
+    //   failure, never footage. Inert closed value: it grants no resource and creates no protection.
     public sealed class WindowDecision
     {
-        internal WindowDecision(WindowDecisionKind kind, ObservationTime from, ObservationTime to, bool clamped) { Kind = kind; From = from; To = to; Clamped = clamped; }
+        public WindowDecision(WindowDecisionKind kind, ObservationTime from, ObservationTime to, bool clamped) { Kind = kind; From = from; To = to; Clamped = clamped; }
         public WindowDecisionKind Kind { get; }
         public ObservationTime From { get; }
         public ObservationTime To { get; }
