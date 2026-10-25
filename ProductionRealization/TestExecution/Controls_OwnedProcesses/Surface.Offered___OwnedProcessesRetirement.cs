@@ -15,8 +15,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //   physical quiescence of this box's Create and Pin calls and of each late result's settlement (an unpublished
         //   cleanup, a never-owned release, an independent creation's temporary pin release). Owed while one still
         //   acts when the caller's cut lapses or it withdraws. A result already delivered to its caller is that
-        //   caller's, covered by the caller's own retirement. It never waits for or ends a launched process: scope
-        //   members stay with Retire(scope). Repeated calls are safe; Owed becomes Retired only after the real join.
+        //   caller's, covered by the caller's own retirement. An independent launch's temporary pin whose Release
+        //   threw stays owed by this box, so retirement answers Owed while it is held, even after the join. It never
+        //   waits for or ends a launched process: scope members stay with Retire(scope). Repeated calls are safe; Owed
+        //   becomes Retired only after the real join.
         AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }
