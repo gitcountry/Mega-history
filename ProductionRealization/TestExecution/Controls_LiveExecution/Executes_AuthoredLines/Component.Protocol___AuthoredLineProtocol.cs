@@ -29,11 +29,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   that current session. An unknown outcome never records success, and its kind follows the answer's own
     //   EndedByLoss, never a loss merely read: an issued line (state-changing or session) records uncertainty
     //   ProviderLost when EndedByLoss names a loss, else CompletionUnobserved (DeliveryUnconfirmed when the effect's
-    //   delivery itself is unconfirmed); a read-only verification records Unobservable only when EndedByLoss names a
-    //   loss; a Neutral wait ended by a loss, and any read-only line unknown without one, records no result and stays
-    //   unfinished, never a Completed neutral result it did not reach. The line's CommandReference and that EndedByLoss
-    //   are kept as the one attribution pair (AttributedCommand). Each process the answer reports in
-    //   Members is recorded once as a Participant lifecycle fact (exact PID and start time) before the result. Nothing
+    //   delivery itself is unconfirmed); a read-only browser line (WaitCondition, VerifyProperty, VerifyCollection),
+    //   still Admitted, whose answer's EndedByLoss names a loss records uncertainty ProviderLost with a null attempt
+    //   and no issuance, whatever its classification, never Unobservable, a Completed neutral result it did not reach
+    //   or a missing fact; a read-only line unknown without one records no result (a generic unknown stays unknown).
+    //   A local setting is no provider operation and never records ProviderLost. The line's full CommandReference as
+    //   its admission answered it and that EndedByLoss are kept as the one attribution pair (AttributedCommand). Each
+    //   process the answer reports in Members is recorded once as a Participant lifecycle fact (exact PID and start
+    //   time) before the result. Nothing
     //   is added, merged or truncated further, so the browser's bounds and omissions are kept exactly; no browser type
     //   reaches the record. RecordCommandResult then commits them with the result; the timeline and the sealed
     //   execution facts show the same facts. Diagnostics never feed classification or outcome rules.

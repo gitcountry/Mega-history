@@ -143,12 +143,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     // [Constraint] Protocol: Losses: at each Execute entry, End and the deadline course, read Operates_BrowserSessions
     //   ReadBoundary after the last sequence and record each new loss as a BoundaryObservation with the loss's own
     //   received and source times, closure scope and closure start. ControlDisconnected maps to Chrome / Disconnected,
-    //   MemberExited to Chrome / StopObserved and PageClosed to PageLifecycle / StopObserved. The fact's Command is
-    //   ILineExecution.AttributedCommand(the loss's sequence): the returned line whose own answer's EndedByLoss named
-    //   this loss, else null; never the active, latest or same-session command, and a loss recorded before an answer
-    //   attributes it (read by the deadline course while the line ran, or received with nothing outstanding) is
-    //   never rewritten. The loss's own session (id and occurrence) is kept on the fact, an ended session's exits
-    //   included, so the record decides expected from necessary from typed facts. Session
+    //   MemberExited to Chrome / StopObserved and PageClosed to PageLifecycle / StopObserved. The fact's Command is the
+    //   full CommandReference ILineExecution.AttributedCommand(the loss's sequence) answers, copied whole (execution
+    //   id, admission id and sequence as that line's admission answered them): the returned line whose own answer's
+    //   EndedByLoss named this loss, else null; never the active, latest or same-session command, and a loss recorded
+    //   before an answer attributes it (read by the deadline course while the line ran, or received with nothing
+    //   outstanding) is never rewritten. The loss's own session (id and occurrence) is kept on the fact, an ended
+    //   session's exits included, so the record decides expected from necessary from typed facts. Session
     //   ClosureTarget maps by exact id/occurrence to ObservedSession; Execution has no session target and None claims
     //   no closure. Facts from the execution's own ending use Execution. Never derive context from timing proximity.
     //   At the normal end, the losses this box received before the End receipt (receipt ticks of one clock domain:

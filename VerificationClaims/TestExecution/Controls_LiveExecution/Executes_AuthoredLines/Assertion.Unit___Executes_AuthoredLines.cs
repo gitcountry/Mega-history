@@ -24,11 +24,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   - an issued line answering unknown with EndedByLoss n records uncertainty ProviderLost, and without one
     //     CompletionUnobserved; an establish line whose Open or Navigate a loss ended records ProviderLost (twin: a
     //     Failed answer records Failed);
-    //   - a read-only verification with EndedByLoss n records Unobservable, and without one no result;
-    //   - a Neutral wait ended by a loss records no result, never WaitExpired or Unobservable (twin: a completed
-    //     expiry records WaitExpired);
-    //   - AttributedCommand(n) answers that line's reference once it returned, and null for another sequence, for 0
-    //     and while it is in progress (twin: an auxiliary exit with EndedByLoss 0 leaves it null).
+    //   - a read-only verification or a Neutral or verification wait, still Admitted, with EndedByLoss n records
+    //     uncertainty ProviderLost with a null attempt and no issuance, never Unobservable, WaitExpired or no fact
+    //     (twins: without one, no result; a completed expiry records WaitExpired; a local setting never records
+    //     ProviderLost);
+    //   - AttributedCommand(n) answers that line's full reference (execution id, admission id and sequence as its
+    //     admission answered them) once it returned, and null for another sequence, for 0 and while it is in progress
+    //     (twin: an auxiliary exit with EndedByLoss 0 leaves it null).
     internal sealed class Executes_AuthoredLinesUnitTest
     {
     }

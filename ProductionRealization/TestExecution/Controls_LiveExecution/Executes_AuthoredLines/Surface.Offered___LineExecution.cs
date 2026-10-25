@@ -28,10 +28,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   answers Refused and records no loss. A refused Participant alone holds nothing (the result follows it).
         OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] the CommandReference of the last returned line whose own operation answer's EndedByLoss names
-        //   lossSequence (its own provider call was ended by that loss); null for any other sequence, for 0, and while
-        //   that line is still in progress. One pair only: at most one operation is outstanding and its losses are
-        //   recorded before the next line runs. Never a line chosen by time, session or being active.
+        // [Constraint] the full CommandReference (execution id, admission id and sequence, exactly as the record's
+        //   admission answered them, never rebuilt from a sequence or a naming convention) of the last returned line
+        //   whose own operation answer's EndedByLoss names lossSequence (its own provider call was ended by that loss);
+        //   null for any other sequence, for 0, and while that line is still in progress. One pair only: at most one
+        //   operation is outstanding and its losses are recorded before the next line runs. Never a line chosen by
+        //   time, session or being active.
         CommandReference AttributedCommand(long lossSequence);
     }
 }
