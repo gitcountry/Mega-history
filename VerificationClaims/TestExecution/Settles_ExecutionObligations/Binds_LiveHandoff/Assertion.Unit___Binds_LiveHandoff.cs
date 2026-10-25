@@ -1,8 +1,296 @@
-// ◆ Intent only: owed unit cases for Binds_LiveHandoff; no Fact exists yet.
+// ◆ Unit cases for Binds_LiveHandoff over controlled history, authority, inventory and host-observation neighbours:
+//   which durable facts bind the live handoff and settle an earlier execution, and which answers never do.
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
 {
-    internal sealed class Binds_LiveHandoffUnitTest
+    public sealed class Binds_LiveHandoffUnitTest
     {
+        private const long BoundEpoch = 9;
+
+        private readonly ScriptedExecutionRead _history = new ScriptedExecutionRead(ReleaseFacts.Found(ReleaseFacts.Releasable()));
+        private readonly ScriptedAuthorityRead _authority = new ScriptedAuthorityRead(TenureStanding.Held);
+        private readonly ScriptedEvidenceFinalization _finalization = new ScriptedEvidenceFinalization(ReleaseFacts.Bind(HandoffStatus.Bound, ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, ReleaseFacts.LiveEpoch), HandoffOwedReason.None));
+        private readonly ScriptedEvidenceRead _evidence = new ScriptedEvidenceRead(ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch)));
+        private readonly ScriptedHostObservation _observation = new ScriptedHostObservation(ReleaseFacts.Observed(ReadingStatus.Unavailable));
+
+        private LiveHandoff Subject() { return new LiveHandoff(_history, _authority, _finalization, _evidence, _observation); }
+
+        private static LiveHandoffRequest Offer(bool temporaryFramesRemoved) { return new LiveHandoffRequest(ReleaseFacts.Grant(), temporaryFramesRemoved, ReleaseFacts.Cut()); }
+
+        private static SettlementRequest Settle(string expectedTerminal, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, host, ReleaseFacts.Cut()); }
+
+        private static bool SameCut(MonotonicCut cut) { return cut.EntryTimestamp == ReleaseFacts.Cut().EntryTimestamp && cut.Bound == ReleaseFacts.Cut().Bound; }
+
+        private static bool Unpinned(ReadExecutionRequest read) { return read.ExpectedRevision == 0 && string.IsNullOrEmpty(read.ExpectedTerminalIdentity) && SameCut(read.Cut); }
+
+        // [Constraint] a zero-video execution with every release fact durable binds at once: one unpinned history read,
+        //   then BindHandoff with the grant, that revision's terminal, the caller's TemporaryFramesRemoved and the same
+        //   cut; the bound handoff (finite Seal and Publish, no job) is returned and nothing seals or records cleanup.
+        [Fact]
+        public void OfferLiveHandoff_BindsTheDurableTerminal_WhenEveryReleaseFactIsDurable()
+        {
+            foreach (bool removed in new[] { true, false })
+            {
+                var finalization = new ScriptedEvidenceFinalization(_finalization.Answer);
+                var history = new ScriptedExecutionRead(ReleaseFacts.Found(ReleaseFacts.Releasable()));
+                LiveHandoffAnswer answer = new LiveHandoff(history, _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(removed), CancellationToken.None);
+
+                Assert.Equal(LiveHandoffStatus.HandoffBound, answer.Status);
+                Assert.Same(finalization.Answer.Handoff, answer.Handoff);
+                Assert.Empty(answer.Blockers);
+                Assert.Equal(0, answer.Handoff.FrozenJobCount);
+                ReadExecutionRequest read = Assert.Single(history.Requests);
+                Assert.True(Unpinned(read) && read.Binding.ExecutionId == "execution-1");
+                HandoffRequest bound = Assert.Single(finalization.Requests);
+                Assert.Equal(ReleaseFacts.TerminalId, bound.TerminalIdentity);
+                Assert.Equal(removed, bound.TemporaryFramesRemoved);
+                Assert.True(bound.Grant.Epoch == ReleaseFacts.LiveEpoch && bound.Grant.Fence == "fence-1" && SameCut(bound.Cut));
+                Assert.Equal(0, finalization.SealOrCleanupCalls);
+            }
+            Assert.Empty(_authority.Requests);
+            Assert.Empty(_evidence.Requests);
+            Assert.Empty(_observation.Requests);
+        }
+
+        // [Constraint] each unmet release fact is a blocker and nothing is bound; the exactly-permitted rows bind: the
+        //   latest Cleanup decides (an earlier Failed then Observed binds, an earlier Observed then Failed does not),
+        //   and Undeliverable settles delivery as Delivered does.
+        [Fact]
+        public void OfferLiveHandoff_ReportsEveryUnmetReleaseFact_AndBindsOnlyWhenEachIsDurable()
+        {
+            TerminalSnapshot terminal = ReleaseFacts.Terminal(ReleaseFacts.TerminalId);
+            LifecycleFact observed = ReleaseFacts.Cleanup(ObservedEffect.Observed, 9), delivered = ReleaseFacts.Delivery(TerminalDeliveryStanding.Delivered, 10);
+            var rows = new[]
+            {
+                new { Name = "no terminal", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed, delivered), Expected = new[] { HandoffBlocker.TerminalNotDurable } },
+                new { Name = "recording open", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null, observed, delivered), Expected = new[] { HandoffBlocker.WritersNotRetired } },
+                new { Name = "no cleanup", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "cleanup unknown", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Unknown, 9), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "observed then failed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 12), observed, delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "failed then observed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Cleanup(ObservedEffect.Failed, 7), delivered), Expected = new HandoffBlocker[0] },
+                new { Name = "no delivery", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
+                new { Name = "delivery none", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.None, 10)), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
+                new { Name = "undeliverable", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.Undeliverable, 10)), Expected = new HandoffBlocker[0] },
+                new { Name = "all four", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null), Expected = new[] { HandoffBlocker.TerminalNotDurable, HandoffBlocker.WritersNotRetired, HandoffBlocker.CleanupNotObserved, HandoffBlocker.DeliveryNotSettled } },
+            };
+            foreach (var row in rows)
+            {
+                var finalization = new ScriptedEvidenceFinalization(_finalization.Answer);
+                LiveHandoffAnswer answer = new LiveHandoff(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(true), CancellationToken.None);
+                bool binds = row.Expected.Length == 0;
+                Assert.True((binds ? LiveHandoffStatus.HandoffBound : LiveHandoffStatus.Owed) == answer.Status, row.Name + ": " + answer.Status);
+                Assert.True(row.Expected.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
+                Assert.True(finalization.Requests.Count == (binds ? 1 : 0), row.Name + " bound " + finalization.Requests.Count + " times");
+            }
+        }
+
+        // [Constraint] the inventory's answer is carried, never upgraded: Existing (an equal retry, the same bound
+        //   value) binds; Owed keeps its reason; a lost reply (Uncertain), a stale or refused grant, unavailability,
+        //   lapse and cancellation stay their own answers with no handoff.
+        [Fact]
+        public void OfferLiveHandoff_CarriesTheInventoryAnswer_WithoutUpgradingIt()
+        {
+            Handoff existing = ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, 3);
+            var rows = new[]
+            {
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Existing, existing, HandoffOwedReason.None), Status = LiveHandoffStatus.HandoffBound, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Owed, null, HandoffOwedReason.ProducersNotRetired), Status = LiveHandoffStatus.Owed, Blockers = new[] { HandoffBlocker.ProducersNotRetired } },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable), Status = LiveHandoffStatus.Owed, Blockers = new[] { HandoffBlocker.TerminalNotDurable } },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Uncertain, null, HandoffOwedReason.None), Status = LiveHandoffStatus.Uncertain, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.StaleAuthority, null, HandoffOwedReason.None), Status = LiveHandoffStatus.StaleAuthority, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Refused, null, HandoffOwedReason.None), Status = LiveHandoffStatus.Refused, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Unavailable, null, HandoffOwedReason.None), Status = LiveHandoffStatus.Unavailable, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Expired, null, HandoffOwedReason.None), Status = LiveHandoffStatus.Expired, Blockers = new HandoffBlocker[0] },
+                new { Bind = ReleaseFacts.Bind(HandoffStatus.Cancelled, null, HandoffOwedReason.None), Status = LiveHandoffStatus.Cancelled, Blockers = new HandoffBlocker[0] },
+            };
+            foreach (var row in rows)
+            {
+                _finalization.Answer = row.Bind;
+                LiveHandoffAnswer answer = Subject().OfferLiveHandoff(Offer(false), CancellationToken.None);
+                Assert.True(row.Status == answer.Status, row.Bind.Status + " answered " + answer.Status);
+                Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Bind.Status + ": " + string.Join(",", answer.Blockers));
+                Assert.True(row.Status == LiveHandoffStatus.HandoffBound ? answer.Handoff == existing : answer.Handoff == null, row.Bind.Status + " handoff");
+            }
+        }
+
+        // [Constraint] a record that is not one settled Found revision never binds: Absent (a live grant's record is
+        //   expected), Changing and Unavailable answer Unavailable, Refused, Expired and Cancelled their own status.
+        [Fact]
+        public void OfferLiveHandoff_NeverBinds_WithoutASettledFoundRevision()
+        {
+            var rows = new[]
+            {
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), Status = LiveHandoffStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = LiveHandoffStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage), Status = LiveHandoffStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = LiveHandoffStatus.Refused },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = LiveHandoffStatus.Expired },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = LiveHandoffStatus.Cancelled },
+            };
+            foreach (var row in rows)
+            {
+                _history.Answer = row.Read;
+                LiveHandoffAnswer answer = Subject().OfferLiveHandoff(Offer(true), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && answer.Handoff == null, row.Read.Status + " answered " + answer.Status);
+            }
+            Assert.Empty(_finalization.Requests);
+        }
+
+        // [Constraint] Settled(Discharged) needs every fact and the end of the tenure of the epoch that bound the
+        //   handoff: ReadTenure is asked about the handoff's BoundEpoch (here recovery epoch 9, not live epoch 5), so
+        //   Held for epoch 9 blocks and Held for the live epoch does not; a named expected terminal must match.
+        [Fact]
+        public void ReadSettlement_SettlesDischarged_OnlyWhenTheBindingEpochsTenureHasEnded()
+        {
+            _authority.Answer(BoundEpoch, TenureStanding.Ended);
+            _authority.Answer(ReleaseFacts.LiveEpoch, TenureStanding.Held);
+            foreach (string expected in new[] { ReleaseFacts.TerminalId, "" })
+            {
+                SettlementAnswer answer = Subject().ReadSettlement(Settle(expected, ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(answer.Status == SettlementStatus.Settled && answer.Basis == SettlementBasis.Discharged && answer.Blockers.IsEmpty, "expected '" + expected + "': " + answer.Status);
+            }
+            Assert.True(_history.Requests.All(Unpinned));
+            Assert.True(_evidence.Requests.All(r => r.Expected == null && SameCut(r.Cut) && r.Binding.ExecutionId == "execution-1"));
+            Assert.True(_authority.Requests.All(r => r.Epoch == BoundEpoch && SameCut(r.Cut)), "tenure asked about " + string.Join(",", _authority.Requests.Select(r => r.Epoch)));
+            Assert.Empty(_observation.Requests);
+
+            _authority.Answer(BoundEpoch, TenureStanding.Held);
+            SettlementAnswer held = Subject().ReadSettlement(Settle(ReleaseFacts.TerminalId, null), CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, held.Status);
+            Assert.Equal(new[] { SettlementBlocker.BindingTenureActive }, held.Blockers.ToArray());
+        }
+
+        // [Constraint] each missing settlement fact is its own blocker: no terminal or a different expected terminal
+        //   stops before the inventory is read; an open recording or unobserved cleanup is reported with the rest; a
+        //   handoff missing, bound for another terminal or with no inventory is HandoffNotBound and asks no tenure.
+        [Fact]
+        public void ReadSettlement_ReportsEachMissingFact_AndNeverSettlesWithOne()
+        {
+            _authority.Answer(BoundEpoch, TenureStanding.Ended);
+            TerminalSnapshot terminal = ReleaseFacts.Terminal(ReleaseFacts.TerminalId);
+            LifecycleFact observed = ReleaseFacts.Cleanup(ObservedEffect.Observed, 9);
+            EvidenceAnswer bound = ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch));
+            var rows = new[]
+            {
+                new { Name = "no terminal", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.TerminalNotDurable }, Reads = 0 },
+                new { Name = "other terminal", Snapshot = ReleaseFacts.Releasable(), Expected = "terminal-2", Inventory = bound, Blockers = new[] { SettlementBlocker.TerminalMismatch }, Reads = 0 },
+                new { Name = "recording open", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null, observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.WritersNotRetired }, Reads = 1 },
+                new { Name = "cleanup failed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 9)), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.CleanupNotObserved }, Reads = 1 },
+                new { Name = "no handoff", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory((Handoff)null), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
+                new { Name = "handoff for another terminal", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff("terminal-2", BoundEpoch)), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
+                new { Name = "no inventory", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory(EvidenceReadStatus.Absent), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
+                new { Name = "open and unbound", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null), Expected = "", Inventory = ReleaseFacts.Inventory((Handoff)null), Blockers = new[] { SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved, SettlementBlocker.HandoffNotBound }, Reads = 1 },
+            };
+            foreach (var row in rows)
+            {
+                var evidence = new ScriptedEvidenceRead(row.Inventory);
+                var authority = new ScriptedAuthorityRead(TenureStanding.Ended);
+                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), authority, _finalization, evidence, _observation).ReadSettlement(Settle(row.Expected, ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(answer.Status == SettlementStatus.Owed && answer.Basis == SettlementBasis.None, row.Name + ": " + answer.Status);
+                Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
+                Assert.True(evidence.Requests.Count == row.Reads, row.Name + " read the inventory " + evidence.Requests.Count + " times");
+                bool tenureAsked = row.Blockers.All(b => b != SettlementBlocker.HandoffNotBound && b != SettlementBlocker.TerminalNotDurable && b != SettlementBlocker.TerminalMismatch);
+                Assert.True(authority.Requests.Count == (tenureAsked ? 1 : 0), row.Name + " asked the tenure " + authority.Requests.Count + " times");
+            }
+            Assert.Empty(_observation.Requests);
+        }
+
+        // [Constraint] an unread fact never settles: a history, inventory or tenure read that is Changing, Unavailable
+        //   or Refused answers Unavailable; a lapse or cancellation at any read answers Expired or Cancelled.
+        [Fact]
+        public void ReadSettlement_IsUnavailableOrEnded_WhenAnyFactIsUnread()
+        {
+            var history = new[]
+            {
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage), Status = SettlementStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = SettlementStatus.Expired },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = SettlementStatus.Cancelled },
+            };
+            foreach (var row in history)
+            {
+                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(row.Read), _authority, _finalization, _evidence, _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "history " + row.Read.Status + " answered " + answer.Status);
+            }
+            var inventory = new[]
+            {
+                new { Read = EvidenceReadStatus.Changing, Status = SettlementStatus.Unavailable },
+                new { Read = EvidenceReadStatus.Unavailable, Status = SettlementStatus.Unavailable },
+                new { Read = EvidenceReadStatus.Refused, Status = SettlementStatus.Unavailable },
+                new { Read = EvidenceReadStatus.Expired, Status = SettlementStatus.Expired },
+                new { Read = EvidenceReadStatus.Cancelled, Status = SettlementStatus.Cancelled },
+            };
+            foreach (var row in inventory)
+            {
+                SettlementAnswer answer = new LiveHandoff(_history, _authority, _finalization, new ScriptedEvidenceRead(ReleaseFacts.Inventory(row.Read)), _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "inventory " + row.Read + " answered " + answer.Status);
+            }
+            var tenure = new[]
+            {
+                new { Read = TenureStanding.Unavailable, Status = SettlementStatus.Unavailable },
+                new { Read = TenureStanding.Expired, Status = SettlementStatus.Expired },
+                new { Read = TenureStanding.Cancelled, Status = SettlementStatus.Cancelled },
+            };
+            foreach (var row in tenure)
+            {
+                SettlementAnswer answer = new LiveHandoff(_history, new ScriptedAuthorityRead(row.Read), _finalization, _evidence, _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "tenure " + row.Read + " answered " + answer.Status);
+            }
+            Assert.Empty(_observation.Requests);
+        }
+
+        // [Constraint] a definitively absent activation (Absent, or Found without one) settles NeverActivated only when
+        //   the exact original host (PID and start time) is observed Exited; Alive, Unknown, an unreadable reading, a
+        //   reused PID with another start time, or no named host stays Owed(OriginalHostNotExited).
+        [Fact]
+        public void ReadSettlement_SettlesNeverActivated_OnlyWhenTheExactOriginalHostExited()
+        {
+            ProcessRef host = ReleaseFacts.Host();
+            ProcessRef reused = new ProcessRef(host.Pid, host.StartTime.AddSeconds(30), host.Scope);
+            var absent = new[] { ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)) };
+            var rows = new[]
+            {
+                new { Name = "exited", Observed = ReleaseFacts.Observed(host, ProcessState.Exited), Status = SettlementStatus.Settled },
+                new { Name = "alive", Observed = ReleaseFacts.Observed(host, ProcessState.Alive), Status = SettlementStatus.Owed },
+                new { Name = "unknown", Observed = ReleaseFacts.Observed(host, ProcessState.Unknown), Status = SettlementStatus.Owed },
+                new { Name = "reused pid exited", Observed = ReleaseFacts.Observed(reused, ProcessState.Exited), Status = SettlementStatus.Owed },
+                new { Name = "unreadable", Observed = ReleaseFacts.Observed(ReadingStatus.Unavailable), Status = SettlementStatus.Owed },
+                new { Name = "lapsed", Observed = ReleaseFacts.Observed(ReadingStatus.Expired), Status = SettlementStatus.Expired },
+            };
+            foreach (ReadExecutionResult read in absent)
+            {
+                foreach (var row in rows)
+                {
+                    var observation = new ScriptedHostObservation(row.Observed);
+                    SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), CancellationToken.None);
+                    string at = read.Status + "/" + row.Name;
+                    Assert.True(row.Status == answer.Status, at + ": " + answer.Status);
+                    Assert.True(answer.Basis == (row.Status == SettlementStatus.Settled ? SettlementBasis.NeverActivated : SettlementBasis.None), at + " basis " + answer.Basis);
+                    bool owed = row.Status == SettlementStatus.Owed;
+                    Assert.True(owed ? answer.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostNotExited }) : answer.Blockers.IsEmpty, at + ": " + string.Join(",", answer.Blockers));
+                    ProcessRef asked = Assert.Single(Assert.Single(observation.Requests).Processes);
+                    Assert.True(asked.Pid == host.Pid && asked.StartTime == host.StartTime, at + " observed another process");
+                }
+                var none = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
+                SettlementAnswer unnamed = new LiveHandoff(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, none).ReadSettlement(Settle("", null), CancellationToken.None);
+                Assert.True(unnamed.Status == SettlementStatus.Owed && unnamed.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostNotExited }), read.Status + " with no host: " + unnamed.Status);
+                Assert.Empty(none.Requests);
+            }
+            Assert.Empty(_evidence.Requests);
+            Assert.Empty(_authority.Requests);
+        }
     }
 }

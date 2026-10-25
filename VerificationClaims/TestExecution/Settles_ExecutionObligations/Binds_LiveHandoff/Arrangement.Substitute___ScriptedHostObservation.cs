@@ -1,0 +1,30 @@
+// ◆ Controlled host observation for the live-handoff unit: answers one scripted ObserveProcesses result and records
+//   each request; machine samples and clock reads are never reached.
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Mega.TestExecution.Observes_HostMachine;
+
+namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
+{
+    internal sealed class ScriptedHostObservation : IHostObservation
+    {
+        private readonly List<ObserveProcessesRequest> _requests = new List<ObserveProcessesRequest>();
+
+        internal ScriptedHostObservation(ObserveProcessesResult answer) { Answer = answer; }
+
+        internal ObserveProcessesResult Answer { get; set; }
+        internal IReadOnlyList<ObserveProcessesRequest> Requests { get { return _requests; } }
+
+        public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
+        {
+            _requests.Add(request);
+            return Answer;
+        }
+
+        public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation) { throw Unreached(); }
+        public ClockReading ReadClock() { throw Unreached(); }
+
+        private static Exception Unreached() { return new InvalidOperationException("not part of the live-handoff unit's protocol"); }
+    }
+}
