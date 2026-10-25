@@ -125,6 +125,47 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.Truncated, JpegFacts.BeforeDecode(QualificationSpecimen.Read(open), QualificationSpecimen.Request(RepresentationKind.Jpeg, open)));
         }
 
+        // [Constraint] JpegFacts.BeforeDecode's frame-header set and segment walk, marker by marker: SOF0-SOF15 bound
+        //   the size except DHT (C4), JPG (C8) and DAC (CC); fill bytes and the standalone TEM and RST markers are
+        //   stepped over; the walk stops at SOS; the frame needs both SOI bytes.
+        [Fact]
+        public void BeforeDecode_ReadsTheDeclaredSize_FromEveryFrameHeaderMarkerOnly()
+        {
+            var bounds = new RepresentationBounds(4096, 960, 600);
+            for (int marker = 0xC0; marker <= 0xCF; marker++)
+            {
+                bool frameHeader = marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+                byte[] over = Declaring(marker, 961, 600);
+                byte[] within = Declaring(marker, 960, 600);
+                QualificationResult overAnswer = JpegFacts.BeforeDecode(QualificationSpecimen.Read(over), QualificationSpecimen.Request(RepresentationKind.Jpeg, over, bounds));
+                Assert.Null(JpegFacts.BeforeDecode(QualificationSpecimen.Read(within), QualificationSpecimen.Request(RepresentationKind.Jpeg, within, bounds)));
+                if (frameHeader) Assert.True(overAnswer != null && overAnswer.Refusal == QualificationRefusal.OverBound, "marker " + marker.ToString("X2") + " is a frame header");
+                else Assert.True(overAnswer == null, "marker " + marker.ToString("X2") + " is not a frame header");
+            }
+
+            int[] header = { 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x02, 0x58, 0x03, 0xC1, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01 };
+            int[] scan = { 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00 };
+            AssertDeclaredOverBound(true, bounds, new[] { 0xFF, 0xFF, 0xFF }, header, scan);
+            AssertDeclaredOverBound(true, bounds, new[] { 0xFF, 0xD0, 0xFF, 0x01 }, header, scan);
+            AssertDeclaredOverBound(false, bounds, scan, header);
+            AssertDeclaredOverBound(true, bounds, header, scan);
+            byte[] noSoi = QualificationSpecimen.Bytes(0xFF, 0x00, 0xFF, 0xE0, 0x00, 0x02, 0xFF, 0xD9);
+            AssertRefused(QualificationRefusal.Malformed, JpegFacts.BeforeDecode(QualificationSpecimen.Read(noSoi), QualificationSpecimen.Request(RepresentationKind.Jpeg, noSoi)));
+        }
+
+        // [Constraint] SOI, the given byte groups in order, EOI; overBound says whether BeforeDecode refuses OverBound.
+        private static void AssertDeclaredOverBound(bool overBound, RepresentationBounds bounds, params int[][] groups)
+        {
+            var values = new System.Collections.Generic.List<int> { 0xFF, 0xD8 };
+            foreach (int[] group in groups) values.AddRange(group);
+            values.Add(0xFF);
+            values.Add(0xD9);
+            byte[] bytes = QualificationSpecimen.Bytes(values.ToArray());
+            QualificationResult answer = JpegFacts.BeforeDecode(QualificationSpecimen.Read(bytes), QualificationSpecimen.Request(RepresentationKind.Jpeg, bytes, bounds));
+            if (overBound) AssertRefused(QualificationRefusal.OverBound, answer);
+            else Assert.Null(answer);
+        }
+
         // [Constraint] SOI, an APP0 segment, one frame header (marker, length 17, precision 8, height, width, three
         //   components), SOS with one scan byte, EOI. Hand-built, not decodable; only the declared size matters.
         private static byte[] Declaring(int marker, int width, int height)

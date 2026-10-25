@@ -1,4 +1,5 @@
-// ◆ The layout Mega's own encoder writes, walked no deeper than that layout; no generic MP4 validation.
+// ◆ The single-track H.264 layout the Media Foundation MPEG-4 sink writes for the video profile, walked no
+//   deeper than that layout; no generic MP4 validation.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

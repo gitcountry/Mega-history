@@ -134,9 +134,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         }
 
         // [Constraint] audio-only or another codec, fragmented or metadata without usable media, duplicate or
-        //   missing required boxes and other top-level shapes are not the encoder's layout.
+        //   missing required boxes and other top-level shapes are outside the admitted profile.
         [Fact]
-        public void Decide_RefusesUnsupportedLayout_ForShapesTheEncoderDoesNotWrite()
+        public void Decide_RefusesUnsupportedLayout_ForShapesOutsideTheAdmittedProfile()
         {
             byte[] trak = L.VideoTrak(960, 600, L.DataPayload);
             byte[] tkhd = L.Tkhd(0, L.Pixels(960), L.Pixels(600));
