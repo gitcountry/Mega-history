@@ -328,7 +328,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             foreach (string only in new[] { "closure", "command", "event" })
             {
                 var single = new RecoveryWorld();
-                var commands = only == "command" ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
+                var commands = only == "command" ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), null, default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
                 var events = only == "event" ? ImmutableArray.Create(RecoveryFacts.Cleanup(ObservedEffect.Unknown, 2)) : ImmutableArray<LifecycleFact>.Empty;
                 single.History.OnRead = r => RecoveryFacts.Found(new ExecutionSnapshot(null, 3, commands, events, null, only == "closure" ? new CommandRecordingClosure(2, null) : null));
                 ReconcileAnswer singleAnswer = single.Subject().ReconcileExecution(Request(single), CancellationToken.None);

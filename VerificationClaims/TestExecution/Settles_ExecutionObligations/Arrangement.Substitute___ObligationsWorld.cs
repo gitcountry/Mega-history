@@ -146,7 +146,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 execution.Recorded = true;
                 execution.Activation = Activation(execution.Binding);
-                execution.Commands.Add(new CommandFact(null, CommandStage.Uncertain, null, null, UncertaintyKind.CompletionUnobserved, default(ContinuationKind), 0, 2));
+                execution.Commands.Add(new CommandFact(null, CommandStage.Uncertain, null, null, UncertaintyKind.CompletionUnobserved, null, default(ContinuationKind), 0, 2));
                 execution.Events.Add(new LifecycleFact("participant-3", LifecycleFactKind.Participant, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "participant-chrome", Chrome(), null, null, null, null, OwnClosureScope.None, null, null, null, 3));
                 execution.Revision = 3;
                 execution.InventoryOpen = true;

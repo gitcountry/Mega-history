@@ -43,7 +43,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                 CommandFact c = history.Commands[i];
                 TriggerClass? cls = CommandClass(c, history.Settings);
                 if (cls.HasValue && Names(terms, cls.Value))
-                    triggers = Append(triggers, Trigger(terms, view, history, cls.Value, TriggerSourceKind.Command, c.Admission.Reference.AdmissionId, c.Admission.Reference, c.Result.Observed, c.Continuation));
+                    triggers = Append(triggers, Trigger(terms, view, history, cls.Value, TriggerSourceKind.Command, c.Admission.Reference.AdmissionId, c.Admission.Reference, c.Result.Observations.Observed, c.Continuation));
             }
             for (int i = 0; i < Count(history.Events); i++)
             {
@@ -104,11 +104,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                         gaps = Unestablished(gaps, o, triggers, execution, "diagnostics");
                         foreach (CommandReference command in Instances(o, history, triggers, false))
                         {
-                            CommandFact fact = FactOf(history, command);
-                            ObjectiveResult result = fact == null ? null : fact.Result;
-                            if (result != null && result.DiagnosticsCollection == DiagnosticsCollection.Observed) continue;
-                            string stage = result == null ? "NoResult" : CollectionName(result.DiagnosticsCollection);
-                            gaps = Add(gaps, Derived(Id(execution, "diagnostics", command.AdmissionId, Scope(o)), o, GapKind.CaptureMissing, stage, result == null ? null : result.Observed));
+                            CommandObservations retained = Retained(FactOf(history, command));
+                            if (retained != null && retained.DiagnosticsCollection == DiagnosticsCollection.Observed) continue;
+                            string stage = retained == null ? "NoResult" : CollectionName(retained.DiagnosticsCollection);
+                            gaps = Add(gaps, Derived(Id(execution, "diagnostics", command.AdmissionId, Scope(o)), o, GapKind.CaptureMissing, stage, retained == null ? null : retained.Observed));
                         }
                         break;
                     case EvidenceSourceKind.VerificationStills:
@@ -480,7 +479,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         {
             for (int i = 0; i < commands.Length; i++) if (SameCommand(commands[i], command)) return false;
             if (verificationOnly && (fact == null || fact.Admission == null || !IsVerification(fact.Admission.Meaning))) return false;
-            return !(source == EvidenceSourceKind.BrowserDiagnostics && fact != null && fact.Result != null && fact.Result.DiagnosticsCollection == DiagnosticsCollection.NotApplicable);
+            CommandObservations retained = Retained(fact);
+            return !(source == EvidenceSourceKind.BrowserDiagnostics && retained != null && retained.DiagnosticsCollection == DiagnosticsCollection.NotApplicable);
+        }
+
+        // [Constraint] the command's retained observations: its result's when Completed, its own when Uncertain; null
+        //   when it retained none (unknown, an older format's absence included).
+        private static CommandObservations Retained(CommandFact fact)
+        {
+            if (fact == null) return null;
+            return fact.Result != null ? fact.Result.Observations : fact.Observations;
         }
 
         private static bool IsVerification(ProtectedCommandMeaning meaning)

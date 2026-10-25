@@ -186,6 +186,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             f.Add("c.issuance=" + (i == null ? "null" : T(i.AttemptId) + "|" + i.Reason + "|" + T(i.Justification) + "|" + N(i.IssuedRevision)));
             Result(f, c.Result);
             f.Add("c.tail=" + c.Uncertainty + "|" + c.Continuation + "|" + N(c.SoftFailureCount) + "|" + N(c.Revision));
+            Observations(f, "c.o", c.Observations);
         }
 
         private static void Meaning(List<string> f, ProtectedCommandMeaning m)
@@ -199,22 +200,29 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             foreach (string field in m.OriginalFields) f.Add("m.field=" + T(field));
         }
 
-        private static void Result(List<string> f, ObjectiveResult o)
+        private static void Result(List<string> f, ObjectiveResult r)
         {
-            if (o == null) { f.Add("r=null"); return; }
-            f.Add("r=" + o.Kind + "|" + o.EffectObserved + "|" + o.CompletionObserved + "|" + T(o.ProviderCode) + "|" + o.DiagnosticsCollection + "|" + N(o.Elapsed.Ticks));
-            Each(f, "r.details", o.Details, (d, x) =>
+            if (r == null) { f.Add("r=null"); return; }
+            f.Add("r.kind=" + r.Kind);
+            Observations(f, "r", r.Observations);
+        }
+
+        private static void Observations(List<string> f, string name, CommandObservations o)
+        {
+            if (o == null) { f.Add(name + "=null"); return; }
+            f.Add(name + "=" + o.EffectObserved + "|" + o.CompletionObserved + "|" + T(o.ProviderCode) + "|" + o.DiagnosticsCollection + "|" + (o.Elapsed.HasValue ? N(o.Elapsed.Value.Ticks) : "absent"));
+            Each(f, name + ".details", o.Details, (d, x) =>
             {
                 x.Add("d=" + T(d.Identity) + "|" + T(d.ParentIdentity) + "|" + T(d.Stage) + "|" + d.Observation);
                 Time(x, "d.observed", d.Observed);
                 Each(x, "d.cells", d.Cells, (c, y) => y.Add("cell=" + N(c.Row) + "|" + T(c.Column) + "|" + T(c.ProtectedExpected) + "|" + c.Observation + "|"
                     + T(c.ProtectedObserved) + "|" + T(c.Matcher) + "|" + c.Matched));
             });
-            Each(f, "r.diagnostics", o.Diagnostics, (d, x) => { x.Add("diag=" + T(d.Kind) + "|" + T(d.Message) + "|" + N(d.OmittedBytes)); Time(x, "diag.observed", d.Observed); });
-            Each(f, "r.polls", o.Polls, (p, x) => { x.Add("poll=" + N(p.Index) + "|" + p.Satisfied); Time(x, "poll.observed", p.Observed); });
-            Session(f, "r.session", o.Session);
-            Time(f, "r.effectStarted", o.EffectStarted);
-            Time(f, "r.observed", o.Observed);
+            Each(f, name + ".diagnostics", o.Diagnostics, (d, x) => { x.Add("diag=" + T(d.Kind) + "|" + T(d.Message) + "|" + N(d.OmittedBytes)); Time(x, "diag.observed", d.Observed); });
+            Each(f, name + ".polls", o.Polls, (p, x) => { x.Add("poll=" + N(p.Index) + "|" + p.Satisfied); Time(x, "poll.observed", p.Observed); });
+            Session(f, name + ".session", o.Session);
+            Time(f, name + ".effectStarted", o.EffectStarted);
+            Time(f, name + ".observed", o.Observed);
         }
 
         private static void Lifecycle(List<string> f, LifecycleFact l)

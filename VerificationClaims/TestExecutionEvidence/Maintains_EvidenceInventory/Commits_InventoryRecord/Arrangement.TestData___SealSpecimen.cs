@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         internal static SourceManifest Manifest(string digest = "digest-1", long inventoryRevision = 11, long historyRevision = 21, bool reviewCopy = true, long lifecycleRevision = 31,
-            string executionId = "exec-1", ObservedSession session = null)
+            string executionId = "exec-1", ObservedSession session = null, bool factObservations = true)
         {
             ItemSummary item = InventorySpecimen.Item("item-1", 1, ImmutableArray.Create(InventorySpecimen.Window(), InventorySpecimen.Still()));
             var entries = ImmutableArray.Create(
@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 new TriggerFact(null, TriggerClass.ContinuedFailure, null, null, null, null, false, null, default(ImmutableArray<JobRef>), null, ""),
                 null);
             return new SourceManifest(executionId, digest, inventoryRevision, entries, jobs, triggers, Policy(), new SampleSeriesReference(1L << 40, "series-sha", 12),
-                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision, session));
+                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision, session, factObservations));
         }
 
         internal static SourceManifest SparseManifest()
@@ -91,11 +91,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, "policy-digest", terms, InvalidSettingsReason.OldFormat);
         }
 
-        // [Constraint] the first lifecycle fact names `session` (the loss session it concerns); the second none.
-        private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session)
+        // [Constraint] the first lifecycle fact names `session` (the loss session it concerns); the second none. The
+        //   Uncertain command carries its own observations unless factObservations is false (the shape sealed before
+        //   Version 3).
+        private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session, bool factObservations)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
-            var commands = ImmutableArray.Create(Command(), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, 0, 0), null);
+            var commands = ImmutableArray.Create(Command(factObservations), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0), null);
             var events = ImmutableArray.Create(
                 new LifecycleFact("fact-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                     TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(5555, Moment, "encoder"), new CommandReference("exec-1", "adm-1", 7),
@@ -106,7 +108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new SealedExecution(historyRevision, new ExternalReferences("run-1", null, ""), terminal, commands, events);
         }
 
-        private static CommandFact Command()
+        private static CommandFact Command(bool factObservations)
         {
             var meaning = new ProtectedCommandMeaning("authored-1", 14, CommandIntent.WaitCondition, "waitFor", "#target", "group-1", "session-1", "input-digest", WaitIntent.Verification,
                 "page-1", ImmutableArray.Create("field-1", null, ""), "row-key", TimeSpan.FromSeconds(30), "settings");
@@ -118,10 +120,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 null);
             var diagnostics = ImmutableArray.Create(new ResultDiagnostic("console", "message \uDBFF", 99, Time(130)), null);
             var polls = ImmutableArray.Create(new ResultPoll(1, true, Time(140)), null);
-            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, true, true, "provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
-                new ObservedSession("session-1", 3), Time(150), TimeSpan.FromTicks(123456789), Time(151));
+            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, new CommandObservations("provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
+                new ObservedSession("session-1", 3), Time(150), true, true, TimeSpan.FromTicks(123456789), Time(151)));
             return new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified", 44), result,
-                UncertaintyKind.ProviderLost, ContinuationKind.Stop, 2, 45);
+                UncertaintyKind.ProviderLost, factObservations ? FactObservations() : null, ContinuationKind.Stop, 2, 45);
+        }
+
+        // [Constraint] values distinct from the result's: a missing diagnostics array beside observed-empty details,
+        //   a null poll element, an absent Elapsed, null text and an unpaired surrogate.
+        private static CommandObservations FactObservations()
+        {
+            return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.Interrupted,
+                ImmutableArray.Create<ResultPoll>(null, new ResultPoll(2, false, Time(160))), new ObservedSession("\uD802", 5), null, false, true, null, Time(161));
         }
     }
 }

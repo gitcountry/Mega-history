@@ -9,14 +9,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   classification before any effect; never admit past the cut or let a script choose the classification.
         AdmitResult AdmitCommand(AdmitRequest request, CancellationToken cancellation);
 
-        // [Constraint] RecordCommandResult [REQ-020, REQ-022, REQ-042]: Commit the first objective result together with
-        //   the continuation decision and any elected terminal; an exact retry changes nothing.
+        // [Constraint] RecordCommandResult [REQ-020, REQ-022, REQ-042]: Commit the first objective result, with the
+        //   observations its operation returned, together with the continuation decision and any elected terminal; an
+        //   exact retry changes nothing. An Admitted state-changing command that conclusively failed before issuance
+        //   completes Failed with a null attempt only through the narrow pre-issuance route of ICommandRules.Complete,
+        //   decided from the committed stage, never from the caller's own answer; a command not admitted is never
+        //   created for it.
         ResultAnswer RecordCommandResult(ResultRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCommandUncertainty [REQ-036, REQ-042]: Durably record an issued command's typed
-        //   uncertainty, or ProviderLost alone for an Admitted read-only browser command (a verification or wait: null
-        //   attempt, no issuance, from its operation's positive provider-loss answer); a storage fault is never
-        //   acknowledged as uncertainty.
+        //   uncertainty with the observations its unknown response returned (null when none); for an Admitted read-only
+        //   browser command (a verification or wait: null attempt, no issuance), ProviderLost from its operation's
+        //   positive provider-loss answer, or CompletionUnobserved keeping a returned unknown or withdrawn response; a
+        //   storage fault is never acknowledged as uncertainty.
         UncertaintyAnswer RecordCommandUncertainty(UncertaintyRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordLifecycle [REQ-019, REQ-042, REQ-021]: Record a lifecycle fact and elect at most one

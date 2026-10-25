@@ -250,21 +250,51 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             HostObservation observation = NewObservation();
             _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(7), HostSpecimen.Domain);
             ClockReading usable = observation.ReadClock();
-            Assert.Equal(Disposition.Observed, usable.UtcDisposition);
-            Assert.Equal(HostSpecimen.Now, usable.Utc);
-            Assert.Equal(ObservedDuration.ToPersistedUnits(12345, _clock.TimestampFrequency), usable.MonotonicTick);
-            Assert.Equal(HostSpecimen.Domain, usable.ClockDomain);
+            Assert.Equal(Disposition.Observed, usable.Observed.UtcDisposition);
+            Assert.Equal(HostSpecimen.Now, usable.Observed.UtcBefore);
+            Assert.Equal(ObservedDuration.ToPersistedUnits(12345, _clock.TimestampFrequency), usable.Observed.ReceiptTick);
+            Assert.Equal(HostSpecimen.Domain, usable.Observed.ClockDomain);
 
             _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now.AddTicks(-1), HostSpecimen.Domain);
             ClockReading backward = observation.ReadClock();
-            Assert.Equal(Disposition.Unavailable, backward.UtcDisposition);
-            Assert.Equal(usable.MonotonicTick, backward.MonotonicTick);
-            Assert.Equal(HostSpecimen.Domain, backward.ClockDomain);
+            Assert.Equal(Disposition.Unavailable, backward.Observed.UtcDisposition);
+            Assert.Equal(usable.Observed.ReceiptTick, backward.Observed.ReceiptTick);
+            Assert.Equal(HostSpecimen.Domain, backward.Observed.ClockDomain);
 
             _port.Clock = new RawClock(HostSpecimen.Now, 12345, HostSpecimen.Now, "");
             ClockReading unresolved = observation.ReadClock();
-            Assert.Equal(Disposition.Observed, unresolved.UtcDisposition);
-            Assert.Equal("", unresolved.ClockDomain);
+            Assert.Equal(Disposition.Observed, unresolved.Observed.UtcDisposition);
+            Assert.Equal("", unresolved.Observed.ClockDomain);
+        }
+
+        // [Constraint] decision 2: ReadClock carries the raw timestamp of the same reading beside its persisted
+        //   observation, so an elapsed-first decision against a MonotonicCut uses TimeProvider.GetElapsedTime(entry,
+        //   that timestamp). With a frequency of 3 per second the persisted coordinates overstate this 2/3 s interval
+        //   by one unit: the raw reading leaves a cut of 6666667 units open while the persisted ticks would call it
+        //   lapsed. The observation keeps the read's asymmetric UTC bracket and the clock's precision (one 1/3 s
+        //   period, rounded up), with no source time.
+        [Fact]
+        public void ReadClock_ExposesTheRawTimestampOfTheSameReading_BesideItsFloorConvertedObservation()
+        {
+            var coarse = new CoarseClock();
+            var observation = new HostObservation(_port, coarse);
+            const long entry = 2;
+            var cut = new MonotonicCut(entry, new TimeSpan(6666667));
+            _port.Clock = new RawClock(HostSpecimen.Now, 4, HostSpecimen.Now.AddTicks(7), HostSpecimen.Domain);
+
+            ClockReading reading = observation.ReadClock();
+
+            Assert.Equal(4, reading.Timestamp);
+            Assert.Equal(13333333, reading.Observed.ReceiptTick);
+            Assert.Equal(HostSpecimen.Domain, reading.Observed.ClockDomain);
+            Assert.False(reading.Observed.SourceKnown);
+            Assert.Equal(Disposition.Observed, reading.Observed.UtcDisposition);
+            Assert.Equal(HostSpecimen.Now, reading.Observed.UtcBefore);
+            Assert.Equal(HostSpecimen.Now.AddTicks(7), reading.Observed.UtcAfter);
+            Assert.Equal(TimeShape.Point, reading.Observed.Shape);
+            Assert.Equal(new TimeSpan(3333334), reading.Observed.Precision);
+            Assert.False(cut.Lapsed(coarse.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp)));
+            Assert.True(cut.Lapsed(new TimeSpan(reading.Observed.ReceiptTick - ObservedDuration.ToPersistedUnits(entry, coarse.TimestampFrequency))));
         }
 
         // [Constraint] an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the

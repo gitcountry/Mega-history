@@ -36,12 +36,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   missing, with its named gap. The series obligation is present once its producer registered and stored a
         //   sample; each missed, refused or unconfirmed interval is a named Optional gap that discloses the hole but
         //   alone never lowers completeness (O75). Presence is read from retained facts in `history` and `view`, never
-        //   from a producer registration alone: BrowserDiagnostics from each command's committed result whose
-        //   DiagnosticsCollection is Observed (an empty list is then observed empty), with a named gap of the
-        //   obligation's requirement for a command whose result is not committed or whose collection is Interrupted
-        //   (from the loss) or NotCollected (NotApplicable local settings do not count); never automation outcome;
-        //   LifecycleObservations from the sealed execution's lifecycle facts (an Unknown observation is itself
-        //   disclosed in its fact); VerificationStills and FailureVideo from accepted items and verified outputs.
+        //   from a producer registration alone: BrowserDiagnostics from each command's retained CommandObservations
+        //   (its result's when Completed, its own when Uncertain) whose DiagnosticsCollection is Observed (an empty
+        //   list is then observed empty), with a named gap of the obligation's requirement for a command that retained
+        //   none (stage NoResult: unknown, an older format's absence included, never a healthy default) or whose
+        //   collection is Interrupted (from the loss) or NotCollected (NotApplicable local settings do not count);
+        //   never automation outcome or election; LifecycleObservations from the sealed execution's lifecycle facts (an
+        //   Unknown observation is itself disclosed in its fact); VerificationStills and FailureVideo from accepted
+        //   items and verified outputs.
         //   Applicability follows typed intent and exact association: per run, BrowserDiagnostics applies to every
         //   admitted command except one whose committed collection is NotApplicable, VerificationStills only to
         //   verification lines (VerifyProperty, VerifyCollection, WaitCondition with WaitIntent.Verification), and
