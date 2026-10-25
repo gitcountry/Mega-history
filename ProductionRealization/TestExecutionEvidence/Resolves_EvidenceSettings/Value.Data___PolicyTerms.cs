@@ -22,10 +22,12 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public EvidenceSourceKind Source { get; }
         public EvidenceRequirement Requirement { get; }
         // [Constraint] the trigger class this obligation applies to; null for a per-run obligation, which no trigger
-        //   class scopes (frames, the series). A FailureVideo obligation for a class is what requests footage for its
-        //   triggers; a class with only diagnostic or lifecycle obligations requests none. The resource series is not
-        //   optional media: O75 makes it a Required per-run obligation of every run (Expected adds it whatever the file
-        //   or resolution says).
+        //   class scopes. Per run is supported for VerificationStills, BrowserDiagnostics, LifecycleObservations and
+        //   the resource series; FailureVideo is class-scoped only (a FailureVideo obligation for a class is what
+        //   requests footage for its triggers, and v1 settings refuse a per-run one), and BrowserFrames is supported
+        //   in no scope. A class with only diagnostic or lifecycle obligations requests no footage, and no class's
+        //   requirement upgrades another's. The resource series is not optional media: O75 makes it a Required
+        //   per-run obligation of every run (Expected adds it whatever the file or resolution says).
         public TriggerClass? TriggerClass { get; }
     }
 

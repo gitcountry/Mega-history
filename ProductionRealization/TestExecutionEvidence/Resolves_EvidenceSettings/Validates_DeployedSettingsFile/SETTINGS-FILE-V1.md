@@ -44,7 +44,8 @@ Text values are nonempty and contain no control characters.
 - **Requirement:** `Required` or `Optional`.
 - **ClassOrRun:** `run` for the whole run, or a trigger class: `ContinuedFailure`, `BlockingFailure`, `ContinuationThreshold`, `ExecutionTimeout`, `InterruptionOrBoundaryLoss`, `EvidenceDegradation`.
 - `ResourceSeries` must be `Required,run`; every run records the series anyway.
-- `FailureVideo` for `EvidenceDegradation` is refused.
+- `FailureVideo` is chosen per trigger class, each class with its own requirement: `FailureVideo` with `run` is refused, and so is `FailureVideo` for `EvidenceDegradation`. A class that asks only for diagnostics or lifecycle evidence gets no footage.
+- `run` is meaningful for `BrowserDiagnostics`, `LifecycleObservations`, `VerificationStills` and `ResourceSeries`.
 - Two lines for the same source and the same class (or both `run`) are refused, whatever their requirements.
 
 ## Example

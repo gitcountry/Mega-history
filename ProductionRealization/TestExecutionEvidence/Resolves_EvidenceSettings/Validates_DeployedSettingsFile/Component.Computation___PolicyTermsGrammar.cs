@@ -22,7 +22,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     // [Constraint] trigger classes are read only from the fixed TriggerClass vocabulary; an unknown name is
     //   Invalid(Malformed), never ignored. A FailureVideo obligation for EvidenceDegradation is refused as
     //   Invalid(Malformed): a disclosed limit of the current footage contract, which is anchored to authored
-    //   operations, not a product rule. A ResourceSeries obligation that is Optional or class-scoped is
+    //   operations, not a product rule. A per-run FailureVideo obligation (Required or Optional) is
+    //   Invalid(Malformed): footage is requested per trigger class, each with its own requirement, and no owner
+    //   implements per-run footage. A ResourceSeries obligation that is Optional or class-scoped is
     //   Invalid(Malformed) (O75: the series is Required for every run, so terms cannot opt out). A BrowserFrames
     //   obligation is Invalid(Malformed): frames are buffered only for windows and stills, so raw full-run frames
     //   are a disclosed unsupported configuration, never silently accepted. Two obligation lines for one exact
@@ -200,7 +202,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             EvidenceRequirement need = requirement == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
             if (kind == EvidenceSourceKind.BrowserFrames) return null;
             if (kind == EvidenceSourceKind.ResourceSeries && (need != EvidenceRequirement.Required || !run)) return null;
-            if (kind == EvidenceSourceKind.FailureVideo && trigger == (int)TriggerClass.EvidenceDegradation) return null;
+            if (kind == EvidenceSourceKind.FailureVideo && (run || trigger == (int)TriggerClass.EvidenceDegradation)) return null;
             TriggerClass? scoped = run ? (TriggerClass?)null : (TriggerClass)trigger;
             return new EvidenceObligation(kind, need, scoped);
         }

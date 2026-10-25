@@ -131,6 +131,24 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserDiagnostics,Required,EvidenceDegradation"))).Status);
         }
 
+        // [Constraint] footage is class-scoped: a per-run FailureVideo line, Required or Optional, is Malformed with the
+        //   digest of the exact bytes and no terms; the same source for a class resolves, and so do per-run lines of
+        //   the other per-run sources.
+        [Fact]
+        public void Validate_RefusesPerRunFailureVideo_AndAcceptsItForAClass()
+        {
+            foreach (string line in new[] { "obligation=FailureVideo,Required,run", "obligation=FailureVideo,Optional,run" })
+            {
+                byte[] bytes = S.Lf(S.Plus(S.Minimal, line));
+                PolicyResolutionResult result = Validate(bytes);
+                AssertMalformed(result, line);
+                Assert.Equal(Sha256Hex(bytes), result.Digest);
+            }
+            PolicyResolutionResult scoped = Resolved(S.Lf(S.Plus(S.Minimal, "obligation=FailureVideo,Optional,ContinuedFailure", "obligation=VerificationStills,Required,run", "obligation=BrowserDiagnostics,Optional,run", "obligation=LifecycleObservations,Required,run")));
+            AssertObligation(scoped.Terms.Obligations[0], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure);
+            Assert.Equal(4, scoped.Terms.Obligations.Length);
+        }
+
         // [Constraint] O75: the resource series is Required per run; Optional or class-scoped is refused, and the
         //   Required run line is accepted.
         [Fact]
@@ -201,15 +219,17 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(320, result.Terms.Video.Width);
         }
 
-        // [Constraint] strict UTF-8 in a text value: overlong, surrogate, above U+10FFFF, F5 and later leads and lone
-        //   continuation bytes are Malformed; the edges U+0800, U+10000 and U+10FFFF are accepted and decoded. C2 80 is
-        //   well formed but U+0080 is a control character, so it is refused by the text rule.
+        // [Constraint] strict UTF-8 in a text value: overlong (including forms of printable ASCII such as C1 81),
+        //   surrogate, above U+10FFFF, F5 and later leads and lone continuation bytes are Malformed; the edges U+0800,
+        //   U+10000 and U+10FFFF are accepted and decoded. C2 80 is well formed but U+0080 is a control character, so
+        //   it is refused by the text rule.
         [Fact]
         public void Validate_DecodesTextStrictly_AtEveryUtf8Edge()
         {
             int[][] illFormed =
             {
-                new[] { 0xC0, 0x80 }, new[] { 0xC1, 0xBF }, new[] { 0xE0, 0x80, 0x80 }, new[] { 0xE0, 0x9F, 0xBF },
+                new[] { 0xC0, 0x80 }, new[] { 0xC1, 0xBF }, new[] { 0xC1, 0x81 }, new[] { 0xC0, 0xAF },
+                new[] { 0xE0, 0x80, 0x80 }, new[] { 0xE0, 0x9F, 0xBF }, new[] { 0xE0, 0x81, 0x81 },
                 new[] { 0xED, 0xA0, 0x80 }, new[] { 0xF0, 0x80, 0x80, 0x80 }, new[] { 0xF0, 0x8F, 0xBF, 0xBF },
                 new[] { 0xF4, 0x90, 0x80, 0x80 }, new[] { 0xF5, 0x80, 0x80, 0x80 }, new[] { 0xF7, 0xBF, 0xBF, 0xBF },
                 new[] { 0x80 }, new[] { 0xBF }, new[] { 0xC2, 0x80 },
