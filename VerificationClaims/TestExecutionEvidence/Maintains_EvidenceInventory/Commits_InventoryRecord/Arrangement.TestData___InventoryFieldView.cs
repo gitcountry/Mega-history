@@ -25,6 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Each(f, "qualifications", r.Qualifications, (q, x) => { x.Add("q.item=" + T(q.ItemId)); x.Add("q.kind=" + q.Kind); x.Add("q.rule=" + T(q.RuleId)); });
             Each(f, "gaps", r.Gaps, (g, x) => Gap(x, g));
             f.Add("samples=" + N(r.Samples));
+            f.Add(r.Series == null ? "series=null" : "series=" + N(r.Series.End) + "/" + N(r.Series.Batches) + "/" + T(r.Series.Digest) + "/" + N(r.Series.Revision));
             SealFieldView.Jobs(f, "jobs", r.Jobs);
             SealFieldView.Handoff(f, "handoff", r.Handoff);
             SealFieldView.Manifest(f, "seal", r.Seal);

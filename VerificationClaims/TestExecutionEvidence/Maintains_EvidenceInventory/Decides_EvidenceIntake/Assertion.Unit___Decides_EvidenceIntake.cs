@@ -12,7 +12,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
 {
     // [Constraint] Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
     //   requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
-    //   Constraints. No store, gate, clock or ambient service. Samples is owed there and has no case here.
+    //   Constraints. No store, gate, clock or ambient service.
     public sealed class Decides_EvidenceIntakeUnitTest
     {
         private readonly IIntakeRules rules = new IntakeRules();
@@ -605,6 +605,28 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Same(recorded, rules.Recorded(view, request).Proposal.Item);
             Assert.Equal(IntakeDecisionKind.Proposed, rules.Gap(view, alias, IntakeValues.Gap("gap-9")).Kind);
             Assert.Equal(RetirementDecisionKind.Proposed, rules.Retire(retirement, alias, ImmutableArray<EvidenceGap>.Empty).Kind);
+        }
+        [Fact]
+        public void Samples_ProposesARegisteredSamplersBatch_RequiredWithItsCount_AndRefusesEveryOtherCase()
+        {
+            var sampler = new ProducerRef(IntakeValues.ExecutionId, "sampler", EvidenceSourceKind.ResourceSeries, 1);
+            var alias = new ProducerRef("EXEC-1", "sampler", EvidenceSourceKind.ResourceSeries, 1);
+            IntakeView view = IntakeValues.View(ImmutableArray.Create(IntakeValues.Registered(sampler), IntakeValues.Registered()));
+
+            IntakeDecision proposed = rules.Samples(view, sampler, null, 3);
+            IntakeDecision viaAlias = rules.Samples(view, alias, null, 1);
+
+            Assert.Equal(IntakeDecisionKind.Proposed, proposed.Kind);
+            Assert.Equal(3, proposed.Proposal.Samples);
+            Assert.Equal(EvidenceRequirement.Required, proposed.Requirement);
+            Assert.Same(view.Producers[0], proposed.Proposal.Producer);
+            Assert.Equal(IntakeDecisionKind.Proposed, viaAlias.Kind);
+            AssertRefused(rules.Samples(view, sampler, null, 0), EvidenceRefusal.Invalid);
+            AssertRefused(rules.Samples(view, IntakeValues.Producer(), null, 1), EvidenceRefusal.Invalid);
+            AssertRefused(rules.Samples(view, new ProducerRef(IntakeValues.ExecutionId, "sampler", EvidenceSourceKind.ResourceSeries, 2), null, 1), EvidenceRefusal.Invalid);
+            AssertRefused(rules.Samples(view, new ProducerRef("exec-2", "sampler", EvidenceSourceKind.ResourceSeries, 1), null, 1), EvidenceRefusal.Foreign);
+            AssertRefused(rules.Samples(IntakeValues.View(One(IntakeValues.Retired(sampler))), sampler, null, 1), EvidenceRefusal.ProducerRetired);
+            AssertRefused(rules.Samples(view, null, null, 1), EvidenceRefusal.Invalid);
         }
     }
 }

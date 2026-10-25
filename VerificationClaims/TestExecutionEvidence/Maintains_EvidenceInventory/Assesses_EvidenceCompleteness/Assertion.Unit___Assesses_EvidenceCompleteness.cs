@@ -281,9 +281,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationView unready = View(producers: ImmutableArray.Create(open), jobs: ImmutableArray.Create(Job("job-1", "trig-1", JobDisposition.Pending, null)));
             ObligationView ready = View(handoff: Bound(), items: ImmutableArray.Create(item));
 
-            SealDecision prerequisites = rules.SealReadiness(unready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, policy);
-            SealDecision unreadable = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Unreadable)), Sealed(history), history.Settings, policy);
-            SealDecision unchecked_ = rules.SealReadiness(ready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, policy);
+            SealDecision prerequisites = rules.SealReadiness(unready, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present, Sealed(history), history.Settings, policy);
+            SealDecision unreadable = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Unreadable)), SeriesAssessment.Present, Sealed(history), history.Settings, policy);
+            SealDecision unchecked_ = rules.SealReadiness(ready, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present, Sealed(history), history.Settings, policy);
 
             Assert.Equal(new[] { SealNotReadyReason.HandoffNotBound, SealNotReadyReason.JobsNotTerminal, SealNotReadyReason.ProducersNotRetired }, prerequisites.NotReady);
             Assert.Null(prerequisites.Proposal);
@@ -305,7 +305,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var checks = ImmutableArray.Create(new PayloadCheck(present.Item, PayloadAssessment.Present), new PayloadCheck(absent.Item, PayloadAssessment.ConfirmedAbsent),
                 new PayloadCheck(mismatched.Item, PayloadAssessment.ConfirmedMismatch), new PayloadCheck(retiring.Item, PayloadAssessment.ConfirmedAbsent));
 
-            SealDecision decision = rules.SealReadiness(view, checks, Sealed(history), history.Settings, policy);
+            SealDecision decision = rules.SealReadiness(view, checks, SeriesAssessment.Present, Sealed(history), history.Settings, policy);
             SourceManifest m = decision.Proposal;
 
             Assert.Empty(decision.NotReady);
@@ -342,7 +342,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationView view = View(handoff: Bound(), series: Series(1), jobs: jobs, items: ImmutableArray.Create(fed, still, unfed, failedOnly));
             var checks = ImmutableArray.Create(fed, still, unfed, failedOnly).Select(i => new PayloadCheck(i.Item, PayloadAssessment.Present)).ToImmutableArray();
 
-            SourceManifest m = rules.SealReadiness(view, checks, Sealed(history), history.Settings, policy).Proposal;
+            SourceManifest m = rules.SealReadiness(view, checks, SeriesAssessment.Present, Sealed(history), history.Settings, policy).Proposal;
 
             Assert.Equal(new[] { false, true, true, true }, m.Entries.Select(e => e.ReviewCopy));
             Assert.Equal(new[] { "job-1", "job-2" }, m.Jobs.Select(j => j.Job.JobId));
@@ -409,7 +409,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ItemSummary item = Item("frame-1", false, Input(EvidenceRequirement.Optional));
             ObligationView ready = View(handoff: Bound(), items: ImmutableArray.Create(item));
 
-            SealDecision missing = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Present)), Sealed(history), null, Unresolved(FrozenPolicyKind.NoConfiguredCoverage));
+            SealDecision missing = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Present)), SeriesAssessment.Present, Sealed(history), null, Unresolved(FrozenPolicyKind.NoConfiguredCoverage));
 
             Assert.Null(missing.Proposal);
             Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, missing.NotReady);
@@ -505,7 +505,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
                 ImmutableArray.Create(lost), ImmutableArray<JobSummary>.Empty, Bound(), null);
 
             CompletenessAssessment a = rules.Assess(rules.Expected(policy, history), alias, history, policy);
-            SourceManifest m = rules.SealReadiness(alias, ImmutableArray.Create(new PayloadCheck(absent.Item, PayloadAssessment.ConfirmedAbsent)), Sealed(history), history.Settings, policy).Proposal;
+            SourceManifest m = rules.SealReadiness(alias, ImmutableArray.Create(new PayloadCheck(absent.Item, PayloadAssessment.ConfirmedAbsent)), SeriesAssessment.Present, Sealed(history), history.Settings, policy).Proposal;
 
             Assert.NotNull(GapOf(a, Digest(Execution, "source-never-started", "ResourceSeries")));
             Assert.NotNull(GapOf(a, Digest(Execution, "diagnostics", "adm-1", "run")));
@@ -609,7 +609,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var recorded = new EvidenceGap("gap-recorded", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.Omitted, "stage", Time(30), null, "text");
             ObligationView view = View(handoff: Bound(), series: Series(2), gaps: ImmutableArray.Create(recorded));
 
-            SourceManifest m = rules.SealReadiness(view, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, Unresolved(FrozenPolicyKind.NoConfiguredCoverage)).Proposal;
+            SourceManifest m = rules.SealReadiness(view, ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present, Sealed(history), history.Settings, Unresolved(FrozenPolicyKind.NoConfiguredCoverage)).Proposal;
 
             Assert.Same(recorded, m.Gaps.Single(g => g.GapId == "gap-recorded"));
             Assert.Equal(Completeness.Complete, m.Completeness);
