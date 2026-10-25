@@ -31,8 +31,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   recorded occurrence (NewPayload false) writes no payload: one commit. A job's first Processing proposal commits
     //   its one EncoderScratch cleanup duty (the request's ScratchLocator) before any scratch exists, in the same
     //   commit.
-    //   5 Answer from the committed record: Accepted, or Existing for an exact retry; an uncertain commit is settled by
-    //   re-reading.
+    //   5 Answer from the committed record: Accepted for a new occurrence; Existing for a new use committed on a
+    //   recorded occurrence (no payload written) and for an exact retry; an uncertain commit is settled by re-reading.
+    //   An exact retry answers Existing from the durable record without writing, under any grant, an ended one
+    //   included: it reads a fact and authorizes nothing, and every write still begins with the store's admission.
     // [Constraint] Protocol: SealEvidenceSource, always the original request Cut across both gate entries:
     //   1 Under the own gate settle uncertain own commits and read current inventory. An established Seal answers
     //   Existing with its same identity/digest. Otherwise release the gate before any cross-box call.
@@ -213,7 +215,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 InventoryDelta delta = Delta(Producers(), ImmutableArray.Create(item), identity, Gaps());
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return written == Outcome.Done ? new AcceptAnswer(AcceptStatus.Accepted, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
+                if (written != Outcome.Done) return Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
+                return new AcceptAnswer(decision.Proposal.NewPayload ? AcceptStatus.Accepted : AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
             }
             finally
             {
@@ -285,7 +288,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (item == null) return Payload(PayloadStatus.Missing, RetainedDataUnavailableReason.None);
             if (item.DeletionEstablished) return Payload(PayloadStatus.Retired, RetainedDataUnavailableReason.None);
             EvidenceReference reference = item.Item;
-            if (reference.Length < 0 || reference.Length >= int.MaxValue) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+            if (reference.Length < 0 || reference.Length >= int.MaxValue) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
             StoredPayload stored = _store.ReadPayload(binding, reference.Generation, 0, reference.Length + 1, request.Cut, cancellation);
             Outcome end = Late(request.Cut, cancellation);
             if (end != Outcome.Done) return Payload(PayloadStatusOf(end), RetainedDataUnavailableReason.None);
