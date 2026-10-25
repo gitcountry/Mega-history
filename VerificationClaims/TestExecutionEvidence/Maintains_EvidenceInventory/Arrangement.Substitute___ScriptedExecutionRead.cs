@@ -8,8 +8,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] not Maintains_ExecutionRecord: only the activation's frozen policy is meaningful in its snapshot.
-    //   Status other than Found answers that status with no snapshot.
+    // [Constraint] not Maintains_ExecutionRecord: a Found answer is one current snapshot made of what the case set
+    //   (the frozen policy, the terminal, the recording closure, facts, revision and the activation's binding); it
+    //   never interprets the request's pins. Status other than Found answers that status with no snapshot.
     internal sealed class ScriptedExecutionRead : IExecutionRead
     {
         private readonly ExecutionBinding _binding;
@@ -18,6 +19,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ScriptedExecutionRead(ExecutionBinding binding, FrozenPolicyResolution policy) { _binding = binding; Policy = policy; }
 
         internal FrozenPolicyResolution Policy { get; set; }
+        internal TerminalSnapshot Terminal { get; set; }
+        internal CommandRecordingClosure Closure { get; set; }
+        internal ImmutableArray<CommandFact> Commands { get; set; } = ImmutableArray<CommandFact>.Empty;
+        internal ImmutableArray<LifecycleFact> Events { get; set; } = ImmutableArray<LifecycleFact>.Empty;
+        internal long Revision { get; set; } = 1;
+        // [Constraint] null answers the box's own binding.
+        internal ExecutionBinding ActivationBinding { get; set; }
         internal ReadExecutionStatus Status { get; set; } = ReadExecutionStatus.Found;
         internal int Reads { get { return Volatile.Read(ref _reads); } }
         // [Constraint] runs after the answer is formed and before it returns: logical time moved here lapses a cut
@@ -37,9 +45,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         private ExecutionSnapshot Snapshot()
         {
-            var activation = new ActivationSnapshot(_binding, "invocation-1", null, new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), Policy, null,
+            var activation = new ActivationSnapshot(ActivationBinding ?? _binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), Policy, null,
                 MaintainsEvidenceInventorySetup.Time(1), 1, "meaning-1", 3);
-            return new ExecutionSnapshot(activation, 1, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null);
+            return new ExecutionSnapshot(activation, Revision, Commands, Events, Terminal, Closure);
         }
     }
 }
