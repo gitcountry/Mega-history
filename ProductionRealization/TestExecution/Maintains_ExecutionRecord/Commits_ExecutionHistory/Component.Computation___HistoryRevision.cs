@@ -31,7 +31,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         {
             return new EndingView(record.Binding.ExecutionId, record.Revision, record.CommandHighWater, PresentEvents(record.Events), record.Terminal, record.RecordingClosure);
         }
-
+        // [Constraint] Owed: CommandOutcome.EndSessionId and EndedSession are produced here from the committed fact
+        //   only. EndSessionId is the admitted meaning's SessionId when its Intent is EndSession, at any stage.
+        //   EndedSession is Result.Session when that line is Completed with a Succeeded result and the answer named a
+        //   session, else null. Nothing is inferred from a boundary fact, its closure scope or any time order; the
+        //   current body maps only the five-argument form.
         internal static CommandOutcomeView Outcomes(HistoryRecord record)
         {
             ImmutableArray<CommandFact> commands = Present(record.Commands);

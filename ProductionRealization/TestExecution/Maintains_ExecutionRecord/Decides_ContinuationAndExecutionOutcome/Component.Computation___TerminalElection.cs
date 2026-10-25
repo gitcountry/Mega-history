@@ -7,6 +7,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
+    // [Constraint] Owed: the necessary-loss election, the expected session stop and the recovery Succeeded condition
+    //   are declared on IOutcomeRules and CommandOutcome and not yet realised here; OnLifecycle still elects on any
+    //   established required-boundary loss and never reads EndSessionId or EndedSession.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)

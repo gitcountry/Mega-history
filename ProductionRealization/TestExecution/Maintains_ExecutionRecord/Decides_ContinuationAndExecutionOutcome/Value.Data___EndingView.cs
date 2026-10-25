@@ -31,11 +31,26 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         public ObservationTime Established { get; }
     }
 
+    // [Constraint] one committed command as the outcome rules see it, derived only from the committed CommandFact
+    //   (HistoryRevision.Outcomes). The first form is a line that is not an authored EndSession (EndSessionId and
+    //   EndedSession null). The second form adds the two typed facts that tell an expected session stop from a
+    //   necessary loss: no time order, closure flag or caller assertion supplies them.
     public sealed class CommandOutcome
     {
         public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount)
-        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; }
+        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndSessionId = null; EndedSession = null; }
+        public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, string endSessionId, ObservedSession endedSession)
+        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndSessionId = endSessionId; EndedSession = endedSession; }
         public long Sequence { get; }
+        // [Constraint] non-null exactly for a line whose admitted meaning is an authored EndSession, at any stage: the
+        //   authored session id that line ends (ProtectedCommandMeaning.SessionId). Before its result only the id is
+        //   known, never an occurrence.
+        public string EndSessionId { get; }
+        // [Constraint] non-null exactly for an authored EndSession line that is Completed with a Succeeded result whose
+        //   answer identified its session: that exact session id and occurrence (ObjectiveResult.Session), with the
+        //   line's Sequence as its provenance. Null for every other line, including a failed, unobservable or still
+        //   unfinished EndSession.
+        public ObservedSession EndedSession { get; }
         public EffectiveClassification Classification { get; }
         public CommandStage Stage { get; }
         public ObjectiveResultKind ResultKind { get; }
