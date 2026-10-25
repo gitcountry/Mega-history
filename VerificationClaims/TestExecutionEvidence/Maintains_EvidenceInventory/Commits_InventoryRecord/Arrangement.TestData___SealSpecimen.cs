@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, "policy-digest", terms, InvalidSettingsReason.OldFormat);
         }
 
-        // [Constraint] the first lifecycle fact names `session` (the browser loss session it concerns); the second none.
+        // [Constraint] the first lifecycle fact names `session` (the loss session it concerns); the second none.
         private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
