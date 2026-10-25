@@ -28,7 +28,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         // [Constraint] The one timer is armed for the cut's remainder; only a delivery after the lapse expires the run,
-        //   once, and a repeated Arm with the same cut adds nothing while another cut is refused.
+        //   once, and a late callback after the expiry neither expires nor re-arms; a repeated Arm with the same cut
+        //   adds nothing while another cut is refused.
         [Fact]
         public void Arm_ArmsOneTimerForTheRemainder_AndExpiresOnceAfterTheLapse()
         {
@@ -48,6 +49,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             Assert.Equal(1, clock.Created);
             Assert.Equal(Bound, clock.Timer(0).Dues[0]);
+            Assert.Equal(1, clock.Timer(0).Changes);
             Assert.Equal(1, delivered);
             Assert.Equal(1, expiries);
         }
@@ -386,6 +388,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(2, clock.Created);
             Assert.Equal(TimeSpan.FromMilliseconds(1), clock.Timer(1).Dues[0]);
             Assert.Equal(1, expiries);
+        }
+
+        // [Constraint] The twin with Retire inside the failing arming: Retire takes the timer while that Change is in
+        //   flight, so the slot stays Retired; the failing Change's own end disposes the timer exactly once, and a
+        //   later Arm answers false and creates nothing.
+        [Fact]
+        public void Arm_WhoseChangeFailsWhileRetireTakesTheTimer_StaysRetired_AndDisposesOnce()
+        {
+            var clock = new WakeClock();
+            var deadline = new ExecutionDeadline(clock);
+            ExecutionBinding binding = Binding();
+            MonotonicCut cut = Cut(clock);
+            WorkerRetireAnswer retired = WorkerRetireAnswer.Owed;
+            clock.BeforeChange = timer =>
+            {
+                clock.BeforeChange = null;
+                retired = deadline.Retire(binding, Cut(clock), CancellationToken.None);
+                throw new InvalidOperationException("the timer cannot be armed");
+            };
+
+            Assert.Throws<InvalidOperationException>(() => deadline.Arm(binding, cut, () => { }));
+            bool rearmed = deadline.Arm(binding, cut, () => { });
+
+            Assert.Equal(WorkerRetireAnswer.Retired, retired);
+            Assert.Equal(1, clock.Timer(0).Disposals);
+            Assert.False(rearmed);
+            Assert.Equal(1, clock.Created);
         }
 
         // [Constraint] The held binding is matched whole: another storage root, a storage root differing only in
