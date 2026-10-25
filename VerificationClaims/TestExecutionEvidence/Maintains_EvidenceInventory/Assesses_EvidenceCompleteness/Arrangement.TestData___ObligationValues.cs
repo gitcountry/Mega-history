@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
 
         internal static LifecycleFact Event(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None, BoundaryObservationKind observation = BoundaryObservationKind.None, CommandReference command = null)
         {
-            return new LifecycleFact(identity, kind, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, command, Time(500), null, null, OwnClosureScope.None, null, null, 1);
+            return new LifecycleFact(identity, kind, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, command, Time(500), null, null, OwnClosureScope.None, null, null, null, 1);
         }
 
         internal static ObligationHistoryView History(ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal = null, LifecycleSettings settings = null)

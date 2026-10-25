@@ -16,6 +16,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   - an action is never retried by a polling case;
     //   - result mapping, uncertainty and the capture boundary on every exit.
     //   Blocking continuation through real history waits for the real Pair.
+    // [Constraint] Owed SettleOwed cases: the frozen Participant facts, then the result or uncertainty, then the
+    //   closing boundary at its frozen endpoint, each resent with identical values; None once all are durable, Owed
+    //   while one is not, Refused for a permanent refusal that is kept and reported while the values after it are
+    //   still sent. Twin: nothing owed answers None without a call.
     internal sealed class Executes_AuthoredLinesUnitTest
     {
     }

@@ -23,6 +23,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
     //   malformed field, a negative, fractional or unrepresentable number and any classification override are refused
     //   before crossing; the typed fields survive into the Execute frame. A wrong body that guesses intent from a
     //   near spelling, clamps a setting, drops a typed field or rewrites the original command must fail them.
+    // [Constraint] Owed EndExecution case: End answered Owed with TerminalOwed or LineFactRefused until the budget
+    //   ends, then the one Retire frame; the answer's Message names those blockers and the exit is still
+    //   ReleaseOwed. Twin: End reporting a terminal, AwaitRelease Released, no blockers.
     internal sealed class Serves_FitSharpFixtureUnitTest
     {
     }

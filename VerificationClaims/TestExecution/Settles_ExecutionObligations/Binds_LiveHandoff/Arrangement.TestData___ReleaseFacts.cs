@@ -31,12 +31,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
 
         internal static LifecycleFact Cleanup(ObservedEffect effect, long revision)
         {
-            return new LifecycleFact("cleanup-" + revision, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, revision);
+            return new LifecycleFact("cleanup-" + revision, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, null, revision);
         }
 
         internal static LifecycleFact Delivery(TerminalDeliveryStanding standing, long revision)
         {
-            return new LifecycleFact("delivery-" + revision, LifecycleFactKind.TerminalDelivery, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, standing, null, null, null, null, null, null, OwnClosureScope.None, null, null, revision);
+            return new LifecycleFact("delivery-" + revision, LifecycleFactKind.TerminalDelivery, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, standing, null, null, null, null, null, null, OwnClosureScope.None, null, null, null, revision);
         }
 
         internal static ExecutionSnapshot Snapshot(ActivationSnapshot activation, TerminalSnapshot terminal, CommandRecordingClosure closure, params LifecycleFact[] events)

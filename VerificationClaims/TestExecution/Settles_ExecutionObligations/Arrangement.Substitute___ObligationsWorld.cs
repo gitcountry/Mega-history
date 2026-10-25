@@ -124,7 +124,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 execution.Terminal = new TerminalSnapshot("terminal-" + execution.Lower, TerminalOutcome.Failed, 3, 6, null, null);
                 execution.Closure = new CommandRecordingClosure(7, null);
                 execution.Events.Add(Cleanup("live-cleanup", cleanup, 8));
-                execution.Events.Add(new LifecycleFact("live-delivery", LifecycleFactKind.TerminalDelivery, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.Delivered, null, null, null, null, null, null, OwnClosureScope.None, null, null, 9));
+                execution.Events.Add(new LifecycleFact("live-delivery", LifecycleFactKind.TerminalDelivery, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.Delivered, null, null, null, null, null, null, OwnClosureScope.None, null, null, null, 9));
                 execution.Revision = 9;
                 execution.InventoryOpen = true;
                 execution.InventoryRevision = 3;
@@ -147,7 +147,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 execution.Recorded = true;
                 execution.Activation = Activation(execution.Binding);
                 execution.Commands.Add(new CommandFact(null, CommandStage.Uncertain, null, null, UncertaintyKind.CompletionUnobserved, default(ContinuationKind), 0, 2));
-                execution.Events.Add(new LifecycleFact("participant-3", LifecycleFactKind.Participant, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "participant-chrome", Chrome(), null, null, null, null, OwnClosureScope.None, null, null, 3));
+                execution.Events.Add(new LifecycleFact("participant-3", LifecycleFactKind.Participant, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "participant-chrome", Chrome(), null, null, null, null, OwnClosureScope.None, null, null, null, 3));
                 execution.Revision = 3;
                 execution.InventoryOpen = true;
                 execution.InventoryRevision = 2;
@@ -223,7 +223,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         internal static LifecycleFact Cleanup(string identity, ObservedEffect effect, long revision)
         {
-            return new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, revision);
+            return new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.Execution, null, null, null, revision);
         }
 
         private WorldExecution Add(string executionId)

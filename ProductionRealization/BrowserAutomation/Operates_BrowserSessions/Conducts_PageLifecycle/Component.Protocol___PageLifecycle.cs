@@ -27,7 +27,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the action's
     //   outcome; omitted bytes stay with their entries. ReadBoundary merges the page's recorded disconnect with
     //   Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order, with
-    //   the time this box received it.
+    //   the time this box received it and the exact session it concerns (an Ended session's exits included); that
+    //   retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion unknown
+    //   is merged before that operation answers.
     // [Constraint] Owns: the whole page lifecycle of the execution's session: creation, use by effects, loss
     //   observation and retirement.
     // [Constraint] Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,
