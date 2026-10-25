@@ -82,18 +82,21 @@
   <ItemGroup Condition="'$(MegaIsTest)' != 'true'">
     <Reference Include="Microsoft.Bcl.TimeProvider">
       <HintPath>$(MegaTimeProviderReference)</HintPath>
+      <MegaPinnedSha256>$(MegaTimeProviderSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
     <!-- TimeProvider 9.0.20's declared dependency (its nuspec): ITimer is IAsyncDisposable, so any timer use needs it to compile.
          The same cached package version, compile reference only (closure 64); runtime loading is owed like TimeProvider's. -->
     <Reference Include="Microsoft.Bcl.AsyncInterfaces">
       <HintPath>$(MegaAsyncInterfacesReference)</HintPath>
+      <MegaPinnedSha256>$(MegaAsyncInterfacesSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
     <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). Compile reference only: package 1.5.0, the asset
          NuGet selects for .NET Framework 4.5+, pinned by file hash below. Production package/runtime loading is still owed. -->
     <Reference Include="System.Collections.Immutable">
       <HintPath>$(MegaImmutableReference)</HintPath>
+      <MegaPinnedSha256>$(MegaImmutableSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
@@ -199,7 +202,7 @@
        The acceptance wrapper checks these facts, current evaluated membership and the final artifacts. -->
   <Target Name="MegaHashCompileInputs" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
     <ItemGroup>
-      <_MegaCompileInput Include="@(Compile);@(ReferencePathWithRefAssemblies);@(Analyzer);$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(ProjectAssetsFile)" />
+      <_MegaCompileInput Include="@(Compile);@(ReferencePathWithRefAssemblies);@(ReferenceCopyLocalPaths);@(Analyzer);$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(MegaDeclarationsRoot)Mega.Skeleton.targets;@(PackageReference->'%(DefiningProjectFullPath)');$(ProjectAssetsFile)" />
       <_MegaCompileInput Remove="@(_MegaCompileInput)" Condition="!Exists('%(Identity)')" />
     </ItemGroup>
     <GetFileHash Files="@(_MegaCompileInput)" Algorithm="SHA256">
@@ -219,6 +222,18 @@
       <_MegaLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
       <_MegaLine Include="skipAnalyzers=$(_SkipAnalyzers)" />
       <_MegaLine Include="errorlog=$(MegaErrorLog)" />
+      <_MegaLine Include="assets=$(ProjectAssetsFile)" />
+      <_MegaLine Include="targetframework=$(TargetFramework)" />
+      <_MegaLine Include="runtimeidentifier=$(RuntimeIdentifier)" />
+      <_MegaLine Include="packageroot=$(NuGetPackageRoot)" />
+      <_MegaLine Include="@(PackageReference->'package=%(Identity)|%(Version)|%(VersionOverride)|%(DefiningProjectFullPath)')" />
+      <_MegaLine Include="@(ProjectReference->'projectreference=%(FullPath)')" />
+      <_MegaPinnedReference Include="@(Reference)" Condition="'%(Reference.MegaPinnedSha256)' != ''" />
+      <_MegaLine Include="@(_MegaPinnedReference->'pinnedreference=%(HintPath)|%(MegaPinnedSha256)|%(DefiningProjectFullPath)')" />
+      <_MegaPackageCompile Include="@(ReferencePathWithRefAssemblies)" Condition="'%(ReferencePathWithRefAssemblies.PathInPackage)' != ''" />
+      <_MegaLine Include="@(_MegaPackageCompile->'packagecompile=%(FullPath)|%(NuGetPackageId)|%(NuGetPackageVersion)|%(PathInPackage)')" />
+      <_MegaPackageCopy Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''" />
+      <_MegaLine Include="@(_MegaPackageCopy->'packagecopy=%(FullPath)|%(NuGetPackageId)|%(NuGetPackageVersion)|%(PathInPackage)|%(AssetType)|%(DestinationSubPath)|%(DestinationSubDirectory)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(MegaManifestDirectory)$(AssemblyName).txt" Lines="@(_MegaLine)" Overwrite="true" />
   </Target>
