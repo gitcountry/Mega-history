@@ -21,8 +21,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   digest before the first), body length, body (binding and delta) and the SHA-256 of all the frame's preceding
     //   bytes, so the committed region is one chain. The head names the last revision, the region's end and its last
     //   frame digest, with its binding and its own digest. The layout is private to this unit.
-    // [Constraint] owed: the job, handoff and seal sections; no commit produces them yet, and a frame carrying one
-    //   cannot be encoded or folded until they exist.
+    // [Constraint] owed: the job, handoff and seal sections; no commit produces them yet. Encoding one is owed, and
+    //   an intact frame carrying one (a non-zero job count, the handoff or the seal flag) folds Incompatible: this
+    //   build cannot read it, so it answers by status and never by an exception.
     internal static class InventoryFormat
     {
         internal const int Version = 1;
@@ -74,8 +75,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] folds the frames in `region` (exactly the committed bytes after `start`, whose record is
         //   `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
-        //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact frame of
-        //   another version is Incompatible, and of another binding Foreign.
+        //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
+        //   frame of another version, or carrying an owed section, is Incompatible, and of another binding Foreign.
         internal static InventoryFold Fold(InventoryRecord prior, InventoryHead start, byte[] region, InventoryHead end, ExecutionBinding binding)
         {
             if (start == null || end == null || region == null || end.Revision < start.Revision || region.Length != end.EndOffset - start.EndOffset) return Broken(InventoryFrameStatus.Corrupt);
@@ -193,6 +194,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 {
                     ExecutionBinding stored = ReadBinding(stream, reader);
                     InventoryDelta delta = ReadDelta(stream, reader);
+                    if (delta == null) return Broken(InventoryFrameStatus.Incompatible);
                     if (stream.Position != stream.Length) return Broken(InventoryFrameStatus.Corrupt);
                     if (!SameBinding(stored, binding)) return Broken(InventoryFrameStatus.Foreign);
                     InventoryRecord next = InventoryRevision.Apply(prior, stored, revision, delta);
@@ -223,6 +225,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!d.Cleanup.IsDefault) for (int i = 0; i < d.Cleanup.Length; i++) WriteCleanup(w, d.Cleanup[i]);
         }
 
+        // [Constraint] null at the first owed section; malformed bytes throw for the caller's Corrupt.
         private static InventoryDelta ReadDelta(MemoryStream s, BinaryReader r)
         {
             ImmutableArray<ProducerSummary> producers = ReadProducerSummaries(s, r);
@@ -231,11 +234,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
             int samples = r.ReadInt32();
             int count = ReadArrayCount(s, r);
-            ImmutableArray<JobSummary> jobs = count < 0 ? default(ImmutableArray<JobSummary>) : count == 0 ? ImmutableArray<JobSummary>.Empty : ReadJobs(s, r, count);
-            Handoff handoff = ReadFlag(r) ? ReadHandoff(s, r) : null;
-            SourceManifest seal = ReadFlag(r) ? ReadSeal(s, r) : null;
+            if (count > 0 || ReadFlag(r) || ReadFlag(r)) return null;
+            ImmutableArray<JobSummary> jobs = count < 0 ? default(ImmutableArray<JobSummary>) : ImmutableArray<JobSummary>.Empty;
             ImmutableArray<CleanupDuty> cleanup = ReadCleanups(s, r);
-            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup);
+            return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, null, null, cleanup);
         }
 
         private static ImmutableArray<ProducerSummary> ReadProducerSummaries(MemoryStream s, BinaryReader r)
@@ -336,11 +338,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
 
         private static void WriteJobs(BinaryWriter w, ImmutableArray<JobSummary> jobs) { throw new NotImplementedException(); }
-        private static ImmutableArray<JobSummary> ReadJobs(MemoryStream s, BinaryReader r, int count) { throw new NotImplementedException(); }
         private static void WriteHandoff(BinaryWriter w, Handoff handoff) { throw new NotImplementedException(); }
-        private static Handoff ReadHandoff(MemoryStream s, BinaryReader r) { throw new NotImplementedException(); }
         private static void WriteSeal(BinaryWriter w, SourceManifest seal) { throw new NotImplementedException(); }
-        private static SourceManifest ReadSeal(MemoryStream s, BinaryReader r) { throw new NotImplementedException(); }
 
 
         private static void WriteProducer(BinaryWriter w, ProducerRef p)
@@ -680,6 +679,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return (TriggerClass)ReadEnum(r, (int)TriggerClass.EvidenceDegradation);
         }
 
+        // [Constraint] `last` is the enum's current last member, so a member added to a persisted enum must be
+        //   appended and its decoder bound moved with it, or good data reads Corrupt.
         private static int ReadEnum(BinaryReader r, int last)
         {
             int value = r.ReadInt32();

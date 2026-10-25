@@ -252,5 +252,192 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFrameStatus.Foreign, InventoryFormat.DecodeHead(head, InventorySpecimen.Binding(Root, "exec-2")).Status);
             Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(other, Binding).Status);
         }
+
+        private static byte[] EmptyFrame() { return InventoryFormat.EncodeFrame(Binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest); }
+
+        private static InventoryFold FoldOne(byte[] frame, ExecutionBinding binding = null)
+        {
+            return InventoryFormat.Fold(null, Genesis, frame, new InventoryHead(1, frame.Length, InventoryFormat.FrameDigest(frame)), binding ?? Binding);
+        }
+
+        // [Constraint] in a frame of an empty delta the body ends: job array flag and count, handoff flag, seal flag,
+        //   cleanup array flag and count, then the frame digest.
+        [Fact]
+        public void Fold_RefusesIncompatibleWithoutThrowing_ForAnIntactFrameCarryingAnOwedSection()
+        {
+            byte[] frame = EmptyFrame();
+            int bodyEnd = frame.Length - 32;
+            byte[] handoff = (byte[])frame.Clone();
+            handoff[bodyEnd - 7] = 1;
+            byte[] seal = (byte[])frame.Clone();
+            seal[bodyEnd - 6] = 1;
+            byte[] jobs = (byte[])frame.Clone();
+            PutInt32(jobs, bodyEnd - 11, 1);
+
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(Redigest(frame)).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(handoff)).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(seal)).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(jobs)).Status);
+        }
+
+        [Fact]
+        public void Fold_RefusesCorrupt_ForAnEnumBeyondItsLastMember_AndAcceptsTheLastMember()
+        {
+            byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, InventorySpecimen.Delta(producers: ImmutableArray.Create(new ProducerSummary(InventorySpecimen.Producer(), ProducerStanding.Registered, null))), InventoryFormat.GenesisDigest);
+            int standing = ProducersCountOffset() + 4 + 1 + 1 + (5 + 2 * "exec-1".Length) + (5 + 2 * "capture".Length) + 4 + 8;
+            byte[] beyond = (byte[])frame.Clone();
+            PutInt32(beyond, standing, (int)ProducerStanding.Retired + 1);
+            byte[] last = (byte[])frame.Clone();
+            PutInt32(last, standing, (int)ProducerStanding.Retired);
+
+            Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(beyond)).Status);
+            InventoryFold kept = FoldOne(Redigest(last));
+            Assert.Equal(InventoryFrameStatus.Valid, kept.Status);
+            Assert.Equal(ProducerStanding.Retired, kept.Record.Producers[0].Standing);
+        }
+
+        [Fact]
+        public void Fold_RefusesCorrupt_ForTrailingBytesInsideAFrameBody()
+        {
+            byte[] frame = EmptyFrame();
+            byte[] longer = new byte[frame.Length + 1];
+            Array.Copy(frame, 0, longer, 0, frame.Length - 32);
+            longer[frame.Length - 32] = 7;
+            PutInt32(longer, FrameHeader - 4, BitConverter.ToInt32(frame, FrameHeader - 4) + 1);
+
+            Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(longer)).Status);
+        }
+
+        [Fact]
+        public void Fold_RefusesForeign_ForIntactFramesOfAnotherStorageRoot()
+        {
+            Assert.Equal(InventoryFrameStatus.Foreign, FoldOne(EmptyFrame(), InventorySpecimen.Binding("D:\\other-root")).Status);
+        }
+
+        [Fact]
+        public void Fold_RefusesCorruptNotIncompatible_WhenTheVersionBytesAreDamagedUnderTheOldDigest()
+        {
+            byte[] damaged = EmptyFrame();
+            PutInt32(damaged, 8, InventoryFormat.Version + 1);
+
+            Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(damaged).Status);
+        }
+
+        [Fact]
+        public void Head_RefusesCorrupt_WhenTheLastByteOfItsOwnDigestIsDamaged()
+        {
+            byte[] head = InventoryFormat.EncodeHead(Binding, Genesis);
+            head[head.Length - 1] ^= 0x01;
+
+            Assert.Equal(InventoryFrameStatus.Corrupt, InventoryFormat.DecodeHead(head, Binding).Status);
+        }
+
+        [Fact]
+        public void Apply_KeepsTwoGenerationsOfOneProducerApart_AndReplacesTheSameGeneration()
+        {
+            var g1 = new ProducerSummary(InventorySpecimen.Producer(1), ProducerStanding.Registered, null);
+            var g2 = new ProducerSummary(InventorySpecimen.Producer(2), ProducerStanding.Registered, null);
+            var g1Retired = new ProducerSummary(InventorySpecimen.Producer(1), ProducerStanding.Retired, GrantPurpose.Live);
+
+            InventoryRecord first = InventoryRevision.Apply(null, Binding, 1, InventorySpecimen.Delta(producers: ImmutableArray.Create(g1)));
+            InventoryRecord second = InventoryRevision.Apply(first, Binding, 2, InventorySpecimen.Delta(producers: ImmutableArray.Create(g2)));
+            InventoryRecord third = InventoryRevision.Apply(second, Binding, 3, InventorySpecimen.Delta(producers: ImmutableArray.Create(g1Retired)));
+
+            Assert.Equal(2, second.Producers.Length);
+            Assert.Equal(2, third.Producers.Length);
+            Assert.Equal(ProducerStanding.Retired, third.Producers[0].Standing);
+            Assert.Equal(ProducerStanding.Registered, third.Producers[1].Standing);
+        }
+
+        private static InventoryDelta Sections(Handoff handoff = null, SourceManifest seal = null, ImmutableArray<JobSummary> jobs = default(ImmutableArray<JobSummary>))
+        {
+            return new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
+                InventorySpecimen.None<EvidenceGap>(), 0, jobs.IsDefault ? InventorySpecimen.None<JobSummary>() : jobs, handoff, seal, InventorySpecimen.None<CleanupDuty>());
+        }
+
+        private static JobSummary Job(string jobId, JobDisposition disposition)
+        {
+            return new JobSummary(new JobRef("exec-1", jobId, "trig-1", 1), InventorySpecimen.Producer(), Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure,
+                disposition, PendingReason.None, null, null, ImmutableArray<JobWindow>.Empty, null, null);
+        }
+
+        [Fact]
+        public void Apply_SetsTheHandoffAndTheSealOnceEach_AndRefusesASecondSetting()
+        {
+            var handoff = new Handoff("terminal-1", 0, ImmutableArray<OwedWork>.Empty, 1, 3);
+            var seal = new SourceManifest("exec-1", "digest-1", 2, ImmutableArray<ManifestEntry>.Empty, ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty,
+                null, null, Completeness.Complete, ImmutableArray<EvidenceGap>.Empty, null);
+
+            InventoryRecord bound = InventoryRevision.Apply(null, Binding, 1, Sections(handoff: handoff));
+            InventoryRecord sealedRecord = InventoryRevision.Apply(bound, Binding, 2, Sections(seal: seal));
+
+            Assert.Same(handoff, sealedRecord.Handoff);
+            Assert.Same(seal, sealedRecord.Seal);
+            Assert.Null(InventoryRevision.Apply(bound, Binding, 2, Sections(handoff: handoff)));
+            Assert.Null(InventoryRevision.Apply(sealedRecord, Binding, 3, Sections(seal: seal)));
+        }
+
+        [Fact]
+        public void Apply_ReplacesAJobByItsJobId_AndAppendsAJobOfAnotherId()
+        {
+            InventoryRecord first = InventoryRevision.Apply(null, Binding, 1, Sections(jobs: ImmutableArray.Create(Job("job-1", JobDisposition.Pending))));
+            InventoryRecord replaced = InventoryRevision.Apply(first, Binding, 2, Sections(jobs: ImmutableArray.Create(Job("job-1", JobDisposition.Completed))));
+            InventoryRecord appended = InventoryRevision.Apply(replaced, Binding, 3, Sections(jobs: ImmutableArray.Create(Job("job-2", JobDisposition.Pending))));
+
+            Assert.Single(replaced.Jobs);
+            Assert.Equal(JobDisposition.Completed, replaced.Jobs[0].Disposition);
+            Assert.Equal(2, appended.Jobs.Length);
+            Assert.Equal("job-2", appended.Jobs[1].Job.JobId);
+        }
+
+        private static byte[] Hex(string hex)
+        {
+            hex = hex.Replace(" ", "");
+            byte[] bytes = new byte[hex.Length / 2];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(hex.Substring(2 * i, 2), 16);
+            return bytes;
+        }
+
+        private static byte[] WithDigest(byte[] content)
+        {
+            byte[] hash;
+            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(content); }
+            byte[] all = new byte[content.Length + 32];
+            Array.Copy(content, all, content.Length);
+            Array.Copy(hash, 0, all, content.Length, 32);
+            return all;
+        }
+
+        // [Constraint] version 1's layout written out byte by byte for the binding (R:, e, a): a changed accepted
+        //   layout must change the version, so an old log reads Incompatible rather than Corrupt.
+        private const string BindingBytes = "01 01 01 02000000 5200 3A00 01 01000000 6500 01 01000000 6100";
+
+        [Fact]
+        public void TheVersion1FrameOfAnEmptyDelta_IsExactlyItsLiteralBytes_AndFoldsFromThem()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
+            string body = BindingBytes + " 01 00000000 01 00000000 01 00000000 01 00000000 00000000 01 00000000 00 00 01 00000000";
+            byte[] literal = WithDigest(Hex("454E56494E46524D 01000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+
+            byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
+
+            Assert.Equal(literal, encoded);
+            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
+        }
+
+        [Fact]
+        public void TheVersion1Head_IsExactlyItsLiteralBytes_AndDecodesFromThem()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
+            string tail = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+            byte[] literal = WithDigest(Hex("454E564948454144 01000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+
+            byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
+            HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
+
+            Assert.Equal(literal, encoded);
+            Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
+            Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
+        }
     }
 }
