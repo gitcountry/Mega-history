@@ -1179,7 +1179,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (value == null) return;
             WriteText(w, value.Identity);
             w.Write((int)value.Outcome);
-            w.Write(value.CommandCut);
+            w.Write(value.AdmittedThroughSequence);
             w.Write(value.Revision);
             WriteTime(w, value.Observed);
             WriteFlag(w, value.Basis != null);
@@ -1193,7 +1193,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (!ReadFlag(r)) return null;
             string identity = ReadText(s, r);
             TerminalOutcome outcome = (TerminalOutcome)r.ReadInt32();
-            long commandCut = r.ReadInt64();
+            long admittedThroughSequence = r.ReadInt64();
             long revision = r.ReadInt64();
             ObservationTime observed = ReadTime(s, r);
             TerminalBasis basis = null;
@@ -1202,7 +1202,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 BasisKind kind = (BasisKind)r.ReadInt32();
                 basis = new TerminalBasis(kind, ReadText(s, r));
             }
-            return new TerminalSnapshot(identity, outcome, commandCut, revision, observed, basis);
+            return new TerminalSnapshot(identity, outcome, admittedThroughSequence, revision, observed, basis);
         }
 
         private static void WriteClosure(BinaryWriter w, CommandRecordingClosure value)
