@@ -310,33 +310,30 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] Windows keeps per-drive current directories as hidden entries named =X:, which the managed
-        //   environment API does not list. An overlay is applied over the parent's whole block, so the child sees the
-        //   same hidden entries as an inheriting child does. One entry (=Q:, a drive no case uses) is ensured for
-        //   this case and removed after it.
+        //   environment API does not list. The environment change happens only inside an owned launcher child in its
+        //   own Job, never in this shared test host: the launcher sets =Q: (a drive no case uses) in its own block,
+        //   then creates two probes through the real host, one with an overlay and one inheriting. Both report
+        //   exactly the launcher's hidden entries, the overlay never lands in the launcher's own environment, and this
+        //   test host's hidden entries are unchanged.
         [Fact]
         public void Create_EnvironmentOverlayKeepsTheParentsHiddenPerDriveEntries()
         {
-            bool added = HiddenEnvironment.EnsureMarker();
-            try
-            {
-                string[] parent = HiddenEnvironment.Entries();
-                Assert.Contains(HiddenEnvironment.Marker, parent);
-                ChildRoot root = Root("hidden-");
-                string overlayResult = Path.Combine(root.Path, "overlay.txt"), plainResult = Path.Combine(root.Path, "plain.txt");
-                var host = new NativeProcessHost(TimeProvider.System);
+            string[] hostBefore = HiddenEnvironment.Entries();
+            ChildRoot launcher = Root("launcher-"), probes = Root("hidden-");
 
-                PinnedProcess overlaid = Created(host, LaunchedChild.Overlay(ImmutableArray.Create("hidden-probe", overlayResult), new EnvironmentEntry("MEGA_B1_ADDED", "added")));
-                PinnedProcess inherited = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("hidden-probe", plainResult), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "hidden", probes.Path);
 
-                Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, overlaid, SystemCut).Status);
-                Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, inherited, SystemCut).Status);
-                Assert.Equal(parent, File.ReadAllLines(plainResult));
-                Assert.Equal(parent, File.ReadAllLines(overlayResult));
-            }
-            finally
-            {
-                if (added) HiddenEnvironment.RemoveMarker();
-            }
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(3, job.TotalProcesses);
+            string[] parent = report["parentHidden"].Length == 0 ? new string[0] : report["parentHidden"].Split(',');
+            Assert.Contains(HiddenEnvironment.Marker, parent);
+            Assert.Equal("Created Exited 0", report["overlay"]);
+            Assert.Equal("Created Exited 0", report["plain"]);
+            Assert.Equal(parent, File.ReadAllLines(Path.Combine(probes.Path, "overlay.txt")));
+            Assert.Equal(parent, File.ReadAllLines(Path.Combine(probes.Path, "plain.txt")));
+            Assert.Equal("unset", report["parentAdded"]);
+            Assert.Equal(hostBefore, HiddenEnvironment.Entries());
         }
 
         // [Constraint] Terminate's checks read the clock before TerminateProcess and before the wait; the step lands on

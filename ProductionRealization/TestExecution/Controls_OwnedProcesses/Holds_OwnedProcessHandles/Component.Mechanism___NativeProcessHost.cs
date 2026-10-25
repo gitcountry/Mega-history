@@ -48,6 +48,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint WaitFailed = 0xFFFFFFFF;
         private const uint LongestWait = 0xFFFFFFFE;
         private const int ErrorInvalidHandle = 6;
+        private const int ErrorNotEnoughMemory = 8;
         private const int ErrorNotSupported = 50;
         private const int ErrorInvalidParameter = 87;
 
@@ -282,7 +283,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   whole block: every entry of this process's raw environment block, hidden ones (names starting with '=',
         //   such as the per-drive =X: directories, which the managed API omits) included, with the explicit entries
         //   added or replacing, sorted by name without regard to case, each NAME=value and NUL-terminated, the block
-        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error and nothing is created.
+        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error, or ERROR_NOT_ENOUGH_MEMORY
+        //   when Windows sets none, so the overlay is never silently dropped and nothing is created.
         private static int EnvironmentBlock(ImmutableArray<EnvironmentEntry> entries, out string block)
         {
             block = null;
@@ -296,7 +298,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             IntPtr inherited = GetEnvironmentStrings();
-            if (inherited == IntPtr.Zero) return Marshal.GetLastWin32Error();
+            if (inherited == IntPtr.Zero)
+            {
+                int unread = Marshal.GetLastWin32Error();
+                return unread != 0 ? unread : ErrorNotEnoughMemory;
+            }
             try
             {
                 int offset = 0;
