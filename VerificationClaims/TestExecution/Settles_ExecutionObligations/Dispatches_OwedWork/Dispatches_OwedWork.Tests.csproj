@@ -7,6 +7,7 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.csproj" />
