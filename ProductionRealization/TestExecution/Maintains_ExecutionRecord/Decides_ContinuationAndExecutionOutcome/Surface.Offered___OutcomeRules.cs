@@ -44,20 +44,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   already established, no outcome is manufactured from the observation alone, and a later truthful NormalEnd
         //   can still be Succeeded. An unfinished Neutral command never makes a loss necessary.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: a loss is an expected session stop, appended without
-        //   electing, only when its ClosureScope is Session and its ClosureTarget is, exactly (session id and
-        //   occurrence), the EndedSession of a command in the view (a Succeeded authored EndSession), or matches the
-        //   pending exemption below. A RuntimeHost loss, a ClosureScope of None or Execution, another occurrence of an
-        //   ended session, and a fact whose time order, OwnClosureBegan or closure flag merely falls near an EndSession
-        //   are never expected: such a current loss stays necessary under the rule above. Expected-ness changes only
-        //   the election, never the recorded fact.
-        // [Constraint] the pending exemption, exactly: while an authored EndSession line is unfinished (Admitted,
-        //   Issued or Uncertain) a Session-scoped loss whose ClosureTarget session id equals that line's EndSessionId
-        //   is appended without electing, because the line names no occurrence before its result. It can therefore
-        //   exempt a same-id stop of another occurrence, and a real loss of that session during its own ending (Mega
-        //   had begun closing it); it never exempts ClosureScope None or Execution, another session id or RuntimeHost,
-        //   and it ends when the line is Completed. It hides nothing: the fact is kept and the unfinished line decides
-        //   (NormalEnd with it unfinished and a Deadline elect Failed, a Completed Failed result elects Failed, a
-        //   Completed Unobservable result is decided at NormalEnd, and recovery elects Failed or Interrupted).
+        //   electing, only when the fact's Session is, exactly (session id and occurrence), the EndedSession of a
+        //   command in the view (a Succeeded authored EndSession). A null Session, another occurrence, a RuntimeHost
+        //   loss, and a ClosureScope, ClosureTarget or OwnClosureBegan that merely falls near an EndSession are never
+        //   expected: such a current loss stays necessary under the rule above. An unfinished EndSession is an
+        //   unresolved Blocking command, so a stop recorded while it is unfinished is necessary; the live caller
+        //   settles an owed result before it admits or records anything, so that order is not produced. Expected-ness
+        //   changes only the election, never the recorded fact.
         EndingDecision OnLifecycle(EndingView ending, CommandOutcomeView commands, LifecycleFact fact, GrantPurpose purpose);
         // [Constraint] Guarantee [REQ-042, REQ-034, REQ-025]: an existing terminal: NoChange (answered
         //   ExistingTerminal), nothing appended. A grant that is not Recovery, or whose epoch is not above LiveEpoch:

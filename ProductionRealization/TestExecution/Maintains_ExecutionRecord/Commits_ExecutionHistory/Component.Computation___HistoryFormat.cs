@@ -1163,6 +1163,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
+        // [Constraint] Owed, durable-format effect awaiting Root's decision: LifecycleFact.Session is neither written
+        //   by WriteEvent nor read here, so it decodes as null and a stored fact loses it. Carrying it needs a new
+        //   field in this frame under a new format version (old data decoded with Session null) and the digests of
+        //   facts that carry one; the layout is not changed until that is decided.
         private static LifecycleFact ReadEvent(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
@@ -1193,7 +1197,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 authorityEnd = new LiveAuthorityEnd(original, r.ReadInt64());
             }
             long revision = r.ReadInt64();
-            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, closureBegan, scope, target, authorityEnd, revision);
+            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, closureBegan, scope, target, null, authorityEnd, revision);
         }
 
         private static void WriteTerminal(BinaryWriter w, TerminalSnapshot value)

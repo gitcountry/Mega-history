@@ -45,7 +45,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             ObservedSession target = HasTarget ? new ObservedSession(TargetId, TargetOccurrence) : null;
             LiveAuthorityEnd end = HasEnd ? new LiveAuthorityEnd(OriginalEpoch, SupersedingEpoch) : null;
             return new LifecycleFact(Identity, Kind, Boundary, Observation, Effect, Delivery, ParticipantId, participant, command,
-                OutcomeValues.Time(ObservedTick), source, began, Scope, target, end, Revision);
+                OutcomeValues.Time(ObservedTick), source, began, Scope, target, null, end, Revision);
         }
     }
 }

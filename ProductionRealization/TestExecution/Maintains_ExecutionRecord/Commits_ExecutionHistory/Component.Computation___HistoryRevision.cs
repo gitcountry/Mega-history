@@ -32,9 +32,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new EndingView(record.Binding.ExecutionId, record.Revision, record.CommandHighWater, PresentEvents(record.Events), record.Terminal, record.RecordingClosure);
         }
 
-        // [Constraint] CommandOutcome.EndSessionId and EndedSession come from the committed fact only. EndSessionId is
-        //   the admitted meaning's SessionId when its Intent is EndSession, at any stage. EndedSession is
-        //   Result.Session when that line is Completed with a Succeeded result and the answer named a session, else
+        // [Constraint] CommandOutcome.EndedSession comes from the committed fact only: Result.Session when the admitted
+        //   meaning's Intent is EndSession and the line is Completed with a Succeeded result that named a session, else
         //   null. Nothing is inferred from a boundary fact, its closure scope or any time order.
         internal static CommandOutcomeView Outcomes(HistoryRecord record)
         {
@@ -44,10 +43,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             {
                 CommandFact fact = commands[i];
                 ProtectedCommandMeaning meaning = fact.Admission.Meaning;
-                bool endsSession = meaning != null && meaning.Intent == CommandIntent.EndSession;
-                bool ended = endsSession && fact.Stage == CommandStage.Completed && fact.Result != null && fact.Result.Kind == ObjectiveResultKind.Succeeded;
-                outcomes[i] = new CommandOutcome(fact.Admission.Reference.Sequence, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount,
-                    endsSession ? meaning.SessionId : null, ended ? fact.Result.Session : null);
+                bool ended = meaning != null && meaning.Intent == CommandIntent.EndSession && fact.Stage == CommandStage.Completed && fact.Result != null && fact.Result.Kind == ObjectiveResultKind.Succeeded;
+                outcomes[i] = new CommandOutcome(fact.Admission.Reference.Sequence, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount, ended ? fact.Result.Session : null);
             }
             return new CommandOutcomeView(ImmutableArray.Create(outcomes));
         }
@@ -75,7 +72,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal static LifecycleFact Stamp(LifecycleFact fact, long revision)
         {
-            return new LifecycleFact(fact.Identity, fact.Kind, fact.Boundary, fact.Observation, fact.Effect, fact.Delivery, fact.ParticipantId, fact.Participant, fact.Command, fact.Observed, fact.Source, fact.OwnClosureBegan, fact.ClosureScope, fact.ClosureTarget, fact.AuthorityEnd, revision);
+            return new LifecycleFact(fact.Identity, fact.Kind, fact.Boundary, fact.Observation, fact.Effect, fact.Delivery, fact.ParticipantId, fact.Participant, fact.Command, fact.Observed, fact.Source, fact.OwnClosureBegan, fact.ClosureScope, fact.ClosureTarget, fact.Session, fact.AuthorityEnd, revision);
         }
 
         internal static TerminalSnapshot Stamp(TerminalSnapshot terminal, long revision)

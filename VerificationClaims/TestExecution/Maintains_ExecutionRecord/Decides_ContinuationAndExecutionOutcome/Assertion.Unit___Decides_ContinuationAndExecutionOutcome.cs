@@ -17,8 +17,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
     //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
     //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
-    // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules and CommandOutcome
-    //   Constraints), over closed CommandOutcomeView values built with the seven-argument CommandOutcome:
+    // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
+    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session:
     //   1. Every established loss of each required boundary, with every non-Neutral result already Completed and no
     //      supported failure, is Appended with the fact unchanged and elects nothing; the same view then elects
     //      Succeeded at NormalEnd. Twins: an unfinished (Admitted, Issued, Uncertain) non-Neutral command, and a
@@ -27,12 +27,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
     //      elects Failed with the loss as basis, whatever else is unfinished; a terminal already elected is kept and
     //      the loss is appended after it.
-    //   3. Sequential sessions: a Session-scoped stop whose ClosureTarget is exactly the EndedSession of a Succeeded
-    //      EndSession line is Appended with the fact unchanged and elects nothing while another command is unfinished;
-    //      the same stop with the other occurrence, an unlabeled stop (ClosureScope None), an Execution-scoped one and
-    //      a RuntimeHost one each elect Interrupted. Temporal twins: OwnClosureBegan before, after or absent changes
-    //      nothing. A stop naming the session id of an unfinished EndSession line is Appended; once that line is
-    //      Completed Failed the view elects Failed, and Completed Unobservable decides at NormalEnd.
+    //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
+    //      Appended with the fact unchanged and elects nothing while another command is unfinished; the same stop with
+    //      the other occurrence, a null Session, a RuntimeHost one, or a stop of the current session each elect
+    //      Interrupted. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan before,
+    //      after or absent, change nothing. A stop of a session whose EndSession line is still unfinished elects
+    //      Interrupted, since that line is an unresolved Blocking command.
     //   4. NormalEnd after a recorded unnecessary or expected loss follows only the command rules, so it can be
     //      Succeeded; the fact is not an input.
     //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command

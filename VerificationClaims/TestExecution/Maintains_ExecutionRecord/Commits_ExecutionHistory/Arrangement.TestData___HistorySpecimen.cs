@@ -116,14 +116,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         // [Constraint] a lifecycle fact delta whose identity text has the given length, to size a revision exactly.
         internal static HistoryDelta FactDelta(string identity, long revision)
         {
-            return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, revision), null, null);
+            return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, null, revision), null, null);
         }
 
         private static LifecycleFact Fact(string identity, OwnClosureScope scope, ObservedSession target, ObservationTime closureBegan, long revision, ParticipantIdentity participant)
         {
             return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown, TerminalDeliveryStanding.Undeliverable,
                 "participant-" + identity, participant, new CommandReference("exec", identity, revision - 1), Time((int)(revision % 1000) + 20), closureBegan == null ? null : Time((int)(revision % 1000) + 40), closureBegan, scope, target,
-                new LiveAuthorityEnd(revision - 2, revision - 3), revision);
+                null, new LiveAuthorityEnd(revision - 2, revision - 3), revision);
         }
     }
 }

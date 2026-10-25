@@ -2,7 +2,6 @@
 //   controlled time; the command and lifecycle cases that need the real decision units are box cases.
 using System;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -462,11 +461,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        // [Constraint] CommandOutcome.EndSessionId and EndedSession come from the committed fact only: the first for an
-        //   authored EndSession at any stage, the second only for a Completed Succeeded EndSession whose answer named a
-        //   session, never for another intent, a failed or unobservable end, or one still unfinished.
+        // [Constraint] CommandOutcome.EndedSession comes from the committed fact only: the exact session of a Completed
+        //   Succeeded EndSession whose answer named one, never for another intent, a failed or unobservable end, or one
+        //   still unfinished.
         [Fact]
-        public void Outcomes_CarryEndSessionIdAtAnyStage_AndEndedSessionOnlyForASucceededCompletedEndSession()
+        public void Outcomes_CarryEndedSessionOnlyForASucceededCompletedEndSession()
         {
             var main2 = new ObservedSession("main", 2);
             ImmutableArray<CommandFact> lines = ImmutableArray.Create(
@@ -482,7 +481,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
 
             Assert.Equal(7, outcomes.Length);
-            Assert.Equal(new[] { "main", "main", "main", "main", "main", null, null }, outcomes.Select(o => o.EndSessionId).ToArray());
             Assert.Same(main2, outcomes[0].EndedSession);
             for (int i = 1; i < outcomes.Length; i++) Assert.Null(outcomes[i].EndedSession);
         }

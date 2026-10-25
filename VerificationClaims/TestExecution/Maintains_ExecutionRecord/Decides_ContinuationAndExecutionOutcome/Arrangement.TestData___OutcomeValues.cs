@@ -29,11 +29,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
         }
 
-        // [Constraint] a line that is not an authored EndSession unless endSessionId or endedSession is given: both
-        //   reach the CommandOutcome constructor explicitly, as null by default only in this arrangement.
-        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, string endSessionId = null, ObservedSession endedSession = null)
+        // [Constraint] a line that is not a Succeeded authored EndSession unless endedSession is given: it reaches the
+        //   CommandOutcome constructor explicitly, as null by default only in this arrangement.
+        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, ObservedSession endedSession = null)
         {
-            return new CommandOutcome(sequence, classification, stage, result, softFailureCount, endSessionId, endedSession);
+            return new CommandOutcome(sequence, classification, stage, result, softFailureCount, endedSession);
         }
 
         internal static CommandOutcomeView Commands(params CommandOutcome[] commands)
@@ -59,11 +59,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         internal static LifecycleFact Fact(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None,
             BoundaryObservationKind observation = BoundaryObservationKind.None, ObservedEffect effect = ObservedEffect.None,
             ParticipantIdentity participant = null, OwnClosureScope scope = OwnClosureScope.None, ObservedSession target = null,
-            ObservationTime closureBegan = null, long observedTick = 7)
+            ObservationTime closureBegan = null, long observedTick = 7, ObservedSession session = null)
         {
             return new LifecycleFact(identity, kind, boundary, observation, effect, TerminalDeliveryStanding.None,
                 participant == null ? null : "participant", participant, null, Time(observedTick), UnavailableTime(), closureBegan ?? UnavailableTime(),
-                scope, target, null, 0);
+                scope, target, session, null, 0);
         }
 
         internal static LiveTenureView Tenure(long liveEpoch, long grantEpoch, GrantPurpose purpose)
