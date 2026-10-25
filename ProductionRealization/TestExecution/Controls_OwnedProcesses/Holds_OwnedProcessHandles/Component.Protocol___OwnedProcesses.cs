@@ -1,5 +1,6 @@
 // ◆ Sequences owned acquisition and retirement over one memory ledger and the received native host.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -29,10 +30,52 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Excludes: deciding when a run ends or what process loss means.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
-        internal OwnedProcesses(IProcessHost host, TimeProvider time) { throw new NotImplementedException(); }
+        private readonly IProcessHost _host;
+        private readonly TimeProvider _time;
+        private readonly string _independentImage;
+
+        internal OwnedProcesses(IProcessHost host, TimeProvider time) : this(host, time, null) { }
         // [Constraint] the composed form; independentImage null means every independent launch is Refused.
-        internal OwnedProcesses(IProcessHost host, TimeProvider time, string independentImage) { throw new NotImplementedException(); }
-        public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        internal OwnedProcesses(IProcessHost host, TimeProvider time, string independentImage)
+        {
+            _host = host;
+            _time = time;
+            _independentImage = independentImage;
+        }
+
+        // [Constraint] Refused with InvalidImage when no image is configured, and Refused with Invalid for a missing
+        //   request or argument list or a null argument; both before any native call. A lapse or withdrawal found
+        //   before Create answers without calling it. The process is created with stdio disabled and the parent's
+        //   environment, and its ProcessRef carries no scope.
+        public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request, CancellationToken cancellation)
+        {
+            if (_independentImage == null) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, OwnedRefusal.InvalidImage);
+            if (request == null || request.Arguments.IsDefault) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, OwnedRefusal.Invalid);
+            foreach (string argument in request.Arguments)
+            {
+                if (argument == null) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, OwnedRefusal.Invalid);
+            }
+            CutEnd before = Ended(request.Cut, cancellation);
+            if (before != CutEnd.None) return Independent(Disposition(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
+            var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            NativeLaunchOutcome outcome = _host.Create(spec, request.Cut, cancellation);
+            if (outcome == null || (outcome.Status == NativeLaunchStatus.Created && outcome.Process == null))
+                return Independent(Disposition(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
+            if (outcome.Status == NativeLaunchStatus.Failed)
+                return Independent(Disposition(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Failed), IndependentCreation.NotCreated, null, outcome.Win32Error, OwnedRefusal.None);
+            if (outcome.Status != NativeLaunchStatus.Created)
+            {
+                IndependentLaunchDisposition stopped = outcome.Status == NativeLaunchStatus.Cancelled ? IndependentLaunchDisposition.Cancelled : IndependentLaunchDisposition.Expired;
+                return Independent(Disposition(Ended(request.Cut, cancellation), stopped), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
+            }
+            PinnedProcess created = outcome.Process;
+            int pid = created.Pid;
+            DateTimeOffset? started = created.StartTime;
+            _host.Release(created);
+            CutEnd end = Ended(request.Cut, cancellation);
+            if (started == null) return Independent(Disposition(end, IndependentLaunchDisposition.Unknown), IndependentCreation.CreatedIdentityUnknown, null, 0, OwnedRefusal.None);
+            return Independent(Disposition(end, IndependentLaunchDisposition.Launched), IndependentCreation.Created, new ProcessRef(pid, started.Value, null), 0, OwnedRefusal.None);
+        }
         // [Constraint] No unobserved created process is forgotten, including when unpublished cleanup throws. That
         //   cleanup's bound is private to this owner, not a product configuration knob.
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
@@ -49,5 +92,21 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   matching pins returned; NoPin only when none existed. Never Terminate or create a released-process
         //   tombstone. Final answer uses elapsed-first Decide again.
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        private static IndependentLaunchDisposition Disposition(CutEnd end, IndependentLaunchDisposition established)
+        {
+            if (end == CutEnd.Expired) return IndependentLaunchDisposition.Expired;
+            return end == CutEnd.Withdrawn ? IndependentLaunchDisposition.Cancelled : established;
+        }
+
+        private static IndependentLaunchResult Independent(IndependentLaunchDisposition disposition, IndependentCreation creation, ProcessRef process, int win32Error, OwnedRefusal refusal)
+        {
+            return new IndependentLaunchResult(disposition, creation, process, win32Error, refusal);
+        }
     }
 }

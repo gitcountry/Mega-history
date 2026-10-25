@@ -1,0 +1,466 @@
+// ◆ The compiled children the real cases start, and their owned roots: a worker, an inheritance probe and a launcher
+//   that drives the actual host or protocol from inside an owned Job. No outcome is scripted here.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+
+namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
+{
+    // [Constraint] Child modes of this test executable (entered through OwnedChildSetup's Main). A worker publishes its
+    //   pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
+    //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
+    //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
+    internal static class LaunchedChild
+    {
+        internal const int WorkerExitCode = 29;
+        private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
+
+        // [Constraint] This test executable by its fixed assembly name in the folder it runs from; a child started from
+        //   it runs from the same folder.
+        internal static string Executable
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles.exe"); }
+        }
+
+        internal static int Run(string[] args)
+        {
+            if (args.Length == 2 && args[0] == "worker") return ChildRoot.PublishThenAwaitRelease(args[1], WorkerExitCode);
+            if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
+            if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
+            if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
+            if (args.Length == 2 && args[0] == "hidden-probe") return HiddenProbe(args[1]);
+            if (args.Length == 4 && args[0] == "launcher") return Launcher(args[1], args[2], args[3]);
+            return 64;
+        }
+
+        internal static NativeLaunchSpec WorkerSpec(string workerRoot)
+        {
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        // [Constraint] Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
+        //   returns the facility's own account of every member; the report is read separately.
+        internal static JobLaunchResult RunLauncher(ChildRoot root, string action, string workerRoot)
+        {
+            string command = ChildRoot.Quote(Executable) + " launcher " + action + " " + ChildRoot.Quote(ReportOf(root)) + " " + ChildRoot.Quote(workerRoot);
+            return JobLaunch.Run(command, root.Path, Path.Combine(root.Path, "stdout.txt"), Path.Combine(root.Path, "stderr.txt"), 60000, IntPtr.Zero);
+        }
+
+        internal static string ReportOf(ChildRoot root)
+        {
+            return Path.Combine(root.Path, "report.txt");
+        }
+
+        internal static Dictionary<string, string> ReadReport(string path)
+        {
+            var report = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!File.Exists(path)) return report;
+            foreach (string line in File.ReadAllLines(path))
+            {
+                int at = line.IndexOf('=');
+                if (at > 0) report[line.Substring(0, at)] = line.Substring(at + 1);
+            }
+            return report;
+        }
+
+        private static int Probe(string handleValue, string resultPath)
+        {
+            long value = long.Parse(handleValue, CultureInfo.InvariantCulture);
+            bool reset = ResetEvent(new IntPtr(value));
+            int error = reset ? 0 : Marshal.GetLastWin32Error();
+            File.WriteAllText(resultPath, "reset=" + reset + " error=" + error.ToString(CultureInfo.InvariantCulture));
+            return 0;
+        }
+
+        // [Constraint] Writes NAME=value for each named variable as this child sees it, or NAME (unset) without "=".
+        private static int EnvironmentProbe(string[] args)
+        {
+            var lines = new List<string>();
+            for (int at = 2; at < args.Length; at++)
+            {
+                string value = Environment.GetEnvironmentVariable(args[at]);
+                lines.Add(value == null ? args[at] : args[at] + "=" + value);
+            }
+            File.WriteAllLines(args[1], lines);
+            return 0;
+        }
+
+        // [Constraint] Writes each argument after the result path as this child received it, one per line, each as its
+        //   UTF-16 code units in hexadecimal, so quotes, spaces, backslashes and empty arguments survive the file.
+        private static int ArgumentProbe(string[] args)
+        {
+            var lines = new List<string>();
+            for (int at = 2; at < args.Length; at++) lines.Add(Hex(args[at]));
+            File.WriteAllLines(args[1], lines);
+            return 0;
+        }
+
+        private static int HiddenProbe(string resultPath)
+        {
+            File.WriteAllLines(resultPath, HiddenEnvironment.Entries());
+            return 0;
+        }
+
+        internal static string Hex(string text)
+        {
+            var hex = new System.Text.StringBuilder("u");
+            foreach (char unit in text) hex.Append(((int)unit).ToString("x4", CultureInfo.InvariantCulture));
+            return hex.ToString();
+        }
+
+        // [Constraint] kill: Create a worker, await its publication, Terminate it with Kill and Release the pin.
+        //   independent: LaunchIndependent a worker, await its publication, then end at once with the worker running.
+        //   lapsed: Create and LaunchIndependent under a cut already lapsed, and both under a live cut already
+        //   withdrawn; nothing may start.
+        //   malformed: Create with a missing environment or argument list, malformed or duplicate entries, and owned
+        //   pipes, each under a live cut; nothing may start.
+        //   hidden: set the =Q: marker in this launcher's own environment, Create one hidden-entry probe with an
+        //   overlay and one inheriting, await both, and report whether the overlay reached this launcher's own block.
+        private static int Launcher(string action, string reportPath, string workerRoot)
+        {
+            var lines = new List<string>();
+            var cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
+            if (action == "kill")
+            {
+                var host = new NativeProcessHost(TimeProvider.System);
+                NativeLaunchOutcome created = host.Create(WorkerSpec(workerRoot), cut, CancellationToken.None);
+                lines.Add("create=" + created.Status);
+                if (created.Process != null)
+                {
+                    lines.Add("pid=" + created.Process.Pid.ToString(CultureInfo.InvariantCulture));
+                    lines.Add("start=" + Ticks(created.Process.StartTime));
+                    int published;
+                    DateTimeOffset publishedStart;
+                    lines.Add("published=" + (ChildRoot.ReadPublished(workerRoot, Published, out published, out publishedStart) ? published.ToString(CultureInfo.InvariantCulture) + " " + publishedStart.UtcTicks.ToString(CultureInfo.InvariantCulture) : "none"));
+                    NativeExitOutcome killed = host.Terminate(created.Process, InterventionKind.Kill, cut, CancellationToken.None);
+                    lines.Add("terminate=" + killed.Status);
+                    lines.Add("code=" + killed.ExitCode.ToString(CultureInfo.InvariantCulture));
+                    host.Release(created.Process);
+                    lines.Add("released=" + created.Process.Handle.IsClosed);
+                }
+            }
+            else if (action == "independent")
+            {
+                var processes = new OwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System, Executable);
+                IndependentLaunchResult launched = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), cut), CancellationToken.None);
+                lines.Add("disposition=" + launched.Disposition);
+                lines.Add("creation=" + launched.Creation);
+                if (launched.Process != null)
+                {
+                    lines.Add("pid=" + launched.Process.Pid.ToString(CultureInfo.InvariantCulture));
+                    lines.Add("start=" + launched.Process.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture));
+                    lines.Add("scope=" + (launched.Process.Scope == null ? "none" : launched.Process.Scope.ScopeId));
+                }
+                int published;
+                DateTimeOffset publishedStart;
+                lines.Add("published=" + (ChildRoot.ReadPublished(workerRoot, Published, out published, out publishedStart) ? published.ToString(CultureInfo.InvariantCulture) + " " + publishedStart.UtcTicks.ToString(CultureInfo.InvariantCulture) : "none"));
+            }
+            else if (action == "lapsed")
+            {
+                var clock = new UndeliveredTimerClock();
+                var host = new NativeProcessHost(clock);
+                var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                clock.Advance(TimeSpan.FromSeconds(2));
+                NativeLaunchOutcome expired = host.Create(WorkerSpec(workerRoot), lapsed, CancellationToken.None);
+                lines.Add("lapsed=" + expired.Status + " process=" + (expired.Process == null ? "none" : "present"));
+                var processes = new OwnedProcesses(host, clock, Executable);
+                IndependentLaunchResult independent = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), lapsed), CancellationToken.None);
+                lines.Add("independent=" + independent.Disposition + " " + independent.Creation);
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    withdrawal.Cancel();
+                    var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                    NativeLaunchOutcome withdrawn = host.Create(WorkerSpec(workerRoot), live, withdrawal.Token);
+                    lines.Add("withdrawn=" + withdrawn.Status + " process=" + (withdrawn.Process == null ? "none" : "present"));
+                    IndependentLaunchResult independentWithdrawn = processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", workerRoot), live), withdrawal.Token);
+                    lines.Add("independentWithdrawn=" + independentWithdrawn.Disposition + " " + independentWithdrawn.Creation);
+                }
+            }
+            else if (action == "hidden")
+            {
+                lines.Add("markerAdded=" + HiddenEnvironment.EnsureMarker());
+                lines.Add("parentHidden=" + string.Join(",", HiddenEnvironment.Entries()));
+                var host = new NativeProcessHost(TimeProvider.System);
+                NativeLaunchOutcome overlaid = host.Create(Overlay(ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "overlay.txt")), new EnvironmentEntry("MEGA_B1_ADDED", "added")), cut, CancellationToken.None);
+                lines.Add("overlay=" + Ended(host, overlaid, cut));
+                NativeLaunchOutcome plain = host.Create(new NativeLaunchSpec(Executable, ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "plain.txt")), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), cut, CancellationToken.None);
+                lines.Add("plain=" + Ended(host, plain, cut));
+                lines.Add("parentAdded=" + (Environment.GetEnvironmentVariable("MEGA_B1_ADDED") ?? "unset"));
+            }
+            else if (action == "malformed")
+            {
+                var host = new NativeProcessHost(TimeProvider.System);
+                ImmutableArray<string> arguments = ImmutableArray.Create("worker", workerRoot);
+                lines.Add("missingEnvironment=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, default(ImmutableArray<EnvironmentEntry>), StdioInheritance.Disabled), cut));
+                lines.Add("missingArguments=" + Attempt(host, new NativeLaunchSpec(Executable, default(ImmutableArray<string>), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), cut));
+                lines.Add("duplicate=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA_B1_ENTRY", "1"), new EnvironmentEntry("mega_b1_entry", "2")), cut));
+                lines.Add("equalsInName=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA=B1", "1")), cut));
+                lines.Add("emptyName=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("", "1")), cut));
+                lines.Add("nullValue=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA_B1_ENTRY", null)), cut));
+                lines.Add("nullEntry=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(new EnvironmentEntry[] { null }), StdioInheritance.Disabled), cut));
+                lines.Add("ownedPipes=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes), cut));
+            }
+            else lines.Add("action=unknown");
+            File.WriteAllLines(reportPath, lines);
+            return 0;
+        }
+
+        internal static NativeLaunchSpec Overlay(ImmutableArray<string> arguments, params EnvironmentEntry[] entries)
+        {
+            return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled);
+        }
+
+        // [Constraint] The creation's status, then how the created probe ended as observed through its pin (polled for
+        //   at most the watchdog), then its exit code; the pin is released after.
+        private static string Ended(NativeProcessHost host, NativeLaunchOutcome created, MonotonicCut cut)
+        {
+            if (created.Process == null) return created.Status + " none " + created.Win32Error.ToString(CultureInfo.InvariantCulture);
+            var waited = Stopwatch.StartNew();
+            NativeExitOutcome observed = host.ObserveExit(created.Process, cut, CancellationToken.None);
+            while (observed.Status == NativeExitStatus.StillRunning && waited.Elapsed < Published)
+            {
+                Thread.Sleep(20);
+                observed = host.ObserveExit(created.Process, cut, CancellationToken.None);
+            }
+            host.Release(created.Process);
+            return created.Status + " " + observed.Status + " " + observed.ExitCode.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string Attempt(NativeProcessHost host, NativeLaunchSpec spec, MonotonicCut cut)
+        {
+            NativeLaunchOutcome outcome = host.Create(spec, cut, CancellationToken.None);
+            if (outcome.Process != null) host.Terminate(outcome.Process, InterventionKind.Kill, cut, CancellationToken.None);
+            return outcome.Status + " " + outcome.Win32Error.ToString(CultureInfo.InvariantCulture) + " " + (outcome.Process == null ? "none" : "present");
+        }
+
+        private static string Ticks(DateTimeOffset? time)
+        {
+            return time.HasValue ? time.Value.UtcTicks.ToString(CultureInfo.InvariantCulture) : "none";
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool ResetEvent(IntPtr handle);
+    }
+
+    // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:
+    //   current directories), read from the raw block, which the managed environment API does not list; each entry
+    //   as LaunchedChild.Hex of its whole NAME=value text, sorted ordinally. The marker =Q:=Q:\mega-b1 is set only
+    //   inside an owned launcher child, in that child's own environment, which ends with it; the shared test host's
+    //   environment is only read.
+    internal static class HiddenEnvironment
+    {
+        private const string MarkerName = "=Q:";
+        private const string MarkerValue = "Q:\\mega-b1";
+
+        internal static string Marker { get { return LaunchedChild.Hex(MarkerName + "=" + MarkerValue); } }
+
+        internal static string[] Entries()
+        {
+            IntPtr block = GetEnvironmentStrings();
+            if (block == IntPtr.Zero) throw new InvalidOperationException("the environment block could not be read (error " + Marshal.GetLastWin32Error() + ")");
+            var entries = new List<string>();
+            try
+            {
+                int offset = 0;
+                while (true)
+                {
+                    string entry = Marshal.PtrToStringUni(block + offset);
+                    if (string.IsNullOrEmpty(entry)) break;
+                    if (entry[0] == '=') entries.Add(LaunchedChild.Hex(entry));
+                    offset += (entry.Length + 1) * 2;
+                }
+            }
+            finally { FreeEnvironmentStrings(block); }
+            entries.Sort(StringComparer.Ordinal);
+            return entries.ToArray();
+        }
+
+        internal static bool EnsureMarker()
+        {
+            if (Array.IndexOf(Entries(), Marker) >= 0) return false;
+            if (!SetEnvironmentVariable(MarkerName, MarkerValue)) throw new InvalidOperationException("the hidden marker could not be set (error " + Marshal.GetLastWin32Error() + ")");
+            return true;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+        private static extern IntPtr GetEnvironmentStrings();
+
+        [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW")]
+        private static extern bool FreeEnvironmentStrings(IntPtr block);
+
+        [DllImport("kernel32.dll", EntryPoint = "SetEnvironmentVariableW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetEnvironmentVariable(string name, string value);
+    }
+
+    // [Constraint] The calibrated inheritable-handle witness: an inheritable manual-reset event of this process, armed
+    //   before a launch. Only a child that inherited this very handle can reset it, so a still-armed event after the
+    //   child ran shows the handle was not inherited, by identity rather than by handle value.
+    internal sealed class InheritanceWitness : IDisposable
+    {
+        private readonly IntPtr _event = JobLaunch.CreateInheritableEvent();
+
+        internal IntPtr Handle { get { return _event; } }
+        internal string Value { get { return _event.ToInt64().ToString(CultureInfo.InvariantCulture); } }
+
+        internal void Arm()
+        {
+            if (!SetEvent(_event)) throw new InvalidOperationException("the witness event could not be armed (error " + Marshal.GetLastWin32Error() + ")");
+        }
+
+        internal bool StillArmed()
+        {
+            uint state = WaitForSingleObject(_event, 0);
+            if (state != 0 && state != 0x102) throw new InvalidOperationException("the witness event could not be read (error " + Marshal.GetLastWin32Error() + ")");
+            return state == 0;
+        }
+
+        public void Dispose()
+        {
+            JobLaunch.Close(_event);
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetEvent(IntPtr handle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+    }
+
+    // [Constraint] One unique directory beneath this test assembly's isolated build output, owned by one case and
+    //   removed on disposal; a refused removal is reported, never ignored, and a later Dispose tries again. Anything
+    //   left there also fails the acceptance run, which hashes every file under out-x\bin before and after.
+    internal sealed class ChildRoot : IDisposable
+    {
+        private const string PidFile = "pid.txt";
+        private const string ReleaseFile = "release";
+        private static readonly TimeSpan Unreleased = TimeSpan.FromSeconds(120);
+        private readonly string _output;
+        private readonly string _prefix;
+        private bool _disposed;
+
+        internal ChildRoot(string prefix)
+        {
+            _output = IsolatedOutput();
+            _prefix = prefix;
+            Path = System.IO.Path.Combine(_output, prefix + Guid.NewGuid().ToString("N").Substring(0, 12));
+            if (Directory.Exists(Path) || File.Exists(Path)) throw new InvalidOperationException("owned child root already exists: " + Path);
+            Directory.CreateDirectory(Path);
+        }
+
+        internal string Path { get; }
+
+        internal static string Quote(string path)
+        {
+            return "\"" + path + "\"";
+        }
+
+        internal void Release()
+        {
+            string release = System.IO.Path.Combine(Path, ReleaseFile);
+            if (!File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        internal bool WaitPublished(TimeSpan bound, Func<bool> gaveUp, out int pid)
+        {
+            DateTimeOffset unused;
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed < bound)
+            {
+                if (TryReadPublished(Path, out pid, out unused)) return true;
+                if (gaveUp()) return TryReadPublished(Path, out pid, out unused);
+                Thread.Sleep(20);
+            }
+            return TryReadPublished(Path, out pid, out unused);
+        }
+
+        internal static bool ReadPublished(string root, TimeSpan bound, out int pid, out DateTimeOffset start)
+        {
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed < bound)
+            {
+                if (TryReadPublished(root, out pid, out start)) return true;
+                Thread.Sleep(20);
+            }
+            return TryReadPublished(root, out pid, out start);
+        }
+
+        // [Constraint] Child side. The pid and this process's own start time (System.Diagnostics, UTC ticks) appear at
+        //   once by rename. The wait for the release file is bounded, so a forgotten child still ends by itself (70).
+        internal static int PublishThenAwaitRelease(string root, int exitCode)
+        {
+            DateTime started;
+            int pid;
+            using (Process self = Process.GetCurrentProcess())
+            {
+                pid = self.Id;
+                started = self.StartTime.ToUniversalTime();
+            }
+            string staged = System.IO.Path.Combine(root, PidFile + ".tmp");
+            File.WriteAllText(staged, pid.ToString(CultureInfo.InvariantCulture) + " " + started.Ticks.ToString(CultureInfo.InvariantCulture));
+            File.Move(staged, System.IO.Path.Combine(root, PidFile));
+            string release = System.IO.Path.Combine(root, ReleaseFile);
+            var waited = Stopwatch.StartNew();
+            while (!File.Exists(release))
+            {
+                if (waited.Elapsed > Unreleased) return 70;
+                Thread.Sleep(20);
+            }
+            return exitCode;
+        }
+
+        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //   moment), so removal is retried for at most 2 s.
+        public void Dispose()
+        {
+            if (_disposed) return;
+            if (!string.Equals(System.IO.Path.GetDirectoryName(Path), _output, StringComparison.OrdinalIgnoreCase) || !System.IO.Path.GetFileName(Path).StartsWith(_prefix, StringComparison.Ordinal)) throw new InvalidOperationException("refusing to remove a directory outside the owned boundary: " + Path);
+            Exception refused = null;
+            for (int attempt = 0; attempt < 40 && Directory.Exists(Path); attempt++)
+            {
+                try { Directory.Delete(Path, true); }
+                catch (IOException failure) { refused = failure; }
+                catch (UnauthorizedAccessException failure) { refused = failure; }
+                if (Directory.Exists(Path)) Thread.Sleep(50);
+            }
+            if (Directory.Exists(Path)) throw new InvalidOperationException("cleanup refused: owned child root was not removed; a handle or process still holds part of it: " + Path, refused);
+            _disposed = true;
+        }
+
+        private static bool TryReadPublished(string root, out int pid, out DateTimeOffset start)
+        {
+            pid = 0;
+            start = default(DateTimeOffset);
+            string path = System.IO.Path.Combine(root, PidFile);
+            if (!File.Exists(path)) return false;
+            string[] parts;
+            try { parts = File.ReadAllText(path).Split(' '); }
+            catch (IOException) { return false; }
+            long ticks;
+            if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out pid) || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out ticks)) return false;
+            start = new DateTimeOffset(ticks, TimeSpan.Zero);
+            return true;
+        }
+
+        // [Constraint] The isolated output is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder
+        //   per project).
+        private static string IsolatedOutput()
+        {
+            string output = System.IO.Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
+            var folder = new DirectoryInfo(output);
+            bool shared = folder.Name == "bin" && folder.Parent != null && folder.Parent.Name.StartsWith("out-", StringComparison.Ordinal);
+            bool perProject = folder.Parent != null && folder.Parent.Name == "bin" && folder.Parent.Parent != null && folder.Parent.Parent.Name.StartsWith("out-", StringComparison.Ordinal);
+            if (!shared && !perProject) throw new InvalidOperationException("the test assembly is not running from an isolated out-*\\bin output: " + output);
+            return output;
+        }
+    }
+}
