@@ -25,9 +25,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   - ObserveExit: the zero-timeout poll, then the exit-code read.
     // [Constraint] When the check before Create's start-time read fails, the process is Created with a null StartTime
     //   and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
-    // [Constraint] Stop and OwnedPipes stay owed (Root, B1 decision 2026-10-25). Their public refusal, Unsupported
-    //   before any native call, is owed to the Protocol's Launch and Intervene; here Terminate(Stop) and
-    //   Create(OwnedPipes) answer Failed with ERROR_NOT_SUPPORTED and submit nothing.
+    // [Constraint] Stop and OwnedPipes stay owed. Their public refusal, Unsupported before any native call, is owed to
+    //   the Protocol's Launch and Intervene; here Terminate(Stop) and Create(OwnedPipes) answer Failed with
+    //   ERROR_NOT_SUPPORTED and submit nothing.
     // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes and TerminateProcess are
     //   synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits here are
     //   bounded by it.
@@ -48,6 +48,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint WaitFailed = 0xFFFFFFFF;
         private const uint LongestWait = 0xFFFFFFFE;
         private const int ErrorInvalidHandle = 6;
+        private const int ErrorNotEnoughMemory = 8;
         private const int ErrorNotSupported = 50;
         private const int ErrorInvalidParameter = 87;
 
@@ -96,8 +97,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   when the cut lapsed or the caller withdrew before the open, or the process cannot be opened with the rights
         //   below or its start time read (then nothing stays open).
         // [Constraint] SYNCHRONIZE for the exit poll and wait, PROCESS_QUERY_LIMITED_INFORMATION for the start time and
-        //   exit code, PROCESS_TERMINATE for Kill through the retained handle (Root, B1 decision 2026-10-25); nothing
-        //   else, never inheritable.
+        //   exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's control rights);
+        //   nothing else, never inheritable.
         // [Constraint] A lapse or withdrawal found by the check before the start-time read also answers null, after
         //   the opened handle is closed: Pin never issues an unidentified capability.
         public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
@@ -282,7 +283,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   whole block: every entry of this process's raw environment block, hidden ones (names starting with '=',
         //   such as the per-drive =X: directories, which the managed API omits) included, with the explicit entries
         //   added or replacing, sorted by name without regard to case, each NAME=value and NUL-terminated, the block
-        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error and nothing is created.
+        //   ending in one more NUL. A raw block that cannot be read answers its Win32 error, or ERROR_NOT_ENOUGH_MEMORY
+        //   when Windows sets none, so the overlay is never silently dropped and nothing is created.
         private static int EnvironmentBlock(ImmutableArray<EnvironmentEntry> entries, out string block)
         {
             block = null;
@@ -296,7 +298,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             IntPtr inherited = GetEnvironmentStrings();
-            if (inherited == IntPtr.Zero) return Marshal.GetLastWin32Error();
+            if (inherited == IntPtr.Zero)
+            {
+                int unread = Marshal.GetLastWin32Error();
+                return unread != 0 ? unread : ErrorNotEnoughMemory;
+            }
             try
             {
                 int offset = 0;

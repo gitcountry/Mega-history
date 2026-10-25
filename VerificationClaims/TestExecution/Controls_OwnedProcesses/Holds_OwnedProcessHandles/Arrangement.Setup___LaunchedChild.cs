@@ -124,6 +124,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //   withdrawn; nothing may start.
         //   malformed: Create with a missing environment or argument list, malformed or duplicate entries, and owned
         //   pipes, each under a live cut; nothing may start.
+        //   hidden: set the =Q: marker in this launcher's own environment, Create one hidden-entry probe with an
+        //   overlay and one inheriting, await both, and report whether the overlay reached this launcher's own block.
         private static int Launcher(string action, string reportPath, string workerRoot)
         {
             var lines = new List<string>();
@@ -184,6 +186,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     lines.Add("independentWithdrawn=" + independentWithdrawn.Disposition + " " + independentWithdrawn.Creation);
                 }
             }
+            else if (action == "hidden")
+            {
+                lines.Add("markerAdded=" + HiddenEnvironment.EnsureMarker());
+                lines.Add("parentHidden=" + string.Join(",", HiddenEnvironment.Entries()));
+                var host = new NativeProcessHost(TimeProvider.System);
+                NativeLaunchOutcome overlaid = host.Create(Overlay(ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "overlay.txt")), new EnvironmentEntry("MEGA_B1_ADDED", "added")), cut, CancellationToken.None);
+                lines.Add("overlay=" + Ended(host, overlaid, cut));
+                NativeLaunchOutcome plain = host.Create(new NativeLaunchSpec(Executable, ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "plain.txt")), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), cut, CancellationToken.None);
+                lines.Add("plain=" + Ended(host, plain, cut));
+                lines.Add("parentAdded=" + (Environment.GetEnvironmentVariable("MEGA_B1_ADDED") ?? "unset"));
+            }
             else if (action == "malformed")
             {
                 var host = new NativeProcessHost(TimeProvider.System);
@@ -207,6 +220,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled);
         }
 
+        // [Constraint] The creation's status, then how the created probe ended as observed through its pin (polled for
+        //   at most the watchdog), then its exit code; the pin is released after.
+        private static string Ended(NativeProcessHost host, NativeLaunchOutcome created, MonotonicCut cut)
+        {
+            if (created.Process == null) return created.Status + " none " + created.Win32Error.ToString(CultureInfo.InvariantCulture);
+            var waited = Stopwatch.StartNew();
+            NativeExitOutcome observed = host.ObserveExit(created.Process, cut, CancellationToken.None);
+            while (observed.Status == NativeExitStatus.StillRunning && waited.Elapsed < Published)
+            {
+                Thread.Sleep(20);
+                observed = host.ObserveExit(created.Process, cut, CancellationToken.None);
+            }
+            host.Release(created.Process);
+            return created.Status + " " + observed.Status + " " + observed.ExitCode.ToString(CultureInfo.InvariantCulture);
+        }
+
         private static string Attempt(NativeProcessHost host, NativeLaunchSpec spec, MonotonicCut cut)
         {
             NativeLaunchOutcome outcome = host.Create(spec, cut, CancellationToken.None);
@@ -226,7 +255,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:
     //   current directories), read from the raw block, which the managed environment API does not list; each entry
     //   as LaunchedChild.Hex of its whole NAME=value text, sorted ordinally. The marker =Q:=Q:\mega-b1 is set only
-    //   when absent, and only its setter removes it.
+    //   inside an owned launcher child, in that child's own environment, which ends with it; the shared test host's
+    //   environment is only read.
     internal static class HiddenEnvironment
     {
         private const string MarkerName = "=Q:";
@@ -260,11 +290,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (Array.IndexOf(Entries(), Marker) >= 0) return false;
             if (!SetEnvironmentVariable(MarkerName, MarkerValue)) throw new InvalidOperationException("the hidden marker could not be set (error " + Marshal.GetLastWin32Error() + ")");
             return true;
-        }
-
-        internal static void RemoveMarker()
-        {
-            SetEnvironmentVariable(MarkerName, null);
         }
 
         [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
