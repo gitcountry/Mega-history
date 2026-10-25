@@ -38,11 +38,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal SingleExecutionWriterOffer ComposeWriter() { return SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Root, Clock)); }
 
-        internal EvidenceInventoryOffer ComposeInventory(ExecutionBinding binding, IExecutionWriteTail tail)
+        // [Constraint] `configure` sets what the stand-in's current snapshot carries (a terminal and closure for the
+        //   handoff and the seal); it never answers on the proven edge.
+        internal EvidenceInventoryOffer ComposeInventory(ExecutionBinding binding, IExecutionWriteTail tail, Action<ScriptedExecutionRead> configure = null)
         {
             var qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, Clock));
             _qualifiers.Add(qualifier);
             var history = new ScriptedExecutionRead(binding, MaintainsEvidenceInventorySetup.Resolved(MaintainsEvidenceInventorySetup.Terms()));
+            if (configure != null) configure(history);
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), history, tail, qualifier.Qualification);
         }
 
