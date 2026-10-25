@@ -1,10 +1,8 @@
 // ◆ Source matches the registered producer; bounds and priority before acceptance; exact-retry identity.
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System;
 using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -74,12 +72,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (use.Command != null && !string.Equals(use.Command.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
             if (request.Kind != CandidateKind.Jpeg || (use.Role != ItemRole.VideoInput && use.Role != ItemRole.AdmittedStill)) return Refuse(EvidenceRefusal.Invalid);
             if (use.Role == ItemRole.VideoInput && (!use.TriggerClass.HasValue || string.IsNullOrEmpty(use.WindowId))) return Refuse(EvidenceRefusal.Invalid);
+            if (use.Role == ItemRole.AdmittedStill && !string.IsNullOrEmpty(use.WindowId)) return Refuse(EvidenceRefusal.Invalid);
             EvidenceObligation obligation = FindObligation(terms.Obligations, use.Role == ItemRole.VideoInput ? EvidenceSourceKind.FailureVideo : EvidenceSourceKind.VerificationStills, use.TriggerClass);
             if (obligation == null) return Refuse(EvidenceRefusal.Invalid);
             if (qualified == null || qualified.Kind != RepresentationKind.Jpeg || qualified.Length != occurrence.Binding.Length
                 || !string.Equals(qualified.Sha256, occurrence.Binding.Sha256)) return Refuse(EvidenceRefusal.QualificationRefused);
             ProducerSummary producer = FindProducer(view.Producers, request.Producer);
-            ItemUse owned = new ItemUse(use.Role, obligation.Requirement, use.Command, use.WindowId, use.TriggerClass);
+            ItemUse owned = new ItemUse(use.Role, obligation.Requirement, use.Command, use.Role == ItemRole.AdmittedStill ? "" : use.WindowId, use.TriggerClass);
             ItemSummary recorded = FindOccurrence(view.Items, request.Producer, occurrence.OccurrenceId);
             if (recorded != null)
             {
@@ -90,7 +89,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             }
             if (producer == null) return Refuse(EvidenceRefusal.Invalid);
             if (producer.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
-            if (view.HandoffBound) return Refuse(EvidenceRefusal.HandoffBound);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
             if (recorded != null) return AddUse(producer, recorded, owned, terms.Capture);
             return NewItem(view, producer, occurrence, owned, terms.Capture);
@@ -137,13 +135,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(producer, item, false, null, 0), owned.Requirement, EvidenceRefusal.None);
         }
 
-        // [Constraint] the item id is the next ordinal of the record's items (items are never removed, only marked),
-        //   and Generation names its payload write at the committing revision, so a write attempt at another revision
-        //   never reuses an earlier attempt's payload name.
         private static IntakeDecision NewItem(IntakeView view, ProducerSummary producer, SourceOccurrence occurrence, ItemUse owned, CaptureTerms capture)
         {
             long length = occurrence.Binding.Length;
             if (length <= 0 || length > capture.MaxJpegBytes) return Refuse(EvidenceRefusal.OverBound);
+            if (owned.Role == ItemRole.VideoInput && capture.MaxWindows < 1) return Refuse(EvidenceRefusal.OverBound);
             if (view.AcceptedFrames < 0 || view.AcceptedBytes < 0) return Refuse(EvidenceRefusal.Invalid);
             if (view.AcceptedFrames >= capture.MaxExecutionFrames) return Refuse(EvidenceRefusal.OverBound);
             long ceiling = capture.EvidenceByteBound;
@@ -204,7 +200,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return null;
         }
 
-        // [Constraint] the first gap with this id among gaps[0..before).
         private static EvidenceGap FindGap(ImmutableArray<EvidenceGap> gaps, string gapId, int before)
         {
             for (int i = 0; i < before; i++)

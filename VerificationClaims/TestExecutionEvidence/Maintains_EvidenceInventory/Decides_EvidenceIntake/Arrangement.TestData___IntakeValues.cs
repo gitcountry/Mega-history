@@ -57,9 +57,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             return new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, Command(), windowId, triggerClass);
         }
 
-        internal static ItemUse Still(TriggerClass? triggerClass = null)
+        internal static ItemUse Still(TriggerClass? triggerClass = null, long command = 3, string windowId = "")
         {
-            return new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Optional, Command(), "", triggerClass);
+            return new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Optional, Command(command), windowId, triggerClass);
         }
 
         internal static CandidateRequest Candidate(SourceOccurrence occurrence, ItemUse use, ProducerRef producer = null, CandidateKind kind = CandidateKind.Jpeg)

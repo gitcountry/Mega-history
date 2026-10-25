@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    // [Constraint] Expectations come from the IIntakeRules and box Constraints (identity by occurrence, owner-frozen
-    //   requirement, fence by retirement, REQ-045 reserve priority) and E1 Q1.2/Q1.3 as accepted by the foreman. No
-    //   store, gate, clock or ambient service. Samples stays owed (E1 Q1.4) and has no case here.
+    // [Constraint] Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
+    //   requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
+    //   Constraints. No store, gate, clock or ambient service. Samples is owed there and has no case here.
     public sealed class Decides_EvidenceIntakeUnitTest
     {
         private readonly IIntakeRules rules = new IntakeRules();
@@ -31,8 +31,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         }
 
         private static ImmutableArray<ProducerSummary> One(ProducerSummary producer) { return ImmutableArray.Create(producer); }
-
-        // ---- registration
 
         [Fact]
         public void Register_ProposesTheProducerRegistered_WhenItIsNew()
@@ -83,8 +81,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         {
             AssertRefused(rules.Register(IntakeValues.View(ImmutableArray<ProducerSummary>.Empty, handoffBound: true), IntakeValues.Producer()), EvidenceRefusal.HandoffBound);
         }
-
-        // ---- retirement
 
         [Fact]
         public void Retire_ProposesRetirementWithOnlyTheUnrecordedGapsAndTheRequesterPurpose_WhenRegistered()
@@ -164,8 +160,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(RetirementDecisionKind.Proposed, repeated.Kind);
             Assert.Single(repeated.Proposal.NewGaps);
         }
-
-        // ---- candidate acceptance
 
         [Fact]
         public void Accept_ProposesANewItemWithTheFrozenRequirement_WhenTheOccurrenceIsNew()
@@ -372,8 +366,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             AssertRefused(rules.Accept(view, IntakeValues.Terms(maxWindows: 3), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-2", TriggerClass.ContinuedFailure)), IntakeValues.Qualified()), EvidenceRefusal.Conflict);
         }
 
-        // ---- gaps
-
         [Fact]
         public void Gap_ProposesANewGap_AnswersExistingWhenEqual_AndRefusesConflictWhenChanged()
         {
@@ -393,6 +385,134 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         {
             AssertRefused(rules.Gap(IntakeValues.View(One(IntakeValues.Retired())), IntakeValues.Producer(), IntakeValues.Gap("gap-2")), EvidenceRefusal.ProducerRetired);
             AssertRefused(rules.Gap(IntakeValues.View(ImmutableArray<ProducerSummary>.Empty), IntakeValues.Producer(), IntakeValues.Gap("gap-2")), EvidenceRefusal.Invalid);
+        }
+
+        [Fact]
+        public void Accept_RefusesInvalid_WhenAStillNamesAWindow_SoWindowStringsNeverMultiplyAStill()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Still(), EvidenceRequirement.Required)));
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(recorded));
+            PolicyTerms terms = IntakeValues.Terms();
+
+            for (int i = 0; i < 3; i++)
+            {
+                AssertRefused(rules.Accept(view, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(windowId: "junk-" + i)), IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            }
+            AssertRefused(rules.Accept(IntakeValues.View(One(IntakeValues.Registered())), terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(windowId: "w-1")), IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(view, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still()), IntakeValues.Qualified()).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(view, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(windowId: null)), IntakeValues.Qualified()).Kind);
+        }
+
+        [Fact]
+        public void Accept_AddsOneUsePerCommand_ForStillsOfDifferentCommands_AndAnswersEachRetryExisting()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Still(command: 3), EvidenceRequirement.Required)));
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(recorded));
+
+            IntakeDecision other = rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(command: 4)), IntakeValues.Qualified());
+            IntakeView both = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(other.Proposal.Item));
+
+            Assert.Equal(IntakeDecisionKind.Proposed, other.Kind);
+            Assert.Equal(2, other.Proposal.Item.Uses.Length);
+            Assert.Equal(4, other.Proposal.Item.Uses[1].Command.Sequence);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(both, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(command: 3)), IntakeValues.Qualified()).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(both, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(command: 4)), IntakeValues.Qualified()).Kind);
+        }
+
+        [Fact]
+        public void Accept_KeepsAPerRunAndAClassedStillAsTwoUses_WithTheirOwnFrozenRequirements()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Still(), EvidenceRequirement.Required)));
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(recorded));
+
+            IntakeDecision classed = rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(TriggerClass.BlockingFailure)), IntakeValues.Qualified());
+
+            Assert.Equal(IntakeDecisionKind.Proposed, classed.Kind);
+            Assert.Equal(EvidenceRequirement.Required, classed.Proposal.Item.Uses[0].Requirement);
+            Assert.Equal(EvidenceRequirement.Optional, classed.Proposal.Item.Uses[1].Requirement);
+            Assert.Equal(TriggerClass.BlockingFailure, classed.Proposal.Item.Uses[1].TriggerClass);
+        }
+
+        [Fact]
+        public void Accept_CountsOnlyWindowUsesAgainstTheFrozenWindowCount()
+        {
+            ItemUse still = IntakeValues.Owned(IntakeValues.Still(), EvidenceRequirement.Required);
+            ItemUse w1 = IntakeValues.Owned(IntakeValues.Window("w-1"), EvidenceRequirement.Required);
+            ItemUse w2 = IntakeValues.Owned(IntakeValues.Window("w-2"), EvidenceRequirement.Required);
+            PolicyTerms terms = IntakeValues.Terms(maxWindows: 2);
+            IntakeView stillAndOne = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(still, w1))));
+            IntakeView twoWindows = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(w1, w2))));
+
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(stillAndOne, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-2")), IntakeValues.Qualified()).Kind);
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(twoWindows, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still()), IntakeValues.Qualified()).Kind);
+            AssertRefused(rules.Accept(twoWindows, terms, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-3")), IntakeValues.Qualified()), EvidenceRefusal.OverBound);
+        }
+
+        [Fact]
+        public void Accept_RefusesOverBound_ForAFirstWindowUse_WhenNoWindowIsFrozen_AndAcceptsItWhenOneIs()
+        {
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()));
+            CandidateRequest request = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window());
+
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(maxWindows: 0), request, IntakeValues.Qualified()), EvidenceRefusal.OverBound);
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(view, IntakeValues.Terms(maxWindows: 1), request, IntakeValues.Qualified()).Kind);
+        }
+
+        [Fact]
+        public void Accept_AnswersExisting_ForAnEqualRetryOnAnItemMarkedOrDeletedForRetirement()
+        {
+            ImmutableArray<ItemUse> uses = ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required));
+            IntakeView marked = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(IntakeValues.Item("item-1", IntakeValues.Occurrence(), uses, marked: true)));
+            IntakeView deleted = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(IntakeValues.Item("item-1", IntakeValues.Occurrence(), uses, deleted: true)));
+
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(marked, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Accept(deleted, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()).Kind);
+        }
+
+        [Fact]
+        public void Retire_RefusesInvalid_WhenTheRecordedSummaryNamesAnotherProducer()
+        {
+            var view = new ProducerRetirementView(IntakeValues.ExecutionId, 5, IntakeValues.Registered(IntakeValues.Producer(generation: 2)), ImmutableArray<EvidenceGap>.Empty, GrantPurpose.Live);
+
+            AssertRefused(rules.Retire(view, IntakeValues.Producer(), ImmutableArray<EvidenceGap>.Empty), EvidenceRefusal.Invalid);
+        }
+
+        [Fact]
+        public void Accept_RefusesForeign_WhenTheUseNamesACommandOfAnotherExecution_AndAcceptsItsOwnExecutionsCommand()
+        {
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()));
+            var foreign = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, new Mega.TestExecution.Maintains_ExecutionRecord.CommandReference("exec-2", "adm-3", 3), "w-1", TriggerClass.BlockingFailure);
+
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), foreign), IntakeValues.Qualified()), EvidenceRefusal.Foreign);
+            Assert.Equal(IntakeDecisionKind.Proposed, rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()).Kind);
+        }
+
+        [Fact]
+        public void Accept_RefusesInvalid_ForAVideoInputWithoutATriggerClassOrAWindow()
+        {
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()));
+            var noClass = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, IntakeValues.Command(), "w-1", null);
+            var noWindow = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, IntakeValues.Command(), "", TriggerClass.BlockingFailure);
+
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), noClass), IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), noWindow), IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+        }
+
+        [Fact]
+        public void Accept_RefusesConflict_WhenARecordedOccurrenceArrivesWithOnlyAnotherBindingLength()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(recorded));
+
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(length: IntakeValues.Length + 1), IntakeValues.Window("w-2")), IntakeValues.Qualified(length: IntakeValues.Length + 1)), EvidenceRefusal.Conflict);
+        }
+
+        [Fact]
+        public void Accept_RefusesProducerRetired_AfterTheHandoff_BecauseBindingItRequiresEveryProducerRetired()
+        {
+            IntakeView view = IntakeValues.View(One(IntakeValues.Retired()), handoffBound: true);
+
+            AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()), EvidenceRefusal.ProducerRetired);
         }
     }
 }
