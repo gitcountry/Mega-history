@@ -735,6 +735,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sha256Hex(body);
         }
 
+        // [Constraint] the sealed manifest from a rule proposal: InventoryRevision becomes the seal's commit revision,
+        //   then ManifestDigest is ManifestDigestOf over that final value, so the digest covers the seal's own
+        //   revisions.
+        internal static SourceManifest Finalized(SourceManifest p, long revision)
+        {
+            var draft = new SourceManifest(p.ExecutionId, null, revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+            return new SourceManifest(p.ExecutionId, ManifestDigestOf(draft), revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
+        }
+
         private static void WriteManifestBody(BinaryWriter w, SourceManifest m)
         {
             w.Write(m.InventoryRevision);
