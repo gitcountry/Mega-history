@@ -536,17 +536,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   remembered (revision, tail digest) and answered Uncertain, as is a Conflict. Every other outcome is
         //   classified elapsed-first at the actual end (Expired, then Cancelled, before Unavailable, StaleAuthority or
         //   Refused(Corrupt)), so a call that stalled past the cut and then failed answers Expired. The writer's memory
-        //   follows only a known publication and is dropped on conflict, damage or unknown publication.
+        //   follows only a known publication and is dropped on conflict, damage or unknown publication. A
+        //   revision written after the first keeps the committed record's ExecutionId spelling, whatever case the
+        //   request used.
         private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryRecord next, out RefusalExplanation refusal)
         {
             long revision = loaded.Record == null ? 1 : loaded.Record.Revision + 1;
+            ExecutionBinding recorded = loaded.Record == null || loaded.Record.Binding == null ? binding : loaded.Record.Binding;
             next = null;
             refusal = RefusalExplanation.None;
-            if (HistoryFormat.MeasureRevision(binding, delta) > _maxCommitBytes) { refusal = RefusalExplanation.Invalid; return Common.Refused; }
+            if (HistoryFormat.MeasureRevision(recorded, delta) > _maxCommitBytes) { refusal = RefusalExplanation.Invalid; return Common.Refused; }
             HistoryHead expected = loaded.Head;
             string previous = expected == null ? HistoryFormat.GenesisDigest : expected.TailDigest;
-            byte[] chunks = HistoryFormat.EncodeRevision(binding, revision, delta, previous);
-            next = HistoryRevision.Apply(loaded.Record, binding, revision, delta);
+            byte[] chunks = HistoryFormat.EncodeRevision(recorded, revision, delta, previous);
+            next = HistoryRevision.Apply(loaded.Record, recorded, revision, delta);
             HistoryCommit commit;
             _gate.MarkActing(binding, true);
             try { commit = _store.Commit(grant, binding, expected, chunks, cut, cancellation); }
@@ -651,7 +654,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
         {
             if (first == null || second == null || first.Root == null || second.Root == null) return false;
-            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.ActivationId, second.ActivationId);
+            return string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(first.ActivationId, second.ActivationId);
         }
     }
 }

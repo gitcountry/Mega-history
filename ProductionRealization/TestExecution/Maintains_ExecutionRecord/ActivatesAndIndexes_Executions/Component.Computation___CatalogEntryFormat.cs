@@ -17,7 +17,36 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private const int Version = 1;
         private const int HeaderBytes = 8 + 4 + 4 + 32;
 
-        internal static string KeyOf(ExecutionBinding binding) { return binding.ExecutionId; }
+        // [Constraint] the key and file name of an execution's entry is the ASCII-lower spelling of its ExecutionId, as
+        //   the single-writer authority names it, so every spelling of one execution names one entry. The entry keeps
+        //   the committed spelling.
+        internal static string KeyOf(ExecutionBinding binding) { return Folded(binding.ExecutionId); }
+
+        private static string Folded(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
+
+        // [Constraint] two entries are one fact when root and activation are exact, the ExecutionId is equal ignoring
+        //   ASCII case and the references are exact, so an alias spelling reads the stored entry.
+        internal static bool SameFact(CatalogItem first, CatalogItem second)
+        {
+            if (first == null || second == null || first.Binding == null || second.Binding == null) return false;
+            ExecutionBinding a = first.Binding;
+            ExecutionBinding b = second.Binding;
+            if (a.Root == null || b.Root == null || !string.Equals(a.Root.Identity, b.Root.Identity) || !string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) || !string.Equals(a.ActivationId, b.ActivationId)) return false;
+            ExternalReferences x = first.ExternalReferences;
+            ExternalReferences y = second.ExternalReferences;
+            if (x == null || y == null) return x == null && y == null;
+            return string.Equals(x.Run, y.Run) && string.Equals(x.Test, y.Test) && string.Equals(x.Attempt, y.Attempt);
+        }
 
         internal static byte[] Encode(CatalogItem item)
         {
@@ -83,7 +112,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                         references = new ExternalReferences(run, test, ReadText(stream, reader));
                     }
                     if (stream.Position != stream.Length) return null;
-                    if (!string.Equals(identity, root.Identity) || !string.Equals(executionId, key)) return null;
+                    if (!string.Equals(identity, root.Identity) || !string.Equals(Folded(executionId), key)) return null;
                     return new CatalogItem(new ExecutionBinding(root, executionId, activationId), references);
                 }
             }

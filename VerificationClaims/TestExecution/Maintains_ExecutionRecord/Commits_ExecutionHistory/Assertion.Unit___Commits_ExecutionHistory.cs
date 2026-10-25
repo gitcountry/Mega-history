@@ -368,5 +368,57 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(1, _store.Commits);
         }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: reads
+        //   and retries under an alias spelling find the committed fact and add none, from a fresh committer too; the
+        //   activation id stays exact.
+        [Fact]
+        public void ReadAndFreeze_UnderAnAliasSpelling_FindTheCommittedActivation_AndWriteNoSecondFact()
+        {
+            HistoryCommitter committer = NewCommitter();
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            var alias = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId);
+            var otherActivation = new ExecutionBinding(_binding.Root, "EXEC-1", _binding.ActivationId.ToUpperInvariant());
+
+            foreach (HistoryCommitter reader in new[] { committer, NewCommitter() })
+            {
+                ReadExecutionResult read = reader.ReadExecution(new ReadExecutionRequest(alias, 0, "", Cut(30)), CancellationToken.None);
+                Assert.Equal(ReadExecutionStatus.Found, read.Status);
+                Assert.Equal("exec-1", read.Snapshot.Activation.Binding.ExecutionId);
+                Assert.Equal(ActivationCommitStatus.Existing, reader.Freeze(new ActivationFreeze(HistorySpecimen.Grant(alias, 7), HistorySpecimen.Activation(alias, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
+            }
+            Assert.Equal(1, _store.Commits);
+            Assert.NotEqual(ReadExecutionStatus.Found, committer.ReadExecution(new ReadExecutionRequest(otherActivation, 0, "", Cut(30)), CancellationToken.None).Status);
+            Assert.NotEqual(ActivationCommitStatus.Existing, committer.Freeze(new ActivationFreeze(HistorySpecimen.Grant(otherActivation, 7), HistorySpecimen.Activation(otherActivation, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        [Fact]
+        public void Freeze_UnderAnAliasSpelling_WaitsBehindTheSameExecutionGate()
+        {
+            HistoryCommitter committer = NewCommitter();
+            var alias = new ExecutionBinding(_binding.Root, "Exec-1", _binding.ActivationId);
+            _store.HoldNext();
+            Task<ActivationCommitAnswer> first = Task.Run(() => committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None));
+            try
+            {
+                Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+                int reads = _store.HeadReads;
+                ActivationFreeze second = new ActivationFreeze(HistorySpecimen.Grant(alias, 7), HistorySpecimen.Activation(alias, "meaning-a", 7), Cut(5));
+                Task<ActivationCommitAnswer> waiting = Task.Run(() => committer.Freeze(second, CancellationToken.None));
+
+                Assert.False(waiting.Wait(100), "the alias spelling must wait behind the same execution's gate");
+                _clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.True(waiting.Wait(Watchdog), "the waiting freeze did not answer at its cut");
+                Assert.Equal(ActivationCommitStatus.Expired, waiting.Result.Status);
+                Assert.Equal(reads, _store.HeadReads);
+            }
+            finally
+            {
+                _store.Release();
+            }
+            Assert.True(first.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Committed, first.Result.Status);
+        }
     }
 }

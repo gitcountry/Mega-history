@@ -2,6 +2,7 @@
 //   durable box discovery.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -226,6 +227,44 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             EnumerateResult page = _subject.EnumerateExecutions(First(10), CancellationToken.None);
             Assert.Equal(EnumerateStatus.Partial, page.Status);
             Assert.Equal(new[] { "k1" }, page.DamagedKeys);
+        }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: a
+        //   selector or continuation naming an execution under an alias spelling is the same selection, and an entry
+        //   stored with a capitalized id is filed under, and valid for, the lower spelling. The stored spelling is
+        //   returned unchanged.
+        [Fact]
+        public void EnumerateExecutions_SelectsAnExecutionByAnAliasSpelling_AndAcceptsTheContinuationOfAnAliasSelector()
+        {
+            CatalogEntryObservation capitalized = new CatalogEntryObservation("k2-cap", CatalogEntryOutcome.Read,
+                CatalogEntryFormat.Encode(new CatalogItem(new ExecutionBinding(Root, "K2-Cap", "act-k2"), new ExternalReferences("run-k2", null, ""))));
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(false, Entry("k1"), capitalized));
+            EnumerateResult first = _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("k2-CAP", null), 10, 1 << 20, null, Cut()), CancellationToken.None);
+
+            Assert.Equal(EnumerateStatus.Page, first.Status);
+            Assert.Empty(first.DamagedKeys);
+            Assert.Equal("K2-Cap", first.Items.Single().Binding.ExecutionId);
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true));
+            CatalogContinuation continuation = first.Continuation;
+            EnumerateResult next = _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("K2-cap", null), continuation.MaxItems, continuation.MaxBytes, continuation, Cut()), CancellationToken.None);
+            Assert.Equal(EnumerateStatus.Page, next.Status);
+        }
+
+        [Fact]
+        public void EnumerateExecutions_KeepsDistinctIdsNonAsciiLookalikesAndOtherKeysApart()
+        {
+            CatalogEntryObservation misfiled = new CatalogEntryObservation("other-key", CatalogEntryOutcome.Read,
+                CatalogEntryFormat.Encode(new CatalogItem(new ExecutionBinding(Root, "K2-Cap", "act-k2"), new ExternalReferences("run-k2", null, ""))));
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true, Entry("k2"), Entry("k20"), misfiled));
+            EnumerateResult page = _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("K2", null), 10, 1 << 20, null, Cut()), CancellationToken.None);
+
+            Assert.Equal(new[] { "k2" }, page.Items.Select(i => i.Binding.ExecutionId).ToArray());
+            Assert.Equal(new[] { "other-key" }, page.DamagedKeys);
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(true, Entry("k2")));
+            Assert.Empty(_subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("k\u0131", null), 10, 1 << 20, null, Cut()), CancellationToken.None).Items);
+            _catalog.Listings.Enqueue(ScriptedCatalogStore.Listed(false, Entry("k1")));
+            EnumerateResult bounded = _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("k1", null), 1, 1 << 20, null, Cut()), CancellationToken.None);
+            Assert.Equal(EnumerateStatus.Refused, _subject.EnumerateExecutions(new EnumerateRequest(Root, new ExecutionSelector("k2", null), 1, 1 << 20, bounded.Continuation, Cut()), CancellationToken.None).Status);
         }
     }
 }

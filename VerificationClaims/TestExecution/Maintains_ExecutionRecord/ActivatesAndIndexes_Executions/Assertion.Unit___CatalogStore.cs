@@ -199,18 +199,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             _tail.Answer = BeginTailStatus.Admitted;
             Assert.Equal(CatalogWriteStatus.Unavailable, store.Append(Grant(Item("k2", "run")), Item("k1", "run"), Cut(), CancellationToken.None).Status);
             Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, new CatalogItem(new ExecutionBinding(_root.Root, "..", "act"), null)));
-            Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item("Upper-Key", "run")));
+            Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item("Sp ace", "run")));
             Assert.Equal(2, _tail.Begun);
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] only the canonical execution id is a key: the authority's grammar, already lower case. Anything
-        //   else is refused before admission and never folded; a 96-character canonical key is accepted.
+        // [Constraint] only the canonical execution id is a key: the authority's grammar; a
+        //   capitalized spelling is the same key, folded (see the capitalized-id Fact). Anything else is refused before
+        //   admission, and a 96-character canonical key is accepted.
         [Fact]
         public void Append_RefusesNonCanonicalKeys_BeforeAdmission_AndAcceptsCanonicalAtLengthBound()
         {
             CatalogStore store = NewStore();
-            string[] refused = { "Upper-key", new string('a', 97), ".lead", "trail.", "con", "nul.x", "com1", "com0", "lpt0", "lpt9.y", "sp ace", "slash\\x" };
+            string[] refused = { new string('a', 97), ".lead", "trail.", "con", "nul.x", "com1", "com0", "lpt0", "lpt9.y", "sp ace", "slash\\x" };
             foreach (string key in refused) Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, Item(key, "run")));
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());
@@ -249,6 +250,64 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(CatalogListingStatus.Expired, NewStore().Read(_root.Root, null, 10, 1 << 20, cut, CancellationToken.None).Status);
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());
+        }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: one
+        //   entry file named by the lower spelling, the stored entry keeps the committed spelling, and an alias append
+        //   reads the stored entry and writes no second fact. The activation id stays exact.
+        [Fact]
+        public void Append_UnderAnAliasSpelling_ReadsTheStoredEntry_AndWritesNoSecondFact()
+        {
+            CatalogStore store = NewStore();
+            CatalogItem committed = Item("exec-alias", "run-1");
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, committed));
+            string file = _root.Files().Single();
+            byte[] before = File.ReadAllBytes(file);
+            ExecutionBinding aliasBinding = new ExecutionBinding(_root.Root, "EXEC-Alias", committed.Binding.ActivationId);
+            CatalogItem alias = new CatalogItem(aliasBinding, committed.ExternalReferences);
+
+            Assert.Equal(CatalogWriteStatus.Existing, store.Append(ActivationSpecimen.Grant(aliasBinding, 3), alias, Cut(), CancellationToken.None).Status);
+            Assert.Equal(CatalogWriteStatus.Existing, store.Append(ActivationSpecimen.Grant(committed.Binding, 3), alias, Cut(), CancellationToken.None).Status);
+            Assert.Equal(CatalogWriteStatus.Existing, store.Append(ActivationSpecimen.Grant(aliasBinding, 3), committed, Cut(), CancellationToken.None).Status);
+            Assert.Equal(CatalogWriteStatus.Existing, Append(NewStore(), alias));
+
+            Assert.Equal(file, _root.Files().Single());
+            Assert.Equal(before, File.ReadAllBytes(file));
+            CatalogRead read = List(NewStore(), null, 10, 1 << 20);
+            Assert.Equal("exec-alias", CatalogEntryFormat.Decode(read.Entries.Single().Bytes, _root.Root, read.Entries.Single().Key).Binding.ExecutionId);
+        }
+
+        [Fact]
+        public void Append_ACapitalizedExecutionId_WritesOneEntryNamedByTheLowerSpelling_KeepingTheCommittedSpelling()
+        {
+            CatalogStore store = NewStore();
+            CatalogItem capitalized = Item("Exec-Upper", "run-1");
+
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, capitalized));
+
+            string file = _root.Files().Single();
+            Assert.Equal("exec-upper.entry", Path.GetFileName(file));
+            CatalogRead read = List(NewStore(), null, 10, 1 << 20);
+            Assert.Equal("exec-upper", read.Entries.Single().Key);
+            Assert.Equal("Exec-Upper", CatalogEntryFormat.Decode(read.Entries.Single().Bytes, _root.Root, "exec-upper").Binding.ExecutionId);
+            Assert.Equal(CatalogWriteStatus.Existing, Append(NewStore(), new CatalogItem(new ExecutionBinding(_root.Root, "exec-upper", capitalized.Binding.ActivationId), capitalized.ExternalReferences)));
+            Assert.Single(_root.Files());
+        }
+
+        [Fact]
+        public void Append_AnAliasSpellingWithAnotherActivationOrReferences_IsAConflict_NeverASecondFact()
+        {
+            CatalogStore store = NewStore();
+            CatalogItem committed = Item("exec-alias", "run-1");
+            Assert.Equal(CatalogWriteStatus.Committed, Append(store, committed));
+            byte[] before = File.ReadAllBytes(_root.Files().Single());
+            ExecutionBinding otherActivation = new ExecutionBinding(_root.Root, "EXEC-ALIAS", "ACT-EXEC-ALIAS");
+            ExecutionBinding sameActivation = new ExecutionBinding(_root.Root, "EXEC-ALIAS", committed.Binding.ActivationId);
+
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, new CatalogItem(otherActivation, committed.ExternalReferences)));
+            Assert.Equal(CatalogWriteStatus.Conflict, Append(store, new CatalogItem(sameActivation, new ExternalReferences("run-2", null, ""))));
+            Assert.Equal(CatalogWriteStatus.Unavailable, Append(store, new CatalogItem(new ExecutionBinding(_root.Root, "exec-\u0131lias", "act"), committed.ExternalReferences)));
+            Assert.Equal(before, File.ReadAllBytes(_root.Files().Single()));
         }
     }
 }

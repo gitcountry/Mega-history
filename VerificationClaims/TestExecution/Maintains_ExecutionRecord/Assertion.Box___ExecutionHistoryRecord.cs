@@ -2,6 +2,7 @@
 //   evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -249,6 +250,67 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
             Assert.Equal(0, end.Terminal.AdmittedThroughSequence);
             Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: through
+        //   the public box, an alias grant, command reference, read, selector and a fresh box all reach the one
+        //   committed history and catalog entry, and no alias spelling writes a second fact. The activation id and
+        //   the admission id stay exact.
+        [Fact]
+        public void HistoryRecord_TreatsAnAliasSpellingAsOneExecution_AcrossGrantsReferencesReadsAndAFreshBox()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-alias");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-alias", _setup.Cut()), CancellationToken.None).Status);
+            var alias = new ExecutionBinding(binding.Root, binding.ExecutionId.ToUpperInvariant(), binding.ActivationId);
+            var aliasGrant = new WriterGrant(alias, grant.Holder, grant.Epoch, grant.Fence, grant.Purpose);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+
+            AdmitResult admitted = offer.History.AdmitCommand(new AdmitRequest(aliasGrant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            var aliasCommand = new CommandReference(alias.ExecutionId, admitted.Admission.Reference.AdmissionId, admitted.Admission.Reference.Sequence);
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(aliasGrant, aliasCommand, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            ResultRequest resultRequest = new ResultRequest(aliasGrant, aliasCommand, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut());
+            Assert.Equal(ResultStatus.Accepted, offer.History.RecordCommandResult(resultRequest, CancellationToken.None).Status);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            foreach (ExecutionRecordOffer reader in new[] { offer, _setup.Compose() })
+            {
+                ReadExecutionResult read = reader.Read.ReadExecution(new ReadExecutionRequest(alias, 0, "", _setup.Cut()), CancellationToken.None);
+                Assert.Equal(ReadExecutionStatus.Found, read.Status);
+                Assert.Equal(CommandStage.Completed, read.Snapshot.Commands.Single().Stage);
+                Assert.Equal(binding.ExecutionId, read.Snapshot.Commands.Single().Admission.Reference.ExecutionId);
+                Assert.Equal(ReadActivationStatus.Found, reader.Invocations.ReadActivation(new ReadActivationRequest(alias, "", _setup.Cut()), CancellationToken.None).Status);
+                Assert.Equal(binding.ExecutionId, reader.Invocations.EnumerateExecutions(new EnumerateRequest(_setup.Root, new ExecutionSelector(alias.ExecutionId, null), 10, 1 << 20, null, _setup.Cut()), CancellationToken.None).Items.Single().Binding.ExecutionId);
+            }
+            ExecutionRecordOffer fresh = _setup.Compose();
+            Assert.Equal(AdmitStatus.Existing, fresh.History.AdmitCommand(new AdmitRequest(aliasGrant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ResultStatus.Existing, fresh.History.RecordCommandResult(resultRequest, CancellationToken.None).Status);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+            Assert.Equal(new[] { ".catalog", binding.ExecutionId }, Directory.GetDirectories(_setup.RootPath).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            Assert.Single(Directory.GetFiles(Path.Combine(_setup.RootPath, ".catalog")));
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
+        [Fact]
+        public void HistoryRecord_KeepsAnotherActivationIdAndAnotherAdmissionIdDistinct_UnderAnAliasSpelling()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("inv-alias");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(ExecutionRecordSpecimen.Activation(grant, "inv-alias", _setup.Cut()), CancellationToken.None).Status);
+            var otherActivation = new ExecutionBinding(binding.Root, binding.ExecutionId.ToUpperInvariant(), binding.ActivationId.ToUpperInvariant());
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            Assert.NotEqual(ReadExecutionStatus.Found, offer.Read.ReadExecution(new ReadExecutionRequest(otherActivation, 0, "", _setup.Cut()), CancellationToken.None).Status);
+            AdmitResult otherAnswer = offer.History.AdmitCommand(new AdmitRequest(new WriterGrant(otherActivation, grant.Holder, grant.Epoch, grant.Fence, grant.Purpose), meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Refused, otherAnswer.Status);
+            Assert.Equal(RefusalExplanation.Foreign, otherAnswer.Refusal);
+            Assert.NotEqual(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, new CommandReference(binding.ExecutionId.ToUpperInvariant(), command.AdmissionId.ToUpperInvariant(), command.Sequence), "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+            AssertUnchanged(committed, _setup.HistoryFiles());
         }
 
         private static void AssertUnchanged(SortedDictionary<string, byte[]> before, SortedDictionary<string, byte[]> after)

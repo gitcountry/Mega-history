@@ -337,10 +337,33 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static HistoryFold Broken(HistoryFrameStatus status) { return new HistoryFold(status, null, 0, null); }
 
+        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
+        //   the stored bytes stay exact.
         private static bool SameBinding(ExecutionBinding stored, ExecutionBinding expected)
         {
             if (stored == null || expected == null || stored.Root == null || expected.Root == null) return false;
-            return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId) && string.Equals(stored.ActivationId, expected.ActivationId);
+            return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(stored.ActivationId, expected.ActivationId);
+        }
+
+        // [Constraint] the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
+        //   ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
+        internal static string Folded(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
+
+        // [Constraint] the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
+        //   apart from the ExecutionId folding.
+        internal static string Key(ExecutionBinding binding)
+        {
+            return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + Folded(binding.ExecutionId) + "\u0000" + binding.ActivationId;
         }
 
         // [Constraint] each measure mirrors its writer field by field, so the measured size is the exact encoded size.

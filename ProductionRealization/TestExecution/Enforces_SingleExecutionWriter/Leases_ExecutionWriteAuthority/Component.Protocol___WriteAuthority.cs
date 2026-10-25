@@ -253,9 +253,11 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return purpose == GrantPurpose.Live || purpose == GrantPurpose.Recovery;
         }
 
+        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity, as the directory name key does);
+        //   Root and ActivationId stay exact.
         private static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
-            return a.Root.Identity == b.Root.Identity && a.ExecutionId == b.ExecutionId && a.ActivationId == b.ActivationId;
+            return a.Root.Identity == b.Root.Identity && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && a.ActivationId == b.ActivationId;
         }
 
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)

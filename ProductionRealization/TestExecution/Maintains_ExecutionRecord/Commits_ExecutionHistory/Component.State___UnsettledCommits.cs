@@ -44,7 +44,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static string Key(ExecutionBinding binding)
         {
-            return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + binding.ExecutionId + "\u0000" + binding.ActivationId;
+            return HistoryFormat.Key(binding);
         }
     }
 }

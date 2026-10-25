@@ -133,9 +133,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(binding, 3), binding, null, misChained, Cut(), CancellationToken.None).Status);
             byte[] good = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
             Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(Binding("exec-other"), 3), binding, null, good, Cut(), CancellationToken.None).Status);
-            ExecutionBinding upper = HistorySpecimen.Binding(_root.Path, "Exec-Upper");
-            Assert.Equal(HistoryCommitStatus.NotSubmitted, store.Commit(HistorySpecimen.Grant(upper, 3), upper, null, good, Cut(), CancellationToken.None).Status);
-            Assert.Equal(HistoryHeadStatus.Foreign, store.ReadHead(upper, Cut(), CancellationToken.None).Status);
             HistoryStore tight = NewStore(512);
             Assert.Equal(HistoryCommitStatus.Oversize, Commit(tight, binding, null, HistorySpecimen.FactDelta(new string('x', 2000), 1)).Status);
             Assert.Equal(0, _tail.Begun);
@@ -484,6 +481,61 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryCommitStatus.Corrupt, Commit(store, binding, null, HistorySpecimen.ActivationDelta(binding, "n")).Status);
             Assert.True(File.Exists(temporary));
             Assert.False(File.Exists(HeadPath(binding)));
+        }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: an
+        //   alias binding reads, folds and extends the one real history directory named by the lower spelling, and the
+        //   stored bytes keep the committed spelling. The activation id stays exact.
+        [Fact]
+        public void ReadAndCommit_UnderAnAliasSpelling_UseTheSameRealDirectory_AndKeepTheStoredSpelling()
+        {
+            ExecutionBinding lower = Binding("exec-alias");
+            HistoryStore store = NewStore();
+            HistoryHead head = CommitAll(store, lower, HistorySpecimen.ActivationDelta(lower, "m"));
+            var alias = new ExecutionBinding(lower.Root, "EXEC-Alias", lower.ActivationId);
+
+            HistoryHeadRead read = NewStore().ReadHead(alias, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryHeadStatus.Found, read.Status);
+            Assert.True(HistoryFormat.SameHead(head, read.Head));
+            HistoryFold fold = ReadAll(NewStore(), alias, read.Head);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal("exec-alias", fold.Record.Binding.ExecutionId);
+            HistoryCommit second = Commit(store, alias, head, HistorySpecimen.FactDelta("f2", 2));
+            Assert.Equal(HistoryCommitStatus.Committed, second.Status);
+            Assert.Equal(new[] { "exec-alias" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
+            Assert.Equal(2, ReadAll(NewStore(), lower, second.Head).Revision);
+            Assert.Equal(new[] { "head", "log" }, Array.ConvertAll(Directory.GetFiles(Folder(lower)), Path.GetFileName).OrderBy());
+        }
+
+        [Fact]
+        public void Commit_ACapitalizedExecutionId_UsesTheLowerSpellingDirectory_AndReadsBackUnderEverySpelling()
+        {
+            ExecutionBinding capitalized = Binding("Exec-Upper");
+            HistoryStore store = NewStore();
+
+            HistoryHead head = CommitAll(store, capitalized, HistorySpecimen.ActivationDelta(capitalized, "m"));
+
+            Assert.Equal(new[] { "exec-upper" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
+            foreach (string spelling in new[] { "Exec-Upper", "exec-upper", "EXEC-UPPER" })
+            {
+                var binding = new ExecutionBinding(capitalized.Root, spelling, capitalized.ActivationId);
+                HistoryHeadRead read = NewStore().ReadHead(binding, Cut(), CancellationToken.None);
+                Assert.True(read.Status == HistoryHeadStatus.Found, spelling + " names the same execution");
+                Assert.True(HistoryFormat.SameHead(head, read.Head));
+                Assert.Equal(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, read.Head).Status);
+            }
+        }
+
+        [Fact]
+        public void ReadHead_KeepsADistinctExecutionAnotherActivationAndANonAsciiLookalikeApart()
+        {
+            ExecutionBinding lower = Binding("exec-alias");
+            CommitAll(NewStore(), lower, HistorySpecimen.ActivationDelta(lower, "m"));
+
+            Assert.Equal(HistoryHeadStatus.Foreign, NewStore().ReadHead(new ExecutionBinding(lower.Root, "EXEC-ALIAS", lower.ActivationId.ToUpperInvariant()), Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryHeadStatus.Absent, NewStore().ReadHead(new ExecutionBinding(lower.Root, "EXEC-OTHER", lower.ActivationId), Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryHeadStatus.Foreign, NewStore().ReadHead(new ExecutionBinding(lower.Root, "exec-\u0131lias", lower.ActivationId), Cut(), CancellationToken.None).Status);
+            Assert.Equal(new[] { "exec-alias" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
         }
     }
 

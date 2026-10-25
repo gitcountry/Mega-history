@@ -12,9 +12,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         //   DamagedKeys and clears CleanSoFar. A byte or item bound is an ordinary Page with a continuation, never
         //   Partial. TraversalComplete only when the traversal started from the first key, every page so far was clean,
         //   this page is clean and its listing reached the end.
-        // [Constraint] a selector keeps the items whose execution id equals its non-null ExecutionId and whose external
-        //   references equal each of its non-null reference fields; a damaged key is disclosed whatever the selector.
-        //   A listing that reached the end returns no continuation.
+        // [Constraint] a selector keeps the items whose execution id equals its non-null ExecutionId, ignoring ASCII
+        //   case, and whose external references equal each of its non-null reference fields; a damaged key is
+        //   disclosed whatever the selector. A listing that reached the end returns no continuation.
         internal static EnumerateResult Page(EnumerateRequest request, CatalogRead read)
         {
             if (read.Status == CatalogListingStatus.Expired) return Empty(EnumerateStatus.Expired);
@@ -61,7 +61,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private static bool Selected(ExecutionSelector selector, CatalogItem item)
         {
             if (selector == null) return true;
-            if (selector.ExecutionId != null && !string.Equals(selector.ExecutionId, item.Binding.ExecutionId)) return false;
+            if (selector.ExecutionId != null && !string.Equals(selector.ExecutionId, item.Binding.ExecutionId, StringComparison.OrdinalIgnoreCase)) return false;
             ExternalReferences wanted = selector.ExternalReferences;
             if (wanted == null) return true;
             ExternalReferences actual = item.ExternalReferences;
@@ -72,7 +72,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private static bool SameSelector(ExecutionSelector first, ExecutionSelector second)
         {
             if (first == null || second == null) return first == null && second == null;
-            if (!string.Equals(first.ExecutionId, second.ExecutionId)) return false;
+            if (!string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase)) return false;
             ExternalReferences a = first.ExternalReferences;
             ExternalReferences b = second.ExternalReferences;
             if (a == null || b == null) return a == null && b == null;
