@@ -166,7 +166,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        // [Constraint] 244: a log shorter than its published end is Corrupt, never zero-filled: a fresh box traverses the
+        // [Constraint] a log shorter than its published end is Corrupt, never zero-filled: a fresh box traverses the
         //   published region and answers Refused(Corrupt) to a read and to an admission; nothing is written.
         [Fact]
         public void HistoryRecord_AnswersCorrupt_ForALogShorterThanItsPublishedEnd_InAFreshBox()
@@ -190,7 +190,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        // [Constraint] 244: the writer that last published finds the log shorter than its own published end while
+        // [Constraint] the writer that last published finds the log shorter than its own published end while
         //   committing (its cached head, no traversal): the commit refuses before any append, Refused(Corrupt), and the
         //   log is neither extended nor further truncated.
         [Fact]
