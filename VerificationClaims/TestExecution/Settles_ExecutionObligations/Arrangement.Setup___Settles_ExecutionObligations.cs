@@ -1,15 +1,90 @@
-// ◆ Owed setup arrangement for Settles_ExecutionObligations: nothing is built yet; nameof subjects are compile-bound
-//   intent, not coverage.
+// ◆ Composes this box through its public factory over the consumer-local neighbour substitutes, one controlled clock
+//   and an owned dispatch-exclusion directory, and removes that directory afterwards.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] Composes this box through its public factory (owed).
-    internal static class SettlesExecutionObligationsSetup
+    // [Constraint] every port the box receives is a substitute over one ObligationsWorld; the ports the box must never
+    //   reach are absent (null): the record's activation, command history and effect authorization, the authority's
+    //   write tail. Each Compose builds a new box instance over the same world, clock and exclusion directory, as two
+    //   processes on one data root are. Every worker started here runs on its own thread under this
+    //   setup's token; Dispose cancels it and joins them (bounded) before removing the directory, so a failed case
+    //   leaves no worker parked on the controlled clock.
+    internal sealed class SettlesExecutionObligationsSetup : IDisposable
     {
-        internal static void Compose()
+        internal static readonly TimeSpan LaunchBudget = TimeSpan.FromSeconds(5);
+
+        internal SettlesExecutionObligationsSetup()
         {
-            _ = nameof(global::Mega.TestExecution.Settles_ExecutionObligations.ExecutionObligationsBox);
-            throw new global::System.NotImplementedException("owed");
+            Clock = new PendingTimerClock();
+            World = new ObligationsWorld(Clock);
+            Record = new WorldRecord(World);
+            Writer = new WorldWriter(World);
+            Inventory = new WorldInventory(World);
+            Publication = new WorldPublication(World);
+            Video = new WorldVideo(World);
+            Frames = new WorldFrames(World);
+            Processes = new WorldOwnedProcesses(World);
+            Observation = new WorldHostObservation(World);
+            DispatchDirectory = Path.Combine(Path.GetTempPath(), "so-box-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(DispatchDirectory);
+        }
+
+        internal PendingTimerClock Clock { get; }
+        internal ObligationsWorld World { get; }
+        internal WorldRecord Record { get; }
+        internal WorldWriter Writer { get; }
+        internal WorldInventory Inventory { get; }
+        internal WorldPublication Publication { get; }
+        internal WorldVideo Video { get; }
+        internal WorldFrames Frames { get; }
+        internal WorldOwnedProcesses Processes { get; }
+        internal WorldHostObservation Observation { get; }
+        internal string DispatchDirectory { get; }
+
+        private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+        private readonly List<Task> _workers = new List<Task>();
+
+        internal Task<DispatchSummary> StartWorker(ExecutionObligationsOffer box, RunDispatchRequest request)
+        {
+            CancellationToken token = _stop.Token;
+            Task<DispatchSummary> worker = Task.Factory.StartNew(() => box.Dispatch.RunDispatch(request, token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _workers.Add(worker);
+            return worker;
+        }
+
+        internal ExecutionObligationsOffer Compose()
+        {
+            var options = new ExecutionObligationsOptions(new WorkerLaunchTerms(LaunchBudget), DispatchDirectory, Clock);
+            var record = new ExecutionRecordOffer(null, Record, null, null, Record, Record);
+            var writer = new SingleExecutionWriterOffer(Writer, Writer, null);
+            var evidence = new EvidenceInventoryOffer(Inventory, Inventory, Inventory, Inventory);
+            var publication = new SealedReviewBundlesOffer(Publication, Publication);
+            return ExecutionObligationsBox.Create(options, record, writer, evidence, Video, publication, Frames, Processes, Processes, Observation);
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            try { Task.WaitAll(_workers.ToArray(), TimeSpan.FromSeconds(10)); }
+            catch (AggregateException) { }
+            Processes.Dispose();
+            for (int attempt = 0; attempt < 40 && Directory.Exists(DispatchDirectory); attempt++)
+            {
+                try { Directory.Delete(DispatchDirectory, true); }
+                catch (IOException) { Thread.Sleep(50); }
+                catch (UnauthorizedAccessException) { Thread.Sleep(50); }
+            }
+            _stop.Dispose();
         }
     }
 }
