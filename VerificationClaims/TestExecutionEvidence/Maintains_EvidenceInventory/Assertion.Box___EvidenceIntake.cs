@@ -533,5 +533,111 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(EvidenceReadStatus.Found, after.Status);
             Assert.Single(after.Snapshot.Gaps);
         }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryExistingFromTheDurableRecord_WhileTheQualificationIsUnavailable()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            long log = _box.LogLength;
+            int qualified = _box.Qualification.Calls;
+            int begun = _box.Tail.Begun;
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+
+            AcceptAnswer retry = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(first.Item.Sha256, retry.Item.Sha256);
+            Assert.Equal(first.Requirement, retry.Requirement);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+            Assert.Equal(begun, _box.Tail.Begun);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Equal(1, _box.PayloadCount);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryExisting_FromAFreshBoxWhoseHistoryReadAndQualificationAreUnavailable()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            long log = _box.LogLength;
+            int reads = _box.History.Reads;
+            int qualified = _box.Qualification.Calls;
+            _box.History.Status = ReadExecutionStatus.Unavailable;
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+
+            AcceptAnswer retry = _box.Compose().Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(reads, _box.History.Reads);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryExistingUnderASupersededGrant_AndRefusesItAnythingNew()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            long log = _box.LogLength;
+            int begun = _box.Tail.Begun;
+            _box.Tail.Current = new WriterGrant(_box.Binding, "other-holder", 4, "fence-4", GrantPurpose.Live);
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+
+            AcceptAnswer retry = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            int begunAfterRetry = _box.Tail.Begun;
+            _box.Qualification.Answer = QualificationStatus.Qualified;
+            AcceptAnswer newUse = offer.Intake.AcceptCandidate(_box.Candidate(Frame, windowId: "w-2"), CancellationToken.None);
+            AcceptAnswer newItem = offer.Intake.AcceptCandidate(_box.Candidate(new byte[] { 0xFF, 0xD8, 9, 0xFF, 0xD9 }, occurrenceId: "frame-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(begun, begunAfterRetry);
+            Assert.Equal(AcceptStatus.StaleAuthority, newUse.Status);
+            Assert.Equal(AcceptStatus.StaleAuthority, newItem.Status);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void AcceptCandidate_SendsANewUseNewContentOrANewOccurrenceThroughQualification_EvenBesideARecordedFrame()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            long log = _box.LogLength;
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+            int calls = _box.Qualification.Calls;
+            byte[] altered = (byte[])Frame.Clone();
+            altered[3] = 42;
+            CandidateRequest real = _box.Candidate(Frame);
+            var claimed = new CandidateRequest(real.Grant, real.Producer, ImmutableArray.Create(altered), real.Kind, real.Occurrence, real.Use, real.Cut);
+
+            AcceptAnswer newUse = offer.Intake.AcceptCandidate(_box.Candidate(Frame, windowId: "w-2"), CancellationToken.None);
+            AcceptAnswer changedBytes = offer.Intake.AcceptCandidate(claimed, CancellationToken.None);
+            AcceptAnswer otherBinding = offer.Intake.AcceptCandidate(_box.Candidate(altered), CancellationToken.None);
+            AcceptAnswer newOccurrence = offer.Intake.AcceptCandidate(_box.Candidate(Frame, occurrenceId: "frame-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Unavailable, newUse.Status);
+            Assert.Equal(AcceptStatus.Unavailable, changedBytes.Status);
+            Assert.Equal(AcceptStatus.Unavailable, otherBinding.Status);
+            Assert.Equal(AcceptStatus.Unavailable, newOccurrence.Status);
+            Assert.Equal(calls + 4, _box.Qualification.Calls);
+            Assert.Equal(log, _box.LogLength);
+        }
+
+        [Fact]
+        public void AcceptCandidate_AnswersAnExactRetryExpired_WhenItsCutHasAlreadyLapsed()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            MonotonicCut cut = _box.Cut();
+            _box.Clock.Advance(TimeSpan.FromSeconds(31));
+
+            AcceptAnswer lapsed = offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: cut), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Expired, lapsed.Status);
+        }
     }
 }

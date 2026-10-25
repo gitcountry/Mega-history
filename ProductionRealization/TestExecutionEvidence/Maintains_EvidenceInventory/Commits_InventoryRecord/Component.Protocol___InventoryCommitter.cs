@@ -20,6 +20,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] Excludes: decide admission, job, retention or obligation outcomes (the four rule units) or qualify
     //   bytes itself (Qualifies_EvidenceBytes).
     // [Constraint] Protocol: Candidate protocol (AcceptCandidate, RecordWorkProgress(Completed)):
+    //   0 First, under the own gate, recognize a durable exact retry from the current record (the same occurrence
+    //   identity and content with an already recorded use and its stored qualification identity; for
+    //   RecordWorkProgress(Completed), the job's already recorded verified output): answer Existing from the record
+    //   without any history read, qualification or write. Only a recorded fact is recognized; anything else
+    //   continues below.
     //   1 Snapshot the request bytes once (inline JPEG); a scratch candidate is referenced by locator and binding.
     //   2 Before the gate: Qualifies_EvidenceBytes checks exactly those bytes, or that scratch file, against the
     //   request's ContentBinding.
@@ -175,6 +180,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ExecutionBinding binding = request.Grant.Binding;
             if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
             ImmutableArray<byte> snapshot = request.Bytes;
+            AcceptAnswer recorded = RecordedRetry(request, binding, snapshot, cancellation);
+            if (recorded != null) return recorded;
             FrozenPolicyResolution policy = _terms.Find(binding);
             if (policy == null)
             {
@@ -222,6 +229,45 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 _gate.Exit(binding);
             }
+        }
+
+        // [Constraint] the durable exact retry, recognized before any history read or qualification: under the own gate
+        //   the current record and IIntakeRules.Recorded name the recorded item, whose stored qualification identity is
+        //   this unit's JPEG v1 rule; after the gate the request bytes must hash to the recorded binding. Then Existing
+        //   from the record, under any grant, writing nothing and calling no other box. A failed read answers its own
+        //   status; anything not recognized (null) takes the full candidate path.
+        private AcceptAnswer RecordedRetry(CandidateRequest request, ExecutionBinding binding, ImmutableArray<byte> snapshot, CancellationToken cancellation)
+        {
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
+            IntakeDecision decision;
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
+                if (loaded.Record == null) return null;
+                decision = _intake.Recorded(IntakeViewOf(loaded, binding), request);
+                if (decision == null || decision.Kind != IntakeDecisionKind.NoChange || decision.Proposal == null || decision.Proposal.Item == null) return null;
+                if (!QualifiedAsJpeg(loaded.Record, decision.Proposal.Item.Item.ItemId)) return null;
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+            EvidenceReference item = decision.Proposal.Item.Item;
+            byte[] bytes = new byte[snapshot.Length];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = snapshot[i];
+            if (bytes.Length != item.Length || !string.Equals(InventoryFormat.Sha256Hex(bytes), item.Sha256)) return null;
+            return new AcceptAnswer(AcceptStatus.Existing, item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+        }
+
+        private static bool QualifiedAsJpeg(InventoryRecord record, string itemId)
+        {
+            for (int i = 0; i < record.Qualifications.Length; i++)
+            {
+                ItemQualification q = record.Qualifications[i];
+                if (string.Equals(q.ItemId, itemId)) return q.Kind == CandidateKind.Jpeg && string.Equals(q.RuleId, RepresentationRules.JpegV1RuleId);
+            }
+            return false;
         }
 
         public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation)

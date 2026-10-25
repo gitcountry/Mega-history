@@ -525,5 +525,43 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
 
             AssertRefused(rules.Accept(view, IntakeValues.Terms(), IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()), IntakeValues.Qualified()), EvidenceRefusal.ProducerRetired);
         }
+
+        [Fact]
+        public void Recorded_NamesTheRecordedItemAndItsRecordedRequirement_ForAnExactRetry_WithoutTermsOrQualification()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            ItemSummary still = IntakeValues.Item("item-2", IntakeValues.Occurrence("frame-2"), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Still(), EvidenceRequirement.Optional)));
+            IntakeView retired = IntakeValues.View(One(IntakeValues.Retired()), ImmutableArray.Create(recorded, still));
+
+            IntakeDecision window = rules.Recorded(retired, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window()));
+            IntakeDecision admitted = rules.Recorded(retired, IntakeValues.Candidate(IntakeValues.Occurrence("frame-2"), IntakeValues.Still(windowId: null)));
+
+            Assert.Equal(IntakeDecisionKind.NoChange, window.Kind);
+            Assert.Same(recorded, window.Proposal.Item);
+            Assert.False(window.Proposal.NewPayload);
+            Assert.Equal(EvidenceRequirement.Required, window.Requirement);
+            Assert.Same(still, admitted.Proposal.Item);
+            Assert.Equal(EvidenceRequirement.Optional, admitted.Requirement);
+        }
+
+        [Fact]
+        public void Recorded_IsNull_ForANewOccurrenceOtherContentANewUseAnotherProducerOrAnInvalidRequest()
+        {
+            ItemSummary recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(), ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            IntakeView view = IntakeValues.View(One(IntakeValues.Registered()), ImmutableArray.Create(recorded));
+
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence("frame-9"), IntakeValues.Window())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(sha: "other"), IntakeValues.Window())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(tick: 11), IntakeValues.Window())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(held: true), IntakeValues.Window())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(session: "s-2"), IntakeValues.Window())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window("w-2"))));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(triggerClass: TriggerClass.ContinuedFailure))));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still())));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), IntakeValues.Producer(2))));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), kind: CandidateKind.Mp4)));
+            Assert.Null(rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), IntakeValues.Producer(execution: "exec-other"))));
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Recorded(view, IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window())).Kind);
+        }
     }
 }

@@ -229,5 +229,30 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Single(Read(stalledInventory, stalled).Items);
             Assert.Single(Read(otherInventory, other).Items);
         }
+
+        [Fact]
+        public void AnExactRetry_IsExistingFromTheDurableRecord_WhenTheRealQualifierNoLongerQualifies_WhileNewWorkStillNeedsIt()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-retry");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant live = _setup.Acquire(writer, binding);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, writer.WriteTail);
+            Register(inventory, live);
+            byte[] jpeg = CapturedImages.Jpeg(320, 200, 60);
+            AcceptAnswer first = inventory.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-1"), CancellationToken.None);
+            long log = new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length;
+
+            Assert.Equal(QualificationRetirement.Retired, _setup.RetireLastQualifier());
+            AcceptAnswer retry = inventory.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-1"), CancellationToken.None);
+            AcceptAnswer newOccurrence = inventory.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(320, 200, 61), "frame-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(first.Item.Sha256, retry.Item.Sha256);
+            Assert.Equal(AcceptStatus.Unavailable, newOccurrence.Status);
+            Assert.Equal(log, new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length);
+            Assert.Equal(1, _setup.PayloadCount(binding));
+        }
     }
 }

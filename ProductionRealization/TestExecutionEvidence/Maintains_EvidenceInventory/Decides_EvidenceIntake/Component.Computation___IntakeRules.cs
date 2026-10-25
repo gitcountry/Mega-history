@@ -94,6 +94,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return NewItem(view, producer, occurrence, owned, terms.Capture);
         }
 
+        public IntakeDecision Recorded(IntakeView view, CandidateRequest request)
+        {
+            if (!ValidView(view) || request == null) return null;
+            SourceOccurrence occurrence = request.Occurrence;
+            ItemUse use = request.Use;
+            if (!ValidProducer(request.Producer) || occurrence == null || string.IsNullOrEmpty(occurrence.OccurrenceId) || occurrence.Binding == null
+                || occurrence.Captured == null || use == null || request.Bytes.IsDefault || request.Kind != CandidateKind.Jpeg) return null;
+            if (!string.Equals(request.Producer.ExecutionId, view.ExecutionId)) return null;
+            ItemSummary recorded = FindOccurrence(view.Items, request.Producer, occurrence.OccurrenceId);
+            if (recorded == null || !SameOccurrence(recorded.Occurrence, occurrence)) return null;
+            ItemUse equal = FindUse(recorded.Uses, new ItemUse(use.Role, use.Requirement, use.Command, use.Role == ItemRole.AdmittedStill ? "" : use.WindowId, use.TriggerClass));
+            if (equal == null) return null;
+            return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(FindProducer(view.Producers, request.Producer), recorded, false, null, 0), equal.Requirement, EvidenceRefusal.None);
+        }
+
         public IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap)
         {
             if (!ValidView(view) || !ValidProducer(producer) || !ValidGap(gap)) return Refuse(EvidenceRefusal.Invalid);
