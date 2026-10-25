@@ -80,7 +80,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(InventoryFormat.InspectSeriesRecord(both, first.Length, InventoryFormat.SeriesRecordDigest(first), 1, 2, 5));
             Assert.Null(InventoryFormat.InspectSeriesRecord(first, 0, InventoryFormat.SeriesGenesis(InventorySpecimen.Binding(Root, "exec-2")), 0, 0, 0));
             Assert.Null(InventoryFormat.InspectSeriesRecord(InventoryFormat.EncodeSeriesRecord(3, 0, 0, 0, genesis, body), 0, genesis, 0, 0, 0));
+            Assert.Null(InventoryFormat.InspectSeriesRecord(InventoryFormat.EncodeSeriesRecord(3, 0, 0, 0, genesis, EmptyBody()), 0, genesis, 0, 0, 0));
             Assert.Null(InventoryFormat.InspectSeriesRecord(InventoryFormat.EncodeSeriesRecord(3, 0, 0, 3, genesis, body), 0, genesis, 0, 0, 0));
+        }
+
+        // [Constraint] a body of no samples, which EncodeSeriesBody never writes: a one-sample body cut to its prefix
+        //   (producer, sequence) with a count of 0, where a sample's length is the difference of a two-sample body.
+        private static byte[] EmptyBody()
+        {
+            byte[] one = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), 0, SeriesSpecimen.Batch(1, 1));
+            byte[] two = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), 0, ImmutableArray.Create(SeriesSpecimen.Sample(1), SeriesSpecimen.Sample(1)));
+            int prefix = one.Length - (two.Length - one.Length);
+            byte[] empty = new byte[prefix];
+            Array.Copy(one, empty, prefix);
+            for (int i = 1; i <= 4; i++) empty[prefix - i] = 0;
+            return empty;
         }
 
         [Fact]

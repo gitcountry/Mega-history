@@ -886,7 +886,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryStore store = NewStore();
             InventoryHead head = CommitAll(store, binding, 1);
             byte[] first = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 2, null);
-            byte[] residue = { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 };
+            byte[] residue = new byte[8192];
+            for (int i = 0; i < residue.Length; i++) residue[i] = 9;
 
             Assert.Equal(InventoryCommitStatus.Committed, store.AppendSeries(Grant(binding), binding, head, 0, first, Cut(), CancellationToken.None));
             using (var series = new FileStream(SeriesPath(binding), FileMode.Append)) series.Write(residue, 0, residue.Length);
@@ -931,18 +932,25 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] record = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 1, null);
 
             InventoryCommitStatus conflict = store.AppendSeries(Grant(binding), binding, new InventoryHead(1, head.EndOffset, head.TailDigest), 0, SeriesRecordOf(binding, 2, 0, 0, 1, null), Cut(), CancellationToken.None);
-            InventoryCommitStatus shortSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
+            InventoryCommitStatus missingSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
             InventoryCommitStatus wrongRevision = store.AppendSeries(Grant(binding), binding, head, 0, SeriesRecordOf(binding, head.Revision, 0, 0, 1, null), Cut(), CancellationToken.None);
             InventoryCommitStatus genesis = store.AppendSeries(Grant(binding), binding, Genesis, 0, SeriesRecordOf(binding, 1, 0, 0, 1, null), Cut(), CancellationToken.None);
             _tail.Answer = BeginTailStatus.Stale;
             InventoryCommitStatus stale = store.AppendSeries(Grant(binding), binding, head, 0, record, Cut(), CancellationToken.None);
 
+            _tail.Answer = BeginTailStatus.Admitted;
+            bool absentAfterRefusals = !File.Exists(SeriesPath(binding));
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            InventoryCommitStatus shortSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
+
             Assert.Equal(InventoryCommitStatus.Conflict, conflict);
-            Assert.False(File.Exists(SeriesPath(binding)));
-            Assert.Equal(InventoryCommitStatus.Corrupt, shortSeries);
+            Assert.True(absentAfterRefusals);
+            Assert.Equal(InventoryCommitStatus.Corrupt, missingSeries);
             Assert.Equal(InventoryCommitStatus.NotSubmitted, wrongRevision);
             Assert.Equal(InventoryCommitStatus.NotSubmitted, genesis);
             Assert.Equal(InventoryCommitStatus.Stale, stale);
+            Assert.Equal(InventoryCommitStatus.Corrupt, shortSeries);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(SeriesPath(binding)));
         }
 
         [Fact]
