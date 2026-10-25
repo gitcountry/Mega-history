@@ -1,5 +1,5 @@
-// ◆ The inventory record, payload files and adoption of a producer's scratch output; each mutation is one owned Adapter
-//   operation.
+// ◆ The inventory log's published head, bounded reads of its committed region, one revision's commit, and payload
+//   files written and read by their generation.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,63 +9,115 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     // [Constraint] every call returns only after its native work has returned; the Adapter never abandons a native call
-    //   when the cut lapses (A32: a stalled call returns late, it is not overtaken). InventoryCommitter holds its gate
-    //   across each call, so a later gated operation, such as RetireProducer, cannot start while an admitted store
-    //   operation still acts. EndedUnestablished means the native work returned without an established outcome; the
-    //   owner settles it by re-reading.
+    //   when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
+    //   against the original cut before each native submission, and classifies its answer elapsed-first at its actual
+    //   end. InventoryCommitter holds its gate across each call, so a later gated operation, such as RetireProducer,
+    //   cannot start while an admitted store operation still acts. EndedUnestablished means the native work returned
+    //   without an established outcome; the owner settles it by reading the head again.
+    // [Constraint] each mutation is admitted through the grant's write tail, which is held until every native call of
+    //   the operation, its owned cleanup included, has returned. Reads need no grant and may run after release; a read
+    //   is never a permission.
     internal interface IInventoryStore
     {
-        StoredInventory Read(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
-        StoreOutcome Replace(WriterGrant grant, ExecutionBinding binding, long expectedRevision, byte[] content, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] `bytes` is InventoryCommitter's own snapshot: the same array that was qualified before the gate.
-        StoreOutcome WritePayload(WriterGrant grant, ExecutionBinding binding, string itemId, ImmutableArray<byte> bytes, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Each mutation is one owned Adapter operation under a write tail the Adapter disposes after
-        //   native completion. AdoptScratch copies the producer's scratch bytes into this record's storage; the
-        //   producer's scratch stays the producer's to remove. Copies the producer's scratch file into this record's
-        //   storage and re-hashes the copy: Committed only when its length and SHA-256 equal `expected` (the binding
-        //   qualification checked before the gate); otherwise BindingMismatch, and the partial copy is removed by this
-        //   operation or, if that removal fails or stalls, reported as CleanupOwed. The producer's scratch stays the
-        //   producer's.
-        StoreOutcome AdoptScratch(WriterGrant grant, ExecutionBinding binding, string itemId, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Committed only after the delete returned and absence was re-read; anything less is
-        //   EndedUnestablished.
-        // [Constraint] Precondition: only for a write identity a definitive read of the committed record proved
-        //   unreferenced; never for a payload any committed item names. Payload files are named by their write
-        //   identity, so no file is shared between items.
-        StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string writeIdentity, MonotonicCut cut, CancellationToken cancellation);
+        InventoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] Precondition: bounded to this execution's own payload directory: the write identities present,
-        //   for the seal step to find leftovers of a crashed process. Not a scan of any other path.
+        // [Constraint] whole frames of the committed region from `fromOffset` (a frame boundary) up to head.EndOffset:
+        //   at least one, then more while `maxBytes` allows; never a byte past EndOffset. Each frame's length is
+        //   admitted against the published end before its bytes are allocated.
+        InventoryRegion ReadRegion(ExecutionBinding binding, InventoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] publishes revision expected.Revision + 1 from `frame`, which must be that revision chained to
+        //   expected.TailDigest; expected is the genesis head when nothing is committed yet, and the empty head(0) is
+        //   then published first.
+        InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] the payload file named `generation` holds exactly `bytes` (InventoryCommitter's own qualified
+        //   snapshot) once Committed: written to an owned temporary, flushed, then renamed over the name, so the name
+        //   is published only when the bytes are established. A temporary left by a lapse or failure is removed by
+        //   this operation or reported CleanupOwed. Payload files are named by generation, so none is shared between
+        //   items.
+        StoreOutcome WritePayload(WriterGrant grant, ExecutionBinding binding, string generation, ImmutableArray<byte> bytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] at most `maxBytes` bytes from `offset`, with the file's whole length. Absent only when a read
+        //   beneath this store's existing root established that no such payload file exists.
+        StoredPayload ReadPayload(ExecutionBinding binding, string generation, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Copies the producer's scratch file into this record's storage and re-hashes the copy:
+        //   Committed only when its length and SHA-256 equal `expected` (the binding qualification checked before the
+        //   gate); otherwise BindingMismatch, and the partial copy is removed by this operation or, if that removal
+        //   fails or stalls, reported as CleanupOwed. The producer's scratch stays the producer's.
+        StoreOutcome AdoptScratch(WriterGrant grant, ExecutionBinding binding, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Committed only after the delete returned and absence was re-read; anything less is
+        //   EndedUnestablished, and the bytes stay charged.
+        StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Precondition: only for a generation a definitive read of the committed record proved
+        //   unreferenced; never for a payload any committed item names.
+        StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Precondition: bounded to this execution's own payload directory: the generations present, for
+        //   the seal step to find leftovers of a crashed process. Not a scan of any other path.
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string itemId, MonotonicCut cut, CancellationToken cancellation);
         StoredSeries ReadSeries(ExecutionBinding binding, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation);
-        StoredPayload ReadPayload(ExecutionBinding binding, string itemId, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
     }
 
-    internal enum StoredInventoryStatus { Found, Absent, Corrupt, Incompatible, Foreign, Unavailable, Expired }
+    // [Constraint] Found carries a valid head of the binding. Absent only when this store's root is observed to be a
+    //   directory and neither head nor log exists; a log without a head, or a head temporary of revision 1 or more
+    //   without a head, is Corrupt (refused, never deleted). Expired: the cut lapsed by the end of the call;
+    //   Unavailable: a native fault or the caller withdrew.
+    internal enum InventoryHeadStatus { Found, Absent, Corrupt, Incompatible, Foreign, Unavailable, Expired }
 
-    internal sealed class StoredInventory
+    internal sealed class InventoryHeadRead
     {
-        internal StoredInventory(StoredInventoryStatus status, byte[] content) { Status = status; Content = content; }
-        internal StoredInventoryStatus Status { get; }
-        internal byte[] Content { get; }
+        internal InventoryHeadRead(InventoryHeadStatus status, InventoryHead head) { Status = status; Head = head; }
+        internal InventoryHeadStatus Status { get; }
+        internal InventoryHead Head { get; }
     }
 
-    // [Constraint] BindingMismatch: adopted bytes differ from the qualified binding (the producer's file changed); a
-    //   refusal, not a retryable storage fault. Expired: the cut lapsed before any native work was submitted, so
-    //   nothing was done.
-    internal enum StoreOutcomeStatus { Committed, AlreadyAbsent, NotSubmitted, Conflict, BindingMismatch, EndedUnestablished, Stale, Closed, Unavailable, Expired }
+    // [Constraint] Corrupt: the log is shorter than the published end, or a frame header there is not valid. Content
+    //   holds whole frames only and ends at NextOffset.
+    internal enum InventoryRegionStatus { Found, Corrupt, Unavailable, Expired }
+
+    internal sealed class InventoryRegion
+    {
+        internal InventoryRegion(InventoryRegionStatus status, byte[] content, long nextOffset) { Status = status; Content = content; NextOffset = nextOffset; }
+        internal InventoryRegionStatus Status { get; }
+        internal byte[] Content { get; }
+        internal long NextOffset { get; }
+    }
+
+    // [Constraint] Committed: the new head was published (by the rename, or established by the re-read after a failed
+    //   rename), also when that finished after the cut lapsed; Head is it. NotPublished: established that the expected
+    //   head is still the published one (stopped at a lapse or withdrawal before publication, or the prior head
+    //   re-read). NotSubmitted: nothing was submitted (an inadmissible request). Conflict: the published head is not
+    //   expected. Corrupt: committed-region damage (a head missing beside a log, or a log shorter than the published
+    //   end); nothing was changed. Unavailable: a native fault before publication. EndedUnestablished: publication
+    //   unknown.
+    internal enum InventoryCommitStatus { Committed, NotPublished, NotSubmitted, Conflict, Corrupt, EndedUnestablished, Stale, Closed, Unavailable }
+
+    internal sealed class InventoryCommit
+    {
+        internal InventoryCommit(InventoryCommitStatus status, InventoryHead head) { Status = status; Head = head; }
+        internal InventoryCommitStatus Status { get; }
+        internal InventoryHead Head { get; }
+    }
+
+    // [Constraint] Committed: established. NotPublished: established that the name was not published (an owned
+    //   temporary is removed, or CleanupOwed). BindingMismatch: adopted bytes differ from the qualified binding (the
+    //   producer's file changed); a refusal, not a retryable storage fault. EndedUnestablished: the outcome is unknown.
+    internal enum StoreOutcomeStatus { Committed, AlreadyAbsent, NotPublished, NotSubmitted, BindingMismatch, EndedUnestablished, Stale, Closed, Unavailable }
 
     internal sealed class StoreOutcome
     {
         internal StoreOutcome(StoreOutcomeStatus status, string writeIdentity, bool cleanupOwed) { Status = status; WriteIdentity = writeIdentity; CleanupOwed = cleanupOwed; }
         internal StoreOutcomeStatus Status { get; }
-        // [Constraint] the payload file this operation wrote (or tried to); committed items reference payloads by it.
+        // [Constraint] the payload generation this operation wrote (or tried to); committed items reference payloads by
+        //   it.
         internal string WriteIdentity { get; }
-        // [Constraint] bytes this operation could not remove (a failed or stalled cleanup after BindingMismatch or an
-        //   unconfirmed write): the duty stays with InventoryCommitter, bound to WriteIdentity, until a definitive read
-        //   lets RemoveUnreferenced finish it.
+        // [Constraint] bytes this operation could not remove (a failed or stalled cleanup): the duty stays with
+        //   InventoryCommitter, bound to WriteIdentity, until a definitive read lets RemoveUnreferenced finish it.
         internal bool CleanupOwed { get; }
     }
 

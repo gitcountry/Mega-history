@@ -65,6 +65,30 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sealed(content);
         }
 
+        // [Constraint] the bytes of a frame header, which carries the whole frame's length.
+        internal const int FrameHeaderLength = FrameHeaderBytes;
+
+        // [Constraint] the whole length of the frame whose header starts `header`, or -1 when the header is too short,
+        //   has another magic or a negative body length; nothing else of the frame is checked here.
+        internal static long FrameLength(byte[] header)
+        {
+            if (header == null || header.Length < FrameHeaderBytes || ReadInt64(header, 0) != FrameMagic) return -1;
+            int body = ReadInt32(header, 20 + DigestBytes);
+            return body < 0 ? -1 : (long)FrameHeaderBytes + body + DigestBytes;
+        }
+
+        // [Constraint] the frame's own digest when `frame` is exactly one intact frame of this version for `revision`
+        //   chained to `previous`; otherwise null. The body is not decoded.
+        internal static string InspectFrame(byte[] frame, long revision, string previous)
+        {
+            if (frame == null || FrameLength(frame) != frame.Length || ReadInt32(frame, 8) != Version || ReadInt64(frame, 12) != revision) return null;
+            if (!string.Equals(HexOf(frame, 20), previous)) return null;
+            byte[] hash;
+            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(frame, 0, frame.Length - DigestBytes); }
+            for (int i = 0; i < DigestBytes; i++) if (hash[i] != frame[frame.Length - DigestBytes + i]) return null;
+            return HexOf(frame, frame.Length - DigestBytes);
+        }
+
         // [Constraint] the digest of a whole frame as the next frame and the head name it.
         internal static string FrameDigest(byte[] frame)
         {
@@ -74,8 +98,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] folds the frames in `region` (exactly the committed bytes after `start`, whose record is
         //   `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
-        //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact frame of
-        //   another version is Incompatible, and of another binding Foreign.
+        //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
+        //   frame of another version is Incompatible, and of another binding Foreign.
         internal static InventoryFold Fold(InventoryRecord prior, InventoryHead start, byte[] region, InventoryHead end, ExecutionBinding binding)
         {
             if (start == null || end == null || region == null || end.Revision < start.Revision || region.Length != end.EndOffset - start.EndOffset) return Broken(InventoryFrameStatus.Corrupt);
