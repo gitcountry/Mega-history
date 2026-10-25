@@ -19,9 +19,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //   activity, which calls onRequest(frame, receiptTimestamp) for one request at a time; a request refused
         //   admission is answered from OutstandingRequests and never dispatched, and an admitted request whose answer
         //   already won (a timeout answer before its dispatch began) is never dispatched either. While an answered
-        //   request's dispatch still acts, later requests are refused Busy. A Retire frame, a definitive transport loss,
-        //   a failed reply write or a peer that overruns the fixed send queue calls onLoss once, while a dispatch may
-        //   still be blocked inside onRequest. The writer writes each queued answer within that answer's own cut,
+        //   request's dispatch still acts, later requests are refused Busy. A Retire frame, a definitive transport
+        //   loss, a failed reply write or a peer that overruns the fixed send queue calls onLoss once, while a dispatch
+        //   may still be blocked inside onRequest. The writer writes each queued answer within that answer's own cut,
         //   holding no lock, and records its write outcome.
         ConnectionStart Start(Action<ChannelFrame, long> onRequest, Action<ConnectionLoss> onLoss);
 

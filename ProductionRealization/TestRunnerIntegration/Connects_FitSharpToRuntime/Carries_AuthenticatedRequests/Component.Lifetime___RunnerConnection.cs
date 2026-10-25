@@ -75,8 +75,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] startActivity starts each created activity's thread; a throw is that activity's failed start,
-        //   and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied, runs on
-        //   the writer after it found the queue empty and before it decides to wait.
+        //   and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied,
+        //   runs on the writer after it found the queue empty and before it decides to wait.
         internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity, Action writerIdle)
         {
             _transport = transport;
