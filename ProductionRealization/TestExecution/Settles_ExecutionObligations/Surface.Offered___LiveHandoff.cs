@@ -16,9 +16,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   recording closed, cleanup recorded Observed and the handoff bound for that terminal, each read from durable
         //   facts, and the tenure of the epoch that bound the handoff has ended (ReadTenure), so none of its write
         //   tails can still act; this is what the ordinary Released reply also establishes. A later background grant is
-        //   a later epoch: it neither blocks nor satisfies this. Cleanup counts when the live host or a later writer
-        //   recorded it Observed. Unknown or failed cleanup stays Owed; anything unread or expected-but-missing is
-        //   Unavailable, never Settled. Settled(NeverActivated) instead when the binding's activation reads
+        //   a later epoch: it neither blocks nor satisfies this. An inventory read that succeeds and finds no inventory
+        //   record is an observed absence, not an unread record: Owed(HandoffNotBound). Cleanup counts when the live
+        //   host or a later writer recorded it Observed. Unknown or failed cleanup stays Owed; anything unread or
+        //   expected-but-missing is Unavailable, never Settled. Settled(NeverActivated) instead when the binding's activation reads
         //   definitively Absent and IHostObservation observes the request's exact OriginalHost Exited (an alive or
         //   unknown host is Owed(OriginalHostNotExited); no host named is Owed): no freeze can still land, so nothing
         //   is owed.

@@ -17,7 +17,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
     // [Constraint] Protocol: both operations read the execution once, unpinned (one settled current revision), and
     //   judge that revision's facts explicitly, so a different terminal is observed rather than read as missing:
     //   - terminal durable: the revision holds a terminal;
-    //   - writers retired: the revision holds the command-recording closure;
+    //   - writers retired: the revision holds the command-recording closure. A recorded closure is not a returned
+    //     write tail: Discharged also needs the end of the binding tenure, and the live release waits for its own
+    //     tails before Release;
     //   - cleanup observed: the Cleanup fact of the highest revision has effect Observed, whoever recorded it;
     //   - delivery settled: a TerminalDelivery fact is Delivered or Undeliverable.
     //   A read that is Absent where a record is expected, Changing, Unavailable or Refused never yields a binding or

@@ -208,7 +208,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         }
 
         // [Constraint] an unread fact never settles: a history, inventory or tenure read that is Changing, Unavailable
-        //   or Refused answers Unavailable; a lapse or cancellation at any read answers Expired or Cancelled.
+        //   or Refused answers Unavailable, also when the named host has exited (a failed history read is not an absent
+        //   activation, so the host is never asked); a lapse or cancellation at any read answers Expired or Cancelled.
         [Fact]
         public void ReadSettlement_IsUnavailableOrEnded_WhenAnyFactIsUnread()
         {
@@ -220,11 +221,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 new { Read = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = SettlementStatus.Expired },
                 new { Read = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = SettlementStatus.Cancelled },
             };
+            var exited = new ScriptedHostObservation(ReleaseFacts.Observed(ReleaseFacts.Host(), ProcessState.Exited));
             foreach (var row in history)
             {
-                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(row.Read), _authority, _finalization, _evidence, _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
-                Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "history " + row.Read.Status + " answered " + answer.Status);
+                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(row.Read), _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "history " + row.Read.Status + " with the host exited answered " + answer.Status);
             }
+            Assert.Empty(exited.Requests);
             var inventory = new[]
             {
                 new { Read = EvidenceReadStatus.Changing, Status = SettlementStatus.Unavailable },
@@ -250,6 +253,31 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "tenure " + row.Read + " answered " + answer.Status);
             }
             Assert.Empty(_observation.Requests);
+        }
+
+        // [Constraint] the unit holds no clock, so forwarding is its whole lapse contract: every neighbour call of both
+        //   operations (history, BindHandoff, inventory, tenure and host observation) receives the caller's own token
+        //   and the request's cut unchanged.
+        [Fact]
+        public void BothOperations_ForwardTheCallersTokenAndCut_ToEveryNeighbour()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                CancellationToken token = source.Token;
+                _authority.Answer(BoundEpoch, TenureStanding.Ended);
+                Assert.Equal(LiveHandoffStatus.HandoffBound, Subject().OfferLiveHandoff(Offer(true), token).Status);
+                Assert.Equal(SettlementStatus.Settled, Subject().ReadSettlement(Settle(ReleaseFacts.TerminalId, ReleaseFacts.Host()), token).Status);
+                var absent = new ScriptedExecutionRead(ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None));
+                var exited = new ScriptedHostObservation(ReleaseFacts.Observed(ReleaseFacts.Host(), ProcessState.Exited));
+                Assert.Equal(SettlementStatus.Settled, new LiveHandoff(absent, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), token).Status);
+
+                Assert.True(_history.Tokens.Count == 2 && _history.Tokens.All(t => t == token) && _history.Requests.All(r => SameCut(r.Cut)), "history");
+                Assert.True(_finalization.Tokens.Count == 1 && _finalization.Tokens[0] == token && SameCut(_finalization.Requests[0].Cut), "BindHandoff");
+                Assert.True(_evidence.Tokens.Count == 1 && _evidence.Tokens[0] == token && SameCut(_evidence.Requests[0].Cut), "inventory");
+                Assert.True(_authority.Tokens.Count == 1 && _authority.Tokens[0] == token && SameCut(_authority.Requests[0].Cut), "tenure");
+                Assert.True(absent.Tokens.Count == 1 && absent.Tokens[0] == token && SameCut(absent.Requests[0].Cut), "history before the host");
+                Assert.True(exited.Tokens.Count == 1 && exited.Tokens[0] == token && SameCut(exited.Requests[0].Cut), "host observation");
+            }
         }
 
         // [Constraint] a definitively absent activation (Absent, or Found without one) settles NeverActivated only when
