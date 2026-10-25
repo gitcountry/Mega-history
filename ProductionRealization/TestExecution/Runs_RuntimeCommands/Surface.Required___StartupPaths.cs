@@ -1,4 +1,4 @@
-// ◆ Startup filesystem admission; validation never supplies deployment policy or reads the evidence-settings terms.
+// ◆ Startup deployment-path admission; validation never supplies policy or reads the evidence-settings terms.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -6,13 +6,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IStartupPaths
     {
-        // [Constraint] Validate configured paths for this mode under the original cut, elapsed before withdrawal.
+        // [Constraint] Validate only configured deployment paths for this mode under the original cut, elapsed first.
         //   Admit canonical absolute local physical paths, never device/UNC/relative or redirected ancestors; do not
         //   repair/create roots or search PATH. Read-only DataRoot is a logical identity, not a required live source
-        //   directory; PublicationRoot/output paths are physical. EvidenceSettings is a location, not a preflight
-        //   policy-resolution gate. Accepted carries normalized configuration only on Valid; refusal names a setting,
-        //   not its private value. Queries are synchronous and closed on return; an admitted storage query may overrun
-        //   its cut under A32, then the final elapsed-first status is returned, never an invented bounded native stop.
+        //   directory; PublicationRoot is physical. CLI output destinations are not received here: CreateNew owns
+        //   their admission. EvidenceSettings is a location, not a preflight policy-resolution gate. Accepted carries
+        //   normalized configuration only on Valid; refusal names a setting, not its private value. Queries are
+        //   synchronous and closed on return; an admitted storage query may overrun its cut under A32, then the final
+        //   elapsed-before-withdrawal status is returned, never an invented bounded native stop.
         StartupPathAnswer Validate(RuntimeMode mode, RuntimeDeployment requested, MonotonicCut cut, CancellationToken cancellation);
     }
 

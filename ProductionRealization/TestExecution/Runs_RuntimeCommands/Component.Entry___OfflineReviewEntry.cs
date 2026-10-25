@@ -34,8 +34,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   from the exact prior EvidenceReference; its ExecutionId is the selected execution. Require --offset
         //   nonnegative Int64, --max-bytes positive and at most 23592960, and --out-file absolute new output. These map
         //   to ReviewEvidenceRequest.Binding/Item/Offset/MaxBytes unchanged; no caller file path substitutes for Item.
-        //   Only digest-checked returned bytes are handed to the create-new operator output under its own cut. Main
-        //   retains that output's actual retirement; Unavailable/Expired never means no write or no remaining tail.
+        //   Hand only digest-checked returned bytes and --out-file's actual directory/leaf to CreateNew under its own
+        //   cut. That output owner admits the destination; Entry does no filesystem check. Any non-Written is exit 2.
+        //   Main retains actual output retirement, including validation-query and failed/partial/late write tails.
         private static class OfflineReviewEntry
         {
             internal static int Run(string[] arguments, RuntimeDeployment deployment, TimeProvider time) { throw new NotImplementedException(); }

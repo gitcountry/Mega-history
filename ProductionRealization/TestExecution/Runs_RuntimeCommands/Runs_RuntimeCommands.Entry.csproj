@@ -5,8 +5,6 @@
     <OutputType>Exe</OutputType>
     <StartupObject>Mega.TestExecution.Runs_RuntimeCommands.RuntimeCommandEntry</StartupObject>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
-    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="9.0.20" />
@@ -49,4 +47,8 @@
     <ProjectReference Include="..\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+  <PropertyGroup>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+  </PropertyGroup>
 </Project>
