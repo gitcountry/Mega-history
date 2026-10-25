@@ -24,6 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ImmutableArray<CommandFact> Commands { get; set; } = ImmutableArray<CommandFact>.Empty;
         internal ImmutableArray<LifecycleFact> Events { get; set; } = ImmutableArray<LifecycleFact>.Empty;
         internal long Revision { get; set; } = 1;
+        internal LifecycleSettings Settings { get; set; } = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
         // [Constraint] null answers the box's own binding.
         internal ExecutionBinding ActivationBinding { get; set; }
         internal ReadExecutionStatus Status { get; set; } = ReadExecutionStatus.Found;
@@ -45,7 +46,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         private ExecutionSnapshot Snapshot()
         {
-            var activation = new ActivationSnapshot(ActivationBinding ?? _binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), Policy, null,
+            var activation = new ActivationSnapshot(ActivationBinding ?? _binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), Settings, Policy, null,
                 MaintainsEvidenceInventorySetup.Time(1), 1, "meaning-1", 3);
             return new ExecutionSnapshot(activation, Revision, Commands, Events, Terminal, Closure);
         }

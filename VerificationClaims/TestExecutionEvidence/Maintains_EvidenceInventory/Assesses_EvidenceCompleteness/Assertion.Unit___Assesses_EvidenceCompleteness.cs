@@ -60,7 +60,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationHistoryView history = History(
                 Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Continue),
                 Fact(2, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking),
-                Fact(3, ObjectiveResultKind.WaitExpired, ContinuationKind.Stop, EffectiveClassification.ContinuationPermitted),
+                Fact(3, ObjectiveResultKind.WaitExpired, ContinuationKind.Stop, EffectiveClassification.ContinuationPermitted, softFailures: 5),
                 Fact(4, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Neutral),
                 Fact(5, ObjectiveResultKind.WaitExpired, ContinuationKind.Continue, EffectiveClassification.Neutral),
                 Fact(6, ObjectiveResultKind.Succeeded),
@@ -281,9 +281,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationView unready = View(producers: ImmutableArray.Create(open), jobs: ImmutableArray.Create(Job("job-1", "trig-1", JobDisposition.Pending, null)));
             ObligationView ready = View(handoff: Bound(), items: ImmutableArray.Create(item));
 
-            SealDecision prerequisites = rules.SealReadiness(unready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), policy);
-            SealDecision unreadable = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Unreadable)), Sealed(history), policy);
-            SealDecision unchecked_ = rules.SealReadiness(ready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), policy);
+            SealDecision prerequisites = rules.SealReadiness(unready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, policy);
+            SealDecision unreadable = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Unreadable)), Sealed(history), history.Settings, policy);
+            SealDecision unchecked_ = rules.SealReadiness(ready, ImmutableArray<PayloadCheck>.Empty, Sealed(history), history.Settings, policy);
 
             Assert.Equal(new[] { SealNotReadyReason.HandoffNotBound, SealNotReadyReason.JobsNotTerminal, SealNotReadyReason.ProducersNotRetired }, prerequisites.NotReady);
             Assert.Null(prerequisites.Proposal);
@@ -305,7 +305,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var checks = ImmutableArray.Create(new PayloadCheck(present.Item, PayloadAssessment.Present), new PayloadCheck(absent.Item, PayloadAssessment.ConfirmedAbsent),
                 new PayloadCheck(mismatched.Item, PayloadAssessment.ConfirmedMismatch), new PayloadCheck(retiring.Item, PayloadAssessment.ConfirmedAbsent));
 
-            SealDecision decision = rules.SealReadiness(view, checks, Sealed(history), policy);
+            SealDecision decision = rules.SealReadiness(view, checks, Sealed(history), history.Settings, policy);
             SourceManifest m = decision.Proposal;
 
             Assert.Empty(decision.NotReady);
@@ -342,7 +342,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationView view = View(handoff: Bound(), series: Series(1), jobs: jobs, items: ImmutableArray.Create(fed, still, unfed, failedOnly));
             var checks = ImmutableArray.Create(fed, still, unfed, failedOnly).Select(i => new PayloadCheck(i.Item, PayloadAssessment.Present)).ToImmutableArray();
 
-            SourceManifest m = rules.SealReadiness(view, checks, Sealed(history), policy).Proposal;
+            SourceManifest m = rules.SealReadiness(view, checks, Sealed(history), history.Settings, policy).Proposal;
 
             Assert.Equal(new[] { false, true, true, true }, m.Entries.Select(e => e.ReviewCopy));
             Assert.Equal(new[] { "job-1", "job-2" }, m.Jobs.Select(j => j.Job.JobId));
@@ -375,6 +375,81 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, history, View());
 
             Assert.Equal(new[] { "adm-2" }, triggers.Select(t => t.Source.SourceId));
+        }
+
+        [Fact]
+        public void Triggers_ClassACountedSoftFailureByTheFrozenMaximum_KeepingItsActualStopAndTheEarlierWinner()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, TriggerClass.ContinuationThreshold),
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, TriggerClass.BlockingFailure));
+            var winner = new TerminalSnapshot("terminal-1", TerminalOutcome.Failed, 9, 9, Time(900), new TerminalBasis(BasisKind.Command, "adm-9"));
+            ImmutableArray<CommandFact> commands = ImmutableArray.Create(
+                Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Continue, softFailures: 2),
+                Fact(2, ObjectiveResultKind.Failed, ContinuationKind.Stop, softFailures: 2),
+                Fact(3, ObjectiveResultKind.WaitExpired, ContinuationKind.Stop, softFailures: 3),
+                Fact(9, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking));
+
+            ImmutableArray<TriggerFact> atTwo = rules.Triggers(policy, History(commands, ImmutableArray<LifecycleFact>.Empty, winner, Settings(2)), View());
+            ImmutableArray<TriggerFact> atFour = rules.Triggers(policy, History(commands, ImmutableArray<LifecycleFact>.Empty, winner, Settings(4)), View());
+            ImmutableArray<TriggerFact> atOne = rules.Triggers(policy, History(commands, ImmutableArray<LifecycleFact>.Empty, winner, Settings(1)), View());
+
+            Assert.Equal(new[] { TriggerClass.ContinuedFailure, TriggerClass.ContinuedFailure, TriggerClass.ContinuationThreshold, TriggerClass.BlockingFailure }, atTwo.Select(t => t.TriggerClass));
+            Assert.Equal(new ContinuationKind?[] { ContinuationKind.Continue, ContinuationKind.Stop, ContinuationKind.Stop, ContinuationKind.Stop }, atTwo.Select(t => t.Continuation));
+            Assert.Equal(new[] { false, false, false, true }, atTwo.Select(t => t.Terminal));
+            Assert.Equal(new[] { TriggerClass.ContinuedFailure, TriggerClass.ContinuedFailure, TriggerClass.ContinuedFailure, TriggerClass.BlockingFailure }, atFour.Select(t => t.TriggerClass));
+            Assert.Equal(new[] { TriggerClass.ContinuationThreshold, TriggerClass.ContinuationThreshold, TriggerClass.ContinuationThreshold, TriggerClass.BlockingFailure }, atOne.Select(t => t.TriggerClass));
+        }
+
+        [Fact]
+        public void SealReadiness_WaitsForTheFrozenSettings_AndNeverGuessesAnAllowance()
+        {
+            ObligationHistoryView history = History();
+            ItemSummary item = Item("frame-1", false, Input(EvidenceRequirement.Optional));
+            ObligationView ready = View(handoff: Bound(), items: ImmutableArray.Create(item));
+
+            SealDecision missing = rules.SealReadiness(ready, ImmutableArray.Create(new PayloadCheck(item.Item, PayloadAssessment.Present)), Sealed(history), null, Unresolved(FrozenPolicyKind.NoConfiguredCoverage));
+
+            Assert.Null(missing.Proposal);
+            Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, missing.NotReady);
+        }
+
+        [Fact]
+        public void Assess_DisclosesEachClassedTriggerWithoutAnEstablishedCommand_AsItsOwnStableGapOfTheObligationRequirement()
+        {
+            FrozenPolicyResolution required = Resolved(
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation),
+                Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, TriggerClass.EvidenceDegradation));
+            FrozenPolicyResolution optional = Resolved(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, TriggerClass.EvidenceDegradation));
+            var lost = new EvidenceGap("gap-lost", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.ProducerLost, null, Time(30), null, null);
+            var degraded = new EvidenceGap("gap-degraded", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.Degraded, null, Time(31), null, null);
+            ObligationView view = View(series: Series(1), gaps: ImmutableArray.Create(lost, degraded));
+            ObligationHistoryView history = History();
+
+            CompletenessAssessment first = rules.Assess(rules.Expected(required, history), view, history, required);
+            CompletenessAssessment repeat = rules.Assess(rules.Expected(required, history), view, history, required);
+            CompletenessAssessment onlyOptional = rules.Assess(rules.Expected(optional, history), view, history, optional);
+            ObligationView withDisclosures = View(series: Series(1), gaps: ImmutableArray.Create(lost, degraded).AddRange(first.Gaps));
+
+            string lostTrigger = TriggerId("EvidenceGap", "gap-lost");
+            string degradedTrigger = TriggerId("EvidenceGap", "gap-degraded");
+            EvidenceGap diagnostics = GapOf(first, Digest(Execution, "diagnostics", "command-unestablished", "EvidenceDegradation", lostTrigger));
+            Assert.NotNull(GapOf(first, Digest(Execution, "diagnostics", "command-unestablished", "EvidenceDegradation", degradedTrigger)));
+            Assert.NotNull(GapOf(first, Digest(Execution, "still", "command-unestablished", "EvidenceDegradation", lostTrigger)));
+            Assert.Equal(4, first.Gaps.Length);
+            Assert.Equal(GapKind.CaptureMissing, diagnostics.Kind);
+            Assert.Equal(EvidenceRequirement.Required, diagnostics.Requirement);
+            Assert.Equal("CommandAssociationUnestablished", diagnostics.Stage);
+            Assert.Equal("trigger=" + lostTrigger, diagnostics.Diagnostics);
+            Assert.Equal(Time(30).SourceTick, diagnostics.From.SourceTick);
+            Assert.Null(diagnostics.To);
+            Assert.Equal(Completeness.Incomplete, first.Completeness);
+            Assert.Equal(first.Gaps.Select(g => g.GapId), repeat.Gaps.Select(g => g.GapId));
+            Assert.Equal(2, onlyOptional.Gaps.Length);
+            Assert.All(onlyOptional.Gaps, g => Assert.Equal(EvidenceRequirement.Optional, g.Requirement));
+            Assert.Equal(Completeness.Complete, onlyOptional.Completeness);
+            Assert.Equal(2, rules.Triggers(required, history, withDisclosures).Length);
         }
     }
 }

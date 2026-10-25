@@ -371,7 +371,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ExecutionSnapshot snapshot = read != null && read.Status == ReadExecutionStatus.Found ? read.Snapshot : null;
             ActivationSnapshot activation = snapshot == null ? null : snapshot.Activation;
             if (activation != null && !InventoryFormat.SameBinding(activation.Binding, binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null)
+            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null || activation.Settings == null)
             {
                 SealAnswer meanwhile = EstablishedSeal(request, binding, cancellation);
                 return meanwhile ?? NotReady(SealNotReadyReason.SourceUnread);
@@ -392,7 +392,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
                 }
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
-                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Policy);
+                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Settings, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
                 SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
