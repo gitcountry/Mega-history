@@ -18,7 +18,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //   dispatch.
     internal sealed class KickTenure : IWorkKick, IKickRetirement
     {
-        internal KickTenure(IIndependentLaunch launch, WorkerLaunchTerms terms, TimeProvider time) { throw new NotImplementedException(); }
+        private readonly IIndependentLaunch _launch;
+        private readonly WorkerLaunchTerms _terms;
+        private readonly TimeProvider _time;
+
+        internal KickTenure(IIndependentLaunch launch, WorkerLaunchTerms terms, TimeProvider time)
+        {
+            _launch = launch;
+            _terms = terms;
+            _time = time;
+        }
+
         public KickAnswer Kick(KickRequest request) { throw new NotImplementedException(); }
         public KickRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
     }

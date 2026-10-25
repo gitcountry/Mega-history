@@ -49,22 +49,39 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   newer epoch); Refused, Unavailable, Expired and Cancelled are answered as such. An unbound handoff the
     //   inventory answers Owed, or a recovered Cleanup that is not Observed, is Pending(ReleaseOwed); a job still
     //   Pending or Busy is Pending(JobsPending) and stops before the seal; a seal NotReady is JobsPending for
-    //   JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete. A history read that
-    //   is Absent, or Found without an activation or any other fact, has nothing to reconcile: Settled with nothing
-    //   done (no activation can land under this newer epoch); one with no activation that holds other facts is
-    //   inconsistent: Unavailable. Release follows every attempt that held the grant; a release not answered
-    //   Released (or StaleAuthority) adds ReleaseOwed, and the next attempt in this process reuses the grant
-    //   (Existing). Settled only when nothing is pending.
+    //   JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete; a Failed publication
+    //   discharges only with its durable failure record set (Settled then carries no failure detail: the publication
+    //   owner holds it), otherwise it is Unavailable. Settled only when nothing is pending.
+    // [Constraint] Protocol: quiescence before absence. History is read only after Acquire(Recovery) succeeded, and
+    //   Acquire grants only once the earlier holder's exclusion is free (released, or its process exited) and the
+    //   epoch advanced, so no original write can still land when the read is made. A read then Absent, or Found
+    //   without an activation or any other fact, has nothing to reconcile now: Settled with nothing done. One with no
+    //   activation that holds other facts is inconsistent: Unavailable.
+    // [Constraint] Protocol: what this unit acquired stays its obligation (RetainedOwnership) until confirmed: the
+    //   exact grant until Release answers Released or StaleAuthority, the adoption scope (retained before its first
+    //   Register) until Retire answers Retired. Release and scope retirement are owned cleanup, each under its own
+    //   5 s budget (ReleaseBudget, ScopeCleanupBudget), also after the attempt's cut lapsed or its caller withdrew.
+    //   An attempt first drains what an earlier one left: while that is not confirmed it answers Pending(ReleaseOwed)
+    //   and acquires nothing (the authority answers Busy, not Existing, to a writer whose release is still closing),
+    //   and no new adoption cohort starts before the old one is Retired. Never Settled while anything stays retained;
+    //   the attempt's own answer (Expired, Cancelled, a refusal) stays the public answer after cleanup.
     // [Constraint] Protocol: the recovered Cleanup is Observed only when every recorded Participant (by exact PID and
     //   start time) was established exited: Register answered AlreadyExited, or Registered and the adoption scope's
-    //   Retire answered Retired; anything else is Unknown. Observation times this unit records carry UTC only: it
-    //   holds no producing clock context, so ticks and domain are unavailable.
+    //   Retire answered Retired; anything else is Unknown, and a refusal (RetiredScope included) is never proof of
+    //   exit. The cohort's scope is opened and retained before its first Register and retired once all were
+    //   submitted, whatever they answered (a refused Register may still leave a late pin to the process owner); an
+    //   owed retirement keeps the scope for exit cleanup and later drains. Observation times this unit records carry
+    //   UTC only (it holds no producing clock context, so ticks and domain are unavailable); an inverted UTC bracket
+    //   is Unavailable.
     internal sealed class LaterWriterReconciliation : IRecovery
     {
         // [Constraint] this owner's Holder for every Recovery acquisition (see AcquireRequest): stable across its
         //   retries, and distinct from the only other acquirer, ExecutionLifecycle, which never runs in the shared
         //   worker's process. Owned here, so the caller supplies none and nothing reads an ambient identity.
         private const string RecoveryHolder = "Settles_ExecutionObligations.LaterWriterReconciliation";
+        private static readonly TimeSpan ReleaseBudget = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan ScopeCleanupBudget = TimeSpan.FromSeconds(5);
+        private readonly RetainedOwnership _ownership = new RetainedOwnership();
 
         private readonly IExecutionAuthority _authority;
         private readonly IExecutionRecoveryRecord _recovery;
@@ -98,6 +115,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null) return Answer(ReconcileStatus.Refused, 0, null);
+            string key = RecoveryIdentities.BindingKey(request.Binding);
+            int pending = 0;
+            if (!DrainRetained(key, ref pending, false)) return Answer(ReconcileStatus.Pending, pending, null);
             AcquireResult acquired = _authority.Acquire(new AcquireRequest(request.Binding, RecoveryHolder, GrantPurpose.Recovery, request.Cut), cancellation);
             switch (acquired.Status)
             {
@@ -112,17 +132,58 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             WriterGrant grant = acquired.Grant;
             if (grant == null || grant.Binding == null) return Answer(ReconcileStatus.Unavailable, 0, null);
+            _ownership.HoldGrant(key, grant);
 
-            int pending = 0;
             PublicationRef publication = null;
-            ReconcileStatus? stop = Run(grant, request.Cut, ref pending, ref publication, cancellation);
-            ReleaseResult released = _authority.Release(new ReleaseRequest(grant, request.Cut), cancellation);
-            if (released.Status != AuthorityReleaseStatus.Released && released.Status != AuthorityReleaseStatus.StaleAuthority) pending |= Bit(ReconcilePending.ReleaseOwed);
-            if (stop.HasValue) return Answer(stop.Value, pending, publication);
+            ReconcileStatus? stop;
+            try { stop = Run(key, grant, request.Cut, ref pending, ref publication, cancellation); }
+            catch (Exception)
+            {
+                DrainRetained(key, ref pending, true);
+                throw;
+            }
+            DrainRetained(key, ref pending, false);
+            if (stop.HasValue && stop.Value != ReconcileStatus.Settled) return Answer(stop.Value, pending, publication);
             return Answer(pending == 0 ? ReconcileStatus.Settled : ReconcileStatus.Pending, pending, publication);
         }
 
-        private ReconcileStatus? Run(WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
+        // [Constraint] Protocol: retained cleanup, at the start of every attempt (before any acquisition) and on every
+        //   exit, normal or exceptional. The retained adoption scope is retired under its own cut from
+        //   ScopeCleanupBudget, then the retained grant is released under its own cut from ReleaseBudget; both run with
+        //   no caller token, whatever the attempt's cut or token did. Released (or StaleAuthority) clears the grant and
+        //   Retired clears the scope; any other answer, or a fault, keeps the reference retained and adds ReleaseOwed.
+        //   A fault on the exceptional exit never replaces the primary failure; on a normal exit the first fault is
+        //   raised after both steps ran. False while anything is still retained.
+        private bool DrainRetained(string key, ref int pending, bool primaryFailed)
+        {
+            Exception fault = null;
+            OwnedScope scope = _ownership.Scope(key);
+            if (scope != null)
+            {
+                try
+                {
+                    RetireOwnedResult retired = _processes.Retire(new RetireOwnedRequest(scope, new MonotonicCut(_time.GetTimestamp(), ScopeCleanupBudget)), CancellationToken.None);
+                    if (retired.Status == RetireOwnedStatus.Retired) _ownership.ClearScope(key, scope);
+                }
+                catch (Exception retireFault) { fault = retireFault; }
+            }
+            WriterGrant grant = _ownership.Grant(key);
+            if (grant != null)
+            {
+                try
+                {
+                    ReleaseResult released = _authority.Release(new ReleaseRequest(grant, new MonotonicCut(_time.GetTimestamp(), ReleaseBudget)), CancellationToken.None);
+                    if (released.Status == AuthorityReleaseStatus.Released || released.Status == AuthorityReleaseStatus.StaleAuthority) _ownership.ClearGrant(key, grant);
+                }
+                catch (Exception releaseFault) { if (fault == null) fault = releaseFault; }
+            }
+            bool clear = _ownership.Scope(key) == null && _ownership.Grant(key) == null;
+            if (!clear) pending |= Bit(ReconcilePending.ReleaseOwed);
+            if (fault != null && !primaryFailed) throw fault;
+            return clear;
+        }
+
+        private ReconcileStatus? Run(string key, WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
         {
             ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(grant.Binding, 0, "", cut), cancellation);
             switch (read.Status)
@@ -175,7 +236,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
             if (!CleanupObserved(snapshot.Events))
             {
-                ReconcileStatus? cleanup = RecoverCleanup(grant, cut, snapshot.Events, ref pending, cancellation);
+                ReconcileStatus? cleanup = RecoverCleanup(key, grant, cut, snapshot.Events, ref pending, cancellation);
                 if (cleanup.HasValue) return cleanup;
             }
 
@@ -217,24 +278,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
         }
 
-        private ReconcileStatus? RecoverCleanup(WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, ref int pending, CancellationToken cancellation)
+        private ReconcileStatus? RecoverCleanup(string key, WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, ref int pending, CancellationToken cancellation)
         {
-            OwnedScope scope = RecoveryIdentities.AdoptionScope(grant.Binding.ExecutionId, grant.Epoch);
-            bool allExited = true, adopted = false;
+            OwnedScope scope = null;
+            bool allExited = true;
             for (int i = 0; i < events.Length; i++)
             {
                 ParticipantIdentity participant = Participant(events, i);
                 if (participant == null || RecordedEarlier(events, i, participant)) continue;
+                if (scope == null) scope = _ownership.OpenScope(key, grant.Binding.ExecutionId, grant.Epoch);
+                if (scope == null) return Owe(ref pending, ReconcilePending.ReleaseOwed);
                 RegisterResult registered = _processes.Register(new RegisterRequest(scope, participant.Pid, participant.StartTime, cut), cancellation);
                 if (registered.Status == RegisterStatus.AlreadyExited) continue;
-                if (registered.Status == RegisterStatus.Registered) { adopted = true; continue; }
+                if (registered.Status == RegisterStatus.Registered) continue;
                 if (registered.Status == RegisterStatus.Expired) return ReconcileStatus.Expired;
                 if (registered.Status == RegisterStatus.Cancelled) return ReconcileStatus.Cancelled;
                 allExited = false;
             }
-            if (adopted)
+            if (scope != null)
             {
                 RetireOwnedResult retired = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
+                if (retired.Status == RetireOwnedStatus.Retired) _ownership.ClearScope(key, scope);
                 if (retired.Status == RetireOwnedStatus.Expired) return ReconcileStatus.Expired;
                 if (retired.Status == RetireOwnedStatus.Cancelled) return ReconcileStatus.Cancelled;
                 if (retired.Status != RetireOwnedStatus.Retired) allExited = false;
@@ -400,7 +464,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             {
                 case PublicationStatus.Completed:
                 case PublicationStatus.Existing:
+                    publication = published.Publication;
+                    return null;
                 case PublicationStatus.Failed:
+                    if (published.Failure == null) return ReconcileStatus.Unavailable;
                     publication = published.Publication;
                     return null;
                 case PublicationStatus.Incomplete: return Owe(ref pending, ReconcilePending.PublishIncomplete);
@@ -576,6 +643,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             DateTimeOffset before = _time.GetUtcNow();
             DateTimeOffset after = _time.GetUtcNow();
+            if (after < before) return Unestablished();
             return new ObservationTime("", false, 0, 0, Disposition.Observed, before, after, TimeShape.Interval, TimeSpan.FromTicks(1));
         }
 

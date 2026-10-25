@@ -1,7 +1,9 @@
 // ◆ The scripted neighbours of one reconciliation over a killed host's execution, answering contract-valid healthy
 //   replies from a small scenario state (producer retired, handoff bound, job done, scratch recorded, sealed) that a
 //   case overrides one reply at a time.
+using System;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -34,9 +36,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Epoch = RecoveryFacts.RecoveryEpoch;
             ProducerGeneration = 2;
             Snapshot = RecoveryFacts.KilledHost();
+            RequestCut = new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+            SubjectClock = Clock;
 
-            Authority.OnAcquire = r => new AcquireResult(AcquireStatus.Acquired, RecoveryFacts.Grant(r.Holder, Epoch), AuthorityRefusal.None);
-            Authority.OnRelease = r => new ReleaseResult(AuthorityReleaseStatus.Released, 0);
+            Authority.OnAcquire = r => AcquireAnswer(r);
+            Authority.OnRelease = r => ReleaseAnswer(r);
             History.OnRead = r => RecoveryFacts.Found(Snapshot);
             Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.Elected, RecoveryFacts.Terminal(), RefusalExplanation.None);
             Recovery.OnClose = r => new CloseRecordingAnswer(CloseRecordingStatus.Closed, new CommandRecordingClosure(10, null));
@@ -70,7 +74,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal ScriptedFrameCleanup Frames { get; }
         internal ScriptedOwnedProcesses Processes { get; }
 
+        // [Constraint] the request's cut, stamped on this world's clock; the scripted release answers Expired once a
+        //   cut it receives has lapsed on that clock, as the real authority does, and Released otherwise.
+        internal MonotonicCut RequestCut { get; set; }
+        internal TimeProvider SubjectClock { get; set; }
         internal long Epoch { get; set; }
+        internal AuthorityReleaseStatus NextRelease { get; set; }
+        internal WriterGrant Held { get; private set; }
+        internal bool Closing { get; private set; }
         internal long ProducerGeneration { get; set; }
         internal ExecutionSnapshot Snapshot { get; set; }
         internal bool ProducerRetired { get; set; }
@@ -80,9 +91,31 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal bool Sealed { get; set; }
         internal bool FramesDutyOpen { get; set; }
 
+        // [Constraint] the authority as A1 declares it: a free binding is Acquired under Epoch; the same holder's live
+        //   grant is Existing; while a release is closing (it answered Owed or Retained) Acquire is Busy, never
+        //   Existing. Release answers Expired, leaving the grant live, for a cut already lapsed on this clock;
+        //   otherwise NextRelease (Released by default), and Released frees the binding.
+        internal AcquireResult AcquireAnswer(AcquireRequest request)
+        {
+            if (Closing) return new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);
+            if (Held != null) return new AcquireResult(AcquireStatus.Existing, Held, AuthorityRefusal.None);
+            Held = RecoveryFacts.Grant(request.Holder, Epoch);
+            return new AcquireResult(AcquireStatus.Acquired, Held, AuthorityRefusal.None);
+        }
+
+        internal ReleaseResult ReleaseAnswer(ReleaseRequest request)
+        {
+            if (request.Cut.Lapsed(Clock.GetElapsedTime(request.Cut.EntryTimestamp))) return new ReleaseResult(AuthorityReleaseStatus.Expired, 0);
+            AuthorityReleaseStatus status = NextRelease;
+            NextRelease = AuthorityReleaseStatus.Released;
+            if (status == AuthorityReleaseStatus.Released) { Held = null; Closing = false; }
+            else if (status == AuthorityReleaseStatus.Owed || status == AuthorityReleaseStatus.Retained) Closing = true;
+            return new ReleaseResult(status, status == AuthorityReleaseStatus.Released ? 0 : 1);
+        }
+
         internal LaterWriterReconciliation Subject()
         {
-            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Clock);
+            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, SubjectClock);
         }
 
         // [Constraint] the inventory as the scenario state makes it: the producer generation Registered until retired

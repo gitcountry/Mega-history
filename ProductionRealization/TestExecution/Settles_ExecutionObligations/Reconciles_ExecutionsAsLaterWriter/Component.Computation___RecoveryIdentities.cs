@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -15,11 +16,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         internal const string ProducerLostStage = "producer-lost";
         internal const string ProducerLostDiagnostics = "final producer reports unavailable";
 
-        // [Constraint] one adoption scope per Recovery epoch of this execution: a retry under a reused grant reaches
-        //   the same scope, a later epoch a new one.
-        internal static OwnedScope AdoptionScope(string executionId, long epoch)
+        // [Constraint] one adoption scope per cohort: the Recovery epoch and this process's cohort number for the
+        //   binding, so a scope closed by Retire is never reached again by a later cohort.
+        internal static OwnedScope AdoptionScope(string executionId, long epoch, long cohort)
         {
-            return new OwnedScope(executionId + "/recovery-" + epoch.ToString(CultureInfo.InvariantCulture), OwnedScopeKind.Execution);
+            return new OwnedScope(executionId + "/recovery-" + epoch.ToString(CultureInfo.InvariantCulture) + "-" + cohort.ToString(CultureInfo.InvariantCulture), OwnedScopeKind.Execution);
+        }
+
+        // [Constraint] the key of one execution binding: its root identity, execution id and activation id, length
+        //   delimited.
+        internal static string BindingKey(ExecutionBinding binding)
+        {
+            return ValueDigest.Of(ImmutableArray.Create(binding.Root == null ? null : binding.Root.Identity, binding.ExecutionId, binding.ActivationId));
         }
 
         // [Constraint] one Cleanup fact identity per Recovery epoch and effect: an equal retry names the same fact

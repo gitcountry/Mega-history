@@ -51,9 +51,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   made after the exact OriginalHost was observed exited finds it definitively Absent (the NeverActivated
         //   basis). An inventory an unpinned read positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
-        // [Constraint] a past acknowledgement of this exact predecessor's activation: true only when its Activate was
-        //   answered Activated. False means unknown, never that it did not activate. It does not replace any settlement
-        //   fact: an acknowledged execution whose record is present settles through its own facts.
+        // [Constraint] a past acknowledgement of this exact predecessor's activation: true only when the fixture
+        //   received that predecessor's successful ScriptActivateStatus.Activated, including a correctly translated
+        //   successful retry (the runtime answered Activated or Existing). False means unknown, never that it did not
+        //   activate. It does not replace any settlement fact: an acknowledged execution whose record is present
+        //   settles through its own facts.
         public bool ActivationAcknowledged { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor (StartRuntimeAnswer.Host); null
         //   when unknown.
