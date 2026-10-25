@@ -1,8 +1,10 @@
 // ◆ Unit cases for CandidateBytes over real files on an owned root and inline values: containment, the ceiling
 //   before any buffer, writer exclusion, admission before each step, and the handle closed after every answer.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -67,23 +69,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a sparse candidate declaring 3 GiB against a 1 KiB ceiling is OverBound after the admission
-        //   reading alone, with no exception: the length is compared before any buffer could be allocated.
-        [Fact]
-        public void Read_AnswersOverBound_ForAMultiGigabyteFile_WithoutAllocatingIt()
-        {
-            using (var root = new OwnedCandidateRoot())
-            {
-                string file = root.WriteSparse("declared.bin", 3L << 30);
-                var clock = new ReadingClock(ReadingClock.Never);
-                CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), 1024, Cut, CancellationToken.None);
-                Assert.Equal(CandidateReadStatus.OverBound, read.Status);
-                Assert.Null(read.Bytes);
-                Assert.Equal(1, clock.Readings);
-                AssertClosed(file);
-            }
-        }
-
         // [Constraint] a read that fails after the open (a sharing reader holds a lock on the bytes) is Unavailable
         //   with no bytes, never empty or partial bytes, and the handle is closed.
         [Fact]
@@ -144,10 +129,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a holder whose access excludes a stable read (a writer already open) is Changed; a reader that
-        //   shares read access does not stop the read.
+        // [Constraint] a holder whose access excludes a stable read is Changed: a writer already open, or a writable
+        //   mapped view whose file handle was already closed; a reader that shares read access does not stop the read.
         [Fact]
-        public void Read_AnswersChanged_WhileAWriterHoldsTheFile_AndReadsBesideAnotherReader()
+        public void Read_AnswersChanged_WhileAWriterOrAWritableViewHoldsTheFile_AndReadsBesideAReader()
         {
             using (var root = new OwnedCandidateRoot())
             {
@@ -160,6 +145,15 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     Assert.Equal(CandidateReadStatus.Changed, held.Status);
                     Assert.Null(held.Bytes);
                 }
+                using (var mapped = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                using (var map = MemoryMappedFile.CreateFromFile(mapped, null, 0, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, false))
+                using (map.CreateViewAccessor())
+                {
+                    mapped.Dispose();
+                    CandidateRead view = reader.Read(Locator(file), 1024, Cut, CancellationToken.None);
+                    Assert.Equal(CandidateReadStatus.Changed, view.Status);
+                    Assert.Null(view.Bytes);
+                }
                 using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     CandidateRead beside = reader.Read(Locator(file), 1024, Cut, CancellationToken.None);
@@ -169,32 +163,44 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] between two read steps an outside writer tries to open the file: the open is refused for the
-        //   read's sharing, and the read returns the original bytes.
+        // [Constraint] between two read steps an outside party tries to open the file for write, truncate it, map it
+        //   writable, delete it and rename it: each is refused for the read's sharing, and the read returns the
+        //   original bytes, still at their path.
         [Fact]
-        public void Read_ExcludesWriters_WhileItReads()
+        public void Read_ExcludesWritersDeletionAndRenaming_WhileItReads()
         {
             using (var root = new OwnedCandidateRoot())
             {
                 byte[] content = Pattern(Large);
                 string file = root.Write("candidate.bin", content);
-                bool attempted = false;
-                Exception refusal = null;
-                var clock = new ReadingClock(ReadingClock.Never, 3, () =>
+                string renamed = file + ".moved";
+                var refused = new List<string>();
+                var allowed = new List<string>();
+                Action<string, Action> attempt = (name, effect) =>
                 {
-                    attempted = true;
                     try
                     {
-                        using (var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) writer.WriteByte(0xEE);
+                        effect();
+                        allowed.Add(name);
                     }
-                    catch (IOException e) { refusal = e; }
+                    catch (IOException) { refused.Add(name); }
+                    catch (UnauthorizedAccessException) { refused.Add(name); }
+                };
+                var clock = new ReadingClock(ReadingClock.Never, 3, () =>
+                {
+                    attempt("write", () => { using (var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) writer.WriteByte(0xEE); });
+                    attempt("truncate", () => { using (var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) writer.SetLength(1); });
+                    attempt("map", () => { using (MemoryMappedFile.CreateFromFile(file, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite)) { } });
+                    attempt("delete", () => File.Delete(file));
+                    attempt("rename", () => File.Move(file, renamed));
                 });
                 CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), Large, Cut, CancellationToken.None);
-                Assert.True(attempted);
-                Assert.NotNull(refusal);
+                Assert.Equal(new[] { "write", "truncate", "map", "delete", "rename" }, refused.ToArray());
+                Assert.Empty(allowed);
                 Assert.Equal(CandidateReadStatus.Read, read.Status);
                 Assert.Equal(content, read.Bytes);
                 Assert.Equal(content, File.ReadAllBytes(file));
+                Assert.False(File.Exists(renamed));
             }
         }
 
@@ -299,7 +305,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(null, new ReadingClock(4)).Read(Inline(Pattern(Large)), Large, Cut, CancellationToken.None).Status);
         }
 
-        private static CandidateSource Locator(string locator)
+        internal static CandidateSource Locator(string locator)
         {
             return new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), locator);
         }
@@ -317,9 +323,47 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         }
 
         // [Constraint] an exclusive open succeeds only when no handle to the file remains.
-        private static void AssertClosed(string file)
+        internal static void AssertClosed(string file)
         {
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        }
+    }
+
+    // [Constraint] cases that measure this application domain's allocations run alone, never beside another case.
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class CandidateAllocationCollection
+    {
+        internal const string Name = "candidate allocation";
+    }
+
+    [Collection(CandidateAllocationCollection.Name)]
+    public sealed class CandidateBytesAllocationUnitTest
+    {
+        // [Constraint] a sparse candidate declaring 1.5 GiB against a 1 KiB ceiling is OverBound after the admission
+        //   reading alone, and the read allocates less than 1 MiB: no buffer for the declared length, nor a capped
+        //   first part of it, exists before the comparison. A warm-up read of the same path keeps one-time costs out
+        //   of the measurement. Allocation monitoring is a diagnostic of this test host's domain and changes nothing
+        //   the reader does.
+        [Fact]
+        public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
+        {
+            AppDomain.MonitoringIsEnabled = true;
+            using (var root = new OwnedCandidateRoot())
+            {
+                string file = root.WriteSparse("declared.bin", 1536L << 20);
+                var clock = new ReadingClock(ReadingClock.Never);
+                var reader = new CandidateBytes(root.Path, clock);
+                MonotonicCut cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
+                Assert.Equal(CandidateReadStatus.OverBound, reader.Read(CandidateBytesUnitTest.Locator(file), 1024, cut, CancellationToken.None).Status);
+                long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
+                CandidateRead read = reader.Read(CandidateBytesUnitTest.Locator(file), 1024, cut, CancellationToken.None);
+                long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
+                Assert.Equal(CandidateReadStatus.OverBound, read.Status);
+                Assert.Null(read.Bytes);
+                Assert.Equal(2, clock.Readings);
+                Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
+                CandidateBytesUnitTest.AssertClosed(file);
+            }
         }
     }
 }

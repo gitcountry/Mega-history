@@ -11,9 +11,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     // [Constraint] the real decoder with the real system clock. The held-slot cases use calibrated timing: each
     //   measures one warm decode of the stall image with its own stopwatch, gives the decoder a cut of a quarter of
-    //   that, and fails when that quarter is below MinimumCut, so a host too fast for the arrangement fails loudly
-    //   instead of passing vacuously. They do not claim a native call was in flight at a cut; the Unfinished, Busy
-    //   and Owed answers are the decoder's own.
+    //   that, and grows the stall image (StallSizes) until that quarter reaches MinimumCut, failing loudly at the
+    //   ceiling instead of passing vacuously. They do not claim a native call was in flight at a cut; the
+    //   Unfinished, Busy and Owed answers are the decoder's own.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
@@ -40,6 +40,37 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal("png", png.Format);
                 Assert.Equal(ImageDecodeStatus.Undecodable, decoder.Decode(new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0x03, 0xFF, 0xD9 }, Cut(Ample), CancellationToken.None).Status);
                 Assert.Equal(ImageDecodeStatus.Undecodable, decoder.Decode(new byte[0], Cut(Ample), CancellationToken.None).Status);
+            }
+            finally
+            {
+                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            }
+        }
+
+        // [Constraint] defects of the image data itself (garbage, empty bytes, a header cut short, a wrong signature,
+        //   a frame header of width 0) are Undecodable through DecoderFailure's data-defect status.
+        [Fact]
+        public void Decode_AnswersUndecodable_ForDefectiveImageData()
+        {
+            byte[] jpeg = ImageSamples.Jpeg(64, 40);
+            byte[] cutHeader = new byte[20];
+            Array.Copy(jpeg, cutHeader, cutHeader.Length);
+            byte[] wrongSignature = (byte[])jpeg.Clone();
+            wrongSignature[0] = 0x00;
+            wrongSignature[1] = 0x00;
+            byte[] zeroWidth = (byte[])jpeg.Clone();
+            int frame = LastMarker(jpeg, 0xC0);
+            zeroWidth[frame + 7] = 0;
+            zeroWidth[frame + 8] = 0;
+            byte[][] defective = { new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0x03, 0xFF, 0xD9 }, new byte[0], cutHeader, wrongSignature, zeroWidth };
+            var decoder = new DecodedImage(TimeProvider.System);
+            try
+            {
+                for (int i = 0; i < defective.Length; i++)
+                {
+                    ImageDecodeFacts facts = decoder.Decode(defective[i], Cut(Ample), CancellationToken.None);
+                    Assert.True(facts.Status == ImageDecodeStatus.Undecodable, "defect " + i + " answered " + facts.Status);
+                }
             }
             finally
             {
@@ -115,9 +146,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decode_HoldsTheSlotPastItsCut_AndRetirementProgressesFromOwedToRetired()
         {
-            byte[] stall = Stall();
-            TimeSpan measured = Calibrate(stall);
-            TimeSpan quarter = Quarter(measured);
+            byte[] stall;
+            TimeSpan measured;
+            TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
             var watch = Stopwatch.StartNew();
             ImageDecodeFacts first = decoder.Decode(stall, Cut(quarter), CancellationToken.None);
@@ -135,8 +166,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decode_DiscardsALateResult_AndFreesTheSlotOnceItReturned()
         {
-            byte[] stall = Stall();
-            TimeSpan quarter = Quarter(Calibrate(stall));
+            byte[] stall;
+            TimeSpan measured;
+            TimeSpan quarter = Calibrated(out stall, out measured);
             byte[] small = ImageSamples.Jpeg(64, 40);
             var decoder = new DecodedImage(TimeProvider.System);
             try
@@ -163,9 +195,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decode_AnswersUnfinished_WhenTheCallerWithdrawsWhileItActs()
         {
-            byte[] stall = Stall();
-            TimeSpan measured = Calibrate(stall);
-            TimeSpan quarter = Quarter(measured);
+            byte[] stall;
+            TimeSpan measured;
+            TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
             try
             {
@@ -183,10 +215,24 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a 40-megapixel JPEG: large enough that one decode takes many times the admission delay.
-        private static byte[] Stall()
+        // [Constraint] the stall image grows with the host: 40, 64 and then 92 megapixels, the last being the stated
+        //   ceiling (about 370 MB of decoded pixels). The first size whose quarter decode time reaches MinimumCut is
+        //   used; a host that decodes even the ceiling faster fails loudly instead of passing vacuously.
+        private static readonly int[][] StallSizes = { new[] { 8000, 5000 }, new[] { 10000, 6400 }, new[] { 12000, 7680 } };
+
+        private static TimeSpan Calibrated(out byte[] stall, out TimeSpan measured)
         {
-            return ImageSamples.Jpeg(8000, 5000);
+            stall = null;
+            measured = TimeSpan.Zero;
+            foreach (int[] size in StallSizes)
+            {
+                stall = ImageSamples.Jpeg(size[0], size[1]);
+                measured = Calibrate(stall);
+                TimeSpan quarter = TimeSpan.FromTicks(measured.Ticks / 4);
+                if (quarter >= MinimumCut) return quarter;
+            }
+            Assert.True(false, "the ceiling stall image decodes in " + measured.TotalMilliseconds + " ms on this host; a quarter is below " + MinimumCut.TotalMilliseconds + " ms, so the held-slot margin cannot be established");
+            return TimeSpan.Zero;
         }
 
         // [Constraint] the stopwatch time of one warm decode of the stall image on a separate decoder (its first
@@ -205,15 +251,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             {
                 Assert.Equal(DecodeRetirement.Retired, probe.Retire(Cut(Ample), CancellationToken.None));
             }
-        }
-
-        // [Constraint] a quarter of the measured decode, refused when it is below MinimumCut: the margin the case
-        //   depends on must be established on this host, never assumed.
-        private static TimeSpan Quarter(TimeSpan measured)
-        {
-            TimeSpan quarter = TimeSpan.FromTicks(measured.Ticks / 4);
-            Assert.True(quarter >= MinimumCut, "the stall image decodes in " + measured.TotalMilliseconds + " ms on this host; a quarter is below " + MinimumCut.TotalMilliseconds + " ms, so the held-slot margin cannot be established");
-            return quarter;
         }
 
         private static int LastMarker(byte[] bytes, int marker)

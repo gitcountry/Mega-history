@@ -10,11 +10,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //   thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
     //   there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
     //   stream of the exact bytes, reads its raw format and size, and locks its pixels so the decoder processes the
-    //   image; a failure of any of those steps, or any other exception they raise, is Undecodable (the work is still
-    //   finished). The facts established are format and dimensions only: GDI+ answers Decoded for truncated or
-    //   corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity rests on JpegFacts' frame and the
-    //   producer digest, not on this decode. GDI+ that cannot start, or a missing platform entry point, is
-    //   Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise "other".
+    //   image. A failed step's status is judged by DecoderFailure (only the defective-data status is Undecodable;
+    //   any other status, and any unexpected exception, is Unavailable), and the work is always finished. A width or
+    //   height beyond Int32 is Undecodable. The facts established are format and dimensions only: GDI+ answers
+    //   Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity rests on
+    //   JpegFacts' frame and the producer digest, not on this decode. GDI+ that cannot start, or a missing platform
+    //   entry point, is Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise
+    //   "other".
     // [Constraint] Decode checks the original cut and cancellation, elapsed first, before submitting (Expired, or
     //   Unavailable when withdrawn), then waits for the owner thread within the cut; when the cut lapses or the caller
     //   withdraws first it answers Unfinished and the decode keeps the slot until it returns. Retire waits within its
@@ -177,15 +179,23 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             {
                 stream = SHCreateMemStream(bytes, (uint)bytes.Length);
                 if (stream == IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
-                if (GdipCreateBitmapFromStream(stream, out image) != 0 || image == IntPtr.Zero) return Facts(ImageDecodeStatus.Undecodable);
+                int status = GdipCreateBitmapFromStream(stream, out image);
+                if (status != 0) return Facts(DecoderFailure.OfStatus(status));
+                if (image == IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
                 Guid raw;
                 uint width;
                 uint height;
-                if (GdipGetImageRawFormat(image, out raw) != 0 || GdipGetImageWidth(image, out width) != 0 || GdipGetImageHeight(image, out height) != 0) return Facts(ImageDecodeStatus.Undecodable);
+                status = GdipGetImageRawFormat(image, out raw);
+                if (status == 0) status = GdipGetImageWidth(image, out width);
+                else width = 0;
+                if (status == 0) status = GdipGetImageHeight(image, out height);
+                else height = 0;
+                if (status != 0) return Facts(DecoderFailure.OfStatus(status));
                 if (width > int.MaxValue || height > int.MaxValue) return Facts(ImageDecodeStatus.Undecodable);
                 var area = new Area { Width = (int)width, Height = (int)height };
                 var locked = new Locked();
-                if (GdipBitmapLockBits(image, ref area, ImageLockModeRead, PixelFormat32bppArgb, ref locked) != 0) return Facts(ImageDecodeStatus.Undecodable);
+                status = GdipBitmapLockBits(image, ref area, ImageLockModeRead, PixelFormat32bppArgb, ref locked);
+                if (status != 0) return Facts(DecoderFailure.OfStatus(status));
                 GdipBitmapUnlockBits(image, ref locked);
                 return new ImageDecodeFacts(ImageDecodeStatus.Decoded, (int)width, (int)height, FormatName(raw));
             }
@@ -195,7 +205,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
             catch (Exception)
             {
-                return Facts(ImageDecodeStatus.Undecodable);
+                return Facts(DecoderFailure.OfException());
             }
             finally
             {
