@@ -294,9 +294,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             }
         }
 
-        // [Constraint] a supported failure (a Completed Failed result, or a WaitExpired result of a non-Neutral command)
-        //   classed by its continuation: Continue is ContinuedFailure; Stop by a Blocking or Neutral classification is
-        //   BlockingFailure; Stop of a ContinuationPermitted command is ContinuationThreshold.
+        // [Constraint] a supported failure (a Completed Failed result, or a WaitExpired result of a non-Neutral
+        //   command) classed by its continuation: Continue is ContinuedFailure; Stop by a Blocking or Neutral
+        //   classification is BlockingFailure; Stop of a ContinuationPermitted command is ContinuationThreshold.
         private static TriggerClass? CommandClass(CommandFact c)
         {
             if (c == null || c.Admission == null || c.Admission.Reference == null || c.Result == null) return null;

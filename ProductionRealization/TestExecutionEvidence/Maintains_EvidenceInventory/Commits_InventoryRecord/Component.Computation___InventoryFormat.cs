@@ -717,8 +717,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
         //   encoding without its ManifestDigest (the execution id, then every other field in section order, the seal's
         //   own inventory and history revisions among them), so it covers all of it. It is computed once, over final
-        //   fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version never
-        //   recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
+        //   fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version
+        //   never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
         //   compares the digest through OpenSource and never re-encodes the manifest.
         internal static string ManifestDigestOf(SourceManifest m)
         {
