@@ -119,9 +119,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     //   cut; Cut is this batch's own cut and carries no series bound.
     public sealed class SamplesRequest
     {
-        public SamplesRequest(WriterGrant grant, ProducerRef producer, ImmutableArray<MachineSample> samples, MonotonicCut cut) { Grant = grant; Producer = producer; Samples = samples; Cut = cut; }
+        public SamplesRequest(WriterGrant grant, ProducerRef producer, long batchSequence, ImmutableArray<MachineSample> samples, MonotonicCut cut) { Grant = grant; Producer = producer; BatchSequence = batchSequence; Samples = samples; Cut = cut; }
         public WriterGrant Grant { get; }
         public ProducerRef Producer { get; }
+        // [Constraint] the batch's identity within the whole ProducerRef in the execution binding, nonnegative:
+        //   assigned once by the capture submission owner when the batch enters its pending queue and reused, with the
+        //   same frozen samples, on every delivery retry; the next batch takes the next sequence. Never derived from
+        //   time, content, grant or cut, and never wrapped or reused.
+        public long BatchSequence { get; }
         public ImmutableArray<MachineSample> Samples { get; }
         public MonotonicCut Cut { get; }
     }

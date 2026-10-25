@@ -724,7 +724,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             ExecutionBinding binding = Binding();
             InventoryStore store = NewStore();
             InventoryHead head = CommitAll(store, binding, 1);
-            byte[] small = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Delta(samples: 1), head.TailDigest);
+            byte[] small = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(1)), head.TailDigest);
             byte[] residue = FrameAfter(binding, head, 1);
             Assert.True(residue.Length > small.Length);
             using (var log = new FileStream(LogPath(binding), FileMode.Append))
@@ -868,6 +868,96 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryHeadStatus.Found, read.Status);
             Assert.True(InventoryFormat.SameHead(head, read.Head));
             Assert.Equal(InventoryHeadStatus.Absent, other.Status);
+        }
+        private string SeriesPath(ExecutionBinding b) { return Path.Combine(Folder(b), "series"); }
+
+        // [Constraint] the series record of batch `batch` pinned at `revision`, chained to `previous` (genesis for
+        //   null).
+        private static byte[] SeriesRecordOf(ExecutionBinding binding, long revision, long batch, long first, int count, string previous)
+        {
+            byte[] body = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), batch, SeriesSpecimen.Batch(first + 1, count));
+            return InventoryFormat.EncodeSeriesRecord(revision, batch, first, count, previous ?? InventoryFormat.SeriesGenesis(binding), body);
+        }
+
+        [Fact]
+        public void AppendSeries_WritesPastTheAcceptedEnd_DroppingOnlyUnacceptedBytes_AndReadSeriesStopsAtThePinnedEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] first = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 2, null);
+            byte[] residue = { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 };
+
+            Assert.Equal(InventoryCommitStatus.Committed, store.AppendSeries(Grant(binding), binding, head, 0, first, Cut(), CancellationToken.None));
+            using (var series = new FileStream(SeriesPath(binding), FileMode.Append)) series.Write(residue, 0, residue.Length);
+            StoredSeries pinned = store.ReadSeries(binding, first.Length, 0, 1 << 20, Cut(), CancellationToken.None);
+            byte[] again = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 3, null);
+            Assert.Equal(InventoryCommitStatus.Committed, store.AppendSeries(Grant(binding), binding, head, 0, again, Cut(), CancellationToken.None));
+
+            Assert.Equal(StoredSeriesStatus.Found, pinned.Status);
+            Assert.Equal(first, pinned.Content);
+            Assert.Equal(first.Length, pinned.NextOffset);
+            Assert.Equal(again, File.ReadAllBytes(SeriesPath(binding)));
+        }
+
+        [Fact]
+        public void ReadSeries_ReturnsWholeRecordsWithinTheByteBudget_AtLeastOne_AndNoBytePastTheEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            byte[] first = SeriesRecordOf(binding, 2, 0, 0, 1, null);
+            byte[] second = SeriesRecordOf(binding, 3, 1, 1, 1, InventoryFormat.SeriesRecordDigest(first));
+            Directory.CreateDirectory(Folder(binding));
+            using (var series = new FileStream(SeriesPath(binding), FileMode.Create)) { series.Write(first, 0, first.Length); series.Write(second, 0, second.Length); series.Write(first, 0, 5); }
+            long end = first.Length + second.Length;
+
+            StoredSeries one = store.ReadSeries(binding, end, 0, 1, Cut(), CancellationToken.None);
+            StoredSeries rest = store.ReadSeries(binding, end, one.NextOffset, end, Cut(), CancellationToken.None);
+            StoredSeries both = store.ReadSeries(binding, end, 0, end, Cut(), CancellationToken.None);
+            StoredSeries pastEnd = store.ReadSeries(binding, end + 5, 0, end + 5, Cut(), CancellationToken.None);
+
+            Assert.Equal(first, one.Content);
+            Assert.Equal(second, rest.Content);
+            Assert.Equal(end, both.NextOffset);
+            Assert.Equal(StoredSeriesStatus.Corrupt, pastEnd.Status);
+        }
+
+        [Fact]
+        public void AppendSeries_ChangesNothing_ForAnotherPublishedHead_AShortSeries_OrAStaleClosedOrInadmissibleCall()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            byte[] record = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 1, null);
+
+            InventoryCommitStatus conflict = store.AppendSeries(Grant(binding), binding, new InventoryHead(1, head.EndOffset, head.TailDigest), 0, SeriesRecordOf(binding, 2, 0, 0, 1, null), Cut(), CancellationToken.None);
+            InventoryCommitStatus shortSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
+            InventoryCommitStatus wrongRevision = store.AppendSeries(Grant(binding), binding, head, 0, SeriesRecordOf(binding, head.Revision, 0, 0, 1, null), Cut(), CancellationToken.None);
+            InventoryCommitStatus genesis = store.AppendSeries(Grant(binding), binding, Genesis, 0, SeriesRecordOf(binding, 1, 0, 0, 1, null), Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Stale;
+            InventoryCommitStatus stale = store.AppendSeries(Grant(binding), binding, head, 0, record, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.Conflict, conflict);
+            Assert.False(File.Exists(SeriesPath(binding)));
+            Assert.Equal(InventoryCommitStatus.Corrupt, shortSeries);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, wrongRevision);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, genesis);
+            Assert.Equal(InventoryCommitStatus.Stale, stale);
+        }
+
+        [Fact]
+        public void ReadSeries_IsAbsentOnlyBeneathAnExistingRoot_AndAShorterSeriesIsCorrupt_NeverRepaired()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            CommitAll(store, binding, 1);
+            StoredSeries absent = store.ReadSeries(binding, 10, 0, 10, Cut(), CancellationToken.None);
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            StoredSeries shorter = store.ReadSeries(binding, 10, 0, 10, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredSeriesStatus.Absent, absent.Status);
+            Assert.Equal(StoredSeriesStatus.Corrupt, shorter.Status);
+            Assert.Equal(3, new FileInfo(SeriesPath(binding)).Length);
         }
     }
 }

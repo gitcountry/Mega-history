@@ -18,6 +18,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   head returns success, after its frame was appended and flushed past the published end. Only bytes past the
     //   published end are ever truncated, and only by an admitted commit; committed bytes and the published head change
     //   only by that rename. Reads never repair. Absence is never inferred from an error: a fault is Unavailable.
+    // [Constraint] the private resource series is the file "series" beside the log: records are appended past the
+    //   accepted series end under an admitted write tail and flushed before the revision that pins them is committed;
+    //   only bytes past that end are ever truncated. Readers read up to a pinned end only.
     internal sealed class InventoryStore : IInventoryStore
     {
         private const int MoveReplaceExisting = 0x1;
@@ -160,7 +163,102 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         public StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public StoredSeries ReadSeries(ExecutionBinding binding, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public InventoryCommitStatus AppendSeries(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, long acceptedEnd, byte[] record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+            Paths paths = Locate(binding);
+            if (paths == null || grant == null || !InventoryFormat.ValidHead(expected) || expected.Revision < 1 || !InventoryFormat.SameBinding(grant.Binding, binding)) return InventoryCommitStatus.NotSubmitted;
+            if (acceptedEnd < 0 || !InventoryFormat.SeriesRecordFor(record, expected.Revision + 1) || acceptedEnd > long.MaxValue - record.Length) return InventoryCommitStatus.NotSubmitted;
+            IWriteTail admitted;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out admitted);
+            if (admission == BeginTailStatus.Stale) return InventoryCommitStatus.Stale;
+            if (admission != BeginTailStatus.Admitted) return InventoryCommitStatus.Closed;
+            try
+            {
+                return AppendUnderTail(paths, binding, expected, acceptedEnd, record, cut, cancellation);
+            }
+            finally
+            {
+                // [Constraint] every native call above has returned and every owned handle is closed.
+                admitted.Dispose();
+            }
+        }
+
+        public StoredSeries ReadSeries(ExecutionBinding binding, long end, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || fromOffset < 0 || fromOffset >= end || maxBytes <= 0) return new StoredSeries(StoredSeriesStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return LateSeries(cut, cancellation, fromOffset);
+            try
+            {
+                using (var file = new FileStream(paths.Series, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var page = new MemoryStream())
+                {
+                    if (file.Length < end) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
+                    file.Position = fromOffset;
+                    long offset = fromOffset;
+                    while (offset < end)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None) return LateSeries(cut, cancellation, fromOffset);
+                        if (end - offset < InventoryFormat.SeriesHeaderLength) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        byte[] header = new byte[InventoryFormat.SeriesHeaderLength];
+                        if (!Fill(file, header, 0, header.Length)) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        long length = InventoryFormat.SeriesRecordLength(header, 0);
+                        // [Constraint] admitted against the pinned end before the record's bytes are allocated.
+                        if (length < 0 || length > end - offset || length > int.MaxValue) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        if (page.Length > 0 && page.Length + length > maxBytes) break;
+                        if (End(cut, cancellation) != CutEnd.None) return LateSeries(cut, cancellation, fromOffset);
+                        byte[] record = new byte[length];
+                        for (int i = 0; i < header.Length; i++) record[i] = header[i];
+                        if (!Fill(file, record, header.Length, record.Length - header.Length)) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        page.Write(record, 0, record.Length);
+                        offset += length;
+                    }
+                    if (End(cut, cancellation) != CutEnd.None) return LateSeries(cut, cancellation, fromOffset);
+                    return new StoredSeries(StoredSeriesStatus.Found, page.ToArray(), offset);
+                }
+            }
+            catch (FileNotFoundException) { return AfterSeries(cut, cancellation, MissingSeries(paths, fromOffset)); }
+            catch (DirectoryNotFoundException) { return AfterSeries(cut, cancellation, MissingSeries(paths, fromOffset)); }
+            catch (IOException) { return AfterSeries(cut, cancellation, new StoredSeries(StoredSeriesStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException) { return AfterSeries(cut, cancellation, new StoredSeries(StoredSeriesStatus.Unavailable, null, fromOffset)); }
+        }
+
+        private InventoryCommitStatus AppendUnderTail(Paths paths, ExecutionBinding binding, InventoryHead expected, long acceptedEnd, byte[] record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+            InventoryHeadRead current = ObserveHead(paths, binding, cut, cancellation);
+            if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+            if (current.Status == InventoryHeadStatus.Unavailable) return InventoryCommitStatus.Unavailable;
+            if (current.Status == InventoryHeadStatus.Foreign) return InventoryCommitStatus.Foreign;
+            if (current.Status == InventoryHeadStatus.Incompatible) return InventoryCommitStatus.Incompatible;
+            if (current.Status != InventoryHeadStatus.Found) return InventoryCommitStatus.Corrupt;
+            if (!InventoryFormat.SameHead(current.Head, expected)) return InventoryCommitStatus.Conflict;
+            if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+            try
+            {
+                using (var series = new FileStream(paths.Series, acceptedEnd == 0 ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.WriteThrough))
+                {
+                    // [Constraint] a series shorter than its accepted end is damage of accepted bytes: refused, never
+                    //   extended or zero-filled.
+                    if (series.Length < acceptedEnd) return InventoryCommitStatus.Corrupt;
+                    if (series.Length > acceptedEnd)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+                        series.SetLength(acceptedEnd);
+                    }
+                    series.Position = acceptedEnd;
+                    if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+                    series.Write(record, 0, record.Length);
+                    if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
+                    series.Flush(true);
+                }
+            }
+            catch (FileNotFoundException) { return InventoryCommitStatus.Corrupt; }
+            catch (IOException) { return InventoryCommitStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { return InventoryCommitStatus.Unavailable; }
+            return End(cut, cancellation) != CutEnd.None ? InventoryCommitStatus.NotPublished : InventoryCommitStatus.Committed;
+        }
 
         private InventoryCommitStatus CommitUnderTail(Paths paths, ExecutionBinding binding, InventoryHead expected, InventoryHead proposed, byte[] frame, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -364,6 +462,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new InventoryHeadRead(RootIsDirectory(paths.Root) ? InventoryHeadStatus.Absent : InventoryHeadStatus.Unavailable, null);
         }
 
+        private StoredSeries MissingSeries(Paths paths, long offset)
+        {
+            return new StoredSeries(RootIsDirectory(paths.Root) ? StoredSeriesStatus.Absent : StoredSeriesStatus.Unavailable, null, offset);
+        }
+
+        private StoredSeries LateSeries(MonotonicCut cut, CancellationToken cancellation, long offset)
+        {
+            return new StoredSeries(End(cut, cancellation) == CutEnd.Expired ? StoredSeriesStatus.Expired : StoredSeriesStatus.Unavailable, null, offset);
+        }
+
+        private StoredSeries AfterSeries(MonotonicCut cut, CancellationToken cancellation, StoredSeries read)
+        {
+            return End(cut, cancellation) == CutEnd.None ? read : LateSeries(cut, cancellation, read.NextOffset);
+        }
+
         private StoredPayload MissingPayload(Paths paths, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return LatePayload(cut, cancellation);
@@ -432,6 +545,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             internal string Head;
             internal string Temporary;
             internal string Payloads;
+            internal string Series;
         }
 
         // [Constraint] null unless the binding names this store's root and a canonical execution id (the single-writer
@@ -452,7 +566,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new Paths
             {
                 Root = root, Folder = folder, Log = Path.Combine(folder, "log"), Head = Path.Combine(folder, "head"),
-                Temporary = Path.Combine(folder, "head.tmp"), Payloads = Path.Combine(folder, "payloads"),
+                Temporary = Path.Combine(folder, "head.tmp"), Payloads = Path.Combine(folder, "payloads"), Series = Path.Combine(folder, "series"),
             };
         }
 

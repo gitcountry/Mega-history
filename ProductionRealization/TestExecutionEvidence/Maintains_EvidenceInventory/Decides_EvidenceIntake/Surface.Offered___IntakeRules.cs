@@ -77,7 +77,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   Refused(Conflict) when it is recorded with different content; Refused(ProducerRetired) after the producer
         //   is retired; an unregistered producer is Refused(Invalid).
         IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap);
-        // [Constraint] owed: no declared bound yet fixes the series length.
+        // [Constraint] one batch of `count` samples from a registered ResourceSeries producer is Proposed with that
+        //   count, Required (the O75 baseline is Required whatever the policy's kind). A producer of another source, a
+        //   count below 1 or an unregistered producer is Refused(Invalid), another execution's Refused(Foreign), a
+        //   retired producer Refused(ProducerRetired). No count cap: the bound is the producer's schedule (ticks within
+        //   the execution's original cut at the frozen cadence). `terms` is not consulted (no term bounds a batch) and
+        //   may be null.
         IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count);
     }
 }
