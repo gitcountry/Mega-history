@@ -20,8 +20,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   cut from it (never from a later time), so a delay before Run spends the line's own budget instead of
         //   extending it. Process-local, never persisted.
         public long ArrivalTimestamp { get; }
-        // [Constraint] the persisted observation of that same reading (its tick, domain and UTC), never a second
-        //   arrival read: the line's admission Started and the start its result's Elapsed is reported from.
+        // [Constraint] that same reading's ClockReading.Observed, copied unchanged (tick, domain, UTC bracket and
+        //   precision), never a second arrival read: the line's admission Started and the start its result's Elapsed is
+        //   reported from.
         public ObservationTime Arrival { get; }
     }
 }

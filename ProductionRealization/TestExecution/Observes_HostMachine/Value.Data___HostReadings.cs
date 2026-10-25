@@ -108,21 +108,18 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public sealed class ClockReading
     {
-        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string clockDomain, long timestamp)
-        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; ClockDomain = clockDomain; Timestamp = timestamp; }
-        public Disposition UtcDisposition { get; }
-        public DateTimeOffset Utc { get; }
-        // [Constraint] persisted monotonic units (ObservedDuration), converted once from the process TimeProvider's
-        //   timestamp.
-        public long MonotonicTick { get; }
-        // [Constraint] the producing clock context's domain: "mega-clock-" and the namespace the process entry acquired
-        //   for its one TimeProvider (HostMachineOptions). Every tick stamped with that TimeProvider in this process
-        //   run is in this domain, and only those: an independently started process has another.
-        public string ClockDomain { get; }
-        // [Constraint] the raw timestamp of this same reading, from the process's one TimeProvider, that MonotonicTick
-        //   was converted from: the input of TimeProvider.GetElapsedTime against a MonotonicCut's EntryTimestamp, so
-        //   one reading both decides elapsed-first and is persisted. Process-local: never serialized, never derived
-        //   back from MonotonicTick, and meaningless to another process.
+        public ClockReading(long timestamp, ObservationTime observed) { Timestamp = timestamp; Observed = observed; }
+        // [Constraint] the raw timestamp of this reading, from the process's one TimeProvider: the input of
+        //   TimeProvider.GetElapsedTime against a MonotonicCut's EntryTimestamp, so one reading both decides
+        //   elapsed-first and is persisted (Observed). Process-local: never serialized, never derived back from
+        //   Observed's ticks, and meaningless to another process.
         public long Timestamp { get; }
+        // [Constraint] the persisted observation of this same reading, a finding: ReceiptTick is Timestamp converted
+        //   once to persisted units, Precision never finer than one unit or one timestamp period, no source time, and
+        //   UTC the read's before/after bracket, Unavailable when a backward or discontinuous step is detected inside
+        //   the read. ClockDomain is the producing clock context: "mega-clock-" and the namespace the process entry
+        //   acquired for its one TimeProvider (HostMachineOptions); every tick stamped with that TimeProvider in this
+        //   process run is in this domain, and only those: an independently started process has another.
+        public ObservationTime Observed { get; }
     }
 }

@@ -117,7 +117,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public TimeSpan Elapsed { get; }
         // [Constraint] the operation's closing observation: the persisted coordinates of the one reading whose raw
         //   timestamp decided its conclusion elapsed-first (EffectFacts.Ended, SessionAnswer.Observed,
-        //   SessionEndAnswer.Observed), never a later read.
+        //   SessionEndAnswer.Observed), never a later read; null when no closing reading was obtained, which is not
+        //   an absent response.
         public ObservationTime Observed { get; }
     }
 

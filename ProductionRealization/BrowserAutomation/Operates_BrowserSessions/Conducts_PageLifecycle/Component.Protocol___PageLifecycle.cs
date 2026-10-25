@@ -39,9 +39,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   is admitted (and, for a state-changing one, after FreshIssued); no provider call is dispatched until that
     //   reading succeeded. The answer's one closing reading decides it: its raw Timestamp gives
     //   TimeProvider.GetElapsedTime(Cut.EntryTimestamp, Timestamp) for MonotonicCut.End, elapsed first, and its
-    //   persisted observation is EffectFacts.Ended or the session answer's Observed; no later read replaces it.
+    //   Observed is EffectFacts.Ended or the session answer's Observed; no later read replaces it. A failed start or
+    //   closing reading leaves the conclusion unestablished (CompletionUnknown, Unknown), never invented.
     //   CompletionObserved is true only when the final provider call answered Completed or Failed (Open: Done or
-    //   Failed), however late; DeliveryObserved is the provider's own DeliveryObserved.
+    //   Failed), however late. DeliveryObserved is the provider's own positive confirmation: an operation's
+    //   DeliveryObserved; for establishment, Open answering Done (the page opened) or Navigate's DeliveryObserved;
+    //   for an end, Close answering Done. Members, a SessionRef or a call's Failed or Unknown status never stand in.
     // [Constraint] Owns: the whole page lifecycle of the execution's session: creation, use by effects, loss
     //   observation and retirement.
     // [Constraint] Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,

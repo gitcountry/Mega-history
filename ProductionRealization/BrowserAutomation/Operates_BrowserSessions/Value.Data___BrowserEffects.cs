@@ -40,11 +40,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     }
 
     // [Constraint] how this invocation ended, elapsed first. Concluded: Conclusion holds its objective conclusion; the
-    //   operation's own lapse always concludes, so it is never a separate status. Cancelled: the caller withdrew
-    //   before the cut lapsed and before any provider work began. CompletionUnknown: provider work began (Started
-    //   non-null) and no conclusion was reached: a withdrawal before lapse, a loss (EndedByLoss) or a generic unknown.
-    //   NotStarted: the record's issuance answer was not FreshIssued for another reason (Issuance names it) and
-    //   nothing was performed. Refused: Refusal says why; nothing was performed.
+    //   operation's own lapse, once read, always concludes, so it is never a separate status. Cancelled: the caller
+    //   withdrew before the cut lapsed and before any provider work was admitted. CompletionUnknown: the objective
+    //   conclusion is unestablished, whether or not a start was observed: a withdrawal or loss (EndedByLoss) after
+    //   provider work may have begun, a generic unknown, or a failed start or closing reading; no success, loss or
+    //   expiry is invented from an unreadable time. NotStarted: the record's issuance answer was not FreshIssued for
+    //   another reason (Issuance names it) and nothing was performed. Refused: Refusal says why; nothing was performed.
     public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
 
     public sealed class DiagnosticEntry
@@ -75,7 +76,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   zero samples allowed): Failed; a late provider Done is still Failed. The cut lapsing for a standalone wait:
         //   WaitExpired, distinct from an observed failed wait. Unobservable is never concluded here. A conclusion
         //   reached before the cut stays as reached whatever the caller's later continuation, and a loss also observed
-        //   never removes it.
+        //   never removes it; no consumer redecides it from a later reading.
         public ObjectiveResultKind? Conclusion { get; }
         // [Constraint] this invocation's provider mutation was actually observed delivered (the provider's own answer);
         //   distinct from FreshIssued, which is permission, and from Started; false when not observed and for a
@@ -83,7 +84,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public bool DeliveryObserved { get; }
         // [Constraint] the operation's final provider call returned its own settled answer (Completed or Failed from
         //   the provider), independent of Status and Conclusion: a late Done is Failed with true, a lapse with that
-        //   call unsettled is Failed with false; false when no provider call was made.
+        //   call unsettled is Failed with false, a settled answer whose closing time is unreadable stays true beside
+        //   CompletionUnknown; false when no provider call was made.
         public bool CompletionObserved { get; }
         public string ProviderCode { get; }
         public ImmutableArray<CommandDetail> Details { get; }
@@ -99,9 +101,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   made no call; it is never a certificate that no earlier attempt delivered, and non-null never proves a
         //   physical call or mutation.
         public ObservationTime Started { get; }
-        // [Constraint] the persisted observation of the one closing ReadClock reading whose raw timestamp decided this
-        //   answer, TimeProvider.GetElapsedTime(Cut.EntryTimestamp, that timestamp) checked elapsed first with
-        //   MonotonicCut.End; never a later read.
+        // [Constraint] the ClockReading.Observed of the one closing reading whose raw Timestamp decided this answer,
+        //   TimeProvider.GetElapsedTime(Cut.EntryTimestamp, Timestamp) checked elapsed first with MonotonicCut.End;
+        //   never a later read. Null when no closing reading was obtained, which is distinct from no returned response.
         public ObservationTime Ended { get; }
         public BrowserRefusal Refusal { get; }
         // [Constraint] the record's answer to the browser's own issuance request (FreshIssued only when the effect

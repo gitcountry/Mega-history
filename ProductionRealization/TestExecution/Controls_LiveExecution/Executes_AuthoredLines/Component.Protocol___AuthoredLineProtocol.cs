@@ -21,9 +21,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   EffectFacts.DiagnosticsCollection its DiagnosticsCollection unchanged (a session line: NotCollected; a local
     //   setting: NotApplicable). The answer's ProviderCode, Started (EffectStarted), CompletionObserved and closing
     //   observation (EffectFacts.Ended or the session answer's Observed, as Observed) are copied unchanged, never
-    //   replaced by arrival, admission or a later read; EffectObserved is EffectFacts.DeliveryObserved (false for a
-    //   session line, whose answers carry no delivery observation); Elapsed is ObservedDuration.Between(the context's
-    //   Arrival, Observed). The admission's Started is the context's Arrival. An establish-session line admits with an
+    //   replaced by arrival, admission or a later read; EffectObserved is the answer's DeliveryObserved (EffectFacts,
+    //   SessionAnswer or SessionEndAnswer); Elapsed is ObservedDuration.Between(the context's Arrival, Observed). The
+    //   admission's Started is the context's Arrival. An establish-session line admits with an
     //   empty session id (no session exists before creation). A SessionAnswer's non-null SessionRef, whatever its
     //   status, maps to Session (id and occurrence): a known association, not success. Only Established makes it
     //   current; Failed, Refused or Unknown leave no current session and a null reference claims none. An end-session
@@ -34,19 +34,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //     session Expired, its own cut lapsing before provider work, is Failed) records Completed with that kind and
     //     the observations, even when a loss was also observed: under its issued attempt after FreshIssued; with a
     //     null attempt for a read-only line; and for a state-changing line without FreshIssued, Failed with a null
-    //     attempt through the record's narrow pre-issuance route, where the committed stage decides (Refused(Foreign)
-    //     there means its issuance landed, and the result is recorded under its own attempt);
-    //   - an unknown answer (CompletionUnknown, a session Unknown) never records success. An issued line
-    //     (state-changing or session) records uncertainty with the observations: ProviderLost when EndedByLoss names a
-    //     loss, else CompletionUnobserved when its delivery was observed, else DeliveryUnconfirmed. A read-only
-    //     verification (VerifyProperty, VerifyCollection or a verification wait) whose answer names a loss records
-    //     Completed Unobservable with them; a Neutral standalone wait naming a loss records Uncertain(ProviderLost)
-    //     with a null attempt, no issuance and them, never a completed neutral result it did not reach. Any other
-    //     read-only unknown or withdrawn answer records Uncertain(CompletionUnobserved) with a null attempt, no
-    //     issuance and its returned observations, gaining no loss, unobservability or success; with no response
-    //     returned nothing is recorded and nothing is empty-filled;
-    //   - a refusal, a non-fresh issuance (NotStarted) or a withdrawal before provider work (Cancelled) records
-    //     nothing new; a refused or never admitted line is never created in the record.
+    //     attempt through the record's narrow pre-issuance route, where the committed stage decides. A
+    //     Refused(Foreign) there is no issuance certificate: the line may read back its exact committed
+    //     CommandReference and records under its original attempt only when that read shows this attempt issued; a
+    //     foreign reference, another attempt, a stale grant or a still-unsettled write keeps its real refusal or owed
+    //     standing;
+    //   - an unknown or withdrawn answer that returned a response (CompletionUnknown or Cancelled, a session Unknown or
+    //     Cancelled) never records success. An issued line (state-changing or session) records uncertainty under its
+    //     own attempt with the observations: ProviderLost when EndedByLoss names a loss, else CompletionUnobserved when
+    //     its delivery was observed, else DeliveryUnconfirmed. An admitted read-only verification (VerifyProperty,
+    //     VerifyCollection or a verification wait) whose answer names a loss records Completed Unobservable with them;
+    //     a Neutral standalone wait naming a loss records Uncertain(ProviderLost) with a null attempt, no issuance and
+    //     them, never a completed neutral result it did not reach. Any other admitted read-only unknown or withdrawn
+    //     response records Uncertain(CompletionUnobserved) with a null attempt, no issuance and its returned
+    //     observations, gaining no result, success, delivery or inferred loss; normal-end election of generic unknown
+    //     work is unchanged. An unissued state-changing line's withdrawal records nothing: it gains no effect
+    //     permission and no made-up result merely to keep a response. An absent response is never empty-filled;
+    //   - a refusal, a non-fresh issuance (NotStarted) or an invocation the record never admitted creates nothing; a
+    //     refused or never admitted line is never created in the record.
     //   A local setting is no provider operation: it completes with NotApplicable diagnostics and never records
     //   uncertainty. The full CommandReference as its admission answered it and that EndedByLoss are kept as the one
     //   attribution pair (AttributedCommand). Each process the answer reports in Members is recorded once as a

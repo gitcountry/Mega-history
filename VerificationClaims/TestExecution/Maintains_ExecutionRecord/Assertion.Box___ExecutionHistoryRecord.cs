@@ -551,9 +551,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         // [Constraint] decisions 5 and 6 through the real record and its codec: an issued line's uncertainty and a
         //   read-only line's returned unknown response (CompletionUnobserved, no attempt or issuance) keep their
-        //   observations, retry exactly and refuse a changed payload; a read-only line with no returned response is
-        //   refused and stays Admitted. A fresh composition reads every observation back unchanged (a missing array
-        //   still missing), and the normal end elects Failed, not Interrupted: the kept response claims no loss.
+        //   observations, retry exactly (also from a fresh composition comparing against the decoded record, a null
+        //   poll element included) and refuse a changed payload; a read-only line with no returned response is refused
+        //   and stays Admitted. A fresh composition reads every observation back unchanged (a missing array still
+        //   missing), and a normal end whose only unfinished line is such a read-only unknown elects Failed, not
+        //   Interrupted: the kept response claims no loss.
         [Fact]
         public void HistoryRecord_KeepsReturnedObservationsWithUncertainty_AndReadsThemBack_WithoutClaimingLoss()
         {
@@ -580,6 +582,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ResultStatus.Existing, Uncertain(offer, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Status);
             Assert.Equal(RefusalExplanation.Conflict, Uncertain(offer, grant, verify, null, UncertaintyKind.ProviderLost, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Refusal);
             Assert.Equal(RefusalExplanation.Invalid, Uncertain(offer, grant, silent, null, UncertaintyKind.CompletionUnobserved, null).Refusal);
+            ExecutionRecordOffer fresh = _setup.Compose();
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("issued", 6000)).Status);
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Status);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7001)).Refusal);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
             ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
@@ -630,6 +636,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(expected.Polls.IsDefault ? 0 : expected.Polls.Length, actual.Polls.IsDefault ? 0 : actual.Polls.Length);
             for (int i = 0; !expected.Polls.IsDefault && i < expected.Polls.Length; i++)
             {
+                Assert.Equal(expected.Polls[i] == null, actual.Polls[i] == null);
+                if (expected.Polls[i] == null) continue;
                 Assert.Equal(expected.Polls[i].Index, actual.Polls[i].Index);
                 Assert.Equal(expected.Polls[i].Satisfied, actual.Polls[i].Satisfied);
                 AssertSameTime(expected.Polls[i].Observed, actual.Polls[i].Observed);

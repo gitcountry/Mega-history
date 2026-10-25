@@ -576,8 +576,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         // [Constraint] LifecycleFact.Session survives real storage: committed through the store as a current-version
-        //   revision and read back by a fresh store and fold with its exact id and occurrence, distinct from the closure
-        //   target; a fact with no Session stays null. The log's frames and head carry the written Version.
+        //   revision and read back by a fresh store and fold with its exact id and occurrence, distinct from the
+        //   closure target; a fact with no Session stays null. The log's frames and head carry the written Version.
         [Fact]
         public void ReadAll_KeepsAFactsSession_ThroughRealStorageAndAFreshStore()
         {

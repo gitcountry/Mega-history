@@ -952,8 +952,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
         }
 
-        // [Constraint] REQ-036/022: an issued command's uncertainty keeps the observations its unknown response returned,
-        //   exactly the value given, and no result; a request that returned none keeps none (null, never empty-filled).
+        // [Constraint] REQ-036/022: an issued command's uncertainty keeps the observations its unknown response
+        //   returned, exactly the value given, and no result; a request that returned none keeps none (null, never
+        //   empty-filled).
         [Fact]
         public void MarkUncertain_KeepsTheReturnedObservations_WithAnIssuedUncertainty_AndNoneWhenNoneReturned()
         {
@@ -1116,6 +1117,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Complete(CommandValues.View(uncertain), CommandValues.Reference(), null, failed), RefusalExplanation.Foreign);
             Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, failed).Kind);
             Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted)), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
+        }
+
+        // [Constraint] exact retry is total over every value the codecs keep: a payload with a null element in its
+        //   details, cells, diagnostics and polls is NoChange against an equal rebuilt one (result and uncertainty),
+        //   and the same payload with a real element where the null was is Refused(Conflict), never an exception.
+        [Fact]
+        public void ExactRetry_IsTotalOverNullElements_AndAChangedNullElementIsAConflict()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult { Second = true }.Build());
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved, observations: new RichResult { Second = true }.BuildObservations());
+
+            AssertNoChange(rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Second = true }.Build()), completed);
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Second = true }.BuildObservations()), uncertain);
+            AssertRefused(rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, new RichResult { Second = true, SecondIsNull = false }.Build()), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Second = true, SecondIsNull = false }.BuildObservations()), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
         }
 
         // [Constraint] a recorded result always carries its observations: one without them is Refused(Invalid) on

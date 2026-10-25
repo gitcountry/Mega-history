@@ -236,6 +236,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
         }
 
+        // [Constraint] total over every admitted value: a missing (default) array equals only a missing one, and a null
+        //   element (which the codecs keep) equals only a null element at the same position.
         private static bool SameDetails(ImmutableArray<CommandDetail> a, ImmutableArray<CommandDetail> b)
         {
             if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
@@ -244,6 +246,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 CommandDetail x = a[i];
                 CommandDetail y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (!string.Equals(x.Identity, y.Identity) || !string.Equals(x.ParentIdentity, y.ParentIdentity) || !string.Equals(x.Stage, y.Stage)
                     || x.Observation != y.Observation || !SameTime(x.Observed, y.Observed) || !SameCells(x.Cells, y.Cells)) return false;
             }
@@ -258,6 +261,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 ComparisonCell x = a[i];
                 ComparisonCell y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (x.Row != y.Row || !string.Equals(x.Column, y.Column) || !string.Equals(x.ProtectedExpected, y.ProtectedExpected)
                     || x.Observation != y.Observation || !string.Equals(x.ProtectedObserved, y.ProtectedObserved)
                     || !string.Equals(x.Matcher, y.Matcher) || x.Matched != y.Matched) return false;
@@ -273,6 +277,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 ResultDiagnostic x = a[i];
                 ResultDiagnostic y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (!string.Equals(x.Kind, y.Kind) || !string.Equals(x.Message, y.Message) || x.OmittedBytes != y.OmittedBytes || !SameTime(x.Observed, y.Observed)) return false;
             }
             return true;
@@ -284,7 +289,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
             {
-                if (a[i].Index != b[i].Index || a[i].Satisfied != b[i].Satisfied || !SameTime(a[i].Observed, b[i].Observed)) return false;
+                ResultPoll x = a[i];
+                ResultPoll y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
+                if (x.Index != y.Index || x.Satisfied != y.Satisfied || !SameTime(x.Observed, y.Observed)) return false;
             }
             return true;
         }

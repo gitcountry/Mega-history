@@ -51,6 +51,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, null, continuation, softFailures, n);
         }
 
+        // [Constraint] an Uncertain command with no result: its own retained observations carry `collection`, or it
+        //   retained none when `collection` is null.
+        internal static CommandFact UncertainFact(int n, DiagnosticsCollection? collection)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var admission = new CommandAdmission(Command(n), meaning, EffectiveClassification.Blocking, Time(n * 10), n);
+            CommandObservations observations = collection.HasValue
+                ? new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection.Value, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), true, false, TimeSpan.FromSeconds(1), Time(n * 10 + 2))
+                : null;
+            return new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-" + n, EffectReason.First, null, n), null, UncertaintyKind.CompletionUnobserved, observations, ContinuationKind.Continue, 0, n);
+        }
+
         internal static LifecycleFact Event(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None, BoundaryObservationKind observation = BoundaryObservationKind.None, CommandReference command = null)
         {
             return new LifecycleFact(identity, kind, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, command, Time(500), null, null, OwnClosureScope.None, null, null, null, 1);

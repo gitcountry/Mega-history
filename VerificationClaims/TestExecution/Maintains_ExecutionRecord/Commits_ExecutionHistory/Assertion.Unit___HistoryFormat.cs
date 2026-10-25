@@ -224,9 +224,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(new HistoryHead(2, first.Length + second.Length, V1Digest2), head.Head));
         }
 
-        // [Constraint] current-version revisions append to a version 1 log without touching it: the new frames and head
-        //   carry the written Version and Session, the earlier fact stays unknown, the whole mixed log folds from genesis
-        //   to the same record and digest, and the new head decodes.
+        // [Constraint] current-version revisions append to a version 1 log without touching it: the new frames and
+        //   head carry the written Version and Session, the earlier fact stays unknown, the whole mixed log folds from
+        //   genesis to the same record and digest, and the new head decodes.
         [Fact]
         public void Fold_ContinuesAVersionOneLogWithCurrentRevisions_ThatKeepSession()
         {

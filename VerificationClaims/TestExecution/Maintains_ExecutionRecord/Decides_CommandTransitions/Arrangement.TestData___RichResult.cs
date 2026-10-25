@@ -49,6 +49,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         public bool DetailsMissing = false;
         public bool DiagnosticsMissing = false;
         public bool PollsMissing = false;
+        // [Constraint] with a present array, Second appends one more element to each (details, cells, diagnostics,
+        //   polls): a null one when SecondIsNull (the codecs keep null elements), else a copy of the first.
+        public bool Second = false;
+        public bool SecondIsNull = true;
 
         internal ObjectiveResult Build()
         {
@@ -58,20 +62,26 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         internal CommandObservations BuildObservations()
         {
             ImmutableArray<ComparisonCell> cells = HasCell
-                ? ImmutableArray.Create(new ComparisonCell(CellRow, CellColumn, CellExpected, CellObservation, CellObserved, CellMatcher, CellMatched))
+                ? Elements(new ComparisonCell(CellRow, CellColumn, CellExpected, CellObservation, CellObserved, CellMatcher, CellMatched))
                 : ImmutableArray<ComparisonCell>.Empty;
             ImmutableArray<CommandDetail> details = HasDetail
-                ? ImmutableArray.Create(new CommandDetail(DetailIdentity, DetailParent, DetailStage, DetailObservation, CommandValues.Time(DetailTick), cells))
+                ? Elements(new CommandDetail(DetailIdentity, DetailParent, DetailStage, DetailObservation, CommandValues.Time(DetailTick), cells))
                 : DetailsMissing ? default(ImmutableArray<CommandDetail>) : ImmutableArray<CommandDetail>.Empty;
             ImmutableArray<ResultDiagnostic> diagnostics = HasDiagnostic
-                ? ImmutableArray.Create(new ResultDiagnostic(DiagnosticKind, DiagnosticMessage, DiagnosticOmitted, CommandValues.Time(DiagnosticTick)))
+                ? Elements(new ResultDiagnostic(DiagnosticKind, DiagnosticMessage, DiagnosticOmitted, CommandValues.Time(DiagnosticTick)))
                 : DiagnosticsMissing ? default(ImmutableArray<ResultDiagnostic>) : ImmutableArray<ResultDiagnostic>.Empty;
             ImmutableArray<ResultPoll> polls = HasPoll
-                ? ImmutableArray.Create(new ResultPoll(PollIndex, PollSatisfied, CommandValues.Time(PollTick)))
+                ? Elements(new ResultPoll(PollIndex, PollSatisfied, CommandValues.Time(PollTick)))
                 : PollsMissing ? default(ImmutableArray<ResultPoll>) : ImmutableArray<ResultPoll>.Empty;
             return new CommandObservations(ProviderCode, details, diagnostics, Collection, polls,
                 HasSession ? new ObservedSession(SessionId, Occurrence) : null,
                 HasEffectStarted ? CommandValues.Time(EffectStartedTick) : null, EffectObserved, CompletionObserved, Elapsed, CommandValues.Time(ObservedTick));
+        }
+
+        private ImmutableArray<T> Elements<T>(T first) where T : class
+        {
+            if (!Second) return ImmutableArray.Create(first);
+            return ImmutableArray.Create(first, SecondIsNull ? null : first);
         }
     }
 }
