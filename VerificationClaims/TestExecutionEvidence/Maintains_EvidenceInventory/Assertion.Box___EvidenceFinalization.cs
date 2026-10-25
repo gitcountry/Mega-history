@@ -5,11 +5,13 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
@@ -23,6 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         private const string Terminal = "terminal-1";
         private static readonly byte[] Frame = { 0xFF, 0xD8, 1, 2, 3, 4, 5, 0xFF, 0xD9 };
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
         private readonly MaintainsEvidenceInventorySetup _box = new MaintainsEvidenceInventorySetup();
 
         public void Dispose() { _box.Dispose(); }
@@ -441,6 +444,45 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealStatus.NotReady, missing.Status);
             Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, missing.NotReady);
             Assert.Equal(log, _box.LogLength);
+        }
+
+        // [Constraint] true when the seal opened `path` while an oplock was held on it.
+        private bool SealOpened(EvidenceInventoryOffer offer, string path, out SealAnswer answer)
+        {
+            FileOpenOplock oplock = FileOpenOplock.Open(path);
+            Task<SealAnswer> task = null;
+            Exception primary = null;
+            bool opened = false;
+            try
+            {
+                task = Task.Factory.StartNew(() => Seal(offer), TaskCreationOptions.LongRunning);
+                opened = oplock.WaitBreak(TimeSpan.FromSeconds(3));
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, task); }
+            answer = task.Result;
+            return opened;
+        }
+
+        [Fact]
+        public void SealEvidenceSource_ReadsNoPayload_WhileTheSnapshotCarriesNoFrozenSettings_AndReadsItOnceItDoes()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            string payload = _box.PayloadPath(Read(offer).Items.Single().Item.Generation);
+            SealAnswer missing;
+            SealAnswer present;
+
+            _box.History.Settings = null;
+            bool readWithout = SealOpened(offer, payload, out missing);
+            _box.History.Settings = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
+            bool readWith = SealOpened(offer, payload, out present);
+
+            Assert.Equal(SealStatus.NotReady, missing.Status);
+            Assert.False(readWithout, "the seal read a payload without frozen settings");
+            Assert.Equal(SealStatus.Sealed, present.Status);
+            Assert.True(readWith, "the seal never read the payload");
         }
 
         [Fact]
