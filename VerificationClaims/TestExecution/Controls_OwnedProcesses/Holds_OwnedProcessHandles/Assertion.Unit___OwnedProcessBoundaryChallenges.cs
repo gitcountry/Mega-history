@@ -160,6 +160,53 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
         }
 
+        // [Constraint] The same exact process held in two scopes: a reference carrying scope A claims only A's pin, so
+        //   Intervene kills through A's capability alone and ReleaseExited releases A's alone, while B keeps its
+        //   member. A reference with the right pid and start time but a scope that holds nothing is Foreign and NoPin.
+        [Fact]
+        public void ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes()
+        {
+            var host = new ScriptedProcessHost();
+            var clock = new UndeliveredTimerClock();
+            var processes = new OwnedProcesses(host, clock);
+            var scopeA = new OwnedScope("a", OwnedScopeKind.Execution);
+            var scopeB = new OwnedScope("b", OwnedScopeKind.Execution);
+            Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
+            var pins = new System.Collections.Generic.List<PinnedProcess>();
+            host.OnPin = (pid, pinCut, token) =>
+            {
+                PinnedProcess pin = ScriptedProcessHost.Process(pid);
+                pins.Add(pin);
+                return pin;
+            };
+            RegisterResult inA = processes.Register(new RegisterRequest(scopeA, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);
+            processes.Register(new RegisterRequest(scopeB, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);
+            PinnedProcess killed = null;
+            host.OnTerminate = (process, terminateCut, token) =>
+            {
+                killed = process;
+                return ScriptedProcessHost.Exited();
+            };
+            host.OnObserveExit = (process, observeCut, token) => ScriptedProcessHost.Exited();
+            var elsewhere = new ProcessRef(77, ScriptedProcessHost.StartOf, new OwnedScope("c", OwnedScopeKind.Execution));
+
+            InterveneResult intervened = processes.Intervene(new InterveneRequest(inA.Process, InterventionKind.Kill, cut()), CancellationToken.None);
+            ExitPinRelease released = processes.ReleaseExited(inA.Process, cut(), CancellationToken.None);
+            InterveneResult foreign = processes.Intervene(new InterveneRequest(elsewhere, InterventionKind.Kill, cut()), CancellationToken.None);
+            ExitPinRelease noPin = processes.ReleaseExited(elsewhere, cut(), CancellationToken.None);
+
+            Assert.Equal(InterventionStatus.Observed, intervened.Status);
+            Assert.Same(pins[0], killed);
+            Assert.Equal(1, host.Count("Terminate"));
+            Assert.Equal(ExitPinRelease.Released, released);
+            Assert.Same(pins[0], host.Released.Single());
+            Assert.Empty(processes.ReadMembers(scopeA).Members);
+            Assert.Equal(77, processes.ReadMembers(scopeB).Members.Single().Pid);
+            Assert.Equal(InterventionStatus.Refused, foreign.Status);
+            Assert.Equal(OwnedRefusal.Foreign, foreign.Refusal);
+            Assert.Equal(ExitPinRelease.NoPin, noPin);
+        }
+
         // [Constraint] Intervene checks the caller's cut before each Kill of duplicate pins: a lapse inside the first
         //   Kill leaves the second unkilled, and the answer is Expired with both pins kept.
         [Fact]

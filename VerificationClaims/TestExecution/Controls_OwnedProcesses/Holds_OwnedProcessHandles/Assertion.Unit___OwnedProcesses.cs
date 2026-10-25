@@ -373,6 +373,39 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(3, o.Host.Count("Create"));
         }
 
+        // [Constraint] A creation that failed with error 5 is answered Failed with 5 inside the cut; when the cut
+        //   lapses inside that Create the answer is Expired and carries 0, for an owned and an independent launch
+        //   alike.
+        [Fact]
+        public void Launch_AndLaunchIndependent_CarryTheCreationErrorOnlyWhenTheAnswerIsFailed()
+        {
+            var o = new ControlledOwnedProcesses();
+            var independent = new OwnedProcesses(o.Host, o.Clock, ControlledOwnedProcesses.Image);
+            bool lapse = false;
+            o.Host.OnCreate = (spec, cut, token) =>
+            {
+                if (lapse) o.Lapse();
+                return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, 5);
+            };
+            Func<IndependentLaunchResult> launchIndependent = () => independent.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, o.Cut()), CancellationToken.None);
+
+            LaunchResult failed = o.LaunchNow();
+            IndependentLaunchResult independentFailed = launchIndependent();
+            lapse = true;
+            LaunchResult expired = o.LaunchNow();
+            IndependentLaunchResult independentExpired = launchIndependent();
+
+            Assert.Equal(LaunchStatus.Failed, failed.Status);
+            Assert.Equal(5, failed.Win32Error);
+            Assert.Equal(IndependentLaunchDisposition.Failed, independentFailed.Disposition);
+            Assert.Equal(5, independentFailed.Win32Error);
+            Assert.Equal(LaunchStatus.Expired, expired.Status);
+            Assert.Equal(0, expired.Win32Error);
+            Assert.Equal(IndependentLaunchDisposition.Expired, independentExpired.Disposition);
+            Assert.Equal(0, independentExpired.Win32Error);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
         private static void AssertRefused(OwnedRefusal refusal, LaunchResult result)
         {
             Assert.Equal(LaunchStatus.Refused, result.Status);

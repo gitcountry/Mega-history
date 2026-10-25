@@ -53,10 +53,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             return watched;
         }
 
-        // [Constraint] Started by the case itself, outside the box, for adoption by Register.
+        // [Constraint] Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
+        //   which inherits no handle of this test process into it.
         internal Process StartForeign()
         {
-            var start = new ProcessStartInfo(WaitingImage, string.Join(" ", WaitingArguments())) { UseShellExecute = false, CreateNoWindow = true };
+            var start = new ProcessStartInfo(WaitingImage, string.Join(" ", WaitingArguments())) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
             Process started = Process.Start(start);
             _watched.Add(started);
             return started;

@@ -76,7 +76,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (outcome == null || (outcome.Status == NativeLaunchStatus.Created && outcome.Process == null))
                 return Independent(Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
             if (outcome.Status == NativeLaunchStatus.Failed)
-                return Independent(Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Failed), IndependentCreation.NotCreated, null, outcome.Win32Error, OwnedRefusal.None);
+            {
+                IndependentLaunchDisposition failed = Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Failed);
+                return Independent(failed, IndependentCreation.NotCreated, null, failed == IndependentLaunchDisposition.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
+            }
             if (outcome.Status != NativeLaunchStatus.Created)
             {
                 IndependentLaunchDisposition stopped = outcome.Status == NativeLaunchStatus.Cancelled ? IndependentLaunchDisposition.Cancelled : IndependentLaunchDisposition.Expired;
@@ -118,7 +121,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (outcome == null || outcome.Status != NativeLaunchStatus.Created || outcome.Process == null)
             {
                 _registry.EndAcquisition(receipt);
-                return new LaunchResult(Decided(Ended(request.Cut, cancellation), NotCreated(outcome)), null, outcome != null && outcome.Status == NativeLaunchStatus.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
+                LaunchStatus notCreated = Decided(Ended(request.Cut, cancellation), NotCreated(outcome));
+                return new LaunchResult(notCreated, null, notCreated == LaunchStatus.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
             }
             PinnedProcess created = outcome.Process;
             CutEnd admission = Ended(request.Cut, cancellation);
