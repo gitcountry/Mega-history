@@ -14,7 +14,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         ResultAnswer RecordCommandResult(ResultRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCommandUncertainty [REQ-036, REQ-042]: Durably record an issued command's typed
-        //   uncertainty; a storage fault is never acknowledged as uncertainty.
+        //   uncertainty, or ProviderLost alone for an Admitted read-only browser command (a verification or wait: null
+        //   attempt, no issuance, from its operation's positive provider-loss answer); a storage fault is never
+        //   acknowledged as uncertainty.
         UncertaintyAnswer RecordCommandUncertainty(UncertaintyRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordLifecycle [REQ-019, REQ-042, REQ-021]: Record a lifecycle fact and elect at most one

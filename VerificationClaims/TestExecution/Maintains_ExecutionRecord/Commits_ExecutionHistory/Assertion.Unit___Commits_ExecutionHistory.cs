@@ -561,9 +561,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        // [Constraint] CommandOutcome.EndedSession comes from the committed fact only: the exact session of a Completed
-        //   Succeeded EndSession whose answer named one, never for another intent, a failed or unobservable end, or one
-        //   still unfinished.
+        // [Constraint] CommandOutcome is the committed fact projected: the stored Reference (same object, nothing
+        //   rebuilt) and Uncertainty unchanged; EndedSession is the exact session of a Completed Succeeded EndSession
+        //   whose answer named one, never for another intent, a failed or unobservable end, or one still unfinished.
         [Fact]
         public void Outcomes_CarryEndedSessionOnlyForASucceededCompletedEndSession()
         {
@@ -575,22 +575,30 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 Line(4, CommandIntent.EndSession, CommandStage.Issued, null, null),
                 Line(5, CommandIntent.EndSession, CommandStage.Completed, ObjectiveResultKind.Unobservable, main2),
                 Line(6, CommandIntent.Navigate, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2),
-                Line(7, CommandIntent.EstablishSession, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2));
+                Line(7, CommandIntent.EstablishSession, CommandStage.Completed, ObjectiveResultKind.Succeeded, main2),
+                Line(8, CommandIntent.VerifyProperty, CommandStage.Uncertain, null, null, UncertaintyKind.ProviderLost),
+                Line(9, CommandIntent.Navigate, CommandStage.Uncertain, null, null, UncertaintyKind.DeliveryUnconfirmed));
             var record = new HistoryRecord(_binding, 9, HistorySpecimen.Activation(_binding, "meaning-a", 7), lines, 7, ImmutableArray<LifecycleFact>.Empty, null, null);
 
             ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
 
-            Assert.Equal(7, outcomes.Length);
+            Assert.Equal(9, outcomes.Length);
             Assert.Same(main2, outcomes[0].EndedSession);
             for (int i = 1; i < outcomes.Length; i++) Assert.Null(outcomes[i].EndedSession);
+            for (int i = 0; i < outcomes.Length; i++)
+            {
+                Assert.Same(lines[i].Admission.Reference, outcomes[i].Reference);
+                Assert.Equal(lines[i].Uncertainty, outcomes[i].Uncertainty);
+            }
+            Assert.Equal(UncertaintyKind.ProviderLost, outcomes[7].Uncertainty);
         }
 
-        private CommandFact Line(long sequence, CommandIntent intent, CommandStage stage, ObjectiveResultKind? kind, ObservedSession session)
+        private CommandFact Line(long sequence, CommandIntent intent, CommandStage stage, ObjectiveResultKind? kind, ObservedSession session, UncertaintyKind uncertainty = UncertaintyKind.None)
         {
             var meaning = new ProtectedCommandMeaning("line-" + sequence, (int)sequence, intent, "cmd", "target", "group", "main", "digest", WaitIntent.NotAWait, "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
             ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, TimeSpan.Zero, HistorySpecimen.Time(6));
             var admission = new CommandAdmission(new CommandReference(_binding.ExecutionId, "adm-" + sequence, sequence), meaning, EffectiveClassification.Blocking, HistorySpecimen.Time(8), sequence);
-            return new CommandFact(admission, stage, null, result, UncertaintyKind.None, ContinuationKind.Continue, 0, sequence);
+            return new CommandFact(admission, stage, null, result, uncertainty, ContinuationKind.Continue, 0, sequence);
         }
     }
 }

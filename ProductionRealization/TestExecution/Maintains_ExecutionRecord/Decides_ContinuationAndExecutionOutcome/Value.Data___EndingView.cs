@@ -31,15 +31,23 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         public ObservationTime Established { get; }
     }
 
-    // [Constraint] one committed command as the outcome rules see it, derived only from the committed CommandFact
-    //   (HistoryRevision.Outcomes). EndedSession is an explicit argument, null for any line that is not a Succeeded
-    //   authored EndSession, so no caller can omit the typed fact that tells an expected session stop from a necessary
-    //   loss. No time order, closure flag or caller assertion supplies it.
+    // [Constraint] one committed command as the outcome rules see it, projected only from the committed CommandFact
+    //   (HistoryRevision.Outcomes): its exact CommandReference (execution id, admission id and sequence as stored,
+    //   never rebuilt from a naming convention; Sequence is derived from it), classification, stage, result kind,
+    //   soft-failure count, stored UncertaintyKind, and EndedSession. Nothing is stored here and no identity is
+    //   duplicated. The constructor takes every fact explicitly (EndedSession null and Uncertainty None for a line
+    //   without them), so no caller can omit the typed facts that tell an expected stop or a prevented command from a
+    //   necessary loss. No time order, closure flag or caller assertion supplies any of them.
     public sealed class CommandOutcome
     {
-        public CommandOutcome(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, ObservedSession endedSession)
-        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndedSession = endedSession; }
-        public long Sequence { get; }
+        public CommandOutcome(CommandReference reference, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, ObservedSession endedSession, UncertaintyKind uncertainty)
+        { Reference = reference; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndedSession = endedSession; Uncertainty = uncertainty; }
+        public CommandReference Reference { get; }
+        public long Sequence { get { return Reference.Sequence; } }
+        // [Constraint] the committed uncertainty of the command itself: ProviderLost is a positive fact that the
+        //   command's own provider path was lost (recorded by its operation's own answer), None unless Stage is
+        //   Uncertain. A generic unavailability, local configuration or an auxiliary exit is never ProviderLost.
+        public UncertaintyKind Uncertainty { get; }
         // [Constraint] non-null exactly for an authored EndSession line that is Completed with a Succeeded result whose
         //   answer identified its session: that exact session id and occurrence (ObjectiveResult.Session), with the
         //   line's Sequence as its provenance. Null for every other line, including a failed, unobservable or still

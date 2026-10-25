@@ -93,6 +93,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             if (kind == UncertaintyKind.None) return Refuse(RefusalExplanation.Invalid);
             string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
+            if (fact.Stage == CommandStage.Uncertain && fact.Issuance == null)
+            {
+                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                return fact.Uncertainty != kind ? Refuse(RefusalExplanation.Conflict) : Existing(fact);
+            }
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain)
             {
                 if (fact.Issuance == null) return Refuse(RefusalExplanation.Invalid);
@@ -101,10 +106,24 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 return Existing(fact);
             }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
+            if (IsReadOnlyBrowser(fact.Admission.Meaning.Intent))
+            {
+                if (fact.Stage != CommandStage.Admitted || attemptId != null || kind != UncertaintyKind.ProviderLost) return Refuse(RefusalExplanation.Invalid);
+                if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
+                return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            }
             if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
             if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+        }
+
+        // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt
+        //   and no issuance; local configuration (SetOperationTimeout, ResetOperationTimeout) is not a provider
+        //   operation and is not among them.
+        private static bool IsReadOnlyBrowser(CommandIntent intent)
+        {
+            return intent == CommandIntent.WaitCondition || intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection;
         }
 
         // [Constraint] execution, sequence and admission must all name the recorded command.

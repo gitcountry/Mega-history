@@ -30,30 +30,33 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   cannot record a NormalEnd or Deadline (Refused); its boundary facts append.
         // [Constraint] Guarantee [REQ-042, REQ-021]: a supported failure is a Completed Failed result (also a Neutral
         //   one), a non-Neutral WaitExpired result, or a recorded Deadline fact. A Deadline elects Failed. A NormalEnd
-        //   elects Failed when any line is unfinished (Admitted, Issued or Uncertain; it stays Unknown and is never
-        //   replayed) or a supported failure exists, else Interrupted when a required observation was lost (an
-        //   Unobservable result of a non-Neutral command), else Succeeded; a recorded loss fact is not itself an
-        //   input to that choice.
+        //   elects Failed when a supported failure exists or any line is unfinished (Admitted, Issued or Uncertain)
+        //   without the positive fact that its own provider path was lost (Uncertain with ProviderLost): an ordinary
+        //   unknown delivery stays Unknown, is never replayed and is Failed. Otherwise it elects Interrupted when a
+        //   command is prevented (Uncertain with ProviderLost, or a non-Neutral Unobservable result: a required
+        //   observation lost), else Succeeded. ProviderLost comes from the command's own fact alone: no earlier loss
+        //   need coexist and none is searched for, and a generic unavailability never supplies it. A recorded loss
+        //   fact is not itself an input to that choice.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: an established loss of a required boundary is always kept
         //   as the objective fact exactly as presented (kind, boundary, observation, Source, closure scope and target,
         //   Session, Command), whether or not it elects; a boundary observation is evidence, not an outcome. It elects
         //   only from the committed typed facts, in this order: an existing terminal is kept and the fact appended; a
         //   supported failure (as defined above, so a non-Neutral WaitExpired result and a recorded Deadline count)
         //   elects Failed and a loss never replaces it; an expected stop (below) is appended; else the loss is
-        //   necessary, and elects Interrupted, only when its Command resolves by Sequence to a committed command that
-        //   the loss prevented: one that is Admitted, Issued or Uncertain, whatever its classification and a Neutral
-        //   wait included, or a non-Neutral command Completed with an Unobservable result. A loss with no Command, or
-        //   whose Command resolves to no committed command, is appended without electing, because nothing attributes
-        //   it to a command; ER never infers one from the loss's session, its time order, the active command or a
-        //   participant's role. Every other outcome then comes from the next result, NormalEnd, the Deadline or
-        //   lost-host recovery under their own rules.
+        //   necessary, and elects Interrupted, only when its Command resolves by its whole reference (ExecutionId by
+        //   the ASCII-case rule, AdmissionId and Sequence exactly) to a committed command that the loss prevented: one
+        //   that is Admitted, Issued or Uncertain, whatever its classification and a Neutral wait included, or a
+        //   non-Neutral command Completed with an Unobservable result. A loss with no Command, or whose Command
+        //   resolves to no committed command (a foreign execution or a wrong admission with the same sequence
+        //   included), is appended without electing, because nothing attributes it to a command; ER never infers one
+        //   from the loss's session, its time order, the active command or a participant's role. Every other outcome
+        //   then comes from the next result, NormalEnd, the Deadline or lost-host recovery under their own rules.
         // [Constraint] LifecycleFact.Command, for a BoundaryObservation, is the owning box's attribution (the
         //   operation's own answer names the loss that ended its provider call) copied by the producer from the line's
         //   own CommandReference. The producer records a command's own facts before any loss that names it: an issued
-        //   operation or session line that a loss ended is Uncertain (ProviderLost); a read-only verification it ended
-        //   is Completed Unobservable; a Neutral wait it ended stays unfinished with no result, and the loss names it.
-        //   A Neutral command is not outcome-irrelevant while unfinished, because a standalone wait can still conclude
-        //   Failed.
+        //   operation, session line or read-only verification or wait that a loss ended is Uncertain (ProviderLost),
+        //   which for a read-only line carries no attempt and no issuance. A Neutral command is not outcome-irrelevant
+        //   while unfinished, because a standalone wait can still conclude Failed.
         // [Constraint] The categories stay distinct: a known failed wait (a supported failure); a Completed Neutral
         //   WaitExpired or Unobservable result, or a Succeeded command named by a loss (an established neutral or
         //   ordinary result, so the loss is appended; the producer never creates such a Neutral result from a loss); an
