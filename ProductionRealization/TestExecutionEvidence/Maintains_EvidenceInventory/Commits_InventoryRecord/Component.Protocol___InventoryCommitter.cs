@@ -79,7 +79,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   returned, so no admitted write of this producer can still act); settle own uncertain commits by re-reading;
     //   build ProducerRetirementView from the record (the producer's summary, recorded gaps sharing the final GapIds,
     //   and this validated request's Grant.Purpose); IIntakeRules.Retire; Proposed -> one store commit of retirement
-    //   plus its first RetiredBy purpose and new gaps -> Retired; Existing preserves that origin and answers Existing,
+    //   (keeping the recorded ProducerRef exactly, so an execution-id alias never respells it) plus its first RetiredBy
+    //   purpose and new gaps -> Retired; Existing preserves that origin and answers Existing,
     //   writes nothing; Refused -> Refused. An uncertain commit is settled on the next call by re-reading: a committed
     //   retirement then reads as Existing.
     // [Constraint] Protocol: qualification happens before the gate, so an AcceptCandidate that qualified before the
@@ -174,7 +175,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (decision.Kind == RetirementDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
                 if (decision.Kind == RetirementDecisionKind.Existing) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
                 ProducerRetirementProposal proposal = decision.Proposal;
-                var retired = new ProducerSummary(proposal.Producer, ProducerStanding.Retired, proposal.RetiredBy);
+                var retired = new ProducerSummary(view.Producer != null ? view.Producer.Producer : proposal.Producer, ProducerStanding.Retired, proposal.RetiredBy);
                 InventoryDelta delta = Delta(ImmutableArray.Create(retired), Items(), Qualifications(), proposal.NewGaps);
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
                 return written == Outcome.Done ? new ProducerAnswer(ProducerStatus.Retired, proposal.NewGaps.Length, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(written), 0, EvidenceRefusal.None);
@@ -611,7 +612,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Producers.Length; i++)
             {
                 ProducerRef p = record.Producers[i].Producer;
-                if (string.Equals(p.ExecutionId, producer.ExecutionId) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
+                if (string.Equals(p.ExecutionId, producer.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
             }
             return null;
         }
@@ -640,7 +641,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Items.Length; i++)
             {
                 EvidenceReference e = record.Items[i].Item;
-                if (string.Equals(e.ExecutionId, wanted.ExecutionId) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
+                if (string.Equals(e.ExecutionId, wanted.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
                     && string.Equals(e.Generation, wanted.Generation) && e.Length == wanted.Length && string.Equals(e.Sha256, wanted.Sha256)) return record.Items[i];
             }
             return null;

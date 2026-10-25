@@ -87,7 +87,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         {
             ImmutableArray<TriggerFact> triggers = Triggers(policy, history, view);
             EvidenceGap[] gaps = new EvidenceGap[0];
-            string execution = view.ExecutionId;
+            string execution = Lower(view.ExecutionId);
             for (int i = 0; i < Count(expected); i++)
             {
                 EvidenceObligation o = expected[i];
@@ -163,7 +163,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             CleanupDuty duty = null;
             if (!temporaryFramesRemoved)
             {
-                duty = new CleanupDuty(Id(view.ExecutionId, "cleanup", "TemporaryFrames"), CleanupKind.TemporaryFrames, null, null, false);
+                duty = new CleanupDuty(Id(Lower(view.ExecutionId), "cleanup", "TemporaryFrames"), CleanupKind.TemporaryFrames, null, null, false);
                 work = Append(work, new OwedWork(OwedWorkKind.Cleanup, null, ImmutableArray<EvidenceReference>.Empty));
             }
             var proposal = new Handoff(terminalIdentity, Count(view.Jobs), ImmutableArray.Create(work), 0, 0);
@@ -196,7 +196,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                 {
                     EvidenceRequirement requirement = RequirementOf(item.Uses);
                     var obligation = new EvidenceObligation(item.Producer == null ? EvidenceSourceKind.BrowserFrames : item.Producer.Source, requirement, null);
-                    missing = Append(missing, new EvidenceGap(Id(view.ExecutionId, "expected-record-missing", item.Item.ItemId), obligation, requirement, GapKind.ExpectedRecordMissing, AssessmentName(assessment), item.Occurrence == null ? null : item.Occurrence.Captured, null, null));
+                    missing = Append(missing, new EvidenceGap(Id(Lower(view.ExecutionId), "expected-record-missing", item.Item.ItemId), obligation, requirement, GapKind.ExpectedRecordMissing, AssessmentName(assessment), item.Occurrence == null ? null : item.Occurrence.Captured, null, null));
                 }
                 entries = Append(entries, new ManifestEntry(item.Item, item.Producer, item.Occurrence, item.Uses, sealedPayload, ReviewCopy(view, item)));
             }
@@ -244,7 +244,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
 
         private static string Id(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }
 
-        private static string TriggerId(string execution, TriggerSourceKind kind, string sourceId) { return Id(execution, "trigger", KindName(kind), sourceId); }
+        private static string TriggerId(string execution, TriggerSourceKind kind, string sourceId) { return Id(Lower(execution), "trigger", KindName(kind), sourceId); }
+
+        // [Constraint] the execution id's spelling in every derived identity: ASCII letters lowered, so ids differing
+        //   only in ASCII case derive the same identities; no other component is folded.
+        private static string Lower(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
 
         private static string Scope(EvidenceObligation o) { return o.TriggerClass.HasValue ? ClassName(o.TriggerClass.Value) : "run"; }
 
@@ -414,7 +428,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
 
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
-            return a != null && b != null && string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return a != null && b != null && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
         private static bool SeriesStarted(ObligationView view)

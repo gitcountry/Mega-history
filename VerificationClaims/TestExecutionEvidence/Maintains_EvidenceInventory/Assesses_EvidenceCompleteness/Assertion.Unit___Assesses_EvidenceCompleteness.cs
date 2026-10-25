@@ -466,5 +466,27 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Empty(assessed.Gaps);
             Assert.Equal(Completeness.Complete, assessed.Completeness);
         }
+
+        [Fact]
+        public void DerivedIdentities_UseTheLowerSpellingOfTheExecutionId_AndAliasCommandReferencesMatch()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required));
+            ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking, CommandIntent.VerifyProperty));
+            ItemSummary still = Item("still-1", false, Still(new CommandReference("EXEC-1", "adm-1", 1), null));
+            var aliasView = new ObligationView("EXEC-1", 5, ImmutableArray.Create(Retired(EvidenceSourceKind.BrowserFrames), Retired(EvidenceSourceKind.ResourceSeries)),
+                ImmutableArray.Create(still), ImmutableArray<EvidenceGap>.Empty, ImmutableArray<JobSummary>.Empty, null, Series(1));
+
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, history, aliasView);
+            CompletenessAssessment assessed = rules.Assess(rules.Expected(policy, history), aliasView, history, policy);
+            HandoffDecision handoff = rules.HandoffWork(aliasView, "terminal-1", false);
+
+            Assert.Equal(TriggerId("Command", "adm-1"), triggers.Single().TriggerId);
+            Assert.Equal(FootageId(TriggerId("Command", "adm-1")), triggers.Single().FootageGapId);
+            Assert.Null(GapOf(assessed, Digest(Execution, "still", "adm-1", "run")));
+            Assert.Equal(Digest(Execution, "cleanup", "TemporaryFrames"), handoff.TemporaryFrames.DutyId);
+            Assert.NotEqual(TriggerId("Command", "ADM-1"), triggers.Single().TriggerId);
+        }
     }
 }

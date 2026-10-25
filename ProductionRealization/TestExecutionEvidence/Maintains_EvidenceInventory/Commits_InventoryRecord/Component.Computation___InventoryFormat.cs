@@ -237,10 +237,26 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return a.Revision == b.Revision && a.EndOffset == b.EndOffset && string.Equals(a.TailDigest, b.TailDigest);
         }
 
+        // [Constraint] the logical key of an execution id: ASCII letters lowered, every other character kept. Ids
+        //   differing only in ASCII case name one execution; the root and activation ids are never folded.
+        internal static string ExecutionKey(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
+
+        // [Constraint] the same binding: the same root identity and activation id exactly, and execution ids equal in
+        //   ordinal comparison ignoring ASCII case.
         internal static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
             if (a == null || b == null || a.Root == null || b.Root == null) return false;
-            return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ActivationId, b.ActivationId);
+            return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ActivationId, b.ActivationId);
         }
 
         private static InventoryFold ApplyBody(InventoryRecord prior, long revision, byte[] region, int offset, int length, ExecutionBinding binding)

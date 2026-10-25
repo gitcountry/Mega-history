@@ -958,5 +958,118 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Same(fault, Assert.Single(observed.InnerExceptions));
             Assert.True(held.IsFaulted);
         }
+
+        // [Constraint] the alias of this box's execution: the same id in another ASCII letter case, the same root and
+        //   activation. Root's ruling: one execution. The scripted tail stands in for the authority and admits the
+        //   grant it is given as current; the authority's own alias rule belongs to its owner.
+        private ExecutionBinding Alias(string executionId = "EXEC-1", string activationId = "act-1") { return new ExecutionBinding(_box.Root, executionId, activationId); }
+
+        private static WriterGrant GrantOf(ExecutionBinding binding) { return new WriterGrant(binding, "live-holder", 3, "fence-3", GrantPurpose.Live); }
+
+        private CandidateRequest AsAlias(CandidateRequest real, WriterGrant grant, string windowId = null)
+        {
+            string execution = grant.Binding.ExecutionId;
+            var producer = new ProducerRef(execution, real.Producer.ProducerId, real.Producer.Source, real.Producer.Generation);
+            var use = new ItemUse(real.Use.Role, real.Use.Requirement, new CommandReference(execution, real.Use.Command.AdmissionId, real.Use.Command.Sequence), windowId ?? real.Use.WindowId, real.Use.TriggerClass);
+            return new CandidateRequest(grant, producer, real.Bytes, real.Kind, real.Occurrence, use, real.Cut);
+        }
+
+        [Fact]
+        public void AnExecutionIdAlias_ReadsTheSameRecord_AndRetriesExactlyWithoutASecondFact()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            long log = _box.LogLength;
+            int qualified = _box.Qualification.Calls;
+            WriterGrant alias = GrantOf(Alias());
+
+            EvidenceInventoryOffer fresh = _box.Compose();
+            EvidenceAnswer read = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias(), null, _box.Cut()), CancellationToken.None);
+            AcceptAnswer retry = fresh.Intake.AcceptCandidate(AsAlias(_box.Candidate(Frame), alias), CancellationToken.None);
+            var aliasItem = new EvidenceReference("EXEC-1", first.Item.ItemId, first.Item.InventoryRevision, first.Item.Generation, first.Item.Length, first.Item.Sha256);
+            PayloadAnswer bytes = fresh.Read.ReadPayload(new PayloadRequest(Alias(), aliasItem, 0, 100, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(EvidenceReadStatus.Found, read.Status);
+            Assert.Equal(first.Item.ItemId, read.Snapshot.Items.Single().Item.ItemId);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(PayloadStatus.Bytes, bytes.Status);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+        }
+
+        [Fact]
+        public void AnExecutionIdAlias_WritesIntoTheSameRecord_WithOneProducerAndTheFrozenTermsReadOnce()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            int reads = _box.History.Reads;
+            WriterGrant alias = GrantOf(Alias());
+            _box.Tail.Current = alias;
+
+            ProducerAnswer again = offer.Intake.RegisterProducer(new RegisterProducerRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, _box.Cut()), CancellationToken.None);
+            GapAnswer gap = offer.Intake.RecordGap(new GapRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, MaintainsEvidenceInventorySetup.Gap("gap-a"), _box.Cut()), CancellationToken.None);
+            AcceptAnswer second = offer.Intake.AcceptCandidate(AsAlias(_box.Candidate(new byte[] { 0xFF, 0xD8, 7, 0xFF, 0xD9 }, occurrenceId: "frame-2"), alias), CancellationToken.None);
+            ProducerAnswer retired = offer.Intake.RetireProducer(new RetireProducerRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None);
+            long logAfterRetirement = _box.LogLength;
+            ProducerAnswer retiredAgain = _box.Compose().Intake.RetireProducer(new RetireProducerRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None);
+            EvidenceSnapshot snapshot = Read(_box.Compose());
+
+            Assert.Equal(ProducerStatus.Existing, again.Status);
+            Assert.Equal(ProducerStatus.Retired, retired.Status);
+            Assert.Equal(ProducerStatus.Existing, retiredAgain.Status);
+            Assert.Equal(logAfterRetirement, _box.LogLength);
+            Assert.Equal(ProducerStanding.Retired, snapshot.Producers.Single().Standing);
+            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, snapshot.Producers.Single().Producer.ExecutionId);
+            Assert.Equal(AcceptStatus.Accepted, gap.Status);
+            Assert.Equal(AcceptStatus.Accepted, second.Status);
+            Assert.Equal(reads, _box.History.Reads);
+            Assert.Single(snapshot.Producers);
+            Assert.Single(snapshot.Gaps);
+            Assert.Equal(2, snapshot.Items.Length);
+        }
+
+        [Fact]
+        public void AnExecutionIdAlias_SharesTheGate_SoItsReadAnswersChangingWhileTheOriginalCommitActs()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            MonotonicCut holding = _box.Cut(60);
+            Task<GapAnswer> writer = null;
+            Task<EvidenceAnswer> aliasRead = null;
+            bool readReturned = false;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
+            try
+            {
+                writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
+                aliasRead = Task.Factory.StartNew(() => offer.Read.ReadEvidence(new ReadEvidenceRequest(Alias(), null, _box.Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                readReturned = aliasRead.Wait(Watchdog);
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, writer, aliasRead); }
+
+            Assert.True(readReturned, "the alias read waited on the original's commit instead of answering");
+            Assert.Equal(EvidenceReadStatus.Changing, aliasRead.Result.Status);
+            Assert.Equal(AcceptStatus.Accepted, writer.Result.Status);
+        }
+
+        [Fact]
+        public void ExecutionIdCase_FoldsOnlyTheExecutionId_NeverAnotherExecutionTheActivationOrAWindow()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            EvidenceInventoryOffer fresh = _box.Compose();
+
+            EvidenceAnswer other = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias("exec-2"), null, _box.Cut()), CancellationToken.None);
+            EvidenceAnswer activation = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias("exec-1", "ACT-1"), null, _box.Cut()), CancellationToken.None);
+            AcceptAnswer window = offer.Intake.AcceptCandidate(_box.Candidate(Frame, windowId: "W-1"), CancellationToken.None);
+
+            Assert.Equal(EvidenceReadStatus.Absent, other.Status);
+            Assert.Equal(EvidenceReadStatus.Refused, activation.Status);
+            Assert.Equal(EvidenceRefusal.Foreign, activation.Refusal);
+            Assert.Equal(AcceptStatus.Existing, window.Status);
+            Assert.Equal(new[] { "w-1", "W-1" }, Read(offer).Items.Single(i => i.Item.ItemId == first.Item.ItemId).Uses.Select(u => u.WindowId));
+        }
     }
 }
