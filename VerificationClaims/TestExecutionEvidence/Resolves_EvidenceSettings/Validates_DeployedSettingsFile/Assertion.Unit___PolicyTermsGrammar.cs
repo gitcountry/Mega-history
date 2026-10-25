@@ -131,9 +131,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserDiagnostics,Required,EvidenceDegradation"))).Status);
         }
 
-        // [Constraint] footage is class-scoped: a per-run FailureVideo line, Required or Optional, is Malformed with the
-        //   digest of the exact bytes and no terms; the same source for a class resolves, and so do per-run lines of
-        //   the other per-run sources.
+        // [Constraint] footage is class-scoped: a per-run FailureVideo line, Required or Optional, is Malformed with
+        //   the digest of the exact bytes and no terms; the same source for a class resolves, and so do per-run lines
+        //   of the other per-run sources.
         [Fact]
         public void Validate_RefusesPerRunFailureVideo_AndAcceptsItForAClass()
         {
