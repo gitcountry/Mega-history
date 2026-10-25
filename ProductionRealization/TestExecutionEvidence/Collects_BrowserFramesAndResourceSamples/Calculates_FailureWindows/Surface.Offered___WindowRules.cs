@@ -18,8 +18,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //     protection.From plus protection.Cap (Clamped true) only when it is longer than the cap, so a span of
         //     exactly the cap or of zero is not clamped;
         //   - Unestablished, with protection.From and end unchanged and Clamped false, when the span cannot be
-        //     established (unavailable or foreign clock domain, arithmetic failure) or is negative. No end is
-        //     synthesized, and a caller records the gap rather than submitting or widening anything.
+        //     established (unavailable or foreign clock domain, arithmetic failure), is negative, or the protection is
+        //     malformed (ProtectionSpec states its validity). No end is synthesized, and a caller records the gap
+        //     rather than submitting or widening anything.
         WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase, ObservationTime end);
     }
 }

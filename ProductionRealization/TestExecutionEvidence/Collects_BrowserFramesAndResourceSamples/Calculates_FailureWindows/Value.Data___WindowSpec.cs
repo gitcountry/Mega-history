@@ -4,6 +4,10 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows
 {
+    // [Constraint] a well-formed protection has a present From and a Cap of zero or more; OnStart produces only such
+    //   values. A public constructor does not make other values valid: a ProtectionSpec with a null From or a negative
+    //   Cap is malformed caller input, which OnEnd answers as Unestablished, never as a Window. Absence of From is not
+    //   unknown time and no time is invented for it.
     public sealed class ProtectionSpec
     {
         public ProtectionSpec(ObservationTime from, TimeSpan cap) { From = from; Cap = cap; }

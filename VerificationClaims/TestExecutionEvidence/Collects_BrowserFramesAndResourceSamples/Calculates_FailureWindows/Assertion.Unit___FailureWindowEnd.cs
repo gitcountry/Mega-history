@@ -318,5 +318,62 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(WindowDecisionKind.Window, spanHolds.Kind);
             Assert.False(spanHolds.Clamped);
         }
+
+        [Fact]
+        public void OnEnd_AnswersUnestablishedWithTheOriginalEndpoints_WhenTheProtectionCapIsNegative()
+        {
+            ObservationTime from = WindowSpecimen.At(990);
+            ObservationTime[] ends = { WindowSpecimen.At(990), WindowSpecimen.At(1020), WindowSpecimen.At(1100) };
+
+            foreach (TimeSpan cap in new[] { TimeSpan.FromTicks(-1), TimeSpan.FromSeconds(-10), TimeSpan.MinValue })
+            {
+                var protection = new ProtectionSpec(from, cap);
+                foreach (ObservationTime end in ends)
+                {
+                    WindowDecision decision = End(protection, BoundaryPhase.EndFailed, end);
+
+                    Assert.Equal(WindowDecisionKind.Unestablished, decision.Kind);
+                    Assert.Same(from, decision.From);
+                    Assert.Same(end, decision.To);
+                    Assert.False(decision.Clamped);
+                }
+            }
+        }
+
+        [Fact]
+        public void OnEnd_AnswersAWindow_WhenTheProtectionCapIsZero()
+        {
+            var protection = new ProtectionSpec(WindowSpecimen.At(990), TimeSpan.Zero);
+            ObservationTime atStart = WindowSpecimen.At(990);
+            ObservationTime later = WindowSpecimen.At(1020);
+
+            WindowDecision zeroDuration = End(protection, BoundaryPhase.EndFailed, atStart);
+            WindowDecision afterStart = End(protection, BoundaryPhase.EndFailed, later);
+
+            Assert.Equal(WindowDecisionKind.Window, zeroDuration.Kind);
+            Assert.Same(protection.From, zeroDuration.From);
+            Assert.Same(atStart, zeroDuration.To);
+            Assert.False(zeroDuration.Clamped);
+            Assert.Equal(WindowDecisionKind.Window, afterStart.Kind);
+            Assert.True(afterStart.Clamped);
+            Assert.Equal(990 * Second, afterStart.To.SourceTick);
+            Assert.Equal(993 * Second, afterStart.To.ReceiptTick);
+        }
+
+        [Fact]
+        public void OnEnd_AnswersUnestablishedWithoutInventingTime_WhenTheProtectionHasNoStart()
+        {
+            var protection = new ProtectionSpec(null, TimeSpan.FromSeconds(40));
+            ObservationTime end = WindowSpecimen.At(1020);
+
+            WindowDecision failed = End(protection, BoundaryPhase.EndFailed, end);
+            WindowDecision succeeded = End(protection, BoundaryPhase.EndSucceeded, end);
+
+            Assert.Equal(WindowDecisionKind.Unestablished, failed.Kind);
+            Assert.Null(failed.From);
+            Assert.Same(end, failed.To);
+            Assert.False(failed.Clamped);
+            Assert.Equal(WindowDecisionKind.Release, succeeded.Kind);
+        }
     }
 }
