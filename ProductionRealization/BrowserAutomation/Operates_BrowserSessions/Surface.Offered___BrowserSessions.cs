@@ -13,12 +13,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   before the provider mutation; otherwise it answers NotStarted with the issuance status and performs
         //   nothing; never retries silently; then open one UI session on a blank page, attach frame capture, then
         //   navigate to the authored start location, all within this one operation, so capture covers the login; a
-        //   capture failure is degradation, not session failure; refuse a second active session.
+        //   capture failure is degradation, not session failure; refuse a second active session. A loss that makes its
+        //   outcome unknown is published to ReadBoundary before it answers.
         SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] EndSession [REQ-023, REQ-036]: For the admitted authored EndSession line, obtain fresh issuance
         //   exactly as EstablishSession does, then end one exact session once its page uses have ended; ending it ends
-        //   neither another session nor the execution.
+        //   neither another session nor the execution. A loss that makes its outcome unknown is published to
+        //   ReadBoundary before it answers.
         SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss or member exit
