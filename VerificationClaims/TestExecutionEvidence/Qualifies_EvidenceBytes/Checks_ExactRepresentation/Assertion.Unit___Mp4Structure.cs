@@ -143,7 +143,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Box("stsc", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(1), L.BigEndian32(0)), L.Stsz(6), L.Stco(L.DataPayload))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Box("stco", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(L.DataPayload), L.BigEndian32(0)))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.Stsc(1), L.Stsz(6), L.Box("co64", L.BigEndian32(0), L.BigEndian32(1), L.BigEndian32(0), L.BigEndian32(L.DataPayload), L.BigEndian32(0)))),
-                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.StscRuns(2, 1, 1), L.Stsz(6), L.Stco(L.DataPayload))),
+                L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.StscRuns(2, 1, 1), L.Stsz(3, 3), L.Stco(L.DataPayload, L.DataPayload + 3))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.StscRuns(1, 1, 1, 1, 1, 1), L.Stsz(3, 3), L.Stco(L.DataPayload, L.DataPayload + 3))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(2), L.StscRuns(1, 1, 1, 3, 1, 1), L.Stsz(3, 3), L.Stco(L.DataPayload, L.DataPayload + 3))),
                 L.WithStbl(L.Stbl(L.Stsd(1, entry), L.Stts(1), L.StscRuns(1, 0, 1), L.Stsz(6), L.Stco(L.DataPayload))),
