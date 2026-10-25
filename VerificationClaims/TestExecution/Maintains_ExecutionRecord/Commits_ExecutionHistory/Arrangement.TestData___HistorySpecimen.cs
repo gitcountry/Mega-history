@@ -59,12 +59,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             var details = ImmutableArray.Create(new CommandDetail("detail-1", null, "stage-1", Disposition.Unavailable, Time(3), cells), new CommandDetail("detail-2", "detail-1", "", Disposition.Observed, null, default(ImmutableArray<ComparisonCell>)), null);
             var diagnostics = ImmutableArray.Create(new ResultDiagnostic("console", "message-" + LowSurrogateAlone, 7001, Time(4)), null);
             var polls = ImmutableArray.Create(new ResultPoll(0, false, Time(5)), new ResultPoll(int.MaxValue, true, null), null);
-            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, true, false, "provider-code", details, diagnostics, DiagnosticsCollection.Interrupted, polls, new ObservedSession("session-1", 2), Time(6), TimeSpan.FromTicks(-8001), Time(7));
+            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, new CommandObservations("provider-code", details, diagnostics, DiagnosticsCollection.Interrupted, polls, new ObservedSession("session-1", 2), Time(6), true, false, TimeSpan.FromTicks(-8001), Time(7)));
             var full = new CommandFact(new CommandAdmission(reference, meaning, EffectiveClassification.ContinuationPermitted, Time(8), long.MaxValue - 9), CommandStage.Uncertain,
-                new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10), result, UncertaintyKind.ProviderLost, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
+                new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10), result, UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
             var sparse = new CommandFact(new CommandAdmission(new CommandReference(null, "", 0), null, EffectiveClassification.Neutral, null, -1), CommandStage.Admitted, null,
-                new ObjectiveResult(ObjectiveResultKind.WaitExpired, false, true, null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.NotCollected, default(ImmutableArray<ResultPoll>), null, null, TimeSpan.Zero, null),
-                UncertaintyKind.None, ContinuationKind.Continue, 0, 0);
+                new ObjectiveResult(ObjectiveResultKind.WaitExpired, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.NotCollected, default(ImmutableArray<ResultPoll>), null, null, false, true, TimeSpan.Zero, null)),
+                UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0);
             var events = ImmutableArray.Create(
                 Fact("fact-none", OwnClosureScope.None, null, null, 9001, null, null),
                 Fact("fact-session", OwnClosureScope.Session, new ObservedSession("session-1", 3), Time(9), 9002, new ParticipantIdentity(-9003, new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromMinutes(-150)).AddTicks(9004), "BrowserMember"), new ObservedSession("session-2" + EmbeddedNul, 4)),

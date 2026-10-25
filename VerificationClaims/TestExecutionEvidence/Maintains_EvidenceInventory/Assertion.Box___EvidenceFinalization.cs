@@ -210,9 +210,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-1", 1), meaning, EffectiveClassification.Blocking, MaintainsEvidenceInventorySetup.Time(20), 2);
-            var result = new ObjectiveResult(ObjectiveResultKind.Failed, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
-                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(21), TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(22));
-            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, ContinuationKind.Stop, 0, 3);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(21), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(22)));
+            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, null, ContinuationKind.Stop, 0, 3);
         }
 
         [Fact]
@@ -402,9 +402,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-" + n, n), meaning, EffectiveClassification.ContinuationPermitted, MaintainsEvidenceInventorySetup.Time(20 + n), n);
-            var result = new ObjectiveResult(ObjectiveResultKind.Failed, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
-                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n));
-            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, continuation, count, n);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n)));
+            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, null, continuation, count, n);
         }
 
         [Fact]

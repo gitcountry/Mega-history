@@ -58,9 +58,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             ImmutableArray<ResultPoll> polls = HasPoll
                 ? ImmutableArray.Create(new ResultPoll(PollIndex, PollSatisfied, CommandValues.Time(PollTick)))
                 : ImmutableArray<ResultPoll>.Empty;
-            return new ObjectiveResult(Kind, EffectObserved, CompletionObserved, ProviderCode, details, diagnostics, Collection, polls,
+            return new ObjectiveResult(Kind, new CommandObservations(ProviderCode, details, diagnostics, Collection, polls,
                 HasSession ? new ObservedSession(SessionId, Occurrence) : null,
-                HasEffectStarted ? CommandValues.Time(EffectStartedTick) : null, Elapsed, CommandValues.Time(ObservedTick));
+                HasEffectStarted ? CommandValues.Time(EffectStartedTick) : null, EffectObserved, CompletionObserved, Elapsed, CommandValues.Time(ObservedTick)));
         }
     }
 }

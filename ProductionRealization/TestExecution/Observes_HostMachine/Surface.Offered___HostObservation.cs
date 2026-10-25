@@ -22,10 +22,11 @@ namespace Mega.TestExecution.Observes_HostMachine
         //   process's share are Unavailable (never zero load): this reader supplies no whole-machine CPU there.
         MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation);
 
-        // [Constraint] ReadClock [REQ-025]: Return UTC with its disposition, the monotonic tick in persisted units and
-        //   the clock domain. UTC alone is Unavailable when a backward or discontinuous step is detected within this
-        //   one read; the tick and domain stay usable. It is no continuous clock monitor: a step between two reads is
-        //   the caller's comparison of their ticks and UTC.
+        // [Constraint] ReadClock [REQ-025]: Return UTC with its disposition, the monotonic tick in persisted units, the
+        //   clock domain and the raw process-local timestamp they all come from, all from one reading. UTC alone is
+        //   Unavailable when a backward or discontinuous step is detected within this one read; the tick, domain and
+        //   timestamp stay usable. It is no continuous clock monitor: a step between two reads is the caller's
+        //   comparison of their ticks and UTC.
         ClockReading ReadClock();
     }
 }

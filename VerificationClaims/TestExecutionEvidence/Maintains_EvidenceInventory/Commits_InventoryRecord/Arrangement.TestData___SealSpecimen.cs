@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
-            var commands = ImmutableArray.Create(Command(), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, 0, 0), null);
+            var commands = ImmutableArray.Create(Command(), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0), null);
             var events = ImmutableArray.Create(
                 new LifecycleFact("fact-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                     TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(5555, Moment, "encoder"), new CommandReference("exec-1", "adm-1", 7),
@@ -118,10 +118,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 null);
             var diagnostics = ImmutableArray.Create(new ResultDiagnostic("console", "message \uDBFF", 99, Time(130)), null);
             var polls = ImmutableArray.Create(new ResultPoll(1, true, Time(140)), null);
-            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, true, true, "provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
-                new ObservedSession("session-1", 3), Time(150), TimeSpan.FromTicks(123456789), Time(151));
+            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, new CommandObservations("provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
+                new ObservedSession("session-1", 3), Time(150), true, true, TimeSpan.FromTicks(123456789), Time(151)));
             return new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified", 44), result,
-                UncertaintyKind.ProviderLost, ContinuationKind.Stop, 2, 45);
+                UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
         }
     }
 }

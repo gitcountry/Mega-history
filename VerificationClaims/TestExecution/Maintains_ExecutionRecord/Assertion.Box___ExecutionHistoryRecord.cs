@@ -77,7 +77,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
             CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
             Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
-            UncertaintyAnswer uncertain = offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, "attempt-1", UncertaintyKind.DeliveryUnconfirmed, _setup.Cut()), CancellationToken.None);
+            UncertaintyAnswer uncertain = offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, "attempt-1", UncertaintyKind.DeliveryUnconfirmed, null, _setup.Cut()), CancellationToken.None);
             Assert.Equal(ResultStatus.Accepted, uncertain.Status);
             Assert.Equal(CommandStage.Uncertain, uncertain.Fact.Stage);
             ResultAnswer late = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None);
@@ -396,7 +396,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         private UncertaintyAnswer MarkUncertain(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind)
         {
-            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, _setup.Cut()), CancellationToken.None);
+            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, null, _setup.Cut()), CancellationToken.None);
         }
 
         private static LifecycleFact LossNaming(string identity, CommandReference command)

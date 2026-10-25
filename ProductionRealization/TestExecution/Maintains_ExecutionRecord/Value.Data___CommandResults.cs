@@ -75,48 +75,75 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ObservationTime Observed { get; }
     }
 
-    public sealed class ObjectiveResult
+    // [Constraint] what one operation's returned response carried, mapped once at the line boundary: facts about the
+    //   operation, never an input to outcome election, classification or continuation. A Completed command keeps them
+    //   only in its Result; an Uncertain one in CommandFact.Observations. Null text and empty text, a missing (default)
+    //   array and an empty one, and every observation's domain, coordinates and precision stay distinct.
+    public sealed class CommandObservations
     {
-        public ObjectiveResult(ObjectiveResultKind kind, bool effectObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<ResultDiagnostic> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<ResultPoll> polls, ObservedSession session, ObservationTime effectStarted, TimeSpan elapsed, ObservationTime observed)
-        { Kind = kind; EffectObserved = effectObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Session = session; EffectStarted = effectStarted; Elapsed = elapsed; Observed = observed; }
-        // [Constraint] the session the browser's answer identified for an establish- or end-session line (its id and
-        //   occurrence), whatever the answer's status: a known association, durable even if no later line runs, never a
-        //   claim of success (that is Kind, and only an Established answer makes it the current session). Null when the
-        //   answer named no session or for any other line; no identity is invented.
-        public ObservedSession Session { get; }
-        // [Constraint] when the line's effect actually began (SessionAnswer.Started for an establish line: the REQ-022
-        //   login-start fact, failed or slow attempts included; EffectFacts.Started for other effects); independent of
-        //   the admission's Started and of Observed; null when no effect started. Company login mapping stays
-        //   unavailable until commissioned.
-        public ObservationTime EffectStarted { get; }
-        public ObjectiveResultKind Kind { get; }
-        public bool EffectObserved { get; }
-        public bool CompletionObserved { get; }
+        public CommandObservations(string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<ResultDiagnostic> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<ResultPoll> polls, ObservedSession session, ObservationTime effectStarted, bool effectObserved, bool completionObserved, TimeSpan elapsed, ObservationTime observed)
+        { ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Session = session; EffectStarted = effectStarted; EffectObserved = effectObserved; CompletionObserved = completionObserved; Elapsed = elapsed; Observed = observed; }
         public string ProviderCode { get; }
         // [Constraint] the operation's detail tree as the browser reported it.
         public ImmutableArray<CommandDetail> Details { get; }
-        // [Constraint] the wait's polls in order; empty for an operation without polling. They are facts, never outcome
-        //   inputs.
-        public ImmutableArray<ResultPoll> Polls { get; }
         // [Constraint] the bounded diagnostics and their omissions, in observation order; empty when the browser
-        //   produced none. They are facts about the operation, never an input to outcome election.
+        //   produced none.
         public ImmutableArray<ResultDiagnostic> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
+        // [Constraint] the wait's polls in order, as actually taken (none when its cut lapsed before the first);
+        //   empty for an operation without polling.
+        public ImmutableArray<ResultPoll> Polls { get; }
+        // [Constraint] the session the browser's answer identified for an establish- or end-session line (its id and
+        //   occurrence), whatever the answer's status: a known association, durable even if no later line runs, never a
+        //   claim of success (that is the result's Kind, and only an Established answer makes it the current session).
+        //   Null when the answer named no session or for any other line; no identity is invented.
+        public ObservedSession Session { get; }
+        // [Constraint] the observed admission of the line's provider work (SessionAnswer.Started for an establish line:
+        //   the REQ-022 login-start fact, failed or slow attempts included; EffectFacts.Started or
+        //   SessionEndAnswer.Started otherwise): not proof that a physical call or mutation happened. Independent of
+        //   the admission's Started and of Observed; null when no start was observed, which is no certificate that no
+        //   effect occurred. Company login mapping stays unavailable until commissioned.
+        public ObservationTime EffectStarted { get; }
+        // [Constraint] the operation's delivery was actually observed (EffectFacts.DeliveryObserved), distinct from the
+        //   record's Issuance, which is fresh permission and never delivery.
+        public bool EffectObserved { get; }
+        // [Constraint] the operation's final provider call returned its own settled answer; independent of the result's
+        //   Kind: a late Done is Failed with true, a lapse with that call unsettled is Failed with false.
+        public bool CompletionObserved { get; }
+        // [Constraint] reporting only: the line's duration from its arrival observation (the admission's Started) to
+        //   Observed, ObservedDuration.Between of those two retained coordinates, whose Precision is its uncertainty;
+        //   where Between is Unavailable for them the coordinates are the fact and this value claims nothing. It never
+        //   decided expiry.
         public TimeSpan Elapsed { get; }
+        // [Constraint] the operation's closing observation: the persisted coordinates of the one reading whose raw
+        //   timestamp decided its conclusion elapsed-first (EffectFacts.Ended, SessionAnswer.Observed,
+        //   SessionEndAnswer.Observed), never a later read.
         public ObservationTime Observed { get; }
+    }
+
+    public sealed class ObjectiveResult
+    {
+        public ObjectiveResult(ObjectiveResultKind kind, CommandObservations observations) { Kind = kind; Observations = observations; }
+        public ObjectiveResultKind Kind { get; }
+        // [Constraint] the observations the concluded operation returned; a recorded result always carries them.
+        public CommandObservations Observations { get; }
     }
 
     public sealed class CommandFact
     {
-        public CommandFact(CommandAdmission admission, CommandStage stage, EffectIssuance issuance, ObjectiveResult result, UncertaintyKind uncertainty, ContinuationKind continuation, int softFailureCount, long revision)
-        { Admission = admission; Stage = stage; Issuance = issuance; Result = result; Uncertainty = uncertainty; Continuation = continuation; SoftFailureCount = softFailureCount; Revision = revision; }
+        public CommandFact(CommandAdmission admission, CommandStage stage, EffectIssuance issuance, ObjectiveResult result, UncertaintyKind uncertainty, CommandObservations observations, ContinuationKind continuation, int softFailureCount, long revision)
+        { Admission = admission; Stage = stage; Issuance = issuance; Result = result; Uncertainty = uncertainty; Observations = observations; Continuation = continuation; SoftFailureCount = softFailureCount; Revision = revision; }
         public CommandAdmission Admission { get; }
         public CommandStage Stage { get; }
-        // [Constraint] null when no effect was issued (a local setting, a read-only verification or wait, or a command
-        //   not yet issued).
+        // [Constraint] null when no effect was issued (a local setting, a read-only verification or wait, a command
+        //   not yet issued, or an Admitted state-changing command completed Failed before issuance).
         public EffectIssuance Issuance { get; }
         public ObjectiveResult Result { get; }
         public UncertaintyKind Uncertainty { get; }
+        // [Constraint] an Uncertain command's retained observations (UncertaintyRequest.Observations): null when its
+        //   operation returned none, an absence read from an older format included, never an empty-filled value. Null
+        //   in every other stage: a Completed command's observations are its Result's only.
+        public CommandObservations Observations { get; }
         public ContinuationKind Continuation { get; }
         public int SoftFailureCount { get; }
         public long Revision { get; }
@@ -156,11 +183,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class UncertaintyRequest
     {
-        public UncertaintyRequest(WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind, MonotonicCut cut) { Grant = grant; Command = command; AttemptId = attemptId; Kind = kind; Cut = cut; }
+        public UncertaintyRequest(WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations, MonotonicCut cut) { Grant = grant; Command = command; AttemptId = attemptId; Kind = kind; Observations = observations; Cut = cut; }
         public WriterGrant Grant { get; }
         public CommandReference Command { get; }
         public string AttemptId { get; }
         public UncertaintyKind Kind { get; }
+        // [Constraint] what the operation's unknown or withdrawn response returned, unchanged; null when it returned
+        //   none.
+        public CommandObservations Observations { get; }
         public MonotonicCut Cut { get; }
     }
 

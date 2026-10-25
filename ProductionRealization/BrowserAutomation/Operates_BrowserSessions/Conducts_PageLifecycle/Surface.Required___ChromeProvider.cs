@@ -63,16 +63,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   before Open settled, as an actual provider or native observation established; ReadDisconnect keeps that loss.
     //   Without such an observation Open answers Unknown or Failed, never Closed.
     internal enum ProviderStatus { Done, Failed, Unknown, Expired, Closed }
-    // [Constraint] the call's own settlement as the provider reported it. ConnectionLost: the call ended because the
-    //   browser's control connection was lost (its completion unknown). PageClosed: the call's page closed under it.
-    //   CompletionUnknown: unknown for any other reason (a generic provider unavailability included); never a loss.
+    // [Constraint] the call's own settlement as the provider reported it. Completed and Failed are its settled answer
+    //   (the only ones that make CompletionObserved true), whenever they arrive. Expired: the call returned at its cut
+    //   unsettled. ConnectionLost: the call ended because the browser's control connection was lost (its completion
+    //   unknown). PageClosed: the call's page closed under it. CompletionUnknown: unknown for any other reason (a
+    //   generic provider unavailability included); never a loss.
     internal enum ProviderOperationStatus { Completed, Failed, CompletionUnknown, ConnectionLost, PageClosed, Expired }
 
     internal sealed class ProviderOperationOutcome
     {
-        internal ProviderOperationOutcome(ProviderOperationStatus status, bool effectIssued, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection) { Status = status; EffectIssued = effectIssued; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; }
+        internal ProviderOperationOutcome(ProviderOperationStatus status, bool deliveryObserved, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection) { Status = status; DeliveryObserved = deliveryObserved; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; }
         internal ProviderOperationStatus Status { get; }
-        internal bool EffectIssued { get; }
+        // [Constraint] the provider observed this call's mutation delivered to the page, from its own answer, on any
+        //   status; never inferred from issuance, from the call having been made or from a later observation.
+        internal bool DeliveryObserved { get; }
         internal string ProviderCode { get; }
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         // [Constraint] the Adapter's own console-subscription fact over this call's span: from the operation's

@@ -33,9 +33,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         // [Constraint] CommandOutcome is a projection of the committed CommandFact: its Reference and Uncertainty are
-        //   the stored ones, unchanged. EndedSession is Result.Session when the admitted meaning's Intent is EndSession
-        //   and the line is Completed with a Succeeded result that named a session, else null. Nothing is inferred
-        //   from a boundary fact, its closure scope or any time order.
+        //   the stored ones, unchanged. EndedSession is Result.Observations.Session when the admitted meaning's Intent
+        //   is EndSession and the line is Completed with a Succeeded result that named a session, else null. Nothing is
+        //   inferred from a boundary fact, its closure scope or any time order.
         internal static CommandOutcomeView Outcomes(HistoryRecord record)
         {
             ImmutableArray<CommandFact> commands = Present(record.Commands);
@@ -45,7 +45,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 CommandFact fact = commands[i];
                 ProtectedCommandMeaning meaning = fact.Admission.Meaning;
                 bool ended = meaning != null && meaning.Intent == CommandIntent.EndSession && fact.Stage == CommandStage.Completed && fact.Result != null && fact.Result.Kind == ObjectiveResultKind.Succeeded;
-                outcomes[i] = new CommandOutcome(fact.Admission.Reference, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount, ended ? fact.Result.Session : null, fact.Uncertainty);
+                outcomes[i] = new CommandOutcome(fact.Admission.Reference, fact.Admission.Classification, fact.Stage, fact.Result == null ? ObjectiveResultKind.Succeeded : fact.Result.Kind, fact.SoftFailureCount, ended ? fact.Result.Observations.Session : null, fact.Uncertainty);
             }
             return new CommandOutcomeView(ImmutableArray.Create(outcomes));
         }
@@ -68,7 +68,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             EffectIssuance issuance = proposed.Issuance;
             bool freshIssuance = issuance != null && (previous == null || previous.Issuance == null || !string.Equals(previous.Issuance.AttemptId, issuance.AttemptId));
             if (freshIssuance) issuance = new EffectIssuance(issuance.AttemptId, issuance.Reason, issuance.Justification, revision);
-            return new CommandFact(admission, proposed.Stage, issuance, proposed.Result, proposed.Uncertainty, endingTaken ? continuation : proposed.Continuation, endingTaken ? softFailures : proposed.SoftFailureCount, revision);
+            return new CommandFact(admission, proposed.Stage, issuance, proposed.Result, proposed.Uncertainty, proposed.Observations, endingTaken ? continuation : proposed.Continuation, endingTaken ? softFailures : proposed.SoftFailureCount, revision);
         }
 
         internal static LifecycleFact Stamp(LifecycleFact fact, long revision)

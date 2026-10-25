@@ -42,6 +42,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] decided elapsed first from the answer's closing reading (Observed), with before/after-provider
+    //   meaning. Expired and Cancelled: this invocation began no provider work (Started null) and ended by its own cut
+    //   or the caller's token. Established: concluded success within the cut. Failed: a concluded failure after
+    //   provider work began, the cut lapsing included (a late Done is Failed with CompletionObserved true, a lapse
+    //   with the final call unsettled Failed with false). Unknown: provider work began and was withdrawn before the
+    //   lapse, lost or left unknown. Refused: Refusal says why; nothing was performed.
     public enum SessionStatus { Established, Failed, Refused, Expired, Cancelled, Unknown }
     // [Constraint] Attached or Degraded by the screencast Subscribe outcome; NotConfigured: no frame configuration was
     //   active for this execution, so no Subscribe ran (not a failure, not a success).
@@ -50,8 +56,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class SessionAnswer
     {
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
+        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public SessionStatus Status { get; }
         public SessionRef Session { get; }
         // [Constraint] exact members established by this attempt, on any status; not proof that no other process
@@ -59,11 +65,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ImmutableArray<ProcessRef> Members { get; }
         public CaptureAttachment Capture { get; }
         public string ProviderCode { get; }
-        // [Constraint] when this establishment attempt actually began: read once right after FreshIssued and before the
-        //   provider mutation, so it is neither the line's arrival nor its admission nor the answer; kept for a slow or
-        //   failed attempt; null when the attempt never started (NotStarted, a refusal).
+        // [Constraint] the observed admission of this establishment's provider work: read once right after FreshIssued
+        //   and before the provider mutation, so it is neither the line's arrival nor its admission nor the answer;
+        //   kept for a slow or failed attempt; null when this invocation observed no start (Expired, Cancelled, a
+        //   refusal, issuance not fresh), never a certificate that nothing happened. As EffectFacts.Started otherwise.
         public ObservationTime Started { get; }
-        // [Constraint] when the answer's outcome was observed.
+        // [Constraint] the establishment's final provider call (Open, then Navigate) returned its own settled answer;
+        //   independent of Status, as EffectFacts.CompletionObserved.
+        public bool CompletionObserved { get; }
+        // [Constraint] the persisted observation of the one closing reading that decided Status, as EffectFacts.Ended.
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
         public IssueStatus? Issuance { get; }
@@ -82,12 +92,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] as SessionStatus: Expired and Cancelled only before any provider work (Started null); Ended a
+    //   concluded end within the cut; Failed a concluded failure after provider work began, the cut lapsing included
+    //   (a late close is Failed with CompletionObserved true); Unknown withdrawn before the lapse, lost or unknown
+    //   after it began.
     public enum SessionEndStatus { Ended, Failed, Unknown, Refused, Expired, Cancelled }
 
     public sealed class SessionEndAnswer
     {
-        public SessionEndAnswer(SessionEndStatus status, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss) { Status = status; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
+        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
+        { Status = status; ProviderCode = providerCode; Started = started; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public SessionEndStatus Status { get; }
+        // [Constraint] the provider's own code for the end, as SessionAnswer.ProviderCode; null when it gave none.
+        public string ProviderCode { get; }
+        // [Constraint] the observed admission of this end's provider work, as SessionAnswer.Started.
+        public ObservationTime Started { get; }
+        // [Constraint] the end's final provider call returned its own settled answer, as
+        //   SessionAnswer.CompletionObserved.
+        public bool CompletionObserved { get; }
+        // [Constraint] the persisted observation of the one closing reading that decided Status, as EffectFacts.Ended.
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
         public IssueStatus? Issuance { get; }

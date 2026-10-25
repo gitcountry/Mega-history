@@ -75,8 +75,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             CommandFact fact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
 
-            CommandDecision open = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
-            CommandDecision closed = rules.MarkUncertain(CommandValues.View(fact, recordingClosed: true), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+            CommandDecision open = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null);
+            CommandDecision closed = rules.MarkUncertain(CommandValues.View(fact, recordingClosed: true), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null);
 
             Assert.Equal(DecisionKind.Proposed, open.Kind);
             AssertRefused(closed, RefusalExplanation.RecordingClosed);
@@ -92,7 +92,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandsView closedUncertain = CommandValues.View(uncertain, recordingClosed: true);
 
             AssertNoChange(rules.Complete(closedCompleted, CommandValues.Reference(), CommandValues.Attempt, first), completed);
-            AssertNoChange(rules.MarkUncertain(closedUncertain, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved), uncertain);
+            AssertNoChange(rules.MarkUncertain(closedUncertain, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, null), uncertain);
             AssertNoChange(rules.Issue(closedCompleted, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), completed);
         }
 
@@ -301,7 +301,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
 
-                CommandDecision decision = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, kind);
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, kind, null);
 
                 Assert.Equal(DecisionKind.Proposed, decision.Kind);
                 Assert.Equal(CommandStage.Uncertain, decision.Proposal.Replacement.Stage);
@@ -316,7 +316,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
 
-            AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), uncertain);
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null), uncertain);
         }
 
         [Fact]
@@ -324,7 +324,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
 
-            CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+            CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null);
 
             AssertNoChange(decision, completed);
             Assert.Equal(CommandStage.Completed, decision.Existing.Stage);
@@ -358,7 +358,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 AssertRefused(rules.Issue(closed, CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.RecordingClosed);
                 AssertRefused(rules.Complete(closed, reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.RecordingClosed);
-                AssertRefused(rules.MarkUncertain(closed, reference, CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.MarkUncertain(closed, reference, CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null), RefusalExplanation.RecordingClosed);
             }
         }
 
@@ -548,7 +548,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 CommandDecision issue = rules.Issue(view, CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
                 CommandDecision complete = rules.Complete(view, reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
-                CommandDecision uncertain = rules.MarkUncertain(view, reference, CommandValues.Attempt, UncertaintyKind.ProviderLost);
+                CommandDecision uncertain = rules.MarkUncertain(view, reference, CommandValues.Attempt, UncertaintyKind.ProviderLost, null);
 
                 CommandDecision[] decisions = { issue, complete, uncertain };
                 foreach (CommandDecision decision in decisions)
@@ -598,7 +598,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
 
-            CommandDecision decision = rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+            CommandDecision decision = rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed, null);
 
             AssertRefused(decision, RefusalExplanation.Conflict);
         }
@@ -609,8 +609,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
             CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
 
-            AssertRefused(rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.None), RefusalExplanation.Invalid);
-            AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.None, null), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
         }
 
         [Fact]
@@ -621,7 +621,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandFact[] facts = { issued, completed };
             foreach (CommandFact fact in facts)
             {
-                CommandDecision decision = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), "attempt-2", UncertaintyKind.ProviderLost);
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), "attempt-2", UncertaintyKind.ProviderLost, null);
 
                 Assert.Equal(DecisionKind.Refused, decision.Kind);
                 Assert.Null(decision.Existing);
@@ -640,7 +640,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Admit(missing, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate), EffectiveClassification.Blocking, CommandValues.Time(2)), RefusalExplanation.Invalid);
             AssertRefused(rules.Issue(missing, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.Invalid);
             AssertRefused(rules.Complete(missing, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Invalid);
-            AssertRefused(rules.MarkUncertain(missing, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(missing, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
         }
 
         [Fact]
@@ -774,7 +774,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
 
             CommandDecision issue = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
             CommandDecision complete = rules.Complete(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
-            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost);
+            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null);
 
             Assert.Equal(10, issue.Proposal.Replacement.Revision);
             Assert.Equal(10, issue.Proposal.Replacement.Issuance.IssuedRevision);
@@ -792,7 +792,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandDecision issue = rules.Issue(CommandValues.View(admitted, revision: long.MaxValue), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
             CommandDecision complete = rules.Complete(CommandValues.View(issued, revision: long.MaxValue), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
             CommandDecision completeNoEffect = rules.Complete(CommandValues.View(noEffect, revision: long.MaxValue), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded));
-            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued, revision: long.MaxValue), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost);
+            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued, revision: long.MaxValue), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null);
 
             CommandDecision[] decisions = { issue, complete, completeNoEffect, uncertain };
             foreach (CommandDecision decision in decisions)
@@ -810,7 +810,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 CommandFact completed = CommandValues.Fact(intent, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
 
-                CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost);
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null);
 
                 AssertRefused(decision, RefusalExplanation.Invalid);
             }
@@ -845,7 +845,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
 
                 AssertNoChange(rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), issued);
                 Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(issued), reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
-                Assert.Equal(DecisionKind.Proposed, rules.MarkUncertain(CommandValues.View(issued), reference, CommandValues.Attempt, UncertaintyKind.ProviderLost).Kind);
+                Assert.Equal(DecisionKind.Proposed, rules.MarkUncertain(CommandValues.View(issued), reference, CommandValues.Attempt, UncertaintyKind.ProviderLost, null).Kind);
                 AssertNoChange(rules.Complete(CommandValues.View(completed), reference, CommandValues.Attempt, new RichResult().Build()), completed);
             }
         }
@@ -884,7 +884,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
 
-                CommandDecision decision = rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost);
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null);
 
                 Assert.Equal(DecisionKind.Proposed, decision.Kind);
                 CommandFact proposed = decision.Proposal.Replacement;
@@ -909,18 +909,18 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             {
                 CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
 
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Invalid);
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved), RefusalExplanation.Invalid);
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.None), RefusalExplanation.Invalid);
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted, recordingClosed: true), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed, null), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, null), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.None, null), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted, recordingClosed: true), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.RecordingClosed);
             }
             CommandIntent[] others = { CommandIntent.Navigate, CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.EnterText, CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout };
             foreach (CommandIntent intent in others)
             {
                 CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
 
-                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
             }
         }
 
@@ -934,13 +934,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandFact uncertain = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Uncertain, null, null, UncertaintyKind.ProviderLost);
             CommandsView view = CommandValues.View(uncertain);
 
-            AssertNoChange(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.ProviderLost), uncertain);
-            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Conflict);
-            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Foreign);
+            AssertNoChange(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), uncertain);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed, null), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost, null), RefusalExplanation.Foreign);
             AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Conflict);
             AssertRefused(rules.Issue(view, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.VerifyProperty)), RefusalExplanation.Invalid);
             CommandFact completed = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
-            AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
         }
     }
 }

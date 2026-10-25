@@ -34,6 +34,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   operation's own provider calls answering ConnectionLost or PageClosed (Open: Closed), naming the merged loss
     //   of that kind (the provider's disconnect or the page's closure); never from a MemberExited, from a call that
     //   settled otherwise, or from a loss merely observed while the operation was outstanding.
+    // [Constraint] Protocol: each establishing, ending or Perform operation takes its readings through the received
+    //   IHostObservation.ReadClock (the composition's one clock). Started is the reading taken once its provider work
+    //   is admitted (and, for a state-changing one, after FreshIssued); no provider call is dispatched until that
+    //   reading succeeded. The answer's one closing reading decides it: its raw Timestamp gives
+    //   TimeProvider.GetElapsedTime(Cut.EntryTimestamp, Timestamp) for MonotonicCut.End, elapsed first, and its
+    //   persisted observation is EffectFacts.Ended or the session answer's Observed; no later read replaces it.
+    //   CompletionObserved is true only when the final provider call answered Completed or Failed (Open: Done or
+    //   Failed), however late; DeliveryObserved is the provider's own DeliveryObserved.
     // [Constraint] Owns: the whole page lifecycle of the execution's session: creation, use by effects, loss
     //   observation and retirement.
     // [Constraint] Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,

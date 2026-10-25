@@ -13,33 +13,47 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   issuance. A refused admission opens no protection.
     // [Constraint] Owns: one authored line's protocol and the line settings (LineStanding). Does not: own the run's
     //   standing or ending.
-    // [Constraint] Protocol: result mapping at the line boundary, the only place browser facts become record facts:
-    //   EffectFacts.Details stay the result's details; each EffectFacts.Polls entry becomes one ResultPoll with the
-    //   same index, satisfied value and observation time (false stays false, never Absent); each
-    //   EffectFacts.Diagnostics entry becomes one ResultDiagnostic with the same kind, bounded message, omitted bytes
-    //   and observation time, and EffectFacts.DiagnosticsCollection becomes the result's DiagnosticsCollection
-    //   unchanged (a session line: NotCollected; a local setting: NotApplicable). SessionAnswer.Started (an establish
-    //   line) or EffectFacts.Started becomes the result's EffectStarted, unchanged, never replaced by arrival,
-    //   admission or answer time. An establish-session line admits with an empty session id (no session exists before
-    //   creation). A SessionAnswer's non-null SessionRef, whatever its status, maps to the result's Session (id and
-    //   occurrence): a known association, not success. Only Established makes it current; Failed, Refused or Unknown
-    //   leave no current session and a null reference claims none. An end-session result instead takes its Session from
-    //   the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies no new identity. Only Ended clears
-    //   that current session. An unknown outcome never records success, and its kind follows the answer's own
-    //   EndedByLoss, never a loss merely read: an issued line (state-changing or session) records uncertainty
-    //   ProviderLost when EndedByLoss names a loss, else CompletionUnobserved (DeliveryUnconfirmed when the effect's
-    //   delivery itself is unconfirmed); a read-only verification (VerifyProperty, VerifyCollection or a verification
-    //   wait) whose answer positively names a loss records Completed Unobservable, keeping its returned details,
-    //   polls, comparison cells and diagnostics. A Neutral standalone wait whose condition or budget never concluded
-    //   records Uncertain(ProviderLost) with a null attempt and no issuance, never a completed neutral result it did
-    //   not reach. A read-only line unknown without a positive EndedByLoss records no result: generic unknown stays
-    //   unknown. A local setting is no provider operation and never records ProviderLost. The full CommandReference as
-    //   its admission answered it and that EndedByLoss are kept as the one attribution pair (AttributedCommand). Each
-    //   process the answer reports in Members is recorded once as a Participant lifecycle fact (exact PID and start
-    //   time) before the result. Nothing
-    //   is added, merged or truncated further, so the browser's bounds and omissions are kept exactly; no browser type
-    //   reaches the record. RecordCommandResult then commits them with the result; the timeline and the sealed
-    //   execution facts show the same facts. Diagnostics never feed classification or outcome rules.
+    // [Constraint] Protocol: observation mapping at the line boundary, the only place browser facts become record
+    //   facts, building one CommandObservations from the operation's answer whatever its outcome: EffectFacts.Details
+    //   stay its details; each EffectFacts.Polls entry becomes one ResultPoll with the same index, satisfied value and
+    //   observation time (false stays false, never Absent); each EffectFacts.Diagnostics entry becomes one
+    //   ResultDiagnostic with the same kind, bounded message, omitted bytes and observation time, and
+    //   EffectFacts.DiagnosticsCollection its DiagnosticsCollection unchanged (a session line: NotCollected; a local
+    //   setting: NotApplicable). The answer's ProviderCode, Started (EffectStarted), CompletionObserved and closing
+    //   observation (EffectFacts.Ended or the session answer's Observed, as Observed) are copied unchanged, never
+    //   replaced by arrival, admission or a later read; EffectObserved is EffectFacts.DeliveryObserved (false for a
+    //   session line, whose answers carry no delivery observation); Elapsed is ObservedDuration.Between(the context's
+    //   Arrival, Observed). The admission's Started is the context's Arrival. An establish-session line admits with an
+    //   empty session id (no session exists before creation). A SessionAnswer's non-null SessionRef, whatever its
+    //   status, maps to Session (id and occurrence): a known association, not success. Only Established makes it
+    //   current; Failed, Refused or Unknown leave no current session and a null reference claims none. An end-session
+    //   line instead takes its Session from the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies
+    //   no new identity. Only Ended clears that current session.
+    // [Constraint] Protocol: outcome mapping, in order, from the answer's own facts, never from a loss merely read:
+    //   - a conclusion (EffectFacts.Conclusion; Established or Ended is Succeeded, a session Failed is Failed, and a
+    //     session Expired, its own cut lapsing before provider work, is Failed) records Completed with that kind and
+    //     the observations, even when a loss was also observed: under its issued attempt after FreshIssued; with a
+    //     null attempt for a read-only line; and for a state-changing line without FreshIssued, Failed with a null
+    //     attempt through the record's narrow pre-issuance route, where the committed stage decides (Refused(Foreign)
+    //     there means its issuance landed, and the result is recorded under its own attempt);
+    //   - an unknown answer (CompletionUnknown, a session Unknown) never records success. An issued line
+    //     (state-changing or session) records uncertainty with the observations: ProviderLost when EndedByLoss names a
+    //     loss, else CompletionUnobserved when its delivery was observed, else DeliveryUnconfirmed. A read-only
+    //     verification (VerifyProperty, VerifyCollection or a verification wait) whose answer names a loss records
+    //     Completed Unobservable with them; a Neutral standalone wait naming a loss records Uncertain(ProviderLost)
+    //     with a null attempt, no issuance and them, never a completed neutral result it did not reach. Any other
+    //     read-only unknown or withdrawn answer records Uncertain(CompletionUnobserved) with a null attempt, no
+    //     issuance and its returned observations, gaining no loss, unobservability or success; with no response
+    //     returned nothing is recorded and nothing is empty-filled;
+    //   - a refusal, a non-fresh issuance (NotStarted) or a withdrawal before provider work (Cancelled) records
+    //     nothing new; a refused or never admitted line is never created in the record.
+    //   A local setting is no provider operation: it completes with NotApplicable diagnostics and never records
+    //   uncertainty. The full CommandReference as its admission answered it and that EndedByLoss are kept as the one
+    //   attribution pair (AttributedCommand). Each process the answer reports in Members is recorded once as a
+    //   Participant lifecycle fact (exact PID and start time) before the result. Nothing is added, merged or
+    //   truncated further, so the browser's bounds and omissions are kept exactly; no browser type reaches the
+    //   record. The timeline and the sealed execution facts show the same facts. Observations never feed
+    //   classification or outcome rules.
     internal sealed class AuthoredLineProtocol : ILineExecution
     {
         internal AuthoredLineProtocol(IExecutionHistoryRecord history, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time) { throw new NotImplementedException(); }

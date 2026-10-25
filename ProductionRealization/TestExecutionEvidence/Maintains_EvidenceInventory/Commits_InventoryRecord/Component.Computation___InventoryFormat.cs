@@ -1350,7 +1350,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             UncertaintyKind uncertainty = (UncertaintyKind)ReadEnum(r, (int)UncertaintyKind.ProviderLost);
             ContinuationKind continuation = (ContinuationKind)ReadEnum(r, (int)ContinuationKind.Stop);
             int soft = r.ReadInt32();
-            return new CommandFact(admission, stage, issuance, result, uncertainty, continuation, soft, r.ReadInt64());
+            return new CommandFact(admission, stage, issuance, result, uncertainty, null, continuation, soft, r.ReadInt64());
         }
 
         private static void WriteCommandAdmission(BinaryWriter w, CommandAdmission a)
@@ -1442,11 +1442,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(values);
         }
 
-        private static void WriteResult(BinaryWriter w, ObjectiveResult o)
+        private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
-            WriteFlag(w, o != null);
-            if (o == null) return;
-            w.Write((int)o.Kind);
+            WriteFlag(w, result != null);
+            if (result == null) return;
+            w.Write((int)result.Kind);
+            CommandObservations o = result.Observations;
             WriteFlag(w, o.EffectObserved);
             WriteFlag(w, o.CompletionObserved);
             WriteText(w, o.ProviderCode);
@@ -1477,7 +1478,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ObservedSession session = ReadSession(s, r);
             ObservationTime started = ReadTime(s, r);
             TimeSpan elapsed = new TimeSpan(r.ReadInt64());
-            return new ObjectiveResult(kind, effect, completion, code, details, diagnostics, collection, polls, session, started, elapsed, ReadTime(s, r));
+            return new ObjectiveResult(kind, new CommandObservations(code, details, diagnostics, collection, polls, session, started, effect, completion, elapsed, ReadTime(s, r)));
         }
 
         private static void WriteDetail(BinaryWriter w, CommandDetail d)

@@ -46,9 +46,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var meaning = new ProtectedCommandMeaning("authored-" + n, n, intent, "command", "target", null, "session-1", "digest", wait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(Command(n), meaning, classification, Time(n * 10), n);
             ObjectiveResult objective = result.HasValue
-                ? new ObjectiveResult(result.Value, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), TimeSpan.FromSeconds(1), Time(n * 10 + 2))
+                ? new ObjectiveResult(result.Value, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), false, true, TimeSpan.FromSeconds(1), Time(n * 10 + 2)))
                 : null;
-            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, continuation, softFailures, n);
+            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, null, continuation, softFailures, n);
         }
 
         internal static LifecycleFact Event(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None, BoundaryObservationKind observation = BoundaryObservationKind.None, CommandReference command = null)

@@ -74,8 +74,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 
         internal static ObjectiveResult Result(ObjectiveResultKind kind)
         {
-            return new ObjectiveResult(kind, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
-                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(5), TimeSpan.FromSeconds(1), Time(6));
+            return new ObjectiveResult(kind, new CommandObservations("code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(5), true, true, TimeSpan.FromSeconds(1), Time(6)));
         }
 
         internal static CommandAdmission Admission(long sequence, EffectiveClassification classification)

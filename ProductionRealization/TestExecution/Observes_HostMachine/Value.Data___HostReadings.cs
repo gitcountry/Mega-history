@@ -108,8 +108,8 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public sealed class ClockReading
     {
-        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string clockDomain)
-        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; ClockDomain = clockDomain; }
+        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string clockDomain, long timestamp)
+        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; ClockDomain = clockDomain; Timestamp = timestamp; }
         public Disposition UtcDisposition { get; }
         public DateTimeOffset Utc { get; }
         // [Constraint] persisted monotonic units (ObservedDuration), converted once from the process TimeProvider's
@@ -119,5 +119,10 @@ namespace Mega.TestExecution.Observes_HostMachine
         //   for its one TimeProvider (HostMachineOptions). Every tick stamped with that TimeProvider in this process
         //   run is in this domain, and only those: an independently started process has another.
         public string ClockDomain { get; }
+        // [Constraint] the raw timestamp of this same reading, from the process's one TimeProvider, that MonotonicTick
+        //   was converted from: the input of TimeProvider.GetElapsedTime against a MonotonicCut's EntryTimestamp, so
+        //   one reading both decides elapsed-first and is persisted. Process-local: never serialized, never derived
+        //   back from MonotonicTick, and meaningless to another process.
+        public long Timestamp { get; }
     }
 }

@@ -42,8 +42,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             ResultPoll[] seen = new ResultPoll[polls];
             for (int i = 0; i < polls; i++) seen[i] = new ResultPoll(i, i == polls - 1, Time(10 + i));
-            return new ObjectiveResult(kind, true, true, providerCode, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
-                DiagnosticsCollection.Observed, ImmutableArray.Create(seen), null, Time(5), TimeSpan.FromSeconds(1), Time(6));
+            return new ObjectiveResult(kind, new CommandObservations(providerCode, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray.Create(seen), null, Time(5), true, true, TimeSpan.FromSeconds(1), Time(6)));
         }
 
         // [Constraint] continuation and count are deliberately non-default so a decision that rebuilds them is seen.
@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             CommandAdmission admission = new CommandAdmission(Reference(), Meaning(intent), EffectiveClassification.Blocking, Time(1), 3);
             EffectIssuance issuance = attempt == null ? null : new EffectIssuance(attempt, reason, null, 4);
-            return new CommandFact(admission, stage, issuance, result, uncertainty, ContinuationKind.Stop, 3, 4);
+            return new CommandFact(admission, stage, issuance, result, uncertainty, null, ContinuationKind.Stop, 3, 4);
         }
 
         internal static CommandsView View(CommandFact fact, bool recordingClosed = false, int bound = 100, long highWater = 7, long revision = 9)

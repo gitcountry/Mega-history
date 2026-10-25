@@ -81,7 +81,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         {
             RawClock clock = _counters.ReadClock();
             Disposition utc = ClockCoordinates.UtcUsable(clock) ? Disposition.Observed : Disposition.Unavailable;
-            return new ClockReading(utc, clock.UtcBefore, ClockCoordinates.Tick(clock, _time.TimestampFrequency), clock.ClockDomain ?? "");
+            return new ClockReading(utc, clock.UtcBefore, ClockCoordinates.Tick(clock, _time.TimestampFrequency), clock.ClockDomain ?? "", clock.Timestamp);
         }
 
         // [Constraint] exactly one row per requested process, in request order, each naming that exact process (PID and

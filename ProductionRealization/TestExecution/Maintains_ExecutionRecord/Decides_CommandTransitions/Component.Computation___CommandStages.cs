@@ -27,7 +27,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             long sequence = commands.HighWater + 1;
             CommandReference reference = new CommandReference(commands.ExecutionId, "adm-" + sequence.ToString(CultureInfo.InvariantCulture), sequence);
             CommandAdmission admission = new CommandAdmission(reference, meaning, classification, started, commands.Revision + 1);
-            CommandFact admitted = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, running, commands.Revision + 1);
+            CommandFact admitted = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, running, commands.Revision + 1);
             return new CommandDecision(DecisionKind.Proposed, new CommandsProposal(admitted, sequence), null, RefusalExplanation.None);
         }
 
@@ -55,7 +55,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             else if (fact.Stage != CommandStage.Admitted) return Refuse(RefusalExplanation.Invalid);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             EffectIssuance issuance = new EffectIssuance(attemptId, reason, justification, commands.Revision + 1);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, null, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
@@ -83,10 +83,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             }
             else if (fact.Stage != CommandStage.Admitted || attemptId != null) return Refuse(RefusalExplanation.Invalid);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, null, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind)
+        public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations)
         {
             if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
@@ -110,12 +110,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 if (fact.Stage != CommandStage.Admitted || attemptId != null || kind != UncertaintyKind.ProviderLost) return Refuse(RefusalExplanation.Invalid);
                 if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-                return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+                return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
             }
             if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
             if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
         // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt
@@ -193,7 +193,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         {
             if (a == b) return true;
             if (a == null || b == null) return false;
-            return a.Kind == b.Kind && a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
+            return a.Kind == b.Kind && SameObservations(a.Observations, b.Observations);
+        }
+
+        private static bool SameObservations(CommandObservations a, CommandObservations b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
                 && string.Equals(a.ProviderCode, b.ProviderCode) && a.DiagnosticsCollection == b.DiagnosticsCollection
                 && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && a.Elapsed.Ticks == b.Elapsed.Ticks
                 && SameTime(a.Observed, b.Observed) && SameDetails(a.Details, b.Details) && SameDiagnostics(a.Diagnostics, b.Diagnostics)

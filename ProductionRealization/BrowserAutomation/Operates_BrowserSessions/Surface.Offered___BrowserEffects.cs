@@ -6,16 +6,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     public interface IBrowserEffects
     {
         // [Constraint] PerformOperation [REQ-036, REQ-021, REQ-022]: Perform one supported operation within its single
-        //   budget, once, against the exact session, reporting issued, completion observed or unknown, failure and
-        //   polls; never decide continuation or outcome. Every operation, including read-only verification and wait,
-        //   validates its bounded inputs once (ExpectedValues included; its collections are immutable values, so no
-        //   copy is taken), registers itself as the execution's outstanding operation and rechecks cancellation and the
-        //   original cut, elapsed first, before provider work. A state-changing operation builds the OperationBinding
-        //   from that snapshot (ValueDigest of the values in canonical order) and asks
-        //   IEffectAuthorization.AuthorizeEffect; only FreshIssued permits the provider mutation, after another
-        //   elapsed-first cancellation and original-cut check; otherwise it answers NotStarted with the issuance status
-        //   and performs nothing. It never repeats a state-changing effect silently. A read-only verification or wait
-        //   has a null Attempt, asks for no issuance, and reports EffectIssued false with null Issuance and Issued.
+        //   budget (the request's original Cut), once, against the exact session, reporting its conclusion, start,
+        //   delivery and completion observations, unknown and failure facts and polls; never decide continuation or
+        //   outcome. Every operation, including read-only verification and wait, validates its bounded inputs once
+        //   (ExpectedValues included; its collections are immutable values, so no copy is taken), registers itself as
+        //   the execution's outstanding operation and rechecks cancellation and the original cut, elapsed first, before
+        //   provider work. A state-changing operation builds the OperationBinding from that snapshot (ValueDigest of
+        //   the values in canonical order) and asks IEffectAuthorization.AuthorizeEffect; only FreshIssued permits the
+        //   provider mutation, after another elapsed-first cancellation and original-cut check; otherwise it performs
+        //   nothing and answers by EffectStatus precedence (its own lapse Concluded Failed, a withdrawal Cancelled,
+        //   else NotStarted with the issuance status). It never repeats a state-changing effect silently. A read-only
+        //   verification or wait has a null Attempt, asks for no issuance, and reports DeliveryObserved false with null
+        //   Issuance and Issued. Each decision point (registration, pre-dispatch, each poll decision, provider return)
+        //   reads the original cut elapsed first, and the answer's one closing reading decides it (EffectFacts.Ended):
+        //   the operation's own lapse concludes it there, with zero samples allowed and none fabricated.
         //   Verification observes and compares until early satisfaction or one soft failure at the original budget's
         //   expiry; a standalone wait records condition-met or expired without electing the execution outcome. A loss
         //   that makes the operation's completion unknown (a control disconnect or member exit) is published to

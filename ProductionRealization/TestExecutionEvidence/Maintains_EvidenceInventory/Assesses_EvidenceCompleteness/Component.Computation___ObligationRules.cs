@@ -43,7 +43,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                 CommandFact c = history.Commands[i];
                 TriggerClass? cls = CommandClass(c, history.Settings);
                 if (cls.HasValue && Names(terms, cls.Value))
-                    triggers = Append(triggers, Trigger(terms, view, history, cls.Value, TriggerSourceKind.Command, c.Admission.Reference.AdmissionId, c.Admission.Reference, c.Result.Observed, c.Continuation));
+                    triggers = Append(triggers, Trigger(terms, view, history, cls.Value, TriggerSourceKind.Command, c.Admission.Reference.AdmissionId, c.Admission.Reference, c.Result.Observations.Observed, c.Continuation));
             }
             for (int i = 0; i < Count(history.Events); i++)
             {
@@ -106,9 +106,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                         {
                             CommandFact fact = FactOf(history, command);
                             ObjectiveResult result = fact == null ? null : fact.Result;
-                            if (result != null && result.DiagnosticsCollection == DiagnosticsCollection.Observed) continue;
-                            string stage = result == null ? "NoResult" : CollectionName(result.DiagnosticsCollection);
-                            gaps = Add(gaps, Derived(Id(execution, "diagnostics", command.AdmissionId, Scope(o)), o, GapKind.CaptureMissing, stage, result == null ? null : result.Observed));
+                            if (result != null && result.Observations.DiagnosticsCollection == DiagnosticsCollection.Observed) continue;
+                            string stage = result == null ? "NoResult" : CollectionName(result.Observations.DiagnosticsCollection);
+                            gaps = Add(gaps, Derived(Id(execution, "diagnostics", command.AdmissionId, Scope(o)), o, GapKind.CaptureMissing, stage, result == null ? null : result.Observations.Observed));
                         }
                         break;
                     case EvidenceSourceKind.VerificationStills:
@@ -480,7 +480,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         {
             for (int i = 0; i < commands.Length; i++) if (SameCommand(commands[i], command)) return false;
             if (verificationOnly && (fact == null || fact.Admission == null || !IsVerification(fact.Admission.Meaning))) return false;
-            return !(source == EvidenceSourceKind.BrowserDiagnostics && fact != null && fact.Result != null && fact.Result.DiagnosticsCollection == DiagnosticsCollection.NotApplicable);
+            return !(source == EvidenceSourceKind.BrowserDiagnostics && fact != null && fact.Result != null && fact.Result.Observations.DiagnosticsCollection == DiagnosticsCollection.NotApplicable);
         }
 
         private static bool IsVerification(ProtectedCommandMeaning meaning)

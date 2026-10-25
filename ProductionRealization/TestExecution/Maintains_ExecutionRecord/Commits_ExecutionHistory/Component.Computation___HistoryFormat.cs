@@ -448,9 +448,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return size + 4 + MTime(a.Started) + 8;
         }
 
-        private static long MResult(ObjectiveResult r)
+        private static long MResult(ObjectiveResult value)
         {
-            if (r == null) return 1;
+            if (value == null) return 1;
+            CommandObservations r = value.Observations;
             long size = 1 + 4 + 1 + 1 + MText(r.ProviderCode) + 1;
             if (!r.Details.IsDefault)
             {
@@ -883,7 +884,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             UncertaintyKind uncertainty = (UncertaintyKind)r.ReadInt32();
             ContinuationKind continuation = (ContinuationKind)r.ReadInt32();
             int softFailures = r.ReadInt32();
-            return new CommandFact(admission, stage, issuance, result, uncertainty, continuation, softFailures, r.ReadInt64());
+            return new CommandFact(admission, stage, issuance, result, uncertainty, null, continuation, softFailures, r.ReadInt64());
         }
 
         private static void WriteReference(BinaryWriter w, CommandReference value)
@@ -975,11 +976,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new ObservedSession(id, r.ReadInt32());
         }
 
-        private static void WriteResult(BinaryWriter w, ObjectiveResult value)
+        private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
-            WriteFlag(w, value != null);
-            if (value == null) return;
-            w.Write((int)value.Kind);
+            WriteFlag(w, result != null);
+            if (result == null) return;
+            w.Write((int)result.Kind);
+            CommandObservations value = result.Observations;
             WriteFlag(w, value.EffectObserved);
             WriteFlag(w, value.CompletionObserved);
             WriteText(w, value.ProviderCode);
@@ -1069,7 +1071,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             ObservationTime effectStarted = ReadTime(s, r);
             TimeSpan elapsed = ReadSpan(r);
             ObservationTime observed = ReadTime(s, r);
-            return new ObjectiveResult(kind, effectObserved, completionObserved, providerCode, details, diagnostics, collection, polls, session, effectStarted, elapsed, observed);
+            return new ObjectiveResult(kind, new CommandObservations(providerCode, details, diagnostics, collection, polls, session, effectStarted, effectObserved, completionObserved, elapsed, observed));
         }
 
         private static void WriteDetail(BinaryWriter w, CommandDetail value)

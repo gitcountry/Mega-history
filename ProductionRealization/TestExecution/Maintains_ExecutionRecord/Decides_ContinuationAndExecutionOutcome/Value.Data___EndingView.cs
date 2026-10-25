@@ -49,7 +49,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   Uncertain. A generic unavailability, local configuration or an auxiliary exit is never ProviderLost.
         public UncertaintyKind Uncertainty { get; }
         // [Constraint] non-null exactly for an authored EndSession line that is Completed with a Succeeded result whose
-        //   answer identified its session: that exact session id and occurrence (ObjectiveResult.Session), with the
+        //   answer identified its session: that exact session id and occurrence (CommandObservations.Session), with the
         //   line's Sequence as its provenance. Null for every other line, including a failed, unobservable or still
         //   unfinished EndSession.
         public ObservedSession EndedSession { get; }
