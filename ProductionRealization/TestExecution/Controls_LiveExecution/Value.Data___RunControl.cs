@@ -31,7 +31,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   this runner whose release was never confirmed to the runner.
     public sealed class RunnerPredecessor
     {
-        public RunnerPredecessor(PredecessorStanding standing, string invocationId, ExecutionBinding execution, string reportedTerminalIdentity, ProcessRef host) { Host = host; Standing = standing; InvocationId = invocationId; Execution = execution; ReportedTerminalIdentity = reportedTerminalIdentity; }
+        public RunnerPredecessor(PredecessorStanding standing, string invocationId, ExecutionBinding execution, string reportedTerminalIdentity, bool activationAcknowledged, ProcessRef host) { Host = host; Standing = standing; InvocationId = invocationId; Execution = execution; ReportedTerminalIdentity = reportedTerminalIdentity; ActivationAcknowledged = activationAcknowledged; }
         public PredecessorStanding Standing { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor; the NeverActivated settlement
         //   observes it.
@@ -43,6 +43,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExecutionBinding Execution { get; }
         // [Constraint] The terminal End reported to the runner, if it did; empty when the runtime vanished first.
         public string ReportedTerminalIdentity { get; }
+        // [Constraint] a past acknowledgement of this exact predecessor's activation, latched by the fixture's gate:
+        //   true only when the fixture received this predecessor's own successful Activated answer (including a
+        //   successful retry). False means unknown, never that it did not activate. Passed unchanged into the
+        //   predecessor's settlement read.
+        public bool ActivationAcknowledged { get; }
     }
 
     // [Constraint] Activated and Existing both mean startup is complete (activation durable, deadline armed, capture
