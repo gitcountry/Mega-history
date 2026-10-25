@@ -104,7 +104,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (!string.Equals(request.Producer.ExecutionId, view.ExecutionId)) return null;
             ItemSummary recorded = FindOccurrence(view.Items, request.Producer, occurrence.OccurrenceId);
             if (recorded == null || !SameOccurrence(recorded.Occurrence, occurrence)) return null;
-            ItemUse equal = FindUse(recorded.Uses, new ItemUse(use.Role, use.Requirement, use.Command, use.Role == ItemRole.AdmittedStill ? "" : use.WindowId, use.TriggerClass));
+            ItemUse equal = FindUse(recorded.Uses, new ItemUse(use.Role, use.Requirement, use.Command, string.IsNullOrEmpty(use.WindowId) ? "" : use.WindowId, use.TriggerClass));
             if (equal == null) return null;
             return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(FindProducer(view.Producers, request.Producer), recorded, false, null, 0), equal.Requirement, EvidenceRefusal.None);
         }

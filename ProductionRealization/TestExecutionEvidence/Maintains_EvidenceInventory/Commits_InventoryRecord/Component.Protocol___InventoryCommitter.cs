@@ -24,7 +24,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   identity and content with an already recorded use and its stored qualification identity; for
     //   RecordWorkProgress(Completed), the job's already recorded verified output): answer Existing from the record
     //   without any history read, qualification or write. Only a recorded fact is recognized; anything else
-    //   continues below.
+    //   continues below. A locator-referenced Completed output is recognized by its recorded binding alone: step 0
+    //   never reads the scratch file. Every read-only Existing answer, here and in RegisterProducer, RetireProducer
+    //   and RecordGap, classifies the original cut elapsed-first at the answer itself.
     //   1 Snapshot the request bytes once (inline JPEG); a scratch candidate is referenced by locator and binding.
     //   2 Before the gate: Qualifies_EvidenceBytes checks exactly those bytes, or that scratch file, against the
     //   request's ContentBinding.
@@ -136,7 +138,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
                 IntakeDecision decision = _intake.Register(IntakeViewOf(loaded, binding), request.Producer);
                 if (decision.Kind == IntakeDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
-                if (decision.Kind == IntakeDecisionKind.NoChange) return new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None);
+                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
                 InventoryDelta delta = Delta(ImmutableArray.Create(decision.Proposal.Producer), Items(), Qualifications(), Gaps());
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
                 return new ProducerAnswer(written == Outcome.Done ? ProducerStatus.Registered : ProducerStatusOf(written), 0, EvidenceRefusal.None);
@@ -160,7 +162,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 var view = new ProducerRetirementView(binding.ExecutionId, record.Revision, FindProducer(record, request.Producer), SharedGaps(record, request.FinalGaps), request.Grant.Purpose);
                 RetirementDecision decision = _intake.Retire(view, request.Producer, request.FinalGaps);
                 if (decision.Kind == RetirementDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
-                if (decision.Kind == RetirementDecisionKind.Existing) return new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None);
+                if (decision.Kind == RetirementDecisionKind.Existing) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
                 ProducerRetirementProposal proposal = decision.Proposal;
                 var retired = new ProducerSummary(proposal.Producer, ProducerStanding.Retired, proposal.RetiredBy);
                 InventoryDelta delta = Delta(ImmutableArray.Create(retired), Items(), Qualifications(), proposal.NewGaps);
@@ -212,7 +214,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 IntakeDecision decision = _intake.Accept(IntakeViewOf(loaded, binding), terms, request, qualified);
                 if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
                 ItemSummary item = decision.Proposal.Item;
-                if (decision.Kind == IntakeDecisionKind.NoChange) return new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required); }
                 ImmutableArray<ItemQualification> identity = Qualifications();
                 if (decision.Proposal.NewPayload)
                 {
@@ -286,7 +288,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (loaded.Failure != Outcome.Done) return new GapAnswer(AcceptStatusOf(loaded.Failure), loaded.Refusal);
                 IntakeDecision decision = _intake.Gap(IntakeViewOf(loaded, binding), request.Producer, request.Gap);
                 if (decision.Kind == IntakeDecisionKind.Refused) return new GapAnswer(AcceptStatus.Refused, decision.Refusal);
-                if (decision.Kind == IntakeDecisionKind.NoChange) return new GapAnswer(AcceptStatus.Existing, EvidenceRefusal.None);
+                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return new GapAnswer(late == Outcome.Done ? AcceptStatus.Existing : AcceptStatusOf(late), EvidenceRefusal.None); }
                 InventoryDelta delta = Delta(Producers(), Items(), Qualifications(), ImmutableArray.Create(decision.Proposal.Gap));
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
                 return new GapAnswer(written == Outcome.Done ? AcceptStatus.Accepted : AcceptStatusOf(written), EvidenceRefusal.None);

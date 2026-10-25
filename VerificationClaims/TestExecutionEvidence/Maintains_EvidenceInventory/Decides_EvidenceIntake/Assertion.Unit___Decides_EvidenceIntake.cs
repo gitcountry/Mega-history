@@ -542,6 +542,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(EvidenceRequirement.Required, window.Requirement);
             Assert.Same(still, admitted.Proposal.Item);
             Assert.Equal(EvidenceRequirement.Optional, admitted.Requirement);
+            Assert.Equal(IntakeDecisionKind.NoChange, rules.Recorded(retired, IntakeValues.Candidate(IntakeValues.Occurrence("frame-2"), IntakeValues.Still(windowId: ""))).Kind);
+            Assert.Null(rules.Recorded(retired, IntakeValues.Candidate(IntakeValues.Occurrence("frame-2"), IntakeValues.Still(windowId: "junk-1"))));
         }
 
         [Fact]

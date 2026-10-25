@@ -28,7 +28,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         RetirementDecision Retire(ProducerRetirementView view, ProducerRef producer, ImmutableArray<EvidenceGap> finalGaps);
         // [Constraint] the durable exact retry, decided without terms or qualification: the request's (producer,
         //   Occurrence.OccurrenceId) is recorded with an equal occurrence (binding, capture time, session, held flag)
-        //   and an equal use (role, command, window, class; the request's Requirement is ignored) is already recorded:
+        //   and an equal use (role, command, window with null read as empty, class; the request's Requirement is
+        //   ignored) is already recorded, so a still naming a window is never an exact retry:
         //   NoChange with that item and the recorded use's requirement, whatever the producer's standing (as Accept
         //   answers it). Anything else is null, not a recorded retry: a new occurrence, another occurrence content, a
         //   new use or an invalid request takes the full Accept path. It reports an accepted fact and authorizes

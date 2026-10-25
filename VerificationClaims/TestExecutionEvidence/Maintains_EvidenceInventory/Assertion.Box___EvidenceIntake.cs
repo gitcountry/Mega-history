@@ -701,5 +701,147 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Cancelled, answer.Status);
             Assert.Equal(qualified, _box.Qualification.Calls);
         }
+
+        private CandidateRequest StillRequest(string windowId)
+        {
+            CandidateRequest real = _box.Candidate(Frame, "still-1");
+            var use = new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Optional, new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-3", 3), windowId, null);
+            return new CandidateRequest(real.Grant, real.Producer, real.Bytes, real.Kind, real.Occurrence, use, real.Cut);
+        }
+
+        [Fact]
+        public void AcceptCandidate_TreatsAStillRetryNamingAWindow_AsNoExactRetry_SoTheFullPathRefusesIt()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            AcceptAnswer first = offer.Intake.AcceptCandidate(StillRequest(""), CancellationToken.None);
+
+            AcceptAnswer empty = offer.Intake.AcceptCandidate(StillRequest(""), CancellationToken.None);
+            AcceptAnswer none = offer.Intake.AcceptCandidate(StillRequest(null), CancellationToken.None);
+            AcceptAnswer windowed = offer.Intake.AcceptCandidate(StillRequest("junk-1"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Existing, empty.Status);
+            Assert.Equal(AcceptStatus.Existing, none.Status);
+            Assert.Equal(AcceptStatus.Refused, windowed.Status);
+            Assert.Equal(EvidenceRefusal.Invalid, windowed.Refusal);
+        }
+
+        [Fact]
+        public void AcceptCandidate_TreatsARecordQualifiedUnderAnotherRuleIdentity_AsNoExactRetry()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            RecordPatch.StoredRuleId(_box);
+            _box.Qualification.Answer = QualificationStatus.Unavailable;
+            int qualified = _box.Qualification.Calls;
+
+            AcceptAnswer withoutQualifier = _box.Compose().Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            int qualifiedAfter = _box.Qualification.Calls;
+            _box.Qualification.Answer = QualificationStatus.Qualified;
+            AcceptAnswer withQualifier = _box.Compose().Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Unavailable, withoutQualifier.Status);
+            Assert.Equal(qualified + 1, qualifiedAfter);
+            Assert.Equal(AcceptStatus.Existing, withQualifier.Status);
+        }
+
+        // [Constraint] a fresh composition over the same root with a reading-count clock and a cut stamped at 0. The
+        //   literal reading counts are those of each case's own arrangement, coupled to the box's private order of
+        //   checks (see ReadingCountClock). A read-only retry changes no file, so one arrangement serves both runs.
+        private EvidenceInventoryOffer Counted(ReadingCountClock clock)
+        {
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock), _box.History, _box.Tail, _box.Qualification);
+        }
+
+        private static MonotonicCut AtZero() { return new MonotonicCut(0, TimeSpan.FromSeconds(30)); }
+
+        [Fact]
+        public void AcceptCandidate_ClassifiesTheRecordedRetryCutAtItsAnswer_ExpiredAfterReading11_ExistingAfter12()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            int qualified = _box.Qualification.Calls;
+
+            AcceptAnswer lapsed = Counted(new ReadingCountClock(11)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), CancellationToken.None);
+            AcceptAnswer timely = Counted(new ReadingCountClock(12)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Expired, lapsed.Status);
+            Assert.Null(lapsed.Item);
+            Assert.Equal(AcceptStatus.Existing, timely.Status);
+            Assert.Equal(qualified, _box.Qualification.Calls);
+        }
+
+        [Fact]
+        public void AcceptCandidate_ClassifiesAWithdrawalAtTheRecordedRetryAnswer_CancelledAtReading12_ExistingAt13()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            AcceptAnswer withdrawn;
+            AcceptAnswer notYet;
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawn = Counted(new ReadingCountClock(long.MaxValue, 12, withdrawal)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), withdrawal.Token);
+            }
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                notYet = Counted(new ReadingCountClock(long.MaxValue, 13, withdrawal)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), withdrawal.Token);
+            }
+
+            Assert.Equal(AcceptStatus.Cancelled, withdrawn.Status);
+            Assert.Equal(AcceptStatus.Existing, notYet.Status);
+        }
+
+        [Fact]
+        public void AcceptCandidate_ClassifiesTheFullPathReadOnlyExistingAtItsAnswer_ExpiredAfterReading17_ExistingAfter18()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            RecordPatch.StoredRuleId(_box);
+
+            AcceptAnswer lapsed = Counted(new ReadingCountClock(17)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), CancellationToken.None);
+            AcceptAnswer timely = Counted(new ReadingCountClock(18)).Intake.AcceptCandidate(_box.Candidate(Frame, cut: AtZero()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Expired, lapsed.Status);
+            Assert.Equal(AcceptStatus.Existing, timely.Status);
+        }
+
+        [Fact]
+        public void RecordGap_ClassifiesItsReadOnlyExistingAtItsAnswer_ExpiredAfterReading10_ExistingAfter11()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), _box.Cut()), CancellationToken.None).Status);
+
+            GapAnswer lapsed = Counted(new ReadingCountClock(10)).Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), AtZero()), CancellationToken.None);
+            GapAnswer timely = Counted(new ReadingCountClock(11)).Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), AtZero()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Expired, lapsed.Status);
+            Assert.Equal(AcceptStatus.Existing, timely.Status);
+        }
+
+        [Fact]
+        public void RegisterProducer_ClassifiesItsReadOnlyExistingAtItsAnswer_ExpiredAfterReading8_ExistingAfter9()
+        {
+            Registered();
+
+            ProducerAnswer lapsed = Counted(new ReadingCountClock(8)).Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), AtZero()), CancellationToken.None);
+            ProducerAnswer timely = Counted(new ReadingCountClock(9)).Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), AtZero()), CancellationToken.None);
+
+            Assert.Equal(ProducerStatus.Expired, lapsed.Status);
+            Assert.Equal(ProducerStatus.Existing, timely.Status);
+        }
+
+        [Fact]
+        public void RetireProducer_ClassifiesItsReadOnlyExistingAtItsAnswer_ExpiredAfterReading10_ExistingAfter11()
+        {
+            EvidenceInventoryOffer offer = Registered();
+            Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None).Status);
+
+            ProducerAnswer lapsed = Counted(new ReadingCountClock(10)).Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, AtZero()), CancellationToken.None);
+            ProducerAnswer timely = Counted(new ReadingCountClock(11)).Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, AtZero()), CancellationToken.None);
+
+            Assert.Equal(ProducerStatus.Expired, lapsed.Status);
+            Assert.Equal(ProducerStatus.Existing, timely.Status);
+        }
     }
 }
