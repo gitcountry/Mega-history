@@ -238,6 +238,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     RuntimeLaunchAnswer next = second.Start("reused-script-label", bootstrap, test.Cut(), CancellationToken.None);
                     Assert.Equal(RuntimeLaunchStatus.Started, next.Status);
                     Assert.NotEqual(first.Host.Scope.ScopeId, next.Host.Scope.ScopeId);
+                    Assert.NotEqual(first.Host.Pid, next.Host.Pid);
+                    Assert.NotEqual(first.Host.StartTime, next.Host.StartTime);
                     Assert.Equal(2, test.Host.LaunchCalls);
                     Assert.Equal(0, test.Host.RetireCalls);
                     Assert.Equal(0, test.Host.InterveneCalls);
@@ -467,6 +469,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 LaunchCase.Until(() => test.Clock.Joined == 1, "autonomous retry after wake failure backoff");
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
+            }
+        }
+
+        [Fact]
+        public void FalseWakeArming_KeepsPassiveDutyAndProgressesThroughExistingFailureBackoff()
+        {
+            using (var test = new LaunchCase())
+            {
+                test.Clock.FalseChangeOnce = true;
+                Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
+                LaunchCase.Until(() => test.Clock.FalseArms == 1, "unarmed wake refusal");
+                Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
+                Assert.Equal(0, test.Clock.Arms);
+                test.Host.Exited = true;
+                LaunchCase.Until(() => test.Clock.Joined == 1, "autonomous cleanup after unarmed wake backoff");
+                Assert.Equal(2, test.Host.ReleaseCalls);
+                Assert.Equal(0, test.Host.RetireCalls);
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
             }
         }
 

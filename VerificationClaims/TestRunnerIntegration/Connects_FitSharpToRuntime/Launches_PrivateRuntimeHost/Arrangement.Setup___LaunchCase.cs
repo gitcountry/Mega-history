@@ -147,6 +147,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         private long _ticks;
         private int _arms;
         private int _armFailures;
+        private int _falseArms;
         private int _disposeCalls;
         private int _joined;
         private int _disposalFaults;
@@ -159,11 +160,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal bool ThrowTimestampOnce;
         internal bool LapseAfterNextRead;
         internal bool ThrowChangeOnce;
+        internal bool FalseChangeOnce;
         internal bool ThrowDisposeOnce;
         internal bool HoldDispose;
         internal bool HoldCallback;
         internal int Arms { get { return Volatile.Read(ref _arms); } }
         internal int ArmFailures { get { return Volatile.Read(ref _armFailures); } }
+        internal int FalseArms { get { return Volatile.Read(ref _falseArms); } }
         internal int DisposeCalls { get { return Volatile.Read(ref _disposeCalls); } }
         internal int Joined { get { return Volatile.Read(ref _joined); } }
         internal int DisposalFaults { get { return Volatile.Read(ref _disposalFaults); } }
@@ -252,6 +255,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                         _clock.ThrowChangeOnce = false;
                         Interlocked.Increment(ref _clock._armFailures);
                         throw new InvalidOperationException("controlled wake arming fault");
+                    }
+                    if (_clock.FalseChangeOnce && dueTime != Timeout.InfiniteTimeSpan)
+                    {
+                        _clock.FalseChangeOnce = false;
+                        Interlocked.Increment(ref _clock._falseArms);
+                        return false;
                     }
                     if (Stopped) return false;
                     Due = dueTime == Timeout.InfiniteTimeSpan ? (long?)null : _clock._ticks + dueTime.Ticks;

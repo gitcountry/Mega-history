@@ -259,7 +259,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                     lock (_gate) seen = _wakes;
                     TimeSpan elapsed = _time.GetElapsedTime(pace.EntryTimestamp);
                     if (pace.Lapsed(elapsed)) return;
-                    wake.Change(MonotonicCut.ArmInterval(pace.Remaining(elapsed)), Timeout.InfiniteTimeSpan);
+                    if (!wake.Change(MonotonicCut.ArmInterval(pace.Remaining(elapsed)), Timeout.InfiniteTimeSpan))
+                    {
+                        PauseAfterWakeFailure();
+                        return;
+                    }
                     lock (_gate)
                     {
                         if (_wakes == seen) Monitor.Wait(_gate);
@@ -269,7 +273,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             catch (Exception) { PauseAfterWakeFailure(); }
         }
 
-        // [Constraint] A throwing supplied wake must not discard ownership or turn repeated failures into a spin.
+        // [Constraint] An unarmed or throwing wake must not discard ownership or turn repeated failures into a spin.
         //   This real-time backoff neither restamps a caller's cut nor establishes any resource as joined.
         private void PauseAfterWakeFailure()
         {

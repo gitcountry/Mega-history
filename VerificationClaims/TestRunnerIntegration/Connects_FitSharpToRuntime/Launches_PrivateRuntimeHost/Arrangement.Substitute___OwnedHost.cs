@@ -62,9 +62,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
             Request = request;
-            Interlocked.Increment(ref _launchCalls);
+            int number = Interlocked.Increment(ref _launchCalls);
             ReturnedHost = UnknownIdentity || Status == LaunchStatus.Unknown || Status == LaunchStatus.Failed || Status == LaunchStatus.Refused
-                ? null : new ProcessRef(3141, new DateTimeOffset(2026, 1, 2, 8, 0, 0, TimeSpan.Zero), request.Scope);
+                ? null : new ProcessRef(3140 + number,
+                    new DateTimeOffset(2026, 1, 2, 8, 0, 0, TimeSpan.Zero).AddSeconds(number), request.Scope);
             var answer = new LaunchResult(Status, ReturnedHost, Status == LaunchStatus.Failed ? 5 : 0, Refusal);
             LaunchEntered.Set();
             if (!AllowLaunch.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("launch hold was not released");
