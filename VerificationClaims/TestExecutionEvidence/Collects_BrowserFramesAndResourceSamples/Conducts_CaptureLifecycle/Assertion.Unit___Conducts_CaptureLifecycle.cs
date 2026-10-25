@@ -16,6 +16,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   identically. Terminal Open protection decided after frame retirement, or a pre-latch boundary reaching its mark
     //   late, still includes all eligible admitted frames through the immutable final mark; retries identical; no-media
     //   mark0 invents no gap.
+    // [Constraint] Owed early source stop cases, each with its healthy twin: StopCaptureSources while a StartCapture,
+    //   RetireCapture or boundary call is still acting (A32) latches the cutoff and requests the series Stop and
+    //   RetireFrames at once, without the slot or waiting; a start step still owed never runs after it. With history
+    //   stuck, no tick or frame after the cutoff is admitted while every accepted sample is kept and an acting tick
+    //   keeps the stop Owed. A late EndSucceeded/EndFailed of an opened protection after the cutoff is admitted with
+    //   its own endpoint clamped to the cutoff, while a new Start is Released. A later RetireCapture keeps the earlier
+    //   cutoff, joins the requested stops and decides remaining protections by the terminal basis/class. Twin: no early
+    //   stop, so RetireCapture latches and requests both stops itself.
     internal sealed class Conducts_CaptureLifecycleUnitTest
     {
     }

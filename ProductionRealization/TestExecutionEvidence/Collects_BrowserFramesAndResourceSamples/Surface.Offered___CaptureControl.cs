@@ -6,6 +6,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     // [Constraint] Precondition: StartCapture and RetireCapture are called only by the execution lifecycle owner under
     //   its single lifecycle attempt slot, held until every actual call returns (A32 included): neither overlaps itself
     //   or the other. RecordCommandBoundary may run concurrently with either; capture owns its admission and join.
+    //   StopCaptureSources is called by the execution lifecycle owner at its normal end, deadline, loss election or
+    //   runner loss without that slot, concurrently with any call here (one still acting included), and never waits
+    //   for one.
     public interface ICaptureControl
     {
         // [Constraint] StartCapture [REQ-030, REQ-027, REQ-016]: Register the producer, start frames and the resource
@@ -14,7 +17,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   which are retried at later boundaries with the same derived producer identity (Existing if an earlier
         //   attempt had landed), never claiming acceptance that was not established; only a stale or foreign grant
         //   answers StaleAuthority or Refused; nothing starts twice. The series samples only within the first request's
-        //   ExecutionCut, held for every retry, closing at its lapse or at RetireCapture's stop, whichever is first.
+        //   ExecutionCut, held for every retry, closing at its lapse or at the source stop (StopCaptureSources or
+        //   RetireCapture), whichever is first; a step still owed when the source cutoff is latched never starts.
         CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCommandBoundary [REQ-027, REQ-045, REQ-040]: Protect frames from operation start minus the
@@ -25,8 +29,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   abandoned.
         BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation);
 
-        // [Constraint] RetireCapture [REQ-017, REQ-047, REQ-016]: Close boundary admission, request both source stops,
-        //   join already-admitted boundary calls and sources, then end or window every remaining open protection,
+        // [Constraint] StopCaptureSources [REQ-016, REQ-027, REQ-047]: The early source stop. Latch the exact source
+        //   cutoff once (a retry or a later RetireCapture never moves it), close new protection and source admission,
+        //   and request the series stop and RetireFrames(cutoff) before returning; never wait for their joins, an
+        //   acting call, storage or the lifecycle attempt slot. An already opened protection keeps its ending admission
+        //   until RetireCapture: a late EndSucceeded, EndFailed or NotPerformed of admitted work is accepted with its
+        //   own frozen endpoint, clamped to the cutoff. No frame or sample after the cutoff is admitted, nothing
+        //   already accepted is erased, and an acting tick, callback or call is never counted joined. It needs no
+        //   terminal, decides no protection and writes no storage. Stopped once both sources are joined; otherwise Owed
+        //   with the stage.
+        CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request, CancellationToken cancellation);
+
+        // [Constraint] RetireCapture [REQ-017, REQ-047, REQ-016]: Close boundary admission, request both source stops
+        //   unless StopCaptureSources already did (its cutoff then holds and the stops are only joined), join
+        //   already-admitted boundary calls and sources, then end or window every remaining open protection,
         //   re-drive each pending boundary still-before-window after the source joins, give each owed window one last
         //   delivery attempt within the cut (never waiting for evidence recovery), retire the producer with the final
         //   gaps, and only after that fence end each window whose delivery is still unknown as Unresolved (never

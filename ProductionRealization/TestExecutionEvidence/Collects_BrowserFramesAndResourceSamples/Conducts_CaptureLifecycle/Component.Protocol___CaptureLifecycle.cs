@@ -40,11 +40,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   O75 series cannot start either; StartCapture answers Degraded("policy") for every such kind; boundaries answer
     //   Released and RetireCapture answers Retired with nothing owed, so automation never waits. The missing series is
     //   the seal's Required SourceNeverStarted gap, never a silent exemption.
-    // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary; false answers Released with no
-    //   effect. On every exit after admission, a finally returns any protection claim before ExitBoundary, after the
-    //   call's actual work returns, including an A32 store tail. The cut remains the original cut; a timer answer alone
-    //   never drops ownership. Owed start steps retried inside this call are covered by the same reservation. No
-    //   external call is under the gate.
+    // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary(phase); false answers Released with
+    //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
+    //   protection already opened stays admitted until RetireCapture closes ending admission; its window and still use
+    //   its own frozen Observed, clamped to the cutoff, so a late completion of admitted work keeps its endpoint and no
+    //   frame after the cutoff enters it. On every exit after admission, a finally returns any protection claim before
+    //   ExitBoundary, after the call's actual work returns, including an A32 store tail. The cut remains the original
+    //   cut; a timer answer alone never drops ownership. Owed start steps retried inside this call are covered by the
+    //   same reservation. No external call is under the gate.
     // [Constraint] Protocol: per admitted CommandRef: Start protects any still/video use that can apply, at their
     //   strongest frozen buffering priority. No use => no protection. OverBound records that use's CaptureMissing gap;
     //   Required may displace Optional protections, which are already Abandoned and owe gaps, never Required ones.
@@ -69,11 +72,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   original time, obligation, window or admission mark. Pending requests consume the existing
     //   MaxWindows/protected-byte budget; immutable still/gap records, once transferred, consume MaxOwedRecords at
     //   submission.
+    // [Constraint] Protocol: StopCaptureSources, without the execution lifecycle's attempt slot and concurrently with
+    //   any call: validate the binding; LatchCutoff(the request's cutoff) unless a cutoff is already latched (the
+    //   first holds); then request ISeriesControl.Stop and IFrameStreamControl.RetireFrames(the latched cutoff), each
+    //   once per attempt and the second even if the first is Owed, without waiting for their joins, for an admitted
+    //   boundary, for a StartCapture or RetireCapture still acting, or for storage. A start step still owed never runs
+    //   after the latch. Open and pending protections stay as they are: their ending boundaries and RetireCapture
+    //   decide them. Answer CutoffLatched=true once latched; Stopped only when both source joins are established,
+    //   otherwise Owed(Series or Frames); a later call re-reads and re-requests what is still owed.
     // [Constraint] Protocol: RetireCapture holds the execution lifecycle's exclusive attempt slot; it first latches
-    //   Retiring and the exact terminal cutoff, atomically closing TryEnterBoundary. Later boundary calls answer
-    //   Released with no effect; pending Start cannot publish/restart a source. Answer CutoffLatched=true on EVERY
-    //   subsequent answer, whatever its Status (including Expired/Cancelled). Request CadenceSamplingLoop.Stop and
-    //   RetireFrames(cutoff) in the same attempt even if one is Owed. Both stops precede waiting for their joins or for
+    //   Retiring and, unless StopCaptureSources already latched one, the exact terminal cutoff, then closes all
+    //   boundary admission (CloseEndingAdmission). Later boundary calls answer Released with no effect; pending Start
+    //   cannot publish/restart a source. Answer CutoffLatched=true on EVERY subsequent answer, whatever its Status
+    //   (including Expired/Cancelled). Request CadenceSamplingLoop.Stop and RetireFrames(cutoff) in the same attempt
+    //   even if one is Owed, unless StopCaptureSources requested them; then only join them. Both stops precede waiting
+    //   for their joins or for
     //   admitted boundary calls: a held call may require provider shutdown to return. Neither stop does new storage
     //   work on this thread before requesting the other. ExecutionLifecycle issues browser/provider retirement whenever
     //   CutoffLatched, regardless of Status. Observe both actual source joins and CaptureStanding.BoundariesActing ==
@@ -110,5 +123,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         public CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public CaptureStopAnswer StopCaptureSources(StopCaptureSourcesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
     }
 }
