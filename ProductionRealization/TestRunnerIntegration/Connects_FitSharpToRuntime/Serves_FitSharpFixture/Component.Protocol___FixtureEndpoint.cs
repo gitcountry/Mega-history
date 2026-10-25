@@ -42,7 +42,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     // [Constraint] Protocol: EndExecution: End, repeated while Owed, then AwaitRelease, within ReleaseBudget. Released
     //   opens the gate. Every other exit (ReleaseOwed, Expired, Cancelled, a refusal, the budget's end) first sends one
     //   Retire frame, so a runner that lives on never leaves the host owing delivery: the runtime records the channel
-    //   loss and Undeliverable; the gate stays closed until ReadSettlement reads Settled.
+    //   loss and Undeliverable; the gate stays closed until ReadSettlement reads Settled. On such an exit the answer's
+    //   Message names the last End or AwaitRelease blockers (for example TerminalOwed or LineFactRefused), so a held
+    //   defect is visible to the runner; the blockers never change the exit.
     // [Constraint] Protocol: Connection exit, owned here on every completed end path. EndExecution: after Released (the
     //   gate already opened by OpenAfterRelease) or after its one Retire frame, IChannelClient.Close within the same
     //   budget. The startup-failure delivery exit: after its End, AwaitRelease or Retire-frame course, Close. Close
