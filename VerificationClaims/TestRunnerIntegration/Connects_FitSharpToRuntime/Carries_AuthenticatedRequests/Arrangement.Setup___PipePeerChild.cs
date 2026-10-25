@@ -278,6 +278,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private bool _joined;
         private bool _killed;
 
+        // [Constraint] Run first by Complete and Dispose: the case's own release (its transport's Close), so a failing
+        //   case's peer sees the pipe end instead of waiting for its bound.
+        internal Action Release;
         internal readonly string Control;
         internal int Pid;
         internal long StartTicks;
@@ -345,6 +348,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //   normal completion unless the case killed it.
         internal JobLaunchResult Complete()
         {
+            RunRelease();
             Order("exit");
             Join();
             if (!_result.CleanupConfirmed || !_result.SingleProcess) throw new InvalidOperationException("the owned child's cleanup was not confirmed as one process: " + _result.Describe());
@@ -357,6 +361,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             if (!_joined)
             {
+                RunRelease();
                 Order("exit");
                 Join();
             }
@@ -371,6 +376,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal string Diagnostics()
         {
             return "events=" + string.Join(",", Directory.Exists(Control) ? Directory.GetFiles(Control) : new string[0]) + " stderr=" + Shared(Path.Combine(Control, "child.stderr.txt")) + " result=" + (_result == null ? "pending" : _result.Describe());
+        }
+
+        private void RunRelease()
+        {
+            Action release = Release;
+            Release = null;
+            if (release == null) return;
+            try { release(); }
+            catch (Exception failure) { Console.Error.WriteLine(failure); }
         }
 
         private void Join()
