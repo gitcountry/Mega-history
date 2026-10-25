@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 at = next;
             }
             Assert.True(InventoryFormat.SameHead(at, read.Head));
-            return new InventoryFold(InventoryFrameStatus.Valid, record);
+            return new InventoryFold(InventoryFrameStatus.Valid, record, at);
         }
 
         private static long Length(string path) { return File.Exists(path) ? new FileInfo(path).Length : -1; }
@@ -604,6 +604,68 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Begun);
             Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
             Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, Genesis, frame, Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAnInvalidExpectedHead_EvenWithAFrameChainedToIt()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            string tail = InventoryFormat.FrameDigest(FrameAfter(binding, Genesis, 0));
+            byte[] afterOddGenesis = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Sequence()[0], tail);
+            byte[] afterEmptyLater = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Sequence()[0], tail);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(0, 0, tail), afterOddGenesis, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(1, 0, tail), afterEmptyLater, Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAFrameWhoseBindingDiffersOnlyInRootOrExecution()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            ExecutionBinding otherRoot = InventorySpecimen.Binding(_root.Path + "-x", binding.ExecutionId, binding.ActivationId);
+            ExecutionBinding otherExecution = InventorySpecimen.Binding(_root.Path, "exec-2", binding.ActivationId);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, FrameAfter(otherRoot, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, FrameAfter(otherExecution, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+        }
+
+        // [Constraint] a hand-built intact frame (header of 56 bytes, the body, the digest) whose body is empty, names
+        //   no binding, or claims a text far longer than its bytes.
+        [Fact]
+        public void Commit_SubmitsNothingWithoutThrowing_ForAFrameWhoseBindingBodyIsMalformed()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            foreach (byte[] body in new[] { new byte[0], new byte[] { 0 }, new byte[] { 1, 1, 1, 255, 255, 255, 127 } })
+            {
+                byte[] content;
+                using (var stream = new MemoryStream())
+                using (var writer = new BinaryWriter(stream))
+                {
+                    writer.Write(0x4D52464E49564E45L);
+                    writer.Write(InventoryFormat.Version);
+                    writer.Write(1L);
+                    writer.Write(new byte[32]);
+                    writer.Write(body.Length);
+                    writer.Write(body);
+                    writer.Flush();
+                    content = stream.ToArray();
+                }
+                byte[] hash;
+                using (var sha = new System.Security.Cryptography.SHA256Managed()) { hash = sha.ComputeHash(content); }
+                byte[] frame = new byte[content.Length + 32];
+                Array.Copy(content, frame, content.Length);
+                Array.Copy(hash, 0, frame, content.Length, 32);
+
+                Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, frame, Cut(), CancellationToken.None).Status);
+            }
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Folder(binding)));
         }
 
         [Fact]
