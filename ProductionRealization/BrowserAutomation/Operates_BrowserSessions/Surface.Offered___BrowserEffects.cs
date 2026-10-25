@@ -19,7 +19,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   Verification observes and compares until early satisfaction or one soft failure at the original budget's
         //   expiry; a standalone wait records condition-met or expired without electing the execution outcome. A loss
         //   that makes the operation's completion unknown (a control disconnect or member exit) is published to
-        //   ReadBoundary before this operation answers, so it is never received after that answer.
+        //   ReadBoundary before this operation answers, so it is never received after that answer. EndedByLoss names
+        //   the published loss that ended one of its own provider calls (its control connection lost or its page
+        //   closed, from that call's own provider answer), never a loss merely observed while it was outstanding.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
         // [Constraint] InterveneOperation [REQ-021]: By the validated exact current-host execution binding, close

@@ -27,6 +27,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
         //   late setup.
         ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Non-blocking: the first control-connection loss of the browser this provider launched or
+        //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
+        //   before or without a page is kept. The page shares that one connection.
+        ProviderDisconnect ReadDisconnect();
     }
 
     // [Constraint] One open page. Each call returns only after the provider call has settled or reports
@@ -47,13 +52,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation);
         ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] Non-blocking: the first control-connection loss the Adapter's provider callback recorded, with
-        //   its receipt time.
-        ProviderDisconnect ReadDisconnect();
+        // [Constraint] Non-blocking: the first closure or crash of this page that the provider reported (its
+        //   page-closed event) without Mega's own Close, with its receipt time; Mega's Close or Retire is never one.
+        ProviderPageClosure ReadPageClosed();
     }
 
-    internal enum ProviderStatus { Done, Failed, Unknown, Expired }
-    internal enum ProviderOperationStatus { Completed, Failed, CompletionUnknown, PageClosed, Expired }
+    // [Constraint] Closed (Open only): the browser this attempt launched closed, or its control connection was lost,
+    //   before Open settled, as the provider itself observed; ReadDisconnect keeps that loss.
+    internal enum ProviderStatus { Done, Failed, Unknown, Expired, Closed }
+    // [Constraint] the call's own settlement as the provider reported it. ConnectionLost: the call ended because the
+    //   browser's control connection was lost (its completion unknown). PageClosed: the call's page closed under it.
+    //   CompletionUnknown: unknown for any other reason (a generic provider unavailability included); never a loss.
+    internal enum ProviderOperationStatus { Completed, Failed, CompletionUnknown, ConnectionLost, PageClosed, Expired }
 
     internal sealed class ProviderOperationOutcome
     {
@@ -99,6 +109,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         internal ProviderDisconnect(bool disconnected, ObservationTime received) { Disconnected = disconnected; Received = received; }
         internal bool Disconnected { get; }
+        internal ObservationTime Received { get; }
+    }
+
+    internal sealed class ProviderPageClosure
+    {
+        internal ProviderPageClosure(bool closed, ObservationTime received) { Closed = closed; Received = received; }
+        internal bool Closed { get; }
         internal ObservationTime Received { get; }
     }
 }
