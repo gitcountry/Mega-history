@@ -394,5 +394,53 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealStatus.Existing, meanwhile.Status);
             Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
         }
+
+        private static CommandFact SoftFailure(int n, ContinuationKind continuation, int count)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-" + n, n), meaning, EffectiveClassification.ContinuationPermitted, MaintainsEvidenceInventorySetup.Time(20 + n), n);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n));
+            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, continuation, count, n);
+        }
+
+        [Fact]
+        public void SealEvidenceSource_ClassesCountedSoftFailuresByTheSnapshotsOwnFrozenMaximum()
+        {
+            Terminated(TerminalOutcome.Failed);
+            var obligations = ImmutableArray.Create(
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuationThreshold));
+            PolicyTerms terms = MaintainsEvidenceInventorySetup.Terms();
+            _box.History.Policy = MaintainsEvidenceInventorySetup.Resolved(new PolicyTerms(terms.SchemaVersion, obligations, terms.Capture, terms.Video, terms.Admission));
+            _box.History.Settings = new LifecycleSettings(TimeSpan.FromMinutes(20), true, 1, true);
+            _box.History.Commands = ImmutableArray.Create(SoftFailure(1, ContinuationKind.Continue, 1), SoftFailure(2, ContinuationKind.Stop, 2));
+            EvidenceInventoryOffer offer = _box.Compose();
+            Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+
+            SealAnswer sealedAnswer = Seal(offer);
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal(new[] { TriggerClass.ContinuedFailure, TriggerClass.ContinuationThreshold }, sealedAnswer.Manifest.Triggers.Select(t => t.TriggerClass));
+            Assert.Equal(new ContinuationKind?[] { ContinuationKind.Continue, ContinuationKind.Stop }, sealedAnswer.Manifest.Triggers.Select(t => t.Continuation));
+        }
+
+        [Fact]
+        public void SealEvidenceSource_SealsNothing_WhileTheSnapshotCarriesNoFrozenLifecycleSettings()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            long log = _box.LogLength;
+            _box.History.Settings = null;
+
+            SealAnswer missing = Seal(offer);
+
+            Assert.Equal(SealStatus.NotReady, missing.Status);
+            Assert.Equal(new[] { SealNotReadyReason.SourceUnread }, missing.NotReady);
+            Assert.Equal(log, _box.LogLength);
+        }
     }
 }

@@ -39,7 +39,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             for (int i = 0; i < Count(history.Commands); i++)
             {
                 CommandFact c = history.Commands[i];
-                TriggerClass? cls = CommandClass(c);
+                TriggerClass? cls = CommandClass(c, history.Settings);
                 if (cls.HasValue && Names(terms, cls.Value))
                     triggers = Append(triggers, Trigger(terms, view, history, cls.Value, TriggerSourceKind.Command, c.Admission.Reference.AdmissionId, c.Admission.Reference, c.Result.Observed, c.Continuation));
             }
@@ -99,6 +99,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                             gaps = Add(gaps, Derived(Id(execution, "source-never-started", "ResourceSeries"), o, GapKind.SourceNeverStarted, null, null));
                         break;
                     case EvidenceSourceKind.BrowserDiagnostics:
+                        gaps = Unestablished(gaps, o, triggers, execution, "diagnostics");
                         foreach (CommandReference command in Instances(o, history, triggers, false))
                         {
                             CommandFact fact = FactOf(history, command);
@@ -109,6 +110,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                         }
                         break;
                     case EvidenceSourceKind.VerificationStills:
+                        gaps = Unestablished(gaps, o, triggers, execution, "still");
                         foreach (CommandReference command in Instances(o, history, triggers, true))
                         {
                             if (HasStill(view, command, o.TriggerClass)) continue;
@@ -168,8 +170,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             return new HandoffDecision(proposal, duty, HandoffOwedReason.None);
         }
 
-        public SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SealedExecution execution, FrozenPolicyResolution policy)
+        public SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy)
         {
+            if (settings == null) return new SealDecision(null, ImmutableArray.Create(SealNotReadyReason.SourceUnread));
             SealNotReadyReason[] notReady = new SealNotReadyReason[0];
             if (view.Handoff == null) notReady = Append(notReady, SealNotReadyReason.HandoffNotBound);
             for (int i = 0; i < Count(view.Jobs); i++)
@@ -197,7 +200,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                 }
                 entries = Append(entries, new ManifestEntry(item.Item, item.Producer, item.Occurrence, item.Uses, sealedPayload, ReviewCopy(view, item)));
             }
-            var history = new ObligationHistoryView(view.ExecutionId, execution.Terminal, execution.Commands, execution.Events);
+            var history = new ObligationHistoryView(view.ExecutionId, execution.Terminal, execution.Commands, execution.Events, settings);
             ImmutableArray<EvidenceObligation> expected = Expected(policy, history);
             CompletenessAssessment assessed = Assess(expected, view, history, policy);
             EvidenceGap[] gaps = new EvidenceGap[0];
@@ -295,15 +298,37 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         }
 
         // [Constraint] a supported failure (a Completed Failed result, or a WaitExpired result of a non-Neutral
-        //   command) classed by its continuation: Continue is ContinuedFailure; Stop by a Blocking or Neutral
-        //   classification is BlockingFailure; Stop of a ContinuationPermitted command is ContinuationThreshold.
-        private static TriggerClass? CommandClass(CommandFact c)
+        //   command). A ContinuationPermitted one is a counted soft failure: ContinuationThreshold when its committed
+        //   SoftFailureCount exceeds the frozen SoftFailureMaximum, otherwise ContinuedFailure, also when its returned
+        //   continuation is Stop because an earlier terminal already won. A Blocking or Neutral one is BlockingFailure.
+        //   The actual continuation and terminal association stay as recorded. Without frozen settings no counted
+        //   failure is classed (the sealing owner answers SourceUnread before that).
+        private static TriggerClass? CommandClass(CommandFact c, LifecycleSettings settings)
         {
             if (c == null || c.Admission == null || c.Admission.Reference == null || c.Result == null) return null;
             bool failed = c.Result.Kind == ObjectiveResultKind.Failed || c.Result.Kind == ObjectiveResultKind.WaitExpired && c.Admission.Classification != EffectiveClassification.Neutral;
             if (!failed) return null;
-            if (c.Continuation == ContinuationKind.Continue) return TriggerClass.ContinuedFailure;
-            return c.Admission.Classification == EffectiveClassification.ContinuationPermitted ? TriggerClass.ContinuationThreshold : TriggerClass.BlockingFailure;
+            if (c.Admission.Classification != EffectiveClassification.ContinuationPermitted) return TriggerClass.BlockingFailure;
+            if (settings == null) return null;
+            return c.SoftFailureCount > settings.SoftFailureMaximum ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
+        }
+
+        // [Constraint] a classed BrowserDiagnostics or VerificationStills obligation discloses each trigger of its
+        //   class whose command association is unestablished: one CaptureMissing gap of the obligation's own
+        //   requirement per trigger, (execution id, kind token, "command-unestablished", class name, TriggerId), stage
+        //   CommandAssociationUnestablished, diagnostics "trigger=" and the TriggerId, from the trigger's own observed
+        //   time. No command is invented, and the gap is no trigger source (CaptureMissing is not intake degradation).
+        private static EvidenceGap[] Unestablished(EvidenceGap[] gaps, EvidenceObligation o, ImmutableArray<TriggerFact> triggers, string execution, string token)
+        {
+            if (!o.TriggerClass.HasValue) return gaps;
+            for (int t = 0; t < triggers.Length; t++)
+            {
+                TriggerFact trigger = triggers[t];
+                if (trigger.TriggerClass != o.TriggerClass.Value || trigger.Command != null) continue;
+                gaps = Add(gaps, new EvidenceGap(Id(execution, token, "command-unestablished", ClassName(trigger.TriggerClass), trigger.TriggerId), o, o.Requirement,
+                    GapKind.CaptureMissing, "CommandAssociationUnestablished", trigger.Observed, null, "trigger=" + trigger.TriggerId));
+            }
+            return gaps;
         }
 
         private static TriggerClass? LifecycleClass(LifecycleFact e)
@@ -405,8 +430,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
 
         // [Constraint] the command instances an obligation applies to: per run, every admitted command (stills: only
         //   verification lines); classed, the commands that are the command context of that class's triggers, each
-        //   once. A trigger without an established command context contributes no instance. BrowserDiagnostics
-        //   excludes a command whose committed result's collection is NotApplicable (a local setting).
+        //   once. A trigger without an established command context contributes no command instance (Unestablished
+        //   discloses it). BrowserDiagnostics excludes a command whose committed collection is NotApplicable.
         private static CommandReference[] Instances(EvidenceObligation o, ObligationHistoryView history, ImmutableArray<TriggerFact> triggers, bool verificationOnly)
         {
             CommandReference[] commands = new CommandReference[0];

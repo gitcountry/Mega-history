@@ -7,13 +7,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
 {
     public sealed class ObligationHistoryView
     {
-        public ObligationHistoryView(string executionId, TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events) { ExecutionId = executionId; Terminal = terminal; Commands = commands; Events = events; }
+        public ObligationHistoryView(string executionId, TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, LifecycleSettings settings)
+        { ExecutionId = executionId; Terminal = terminal; Commands = commands; Events = events; Settings = settings; }
         public string ExecutionId { get; }
         public TerminalSnapshot Terminal { get; }
         public ImmutableArray<CommandFact> Commands { get; }
         // [Constraint] the lifecycle facts (the Deadline and boundary facts among them), so they are derived as trigger
         //   sources like commands.
         public ImmutableArray<LifecycleFact> Events { get; }
+        // [Constraint] the frozen activation's lifecycle settings from the same settled snapshot as the facts above;
+        //   its SoftFailureMaximum decides ContinuationThreshold. Required: no default is ever supplied in its place.
+        public LifecycleSettings Settings { get; }
     }
 
     public sealed class ObligationView

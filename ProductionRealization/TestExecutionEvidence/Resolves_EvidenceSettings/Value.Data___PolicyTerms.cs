@@ -8,10 +8,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public enum EvidenceRequirement { Required, Optional }
     public enum EvidenceSourceKind { BrowserFrames, BrowserDiagnostics, LifecycleObservations, ResourceSeries, VerificationStills, FailureVideo }
 
-    // [Constraint] REQ-040's qualifying trigger categories, one per qualifying source fact: a failed supported command
-    //   that continues (ContinuedFailure), one that blocks (BlockingFailure), the soft failure that exceeds the
-    //   continuation maximum (ContinuationThreshold), the execution deadline (ExecutionTimeout), an objectively
-    //   observed execution, runtime, browser-control or Chrome interruption or boundary loss
+    // [Constraint] REQ-040's qualifying trigger categories, one per qualifying source fact: a counted
+    //   continuation-permitted supported failure within the frozen soft-failure allowance (ContinuedFailure; the
+    //   actual continuation or terminal effect is separate), one that blocks (BlockingFailure), the soft failure that
+    //   exceeds the continuation maximum (ContinuationThreshold), the execution deadline (ExecutionTimeout), an
+    //   objectively observed execution, runtime, browser-control or Chrome interruption or boundary loss
     //   (InterruptionOrBoundaryLoss), and an original evidence capture or processing degradation (EvidenceDegradation).
     //   Categories, never diagnoses.
     public enum TriggerClass { ContinuedFailure, BlockingFailure, ContinuationThreshold, ExecutionTimeout, InterruptionOrBoundaryLoss, EvidenceDegradation }

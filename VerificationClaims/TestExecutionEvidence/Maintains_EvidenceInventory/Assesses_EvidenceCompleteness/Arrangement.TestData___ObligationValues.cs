@@ -41,14 +41,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
 
         internal static CommandFact Fact(int n, ObjectiveResultKind? result, ContinuationKind continuation = ContinuationKind.Continue,
             EffectiveClassification classification = EffectiveClassification.ContinuationPermitted, CommandIntent intent = CommandIntent.ActivateTarget,
-            WaitIntent wait = WaitIntent.NotAWait, DiagnosticsCollection collection = DiagnosticsCollection.Observed)
+            WaitIntent wait = WaitIntent.NotAWait, DiagnosticsCollection collection = DiagnosticsCollection.Observed, int softFailures = 0)
         {
             var meaning = new ProtectedCommandMeaning("authored-" + n, n, intent, "command", "target", null, "session-1", "digest", wait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(Command(n), meaning, classification, Time(n * 10), n);
             ObjectiveResult objective = result.HasValue
                 ? new ObjectiveResult(result.Value, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), TimeSpan.FromSeconds(1), Time(n * 10 + 2))
                 : null;
-            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, continuation, 0, n);
+            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, continuation, softFailures, n);
         }
 
         internal static LifecycleFact Event(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None, BoundaryObservationKind observation = BoundaryObservationKind.None, CommandReference command = null)
@@ -56,10 +56,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             return new LifecycleFact(identity, kind, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, command, Time(500), null, null, OwnClosureScope.None, null, null, 1);
         }
 
-        internal static ObligationHistoryView History(ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal = null)
+        internal static ObligationHistoryView History(ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal = null, LifecycleSettings settings = null)
         {
-            return new ObligationHistoryView(Execution, terminal, commands, events);
+            return new ObligationHistoryView(Execution, terminal, commands, events, settings ?? Settings());
         }
+
+        // [Constraint] frozen lifecycle settings with the given soft-failure maximum (4 is the product default, stated here as
+        //   data, never assumed by the rules).
+        internal static LifecycleSettings Settings(int softFailureMaximum = 4) { return new LifecycleSettings(TimeSpan.FromMinutes(20), false, softFailureMaximum, false); }
 
         internal static ObligationHistoryView History(params CommandFact[] commands) { return History(ImmutableArray.Create(commands), ImmutableArray<LifecycleFact>.Empty); }
 
