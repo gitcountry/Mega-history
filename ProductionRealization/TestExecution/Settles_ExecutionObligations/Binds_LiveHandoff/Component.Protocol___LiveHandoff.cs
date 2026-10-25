@@ -42,13 +42,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             _observation = observation;
         }
 
-        // [Constraint] Protocol: Absent, or Found without an activation, is an absent activation. With a reported
-        //   terminal (ExpectedTerminalIdentity named) that is expected truth missing: Unavailable, never
-        //   NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be observed Exited
-        //   (Alive, Unknown, an unreadable observation or no host named is Owed(OriginalHostNotExited)), and only then
-        //   is history read again: that later read, made after the host can no longer write, decides. Absent there (or
-        //   no activation) is Settled(NeverActivated); an activation found there is judged as below, never from the
-        //   earlier absence.
+        // [Constraint] Protocol: Absent, or Found without an activation and without any other fact, is an absent
+        //   activation (a revision with no activation that holds other facts is inconsistent: Unavailable). With an
+        //   expected activation (ActivationAcknowledged, or a reported terminal) that is expected truth missing:
+        //   Unavailable, never NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be
+        //   observed Exited (Alive, Unknown, an unreadable observation or no host named is
+        //   Owed(OriginalHostNotExited)), and only then is history read again: that later read, made after the host can
+        //   no longer write, decides. An absent activation there is Settled(NeverActivated); an activation found there
+        //   is judged as below, never from the earlier absence; a failed, refused or inconsistent later read is
+        //   Unavailable.
         //   For an activated revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal
         //   differs), WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory
         //   read: a handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
@@ -60,9 +62,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
             if (read.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (read.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
+            if (Inconsistent(read)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
             if (ActivationAbsent(read))
             {
-                if (!string.IsNullOrEmpty(request.ExpectedTerminalIdentity)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+                if (request.ActivationAcknowledged || !string.IsNullOrEmpty(request.ExpectedTerminalIdentity)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
                 return NeverActivated(request, cancellation);
             }
             if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
@@ -184,6 +187,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             ReadExecutionResult again = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
             if (again.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (again.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
+            if (Inconsistent(again)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
             if (ActivationAbsent(again)) return Settlement(SettlementStatus.Settled, SettlementBasis.NeverActivated);
             if (again.Status != ReadExecutionStatus.Found || again.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
             return Activated(request, again.Snapshot, cancellation);
@@ -191,7 +195,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
 
         private static bool ActivationAbsent(ReadExecutionResult read)
         {
-            return read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null;
+            return read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null && !CarriesFacts(read.Snapshot);
+        }
+
+        // [Constraint] a revision with no activation that still holds a terminal, closure, command or event is not a
+        //   definitive absence but an inconsistent record: Unavailable.
+        private static bool Inconsistent(ReadExecutionResult read)
+        {
+            return read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null && CarriesFacts(read.Snapshot);
+        }
+
+        private static bool CarriesFacts(ExecutionSnapshot snapshot)
+        {
+            return snapshot.Terminal != null || snapshot.RecordingClosure != null || snapshot.Commands.Length > 0 || snapshot.Events.Length > 0;
         }
 
         private static bool CleanupObserved(ImmutableArray<LifecycleFact> events)

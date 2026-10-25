@@ -29,7 +29,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
 
         private static LiveHandoffRequest Offer(bool temporaryFramesRemoved) { return new LiveHandoffRequest(ReleaseFacts.Grant(), temporaryFramesRemoved, ReleaseFacts.Cut()); }
 
-        private static SettlementRequest Settle(string expectedTerminal, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, host, ReleaseFacts.Cut()); }
+        private static SettlementRequest Settle(string expectedTerminal, ProcessRef host) { return Settle(expectedTerminal, false, host); }
+
+        private static SettlementRequest Settle(string expectedTerminal, bool acknowledged, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, acknowledged, host, ReleaseFacts.Cut()); }
 
         private static bool SameCut(MonotonicCut cut) { return cut.EntryTimestamp == ReleaseFacts.Cut().EntryTimestamp && cut.Bound == ReleaseFacts.Cut().Bound; }
 
@@ -300,6 +302,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 new { Name = "still no activation", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)), Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read changing", Later = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read lapsed", Later = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = SettlementStatus.Expired, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read unavailable", Later = ReleaseFacts.Read(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read refused", Later = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read cancelled", Later = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = SettlementStatus.Cancelled, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read inconsistent", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
             };
             using (var source = new CancellationTokenSource())
             {
@@ -327,6 +333,34 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 Assert.True(reported.Status == SettlementStatus.Unavailable && reported.Basis == SettlementBasis.None, missing.Status + " with a reported terminal: " + reported.Status + "/" + reported.Basis);
                 Assert.Empty(exited.Requests);
                 Assert.Single(history.Requests);
+            }
+        }
+
+        // [Constraint] an acknowledged activation is expected: missing history or activation is Unavailable and the
+        //   host is never asked, while a present acknowledged record settles through its own facts (Discharged, or Owed
+        //   with its blockers). A first read with no activation that holds other facts is inconsistent: Unavailable.
+        [Fact]
+        public void ReadSettlement_TreatsAnAcknowledgedActivationAsExpected_WithoutReplacingItsFacts()
+        {
+            ProcessRef host = ReleaseFacts.Host();
+            _authority.Answer(BoundEpoch, TenureStanding.Ended);
+            ReadExecutionResult inconsistent = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null));
+            var rows = new[]
+            {
+                new { Name = "acknowledged, history absent", Acknowledged = true, Read = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "acknowledged, no activation", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "acknowledged and discharged", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
+                new { Name = "acknowledged, terminal pending", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
+                new { Name = "unknown, inconsistent record", Acknowledged = false, Read = inconsistent, Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+            };
+            foreach (var row in rows)
+            {
+                var history = new ScriptedExecutionRead(row.Read);
+                var exited = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
+                SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", row.Acknowledged, host), CancellationToken.None);
+                Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
+                Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
+                Assert.True(exited.Requests.Count == 0 && history.Requests.Count == 1, row.Name + ": asked the host " + exited.Requests.Count + " times, read " + history.Requests.Count + " times");
             }
         }
 

@@ -20,10 +20,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   inventory record establishes only that the handoff is not bound: Owed(HandoffNotBound), never that accepted
         //   work is empty. Cleanup counts when the live host or a later writer recorded it Observed. Unknown or failed
         //   cleanup stays Owed; anything unread, and a reported or otherwise known record that cannot be found, is
-        //   Unavailable, never Settled. Settled(NeverActivated) instead when no terminal was reported, IHostObservation
-        //   observes the request's exact OriginalHost Exited (an alive or unknown host is Owed(OriginalHostNotExited);
-        //   no host named is Owed), and a history read made after that observation finds the activation definitively
-        //   Absent: no freeze can still land, so nothing is owed.
+        //   Unavailable, never Settled. An activation is expected when the request acknowledges it or names a reported
+        //   terminal; an expected activation that is missing is Unavailable. Settled(NeverActivated) instead only with
+        //   neither expectation, when IHostObservation observes the request's exact OriginalHost Exited (an alive or
+        //   unknown host is Owed(OriginalHostNotExited); no host named is Owed) and a history read made after that
+        //   observation finds the activation definitively Absent: no freeze can still land, so nothing is owed.
         SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation);
     }
 }
