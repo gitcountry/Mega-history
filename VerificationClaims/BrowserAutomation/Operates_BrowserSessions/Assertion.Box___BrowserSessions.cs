@@ -11,8 +11,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
     //   Owed EndedByLoss and page-closure cases: a browser that dies during Open, before a page exists, gives an
     //   establishment answer whose EndedByLoss names the provider's disconnect, carrying the session assigned at
     //   establishment start; during Navigate the same; EndSession's own closure gives 0; a page that closes or
-    //   crashes without Mega's Close is reported once as PageClosed with its session. Twin: a healthy establishment
-    //   and end give 0.
+    //   crashes is reported once as PageClosed with its session, also while Mega's own Close or Retire is acting
+    //   (with that closure as context); only the closure the provider attributes to that Close's own answer is left
+    //   out. Twin: a healthy establishment and end give 0. Loss sequences start at 1.
     internal sealed class BrowserSessionsBoxTest
     {
     }

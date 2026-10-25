@@ -101,12 +101,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         public ReadBoundaryRequest(ExecutionBinding binding, long afterSequence, MonotonicCut cut) { Binding = binding; AfterSequence = afterSequence; Cut = cut; }
         public ExecutionBinding Binding { get; }
+        // [Constraint] the last loss sequence the caller already read; 0 reads from the first loss.
         public long AfterSequence { get; }
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] PageClosed: the session's page closed or crashed without Mega closing it, as the provider reported
-    //   it (its page-closed event, or a call answering PageClosed); Mega's own Close is never one.
+    // [Constraint] PageClosed: a closure or crash of the session's page that the provider reported (its page-closed
+    //   event, or a call answering PageClosed). It is left out only when the provider positively distinguishes it as
+    //   the completion of Mega's own Close of that page (that call's own answer), never because Mega's Close or
+    //   Retire was acting at the time: such a closure is reported, with that closure as its context.
     public enum BrowserLossKind { ControlDisconnected, MemberExited, PageClosed }
 
     // [Constraint] Received: when this box first observed the loss (provider callback receipt or exit observation).
@@ -127,6 +130,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ClosureScope ClosureScope { get; }
         public SessionRef ClosureTarget { get; }
         public ObservationTime ClosureBegan { get; }
+        // [Constraint] positive and increasing in first-observed order, from 1; 0 is never a loss (it is the "none"
+        //   of EndedByLoss and the "from the start" of ReadBoundaryRequest.AfterSequence).
         public long Sequence { get; }
         public BrowserLossKind Kind { get; }
         public SessionRef Session { get; }

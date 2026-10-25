@@ -53,12 +53,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Non-blocking: the first closure or crash of this page that the provider reported (its
-        //   page-closed event) without Mega's own Close, with its receipt time; Mega's Close or Retire is never one.
+        //   page-closed event), with its receipt time. It is left out only when the provider positively distinguishes
+        //   it as the completion of Mega's own Close (that call's own answer), never merely because Mega's Close or
+        //   Retire was acting when it arrived.
         ProviderPageClosure ReadPageClosed();
     }
 
     // [Constraint] Closed (Open only): the browser this attempt launched closed, or its control connection was lost,
-    //   before Open settled, as the provider itself observed; ReadDisconnect keeps that loss.
+    //   before Open settled, as an actual provider or native observation established; ReadDisconnect keeps that loss.
+    //   Without such an observation Open answers Unknown or Failed, never Closed.
     internal enum ProviderStatus { Done, Failed, Unknown, Expired, Closed }
     // [Constraint] the call's own settlement as the provider reported it. ConnectionLost: the call ended because the
     //   browser's control connection was lost (its completion unknown). PageClosed: the call's page closed under it.
