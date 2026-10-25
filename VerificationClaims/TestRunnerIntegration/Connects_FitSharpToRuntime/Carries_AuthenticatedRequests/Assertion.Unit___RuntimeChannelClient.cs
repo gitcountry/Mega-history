@@ -79,7 +79,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             RuntimeChannelClient client = Connected(transport);
             transport.QueueRead(TransportStatus.Done, AnsweredR1);
             ChannelReply reply = client.Send(ExecuteR1(), Cut, CancellationToken.None);
-            Assert.Equal(new[] { ChannelEnvelopeUnitTest.ExecuteR1 }, transport.Written);
+            Assert.Equal(new[] { ChannelVectors.ExecuteR1 }, transport.Written);
             Assert.Equal(Cut.EntryTimestamp, transport.WriteCuts[0].EntryTimestamp);
             Assert.Equal(ChannelReplyStatus.Answered, reply.Status);
             Assert.Equal("r1", reply.RequestId);
@@ -104,7 +104,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Send_AnswersOverBoundWithoutWriting_WhenTheEnvelopeExceedsTheFrameBound()
         {
             var transport = new ScriptedTransport();
-            RuntimeChannelClient client = Connected(transport, ChannelEnvelopeUnitTest.ExecuteR1.Length - 1);
+            RuntimeChannelClient client = Connected(transport, ChannelVectors.ExecuteR1.Length - 1);
             ChannelReply reply = client.Send(ExecuteR1(), Cut, CancellationToken.None);
             Assert.Equal(ChannelReplyStatus.OverBound, reply.Status);
             Assert.Equal("r1", reply.RequestId);

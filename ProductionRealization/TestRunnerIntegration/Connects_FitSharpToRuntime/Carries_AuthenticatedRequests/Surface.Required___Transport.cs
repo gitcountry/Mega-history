@@ -29,7 +29,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //   or interleaves no byte. A frame longer than Read's maxFrameBytes answers OverBound; an operation the
         //   caller's token ended, a peer end or any failed native operation answers Disconnected. Either ends the
         //   connection's admission (later Reads and Writes answer Disconnected); a lapsed cut answers Expired first.
-        //   One caller at a time per direction.
+        //   A missing (default) frame is refused (Refused) before anything is submitted.
+        // [Constraint] Precondition: one caller at a time per direction.
         TransportOutcome Write(ImmutableArray<byte> frame, MonotonicCut cut, CancellationToken cancellation);
         TransportRead Read(int maxFrameBytes, MonotonicCut cut, CancellationToken cancellation);
 

@@ -17,7 +17,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //   bounded frame at a time with the connection's own token and takes each frame's receipt timestamp from the
         //   received TimeProvider. A request frame is admitted through OutstandingRequests and handed to the dispatch
         //   activity, which calls onRequest(frame, receiptTimestamp) for one request at a time; a request refused
-        //   admission is answered from OutstandingRequests and never dispatched. A Retire frame, a definitive transport
+        //   admission is answered from OutstandingRequests and never dispatched, and an admitted request whose answer
+        //   already won (a timeout answer before its dispatch began) is never dispatched either. A Retire frame, a definitive transport
         //   loss, a failed reply write or a peer that overruns the fixed send queue calls onLoss once, while a dispatch
         //   may still be blocked inside onRequest. The writer writes each queued answer within that answer's own cut,
         //   holding no lock, and records its write outcome.

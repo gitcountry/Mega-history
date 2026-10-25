@@ -7,14 +7,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class ChannelEnvelopeUnitTest
     {
-        // [Constraint] Execute (1), id "r1" (2 units), payload AA 00 FF, written out by hand from the declared format.
-        internal static readonly byte[] ExecuteR1 = { 0x01, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x03, 0x00, 0x00, 0x00, 0xAA, 0x00, 0xFF };
-
         [Fact]
         public void EncodeRequest_WritesKindIdAndPayloadBytesUnchanged()
         {
             var frame = new ChannelFrame(ChannelFrameKind.Execute, "r1", ImmutableArray.Create<byte>(0xAA, 0x00, 0xFF));
-            Assert.Equal(ExecuteR1, ChannelEnvelope.EncodeRequest(frame).ToArray());
+            Assert.Equal(ChannelVectors.ExecuteR1, ChannelEnvelope.EncodeRequest(frame).ToArray());
         }
 
         [Fact]
@@ -27,7 +24,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void DecodeRequest_ReadsLiteralVectorFieldForField()
         {
-            ChannelFrame frame = ChannelEnvelope.DecodeRequest(ExecuteR1);
+            ChannelFrame frame = ChannelEnvelope.DecodeRequest(ChannelVectors.ExecuteR1);
             Assert.Equal(ChannelFrameKind.Execute, frame.Kind);
             Assert.Equal("r1", frame.RequestId);
             Assert.Equal(new byte[] { 0xAA, 0x00, 0xFF }, frame.Payload.ToArray());
@@ -53,13 +50,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeRequest(null));
             Assert.Null(ChannelEnvelope.DecodeRequest(new byte[0]));
             Assert.Null(ChannelEnvelope.DecodeRequest(new byte[] { 0x01, 0x02, 0x00, 0x00 }));
-            byte[] truncated = new byte[ExecuteR1.Length - 1];
-            System.Array.Copy(ExecuteR1, truncated, truncated.Length);
+            byte[] truncated = new byte[ChannelVectors.ExecuteR1.Length - 1];
+            System.Array.Copy(ChannelVectors.ExecuteR1, truncated, truncated.Length);
             Assert.Null(ChannelEnvelope.DecodeRequest(truncated));
-            byte[] trailing = new byte[ExecuteR1.Length + 1];
-            System.Array.Copy(ExecuteR1, trailing, ExecuteR1.Length);
+            byte[] trailing = new byte[ChannelVectors.ExecuteR1.Length + 1];
+            System.Array.Copy(ChannelVectors.ExecuteR1, trailing, ChannelVectors.ExecuteR1.Length);
             Assert.Null(ChannelEnvelope.DecodeRequest(trailing));
-            byte[] unknownKind = (byte[])ExecuteR1.Clone();
+            byte[] unknownKind = (byte[])ChannelVectors.ExecuteR1.Clone();
             unknownKind[0] = 0x06;
             Assert.Null(ChannelEnvelope.DecodeRequest(unknownKind));
             Assert.Null(ChannelEnvelope.DecodeRequest(new byte[] { 0x01, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }));

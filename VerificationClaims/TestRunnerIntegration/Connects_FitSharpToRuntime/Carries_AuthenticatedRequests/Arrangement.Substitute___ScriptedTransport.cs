@@ -12,7 +12,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     // [Constraint] A Read with nothing queued waits (bounded by the case's watchdog) until the case queues one or the
     //   supplied token is cancelled, which answers Disconnected; its cancellation registration only signals. A Write
-    //   or Close waits while its gate is held. Every wait releases on its own bound so a failed case cannot hang.
+    //   or Close waits while its gate is held. ThrowNextRead and ThrowNextWrite make the next queued Read, or the next
+    //   Write, throw instead. Every wait releases on its own bound so a failed case cannot hang.
     internal sealed class ScriptedTransport : ITransport
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -29,6 +30,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal TransportStatus ConnectAnswer = TransportStatus.Done;
         internal volatile TransportCloseStatus CloseDefault = TransportCloseStatus.Closed;
+        internal volatile bool ThrowNextRead;
+        internal volatile bool ThrowNextWrite;
         internal int ConnectCalls;
         internal string ConnectEndpoint;
         internal ProcessRef ConnectPeer;
@@ -66,6 +69,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             TransportStatus answer;
             lock (_gate)
             {
+                if (ThrowNextWrite)
+                {
+                    ThrowNextWrite = false;
+                    throw new InvalidOperationException("scripted write failure");
+                }
                 LastToken = cancellation;
                 _written.Add(frame.ToArray());
                 _writeCuts.Add(cut);
@@ -89,6 +97,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     _readCalls++;
                     Monitor.PulseAll(_gate);
                     while (_reads.Count == 0 && !cancellation.IsCancellationRequested && DateTime.UtcNow < bound) Monitor.Wait(_gate, TimeSpan.FromMilliseconds(50));
+                    if (_reads.Count > 0 && !cancellation.IsCancellationRequested && ThrowNextRead)
+                    {
+                        ThrowNextRead = false;
+                        _reads.Dequeue();
+                        throw new InvalidOperationException("scripted read failure");
+                    }
                     if (_reads.Count > 0 && !cancellation.IsCancellationRequested) return _reads.Dequeue();
                     return new TransportRead(TransportStatus.Disconnected, null);
                 }

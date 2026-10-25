@@ -1,5 +1,5 @@
 // ◆ RunnerConnection unit claims: startup admission, the reader/dispatch/writer course, losses, and Stop's join
-//   over the scripted transport, a real OutstandingRequests and a manually moved FakeTimeProvider.
+//   over the scripted transport, a real OutstandingRequests and a FakeTimeProvider each case moves between events.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -32,7 +32,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             using (var h = new Harness())
             {
                 Assert.Equal(ConnectionStart.Started, h.Start());
+                long started = h.Clock.GetTimestamp();
+                h.Clock.Advance(TimeSpan.FromSeconds(3));
                 long receipt = h.Clock.GetTimestamp();
+                Assert.NotEqual(started, receipt);
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 Assert.True(h.Transport.AwaitWrites(1));
                 Assert.Equal(AnsweredR1, h.Transport.Written[0]);
@@ -76,6 +79,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                long dispatchedAt = h.Dispatched[0].Receipt;
+                h.Clock.Advance(TimeSpan.FromSeconds(2));
                 long lossTime = h.Clock.GetTimestamp();
                 h.Transport.QueueRead(TransportStatus.Disconnected, null);
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
@@ -83,6 +88,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 ConnectionLoss loss = Assert.Single(h.Losses);
                 Assert.Equal(ConnectionLossKind.TransportLost, loss.Kind);
                 Assert.Equal(lossTime, loss.ReceiptTimestamp);
+                Assert.NotEqual(dispatchedAt, loss.ReceiptTimestamp);
                 h.DispatchGate.Set();
                 Assert.True(h.StopWithin().Joined);
                 Assert.Single(h.Losses);
@@ -99,9 +105,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
                 h.Transport.WriteGate.Reset();
+                h.Clock.Advance(TimeSpan.FromSeconds(1));
+                long refusedAt = h.Clock.GetTimestamp();
                 h.Transport.QueueRead(TransportStatus.Done, Request('2'));
                 Assert.True(h.Transport.AwaitWrites(1));
                 Assert.Equal(RefusedR2, h.Transport.Written[0]);
+                Assert.Equal(refusedAt, h.Transport.WriteCuts[0].EntryTimestamp);
+                Assert.Equal(TimeSpan.FromSeconds(5), h.Transport.WriteCuts[0].Bound);
+                Assert.NotEqual(h.Dispatched[0].Receipt, refusedAt);
                 h.Transport.QueueRead(TransportStatus.Done, Request('3'));
                 h.Transport.QueueRead(TransportStatus.Done, Request('4'));
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
@@ -121,7 +132,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             using (var h = new Harness())
             {
                 h.Start();
+                long started = h.Clock.GetTimestamp();
+                h.Clock.Advance(TimeSpan.FromSeconds(4));
                 long receipt = h.Clock.GetTimestamp();
+                Assert.NotEqual(started, receipt);
                 h.Transport.QueueRead(TransportStatus.Done, new byte[] { 0x05, 0x01, 0x00, 0x00, 0x00, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00 });
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
                 ConnectionLoss loss = Assert.Single(h.Losses);
@@ -177,13 +191,54 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             using (var h = new Harness())
             {
                 h.Transport.QueueWriteAnswer(TransportStatus.Disconnected);
+                h.DispatchGate.Reset();
                 h.Start();
-                long failure = h.Clock.GetTimestamp();
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                h.Clock.Advance(TimeSpan.FromSeconds(2));
+                long failure = h.Clock.GetTimestamp();
+                h.DispatchGate.Set();
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
                 ConnectionLoss loss = Assert.Single(h.Losses);
                 Assert.Equal(ConnectionLossKind.WriteFailed, loss.Kind);
                 Assert.Equal(failure, loss.ReceiptTimestamp);
+                Assert.NotEqual(h.Dispatched[0].Receipt, loss.ReceiptTimestamp);
+                TransportStatus recorded;
+                Assert.True(h.Requests.TryReadWrite("r1", out recorded));
+                Assert.Equal(TransportStatus.Disconnected, recorded);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Reader_ReportsTransportLost_WhenATransportReadThrows()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                h.Transport.ThrowNextRead = true;
+                h.Clock.Advance(TimeSpan.FromSeconds(1));
+                long thrownAt = h.Clock.GetTimestamp();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                ConnectionLoss loss = Assert.Single(h.Losses);
+                Assert.Equal(ConnectionLossKind.TransportLost, loss.Kind);
+                Assert.Equal(thrownAt, loss.ReceiptTimestamp);
+                Assert.Empty(h.Dispatched);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_ReportsWriteFailed_WhenATransportWriteThrows()
+        {
+            using (var h = new Harness())
+            {
+                h.Transport.ThrowNextWrite = true;
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ConnectionLossKind.WriteFailed, Assert.Single(h.Losses).Kind);
                 TransportStatus recorded;
                 Assert.True(h.Requests.TryReadWrite("r1", out recorded));
                 Assert.Equal(TransportStatus.Disconnected, recorded);

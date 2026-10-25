@@ -14,8 +14,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   instance, remote clients rejected, default security); the fixture opens it for read and write at
     //   identification level. Every frame is an int32 little-endian length and that many bytes. Handshake, after each
     //   side has checked the other's PID and start time (GetNamedPipeClientProcessId or ServerProcessId, then the
-    //   process's creation time): the fixture's credential frame (raw UTF-16LE code units), then the host's one-byte
-    //   answer frame, 1 accepted or 0 refused.
+    //   process's creation time): the fixture's credential frame (raw UTF-16LE code units, at most HandshakeBytes),
+    //   then the host's one-byte answer frame, 1 accepted or 0 refused. A credential frame of odd length or over the
+    //   bound is a malformed shape: Refused. Any other answer frame (empty, longer, another byte) is Disconnected.
     // [Constraint] Every native operation is overlapped with its own event and has exactly one recorder, which reads
     //   its result and frees its memory: the submitting caller when it sees the completion within its cut and token,
     //   otherwise one completer thread the caller hands it to, so a held operation needs no later call. The handle is
@@ -25,6 +26,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;
+        private const int AnswerBytes = 1;
         private const int ChunkBytes = 65536;
         private const int PipeBufferBytes = 65536;
         private static readonly TimeSpan ConnectRetry = TimeSpan.FromMilliseconds(10);
@@ -83,8 +85,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 }
                 byte[] presented;
                 TransportStatus read = ReadFrame(HandshakeBytes, cut, cancellation, out presented);
-                if (read != TransportStatus.Done) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
-                string credential = Utf16(presented);
+                if (read != TransportStatus.Done && read != TransportStatus.OverBound) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
+                string credential = read == TransportStatus.Done ? Utf16(presented) : null;
                 if (credential == null || !CredentialMatches(credential, authenticationDigest))
                 {
                     WriteFrame(new byte[] { 0 }, cut, cancellation);
@@ -111,6 +113,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     TransportStatus admitted = Admit(cut, cancellation);
                     if (admitted != TransportStatus.Done) return Outcome(admitted);
+                    if (!Open(false)) return Outcome(TransportStatus.Disconnected);
                     opened = CreateFile(PipePath(endpoint), GenericRead | GenericWrite, 0, IntPtr.Zero, OpenExisting, FileFlagOverlapped | SecuritySqosPresent | SecurityIdentification, IntPtr.Zero);
                     if (!opened.IsInvalid) break;
                     int error = Marshal.GetLastWin32Error();
@@ -128,7 +131,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 TransportStatus presented = WriteFrame(Utf16(credential), cut, cancellation);
                 if (presented != TransportStatus.Done) return Ended(presented);
                 byte[] answer;
-                TransportStatus read = ReadFrame(HandshakeBytes, cut, cancellation, out answer);
+                TransportStatus read = ReadFrame(AnswerBytes, cut, cancellation, out answer);
                 if (read != TransportStatus.Done) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
                 if (answer.Length == 1 && answer[0] == 1) return Authenticated(pid);
                 return Ended(answer.Length == 1 && answer[0] == 0 ? TransportStatus.Refused : TransportStatus.Disconnected);
@@ -141,15 +144,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public TransportOutcome Write(ImmutableArray<byte> frame, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!Open()) return Outcome(TransportStatus.Disconnected);
-            byte[] bytes = new byte[frame.IsDefault ? 0 : frame.Length];
+            if (!Open(true)) return Outcome(TransportStatus.Disconnected);
+            if (frame.IsDefault) return Outcome(TransportStatus.Refused);
+            byte[] bytes = new byte[frame.Length];
             for (int i = 0; i < bytes.Length; i++) bytes[i] = frame[i];
             return Outcome(WriteFrame(bytes, cut, cancellation));
         }
 
         public TransportRead Read(int maxFrameBytes, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!Open()) return new TransportRead(TransportStatus.Disconnected, null);
+            if (!Open(true)) return new TransportRead(TransportStatus.Disconnected, null);
             byte[] frame;
             TransportStatus status = ReadFrame(maxFrameBytes, cut, cancellation, out frame);
             return new TransportRead(status, frame);
@@ -187,9 +191,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             Release();
         }
 
-        private bool Open()
+        private bool Open(bool authenticated)
         {
-            lock (_gate) return _authenticated && !_ended;
+            lock (_gate) return (_authenticated || !authenticated) && !_ended;
         }
 
         private bool Adopt(SafeFileHandle handle)
@@ -381,6 +385,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] Admits one native operation (counted as acting until its record exists) unless admission ended.
+        //   A throw before the native call undoes that admission and frees what it allocated. Close may land between
+        //   admission and the native call, before the operation exists for its CancelIoEx, so admission is read again
+        //   once the call returns pending and an ended admission cancels that exact operation.
         private NativeIo Submit(Operation operation, byte[] outgoing, int length)
         {
             SafeFileHandle handle;
@@ -390,13 +397,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 _acting++;
                 handle = _handle;
             }
-            var io = new NativeIo(operation, length);
-            io.Handle = handle;
-            io.Overlapped = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeOverlapped)));
-            Marshal.StructureToPtr(new NativeOverlapped { EventHandle = io.Native.SafeWaitHandle.DangerousGetHandle() }, io.Overlapped, false);
-            if (length > 0) io.Buffer = Marshal.AllocHGlobal(length);
-            if (outgoing != null) Marshal.Copy(outgoing, 0, io.Buffer, length);
+            NativeIo io = null;
             bool started;
+            try
+            {
+                io = new NativeIo(operation, length);
+                io.Handle = handle;
+                io.Overlapped = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeOverlapped)));
+                Marshal.StructureToPtr(new NativeOverlapped { EventHandle = io.Native.SafeWaitHandle.DangerousGetHandle() }, io.Overlapped, false);
+                if (length > 0) io.Buffer = Marshal.AllocHGlobal(length);
+                if (outgoing != null) Marshal.Copy(outgoing, 0, io.Buffer, length);
+            }
+            catch (Exception)
+            {
+                Abandon(io);
+                throw;
+            }
             if (operation == Operation.Connect) started = ConnectNamedPipe(handle, io.Overlapped);
             else if (operation == Operation.Read) started = ReadFile(handle, io.Buffer, length, IntPtr.Zero, io.Overlapped);
             else started = WriteFile(handle, io.Buffer, length, IntPtr.Zero, io.Overlapped);
@@ -405,8 +421,30 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             {
                 Record(io, operation == Operation.Connect && error == ErrorPipeConnected, 0, error);
                 lock (_gate) io.HandedOff = true;
+                return io;
+            }
+            bool ended;
+            lock (_gate) ended = _ended;
+            if (ended)
+            {
+                try { CancelIoEx(handle, io.Overlapped); }
+                catch (ObjectDisposedException) { }
             }
             return io;
+        }
+
+        // [Constraint] Undoes an admission whose native call was never made.
+        private void Abandon(NativeIo io)
+        {
+            if (io != null)
+            {
+                if (io.Buffer != IntPtr.Zero) Marshal.FreeHGlobal(io.Buffer);
+                if (io.Overlapped != IntPtr.Zero) Marshal.FreeHGlobal(io.Overlapped);
+                io.Native.Dispose();
+                io.Settled.Dispose();
+            }
+            lock (_gate) _acting--;
+            Release();
         }
 
         private void HandOff(NativeIo io)

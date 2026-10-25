@@ -11,11 +11,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   timestamp, callback or service capability: the server stamps each request's cut once from its own receipt
     //   timestamp and exchange budget, so no sender cut replaces it. An Activate payload carries every other
     //   RunActivationRequest field, the predecessor's ActivationAcknowledged included as an explicit required value,
-    //   true or false, in every Activate frame. A
-    //   payload that lacks a required field, or is truncated before it, is malformed and is never decoded with a
-    //   default: a missing acknowledgement never becomes false, because false is the legitimate unknown value. An
-    //   Execute payload carries the typed AuthoredLine the same way: its Intent, WaitIntent and OperationTimeout
-    //   (present or null) are required values, never defaulted when missing.
+    //   true or false, in every Activate frame. A payload that lacks a required field, or is truncated before it, is
+    //   malformed and is never decoded with a default: a missing acknowledgement never becomes false, because false is
+    //   the legitimate unknown value. An Execute payload carries the typed AuthoredLine the same way: its Intent,
+    //   WaitIntent and OperationTimeout (present or null) are required values, never defaulted when missing.
     public sealed class ChannelFrame
     {
         public ChannelFrame(ChannelFrameKind kind, string requestId, ImmutableArray<byte> payload) { Kind = kind; RequestId = requestId; Payload = payload; }

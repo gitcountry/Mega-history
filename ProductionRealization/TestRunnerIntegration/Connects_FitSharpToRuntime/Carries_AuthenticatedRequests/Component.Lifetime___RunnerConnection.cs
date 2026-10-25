@@ -26,10 +26,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply
     //   write are not losses. A frame that is OverBound or undecodable, or a transport end, is TransportLost. A loss
     //   is reported only while Stop has not been asked.
-    // [Constraint] The server answers through OutstandingRequests directly, and a State cannot signal, so the writer
-    //   rechecks the queue every SendPoll as well as at once after a dispatch returns, a refusal is queued or Stop.
+    // [Workaround] Missing wake path: the server answers (AnswerTimeout included) through OutstandingRequests
+    //   directly, and a State cannot signal, so the writer also rechecks the queue every SendPoll (20 ms, a wall-clock
+    //   Monitor wait, not the received clock), besides waking at once after a dispatch returns, a refusal is queued or
+    //   Stop. Cost: a timeout answer may wait up to SendPoll, and the writer wakes that often while the connection
+    //   lives. Remove it when a declared wake reaches this Lifetime (Root question R4).
     // [Constraint] An exception from onRequest or onLoss is contained in its activity, which continues; a request the
-    //   server left unanswered stays open (later requests answer Busy) until the peer's channel ends.
+    //   server left unanswered stays open (later requests answer Busy) until the peer's channel ends. An exception
+    //   from a transport call or the envelope ends its activity as TransportLost (reader) or WriteFailed (writer).
     internal sealed class RunnerConnection : IRunnerConnection
     {
         private static readonly TimeSpan ReadWaitBudget = TimeSpan.FromSeconds(30);
@@ -71,7 +75,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
         }
 
-        // [Constraint] startActivity starts each created activity's thread; a throw is that activity's failed start.
+        // [Constraint] startActivity starts each created activity's thread; a throw is that activity's failed start,
+        //   and a thread it did start before throwing stays this owner's work to join.
         internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity)
         {
             _transport = transport;
@@ -307,7 +312,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             {
                 lock (_gate)
                 {
-                    activity.Launched = false;
+                    if ((activity.Thread.ThreadState & ThreadState.Unstarted) != 0) activity.Launched = false;
                     _wakes++;
                     Monitor.PulseAll(_gate);
                 }
@@ -355,11 +360,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 if (!AwaitAdmission(activity, out token)) return;
                 while (true)
                 {
-                    TransportRead read = _transport.Read(_maxFrameBytes, new MonotonicCut(_time.GetTimestamp(), ReadWaitBudget), token);
+                    TransportStatus status;
+                    ChannelFrame frame = null;
+                    try
+                    {
+                        TransportRead read = _transport.Read(_maxFrameBytes, new MonotonicCut(_time.GetTimestamp(), ReadWaitBudget), token);
+                        status = read.Status;
+                        if (status == TransportStatus.Done) frame = ChannelEnvelope.DecodeRequest(read.Frame);
+                    }
+                    catch (Exception)
+                    {
+                        status = TransportStatus.Disconnected;
+                    }
                     long receipt = _time.GetTimestamp();
                     if (Stopping()) return;
-                    if (read.Status == TransportStatus.Expired) continue;
-                    ChannelFrame frame = read.Status == TransportStatus.Done ? ChannelEnvelope.DecodeRequest(read.Frame) : null;
+                    if (status == TransportStatus.Expired) continue;
                     if (frame == null)
                     {
                         Lose(ConnectionLossKind.TransportLost, receipt);
@@ -453,9 +468,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     QueuedReply next;
                     if (_requests.TryDequeueSend(out next))
                     {
-                        TransportOutcome written = _transport.Write(ChannelEnvelope.EncodeReply(next.Reply), next.Cut, token);
-                        _requests.RecordWrite(next.Reply.RequestId, written.Status);
-                        if (written.Status == TransportStatus.Done || written.Status == TransportStatus.Expired) continue;
+                        TransportStatus written;
+                        try { written = _transport.Write(ChannelEnvelope.EncodeReply(next.Reply), next.Cut, token).Status; }
+                        catch (Exception) { written = TransportStatus.Disconnected; }
+                        _requests.RecordWrite(next.Reply.RequestId, written);
+                        if (written == TransportStatus.Done || written == TransportStatus.Expired) continue;
                         Lose(ConnectionLossKind.WriteFailed, _time.GetTimestamp());
                         return;
                     }
@@ -498,8 +515,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] One activity's thread and its observed course: Launched from just before its start until that
-        //   start throws, Published when it reached its own startup, Ended when its body has returned.
+        // [Constraint] One activity's thread and its observed course: Launched from just before its start, unless that
+        //   start throws while the thread is still unstarted; Published when it reached its own startup; Ended when its
+        //   body has returned.
         private sealed class Activity
         {
             internal Activity(Thread thread)

@@ -17,8 +17,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   the text equals its expected credential, otherwise 0. Then its script: echo (each frame back until the pipe
     //   ends, then "ended"), silent (reads nothing), split (a 10-byte frame as header plus 4 bytes, "half", then the
     //   rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
-    //   fixture closes the pipe before presenting any credential). Every wait is bounded by a 60 s watchdog; the
-    //   child exits on the exit order.
+    //   fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
+    //   echo). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a credential frame announcing
+    //   70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame)
+    //   replace the host's answer; each then reads nothing. Every wait is bounded by a 60 s watchdog; the child exits
+    //   on the exit order.
     public static class PipePeerChildSetup
     {
         public const int Completed = 0;
@@ -67,7 +70,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Publish(control, "ack", "ack none");
                     return AwaitOrder(control, "exit") ? Completed : Abandoned;
                 }
-                WriteFrame(pipe, Utf16(credential));
+                if (script == "oddcred") WriteFrame(pipe, new byte[] { 0x61, 0x00, 0x62 });
+                else if (script == "hugecred") WriteFrame(pipe, new byte[70000]);
+                else WriteFrame(pipe, Utf16(credential));
                 byte[] ack = ReadFrame(pipe, 16);
                 Publish(control, "ack", ack == null || ack.Length != 1 ? "ack none" : "ack " + ack[0]);
                 return Play(pipe, script, control);
@@ -86,13 +91,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 string credential = presented == null ? null : FromUtf16(presented);
                 Publish(control, "credential", credential == null ? "credential none" : "credential " + credential);
                 if (credential == null) return AwaitOrder(control, "exit") ? Completed : Abandoned;
-                WriteFrame(pipe, new[] { credential == expectedCredential ? (byte)1 : (byte)0 });
+                if (script == "answer2") WriteFrame(pipe, new byte[] { 1, 1 });
+                else if (script == "answer0") WriteFrame(pipe, new byte[0]);
+                else WriteFrame(pipe, new[] { credential == expectedCredential ? (byte)1 : (byte)0 });
                 return Play(pipe, script, control);
             }
         }
 
         private static int Play(Stream pipe, string script, string control)
         {
+            if (script == "lazyecho")
+            {
+                if (!AwaitOrder(control, "read")) return Abandoned;
+                script = "echo";
+            }
             if (script == "split")
             {
                 byte[] frame = { 10, 0, 0, 0, 1, 2, 3, 4 };
@@ -253,6 +265,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             if (argument.Length == 0 || argument.IndexOf('"') >= 0 || argument.IndexOf(' ') >= 0 || argument.EndsWith("\\", StringComparison.Ordinal)) throw new ArgumentException("argument cannot be passed safely: " + argument);
             return "\"" + argument + "\"";
         }
+
+        // [Constraint] True once an instance of the endpoint's pipe exists and waits for a client; it connects nothing.
+        internal static bool Listening(string endpoint)
+        {
+            return WaitNamedPipe(@"\\.\pipe\" + endpoint, 1);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool WaitNamedPipe(string name, uint timeoutMilliseconds);
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();
