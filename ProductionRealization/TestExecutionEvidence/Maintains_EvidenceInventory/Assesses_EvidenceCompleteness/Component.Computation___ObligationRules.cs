@@ -170,7 +170,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             return new HandoffDecision(proposal, duty, HandoffOwedReason.None);
         }
 
-        public SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy)
+        public SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SeriesAssessment series, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy)
         {
             if (settings == null) return new SealDecision(null, ImmutableArray.Create(SealNotReadyReason.SourceUnread));
             SealNotReadyReason[] notReady = new SealNotReadyReason[0];
@@ -184,8 +184,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                 if (view.Producers[i] == null || view.Producers[i].Standing != ProducerStanding.Retired) { notReady = Append(notReady, SealNotReadyReason.ProducersNotRetired); break; }
             }
             if (notReady.Length > 0) return new SealDecision(null, ImmutableArray.Create(notReady));
+            if (view.Series != null && series == SeriesAssessment.Unreadable) return new SealDecision(null, ImmutableArray.Create(SealNotReadyReason.SourceUnread));
             ManifestEntry[] entries = new ManifestEntry[0];
             EvidenceGap[] missing = new EvidenceGap[0];
+            if (view.Series != null && (series == SeriesAssessment.ConfirmedAbsent || series == SeriesAssessment.ConfirmedMismatch))
+            {
+                var baseline = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
+                string stage = series == SeriesAssessment.ConfirmedAbsent ? "ConfirmedAbsent" : "ConfirmedMismatch";
+                missing = Append(missing, new EvidenceGap(Id(Lower(view.ExecutionId), "series-unavailable", "ResourceSeries"), baseline, EvidenceRequirement.Required, GapKind.ExpectedRecordMissing, stage, null, null, null));
+            }
             for (int i = 0; i < Count(view.Items); i++)
             {
                 ItemSummary item = view.Items[i];

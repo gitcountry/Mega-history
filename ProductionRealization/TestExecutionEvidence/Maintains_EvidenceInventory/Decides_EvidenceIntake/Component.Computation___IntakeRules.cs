@@ -127,7 +127,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, gap, 0), gap.Requirement, EvidenceRefusal.None);
         }
 
-        public IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count) { throw new NotImplementedException(); }
+        public IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count)
+        {
+            if (!ValidView(view) || !ValidProducer(producer) || producer.Source != EvidenceSourceKind.ResourceSeries || count < 1) return Refuse(EvidenceRefusal.Invalid);
+            if (!SameExecution(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            ProducerSummary summary = FindProducer(view.Producers, producer);
+            if (summary == null) return Refuse(EvidenceRefusal.Invalid);
+            if (summary.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
+            if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, null, count), EvidenceRequirement.Required, EvidenceRefusal.None);
+        }
 
         private static IntakeDecision AddUse(ProducerSummary producer, ItemSummary recorded, ItemUse owned, CaptureTerms capture)
         {

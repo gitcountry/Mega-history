@@ -6,6 +6,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention;
@@ -58,7 +59,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   pinned snapshot. Use every current producer/job/item/readiness fact and current head as the commit
     //   expectation; never an old pre-snapshot inventory.
     //   4 Under this own gate read/re-hash accepted payloads against recorded length/digest: Present,
-    //   ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads.
+    //   ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads;
+    //   the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
     //   Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
     //   confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
     //   history/policy. Proposed commits one manifest. No other box is called while this gate is held except the
@@ -102,6 +104,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   folded again. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they fold [0, head.EndOffset)
     //   and answer Changing only while this process's commit of the execution acts. ReadPayload re-hashes the whole
     //   recorded payload against its length and digest before returning a bounded range.
+    // [Constraint] Protocol: RecordSamples: under the gate, read the record; the canonical batch body names the
+    //   recorded ProducerRef (an alias never respells it) and the BatchSequence. The batch identities come from the
+    //   committed series itself (SeriesIndex is only its verified cache, brought to the pinned end first; a series
+    //   that cannot be verified answers Unavailable and proves neither absence nor acceptance). A recorded identity
+    //   with an equal body answers Existing with its recorded count, writing nothing, under any grant and after
+    //   retirement or handoff; with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
+    //   appends one series record past the record's accepted series end (AppendSeries: the head re-read under the
+    //   write tail must still be the loaded one), then one commit pins its count, end and chain digest. Bytes
+    //   appended but not pinned (a lapse, fault, Conflict or uncertain commit) are never accepted: the next append
+    //   drops them, and a reader never reads past the pinned end. Accepted bytes are never truncated.
+    // [Constraint] Protocol: ReadSeries takes no gate and holds no grant: it answers Changing while this process's
+    //   commit of the execution acts, otherwise reads the head, folds the record and pages the pinned prefix (Scan):
+    //   the record's own series for a live read, or the Expected prefix, which live appends never change.
     // [Constraint] Lifetime: Uncertain commit: first settle authoritative state: re-read the record. If the item is
     //   committed, its bytes are accepted and stay. If a definitive read shows no committed item names that write
     //   identity, the payload becomes cleanup work for RemoveUnreferenced. If the read is not definitive, nothing is
@@ -126,6 +141,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private readonly InventoryGate _gate;
         private readonly WriterRecords _records = new WriterRecords();
         private readonly FrozenTerms _terms = new FrozenTerms();
+        private readonly SeriesIndex _series = new SeriesIndex();
 
         internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time)
         {
@@ -310,7 +326,135 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        public SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || request.Producer == null || request.BatchSequence < 0 || request.Samples.IsDefault || request.Samples.Length == 0) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            int count = request.Samples.Length;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return SamplesOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), 0, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return SamplesOf(AcceptStatusOf(loaded.Failure), 0, loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                ProducerSummary recorded = FindProducer(record, request.Producer);
+                byte[] body = InventoryFormat.EncodeSeriesBody(recorded != null ? recorded.Producer : request.Producer, request.BatchSequence, request.Samples);
+                if (body == null) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Invalid);
+                Outcome indexed = Index(binding, record, request.Cut, cancellation);
+                if (indexed != Outcome.Done) return SamplesOf(AcceptStatusOf(indexed), 0, EvidenceRefusal.None);
+                string identity = InventoryFormat.SeriesIdentity(request.Producer, request.BatchSequence);
+                string bodyDigest = InventoryFormat.Sha256Hex(body);
+                SeriesRecord prior = _series.Recorded(binding, identity);
+                if (prior != null)
+                {
+                    if (!string.Equals(prior.BodyDigest, bodyDigest)) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Conflict);
+                    Outcome late = Late(request.Cut, cancellation);
+                    return late == Outcome.Done ? SamplesOf(AcceptStatus.Existing, prior.Count, EvidenceRefusal.None) : SamplesOf(AcceptStatusOf(late), 0, EvidenceRefusal.None);
+                }
+                IntakeDecision decision = _intake.Samples(IntakeViewOf(loaded, binding), request.Producer, null, count);
+                if (decision.Kind != IntakeDecisionKind.Proposed) return SamplesOf(AcceptStatus.Refused, 0, decision.Kind == IntakeDecisionKind.Refused ? decision.Refusal : EvidenceRefusal.Invalid);
+                long acceptedEnd = record.Series == null ? 0 : record.Series.End;
+                string previous = record.Series == null ? InventoryFormat.SeriesGenesis(binding) : record.Series.Digest;
+                long revision = loaded.Head.Revision + 1;
+                byte[] series = InventoryFormat.EncodeSeriesRecord(revision, record.Series == null ? 0 : record.Series.Batches, record.Samples, count, previous, body);
+                InventoryCommitStatus appended = _store.AppendSeries(request.Grant, binding, loaded.Head, acceptedEnd, series, request.Cut, cancellation);
+                if (appended != InventoryCommitStatus.Committed) return SamplesOf(AcceptStatusOf(AppendFailure(binding, appended, request.Cut, cancellation)), 0, EvidenceRefusal.None);
+                var step = new SeriesStep(acceptedEnd + series.Length, InventoryFormat.SeriesRecordDigest(series));
+                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), count, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray<CleanupDuty>.Empty, step);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                if (written != Outcome.Done) return SamplesOf(AcceptStatusOf(written), 0, EvidenceRefusal.None);
+                var tip = new SeriesTail(step.End, record.Series == null ? 1 : record.Series.Batches + 1, step.Digest, revision);
+                _series.Extend(binding, record.Series, tip, record.Samples + (long)count, new SeriesRecord(series.Length, revision, count, step.Digest, identity, bodyDigest));
+                return SamplesOf(AcceptStatus.Accepted, count, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        // [Constraint] brings SeriesIndex to the record's pinned series: the records from the held prefix's end (or the
+        //   series start) to the pinned end are read, verified and chained, and that end's batch count, sample count,
+        //   digest and revision must equal the record's. A held prefix that does not continue there is forgotten and the
+        //   series verified from its start once. Done; otherwise the index is forgotten and the answer is Expired or
+        //   Cancelled by the cut, or Unavailable for a missing, damaged or unreadable series.
+        // [Constraint] Cost: the first call for an execution in a process reads and hashes the whole pinned series (an
+        //   estimated 1MB per hour of execution); later calls read only records committed since.
+        private Outcome Index(ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (record.Series == null)
+            {
+                _series.Forget(binding);
+                return Outcome.Done;
+            }
+            long samples;
+            SeriesTail tip = _series.Tip(binding, out samples);
+            Outcome caught = tip != null && tip.End <= record.Series.End ? CatchUp(binding, record, tip, samples, cut, cancellation) : Outcome.Unavailable;
+            if (caught == Outcome.Unavailable && Late(cut, cancellation) == Outcome.Done) caught = CatchUp(binding, record, null, 0, cut, cancellation);
+            if (caught != Outcome.Done) _series.Forget(binding);
+            return caught;
+        }
+
+        private Outcome CatchUp(ExecutionBinding binding, InventoryRecord record, SeriesTail tip, long samples, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SeriesTail at = tip;
+            string previous = tip == null ? InventoryFormat.SeriesGenesis(binding) : tip.Digest;
+            long revision = tip == null ? 0 : tip.Revision;
+            long batch = tip == null ? 0 : tip.Batches;
+            long offset = tip == null ? 0 : tip.End;
+            long count = samples;
+            long end = record.Series.End;
+            while (offset < end)
+            {
+                StoredSeries region = _store.ReadSeries(binding, end, offset, ReadPageBytes, cut, cancellation);
+                if (region.Status != StoredSeriesStatus.Found)
+                {
+                    Outcome late = Late(cut, cancellation);
+                    return late != Outcome.Done ? late : Outcome.Unavailable;
+                }
+                int position = 0;
+                while (position < region.Content.Length)
+                {
+                    SeriesRecord found = InventoryFormat.InspectSeriesRecord(region.Content, position, previous, batch, count, revision);
+                    if (found == null) return Outcome.Unavailable;
+                    var next = new SeriesTail(offset + found.Length, batch + 1, found.Digest, found.Revision);
+                    count += found.Count;
+                    _series.Extend(binding, at, next, count, found);
+                    at = next;
+                    previous = found.Digest;
+                    revision = found.Revision;
+                    batch++;
+                    position += found.Length;
+                    offset += found.Length;
+                }
+            }
+            if (count != record.Samples || batch != record.Series.Batches || !string.Equals(previous, record.Series.Digest) || revision != record.Series.Revision) return Outcome.Unavailable;
+            return Late(cut, cancellation);
+        }
+
+        // [Constraint] an append that did not land: NotPublished is Expired or Cancelled by the cut, otherwise
+        //   Unavailable; Stale or Closed admission is StaleAuthority; Conflict is Uncertain, as for a commit, and drops
+        //   the writer's record so the next call re-reads; anything else is Unavailable. None of its bytes is accepted.
+        private Outcome AppendFailure(ExecutionBinding binding, InventoryCommitStatus status, MonotonicCut cut, CancellationToken cancellation)
+        {
+            switch (status)
+            {
+                case InventoryCommitStatus.NotPublished:
+                    Outcome end = Late(cut, cancellation);
+                    return end == Outcome.Done ? Outcome.Unavailable : end;
+                case InventoryCommitStatus.Stale:
+                case InventoryCommitStatus.Closed:
+                    return Outcome.Stale;
+                case InventoryCommitStatus.Conflict:
+                    _records.Forget(binding);
+                    return Outcome.Uncertain;
+                default:
+                    _records.Forget(binding);
+                    return Outcome.Unavailable;
+            }
+        }
+
+        private static SamplesAnswer SamplesOf(AcceptStatus status, int recorded, EvidenceRefusal refusal) { return new SamplesAnswer(status, recorded, refusal); }
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
@@ -386,14 +530,18 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (record.Seal != null) return SealOf(SealStatus.Existing, record.Seal, EvidenceRefusal.None);
                 if (record.Handoff != null && !string.Equals(record.Handoff.TerminalIdentity, snapshot.Terminal.Identity)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
                 ImmutableArray<PayloadCheck> checks = ImmutableArray<PayloadCheck>.Empty;
+                SeriesAssessment series = SeriesAssessment.Present;
                 if (Prerequisites(record))
                 {
                     checks = Checks(record, binding, request.Cut, cancellation);
                     late = Late(request.Cut, cancellation);
                     if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
+                    series = SeriesCheck(binding, record, request.Cut, cancellation);
+                    late = Late(request.Cut, cancellation);
+                    if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
                 }
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
-                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Settings, activation.Policy);
+                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, series, execution, activation.Settings, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
                 SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
@@ -446,12 +594,127 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             InventoryRecord record = loaded.Record;
             if (expected != null && expected.InventoryRevision > record.Revision) return new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, EvidenceRefusal.None);
             var snapshot = new EvidenceSnapshot(record.Revision, record.Seal != null ? EvidenceStage.Sealed : record.Handoff != null ? EvidenceStage.HandoffBound : EvidenceStage.Open,
-                record.Producers, record.Items, record.Gaps, null, record.Jobs, record.Handoff, record.Seal == null ? null : record.Seal.ManifestDigest,
+                record.Producers, record.Items, record.Gaps, Reference(record), record.Jobs, record.Handoff, record.Seal == null ? null : record.Seal.ManifestDigest,
                 record.Seal == null ? Completeness.Unknown : record.Seal.Completeness, Missing(record, expected), OpenCleanup(record));
             return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
         }
 
-        public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidBinding(request.Binding) || request.FromIndex < 0 || request.MaxItems <= 0 || !ValidReference(request.Expected)) return SeriesOf(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
+            ExecutionBinding binding = request.Binding;
+            if (_gate.Acting(binding)) return SeriesOf(SeriesReadStatus.Changing, RetainedDataUnavailableReason.None);
+            Loaded loaded = Load(null, binding, request.Cut, cancellation);
+            if (loaded.Failure == Outcome.Refused) return SeriesOf(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
+            if (loaded.Failure != Outcome.Done) return SeriesOf(SeriesStatusOf(loaded.Failure), loaded.Failure == Outcome.Unavailable ? RetainedDataUnavailableReason.Storage : RetainedDataUnavailableReason.None);
+            InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+            SampleSeriesReference expected = request.Expected;
+            if (expected == null && record.Series == null) return SeriesOf(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None);
+            if (expected != null && expected.Count > record.Samples) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
+            return Scan(binding, record, expected ?? Reference(record), expected == null, request.FromIndex, request.MaxItems, request.Cut, cancellation);
+        }
+
+        // [Constraint] one page of the pinned prefix. Every record from the series start is read, hashed and chained
+        //   from SeriesGenesis (batch index, first sample index and increasing revision checked) up to the record where
+        //   the pinned count is reached, whose chain digest and revision must equal the pinned ones; a live read also
+        //   ends exactly at the record's series end. Anything else is Unavailable(DigestMismatch), a missing file
+        //   Unavailable(ExpectedDataMissing) and a failed read Unavailable(Storage), never a shorter or empty series.
+        //   Cost: each page reads and hashes the whole pinned prefix (about 1MB per hour of execution, an estimate),
+        //   holding at most ReadPageBytes or one record, and decodes only the records the page overlaps; the returned
+        //   samples are at most `maxItems`.
+        private SeriesAnswer Scan(ExecutionBinding binding, InventoryRecord record, SampleSeriesReference pinned, bool live, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation)
+        {
+            long total = pinned.Count;
+            long from = Math.Min(fromIndex, total);
+            MachineSample[] page = new MachineSample[(int)Math.Min(maxItems, total - from)];
+            int filled = 0;
+            string previous = InventoryFormat.SeriesGenesis(binding);
+            long revision = 0;
+            long batch = 0;
+            long count = 0;
+            long offset = 0;
+            long end = record.Series == null ? 0 : record.Series.End;
+            while (count < total)
+            {
+                if (offset >= end) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+                StoredSeries region = _store.ReadSeries(binding, end, offset, ReadPageBytes, cut, cancellation);
+                if (region.Status != StoredSeriesStatus.Found) return SeriesFailure(region.Status, cut, cancellation);
+                int at = 0;
+                while (at < region.Content.Length && count < total)
+                {
+                    SeriesRecord found = InventoryFormat.InspectSeriesRecord(region.Content, at, previous, batch, count, revision);
+                    if (found == null) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+                    if (count + found.Count > from && count < from + page.Length)
+                    {
+                        ImmutableArray<MachineSample> samples = InventoryFormat.SeriesSamples(region.Content, at, found);
+                        if (samples.IsDefault) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+                        for (int i = 0; i < samples.Length; i++)
+                        {
+                            long index = count + i;
+                            if (index >= from && index < from + page.Length) page[filled++] = samples[i];
+                        }
+                    }
+                    previous = found.Digest;
+                    revision = found.Revision;
+                    batch++;
+                    count += found.Count;
+                    at += found.Length;
+                    offset += found.Length;
+                }
+            }
+            if (count != total || !string.Equals(previous, pinned.Sha256) || revision != pinned.Revision || live && offset != end) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+            Outcome late = Late(cut, cancellation);
+            if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
+            return new SeriesAnswer(SeriesReadStatus.Read, ImmutableArray.Create(page), total, from + filled >= total, RetainedDataUnavailableReason.None);
+        }
+
+        // [Constraint] a series read that found no records: a lapse or withdrawal is Expired or Cancelled (elapsed
+        //   first); an absent file is ExpectedDataMissing, damage DigestMismatch, a fault Storage.
+        private SeriesAnswer SeriesFailure(StoredSeriesStatus status, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Outcome late = Late(cut, cancellation);
+            if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
+            if (status == StoredSeriesStatus.Absent) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
+            if (status == StoredSeriesStatus.Corrupt) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+            return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+        }
+
+        // [Constraint] the seal's observation of the record's pinned series: one Scan of the whole pinned prefix with
+        //   no page (bytes past the pinned end are not read). Read is Present, ExpectedDataMissing ConfirmedAbsent,
+        //   DigestMismatch ConfirmedMismatch, anything else (a failed read, a lapse) Unreadable. Present when no series is
+        //   pinned (SealReadiness then does not use it).
+        private SeriesAssessment SeriesCheck(ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (record.Series == null) return SeriesAssessment.Present;
+            SeriesAnswer scanned = Scan(binding, record, Reference(record), true, 0, 0, cut, cancellation);
+            if (scanned.Status == SeriesReadStatus.Read) return SeriesAssessment.Present;
+            if (scanned.Status != SeriesReadStatus.Unavailable) return SeriesAssessment.Unreadable;
+            if (scanned.Unavailable == RetainedDataUnavailableReason.ExpectedDataMissing) return SeriesAssessment.ConfirmedAbsent;
+            return scanned.Unavailable == RetainedDataUnavailableReason.DigestMismatch ? SeriesAssessment.ConfirmedMismatch : SeriesAssessment.Unreadable;
+        }
+
+        private static bool ValidReference(SampleSeriesReference expected)
+        {
+            return expected == null || expected.Count >= 0 && expected.Revision >= 0 && InventoryFormat.ValidDigest(expected.Sha256);
+        }
+
+        private static SeriesAnswer SeriesOf(SeriesReadStatus status, RetainedDataUnavailableReason reason)
+        {
+            return new SeriesAnswer(status, ImmutableArray<MachineSample>.Empty, 0, false, reason);
+        }
+
+        private static SeriesReadStatus SeriesStatusOf(Outcome outcome)
+        {
+            return outcome == Outcome.Expired ? SeriesReadStatus.Expired : outcome == Outcome.Cancelled ? SeriesReadStatus.Cancelled : SeriesReadStatus.Unavailable;
+        }
+
+        // [Constraint] the series the record pins: its sample count, last chain digest and the revision that committed
+        //   it; null while no batch is accepted.
+        private static SampleSeriesReference Reference(InventoryRecord record)
+        {
+            return record.Series == null ? null : new SampleSeriesReference(record.Samples, record.Series.Digest, record.Series.Revision);
+        }
+
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidBinding(request.Binding) || string.IsNullOrEmpty(request.ManifestDigest)) return new SourceAnswer(SourceStatus.Refused, null);
@@ -900,11 +1163,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(exact);
         }
 
-        // [Constraint] the record as the obligation rules see it. The series reference is null until sample intake
-        //   exists, so the O75 baseline reads as never started.
+        // [Constraint] the record as the obligation rules see it, with the series it pins (null before the first
+        //   accepted batch, so the O75 baseline reads as never started). The seal verifies it separately (SeriesCheck).
         private static ObligationView ObligationViewOf(InventoryRecord record, ExecutionBinding binding)
         {
-            return new ObligationView(binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, null);
+            return new ObligationView(binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, Reference(record));
         }
 
         private static CleanupDuty FindDuty(InventoryRecord record, string dutyId)

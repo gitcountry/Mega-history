@@ -117,6 +117,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   commit). The ExpectedRecordMissing gap names the item's producer source and requirement, per run. The
         //   proposal's ManifestDigest is null and its InventoryRevision 0: placeholders the committer replaces with its
         //   commit revision and the digest over the final fields; a proposal is never a sealed manifest.
-        SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy);
+        // [Constraint] `series` is used only when view.Series is pinned: Unreadable is NotReady(SourceUnread);
+        //   ConfirmedAbsent or ConfirmedMismatch adds one Required ExpectedRecordMissing gap of the ResourceSeries
+        //   baseline, id (execution id, "series-unavailable", "ResourceSeries"), its stage the assessment's name, making
+        //   completeness Incomplete; the manifest still pins view.Series. With no pinned series the existing
+        //   source-never-started gap applies and no other.
+        SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SeriesAssessment series, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy);
     }
 }

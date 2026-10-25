@@ -16,6 +16,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             InventoryRecord before = prior ?? Empty(binding);
             if (revision != before.Revision + 1) return null;
             if (before.Samples > int.MaxValue - delta.Samples) return null;
+            SeriesTail series = before.Series;
+            if ((delta.Samples > 0) != (delta.Series != null)) return null;
+            if (delta.Series != null)
+            {
+                long end = before.Series == null ? 0 : before.Series.End;
+                long batches = before.Series == null ? 0 : before.Series.Batches;
+                if (delta.Series.End <= end || !InventoryFormat.ValidDigest(delta.Series.Digest)) return null;
+                series = new SeriesTail(delta.Series.End, batches + 1, delta.Series.Digest, revision);
+            }
             if (delta.Handoff != null && before.Handoff != null || delta.Seal != null && before.Seal != null) return null;
             if (delta.Seal != null && before.Handoff == null && delta.Handoff == null) return null;
             ImmutableArray<ProducerSummary> producers = before.Producers;
@@ -61,7 +70,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 cleanup = Put(cleanup, duty, IndexOfDuty(cleanup, duty.DutyId));
             }
             return new InventoryRecord(before.Binding, revision, producers, items, qualifications, gaps, before.Samples + delta.Samples, jobs,
-                delta.Handoff ?? before.Handoff, delta.Seal ?? before.Seal, cleanup);
+                delta.Handoff ?? before.Handoff, delta.Seal ?? before.Seal, cleanup, series);
         }
 
         // [Constraint] the record before any revision: every section present and empty.

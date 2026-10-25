@@ -9,7 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="..\..\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
     <ProjectReference Include="..\..\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\Assesses_EvidenceCompleteness\Assesses_EvidenceCompleteness.csproj" />
