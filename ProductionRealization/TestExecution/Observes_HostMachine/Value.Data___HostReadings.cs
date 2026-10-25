@@ -112,7 +112,8 @@ namespace Mega.TestExecution.Observes_HostMachine
         // [Constraint] the raw timestamp of this reading, from the process's one TimeProvider: the input of
         //   TimeProvider.GetElapsedTime against a MonotonicCut's EntryTimestamp, so one reading both decides
         //   elapsed-first and is persisted (Observed). Process-local: never serialized, never derived back from
-        //   Observed's ticks, and meaningless to another process.
+        //   Observed's ticks, and meaningless to another process. Always the actual timestamp of an established read:
+        //   without one there is no ClockReading (ReadClock answers null), never one with a made-up timestamp.
         public long Timestamp { get; }
         // [Constraint] the persisted observation of this same reading, a finding: ReceiptTick is Timestamp converted
         //   once to persisted units, Precision never finer than one unit or one timestamp period, no source time, and

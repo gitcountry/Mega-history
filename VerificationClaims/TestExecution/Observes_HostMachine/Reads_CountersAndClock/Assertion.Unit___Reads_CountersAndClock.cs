@@ -319,6 +319,24 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(new TimeSpan(3333334), reading.Observed.Precision);
         }
 
+        // [Constraint] Root's whole-clock-failure ruling: with no raw reading established, ReadClock answers null,
+        //   never a made-up reading; an established one is answered as read, even a raw 0 whose domain is
+        //   unestablished.
+        [Fact]
+        public void ReadClock_AnswersNull_OnlyWhenNoRawReadingWasEstablished()
+        {
+            HostObservation observation = NewObservation();
+            _port.Clock = null;
+
+            Assert.Null(observation.ReadClock());
+
+            _port.Clock = new RawClock(HostSpecimen.Now, 0, HostSpecimen.Now, null);
+            ClockReading zero = observation.ReadClock();
+            Assert.NotNull(zero);
+            Assert.Equal(0, zero.Timestamp);
+            Assert.Null(zero.Observed.ClockDomain);
+        }
+
         // [Constraint] an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the
         //   process start and a usable finding; otherwise source coordinates and UTC are Unavailable. No source tick is
         //   derived, and ReceiptTick is always the finding's.
