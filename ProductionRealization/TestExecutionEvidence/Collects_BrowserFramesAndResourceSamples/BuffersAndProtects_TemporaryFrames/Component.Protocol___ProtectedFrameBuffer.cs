@@ -38,14 +38,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   non-member contribution cannot become a known member loss. Protected and pending snapshots use the existing
     //   MaxWindows budget. The first established Read freezes extents; final run-loss counts/causes remain in the
     //   unchanged fixed summaries.
-    // [Constraint] Begin's reading and every loss receipt come from the received TimeProvider, converted by
-    //   ObservedDuration into the coordinates FrameOffer.Source uses under the composition's one clock; the producing
-    //   domain is taken only from a later valid offer (BeginReading), never from a sample's time.
+    // [Constraint] Begin's reading and its domain: BeginReading.
     internal sealed class ProtectedFrameBuffer : IFrameSink, IFrameProtection, IWindowFrames
     {
         // [Constraint] Bound: each offer's own finite budgets, stamped where its eviction deletion or its write
-        //   begins: one stalled native call holds the delivery activity at most this long, then answers Unfinished
-        //   and keeps its write tail.
+        //   begins; a stalled call answers Unfinished at its budget and keeps its write tail. One offer makes at most
+        //   one unsuccessful deletion (FrameReservations), so it holds the delivery activity at most one deletion
+        //   budget plus one write budget.
         private static readonly TimeSpan DeletionBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan WriteBudget = TimeSpan.FromSeconds(5);
 
@@ -133,8 +132,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         // [Constraint] reads the planned frames' bytes, each checked against its ContentBinding (a changed or
-        //   unreadable file is Unavailable, never a fabricated frame), releases their pins whatever happens, then
-        //   answers elapsed first.
+        //   unreadable file is Unavailable, never a fabricated frame), releases their pins whatever happens except an
+        //   Unfinished read's (FrameReservations.ReadEnded), then answers elapsed first.
         private FramesRead Load(ReadPlan plan, MonotonicCut cut, CancellationToken cancellation)
         {
             FramesReadStatus stopped;
@@ -142,6 +141,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 return Stopped(cut, cancellation, out stopped) ? Unread(stopped) : Unread(plan.Status);
             var frames = new BufferedFrame[plan.Frames.Length];
             FramesReadStatus outcome = plan.Status;
+            string acting = null;
             try
             {
                 for (int i = 0; i < frames.Length; i++)
@@ -155,6 +155,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     TemporaryRead read = _storage.Read(plan.Grant, frame.FrameId, cut, cancellation);
                     if (read.Status != TemporaryStatus.Done || read.Bytes == null)
                     {
+                        if (read.Status == TemporaryStatus.Unfinished) acting = frame.FrameId;
                         outcome = read.Status == TemporaryStatus.Expired ? FramesReadStatus.Expired : read.Status == TemporaryStatus.Cancelled ? FramesReadStatus.Cancelled : FramesReadStatus.Unavailable;
                         break;
                     }
@@ -169,7 +170,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
             finally
             {
-                _ledger.ReadEnded(plan.Frames);
+                _ledger.ReadEnded(plan.Frames, acting);
             }
             if (Stopped(cut, cancellation, out stopped)) return Unread(stopped);
             if (outcome != plan.Status) return Unread(outcome);

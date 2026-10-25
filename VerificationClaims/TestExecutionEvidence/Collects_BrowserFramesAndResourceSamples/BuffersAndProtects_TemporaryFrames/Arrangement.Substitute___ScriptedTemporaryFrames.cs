@@ -19,6 +19,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly Dictionary<string, byte[]> _files = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, TemporaryStatus> _writes = new Dictionary<string, TemporaryStatus>();
         private readonly Dictionary<string, TemporaryStatus> _deletes = new Dictionary<string, TemporaryStatus>();
+        private readonly Dictionary<string, TemporaryStatus> _reads = new Dictionary<string, TemporaryStatus>();
         private readonly List<string> _calls = new List<string>();
         private readonly ManualResetEventSlim _held = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _release = new ManualResetEventSlim(false);
@@ -28,6 +29,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TemporaryStatus Tenure = TemporaryStatus.Done;
         internal TemporaryStatus AllWrites = TemporaryStatus.Done;
         internal bool ReadHoldTimedOut;
+        internal TimeSpan LastWriteBound;
+        internal TimeSpan LastDeleteBound;
+        internal WriterGrant LastGrant;
 
         internal string[] Calls
         {
@@ -59,6 +63,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate) _deletes[frameId] = status;
         }
 
+        internal void ReadAnswers(string frameId, TemporaryStatus status)
+        {
+            lock (_gate) _reads[frameId] = status;
+        }
+
         internal void Corrupt(string frameId)
         {
             lock (_gate) _files[frameId][2] ^= 0x5A;
@@ -84,6 +93,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate)
             {
                 _calls.Add("Write " + frameId);
+                LastWriteBound = cut.Bound;
+                LastGrant = grant;
                 TemporaryStatus status;
                 if (!_writes.TryGetValue(frameId, out status)) status = AllWrites;
                 if (status == TemporaryStatus.Done || status == TemporaryStatus.Failed) { var copy = new byte[jpeg.Length]; jpeg.CopyTo(copy); _files[frameId] = copy; }
@@ -107,6 +118,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate)
             {
                 byte[] bytes;
+                TemporaryStatus scripted;
+                if (_reads.TryGetValue(frameId, out scripted)) return new TemporaryRead(scripted, null);
                 if (!_files.TryGetValue(frameId, out bytes)) return new TemporaryRead(TemporaryStatus.AlreadyAbsent, null);
                 return new TemporaryRead(TemporaryStatus.Done, (byte[])bytes.Clone());
             }
@@ -117,6 +130,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate)
             {
                 _calls.Add("Delete " + frameId);
+                LastDeleteBound = cut.Bound;
+                LastGrant = grant;
                 TemporaryStatus status;
                 if (!_deletes.TryGetValue(frameId, out status)) status = _files.ContainsKey(frameId) ? TemporaryStatus.Done : TemporaryStatus.AlreadyAbsent;
                 if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent) _files.Remove(frameId);

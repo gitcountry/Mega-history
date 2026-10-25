@@ -57,6 +57,28 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_tails.WaitQuiet(Watchdog), "the read's tail was not disposed after its open returned");
         }
 
+        // [Constraint] the cut is long; the caller withdraws while the open is held. The answer is prompt, and the tail
+        //   stays registered until Windows returns the open.
+        [Fact]
+        public void Read_WithdrawnWhileItsOpenIsHeld_AnswersUnfinishedPromptly_AndKeepsItsTailUntilTheOpenReturns()
+        {
+            FileOpenOplock oplock = Stored("f7");
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                Task<TemporaryRead> read = Task.Factory.StartNew(() => _store.Read(Grant(), "f7", LongCut(), withdrawal.Token), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the read's open never reached the file");
+                Assert.False(read.IsCompleted, "the read answered before its withdrawal");
+
+                withdrawal.Cancel();
+
+                Assert.True(read.Wait(TimeSpan.FromSeconds(5)), "the withdrawn read did not answer promptly");
+                Assert.Equal(TemporaryStatus.Unfinished, read.Result.Status);
+                Assert.Equal(1, _tails.Active);
+                oplock.Close();
+                Assert.True(_tails.WaitQuiet(Watchdog), "the read's tail was not disposed after its open returned");
+            }
+        }
+
         // [Constraint] the late open returns after the cut, so the write is not submitted and its own file is deleted.
         [Fact]
         public void Write_StalledOpen_AnswersUnfinished_ThenSubmitsNothingFurther_AndDeletesItsOwnFile()

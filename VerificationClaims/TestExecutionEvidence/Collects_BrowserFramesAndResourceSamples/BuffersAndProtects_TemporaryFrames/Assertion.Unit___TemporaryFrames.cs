@@ -166,6 +166,69 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_root.Snapshot());
         }
 
+        // [Constraint] The worker's fourth admission step is the one after its open: the cut ends there, and the case
+        //   opens the file without delete sharing at that moment, so the write's own cleanup deletion is refused.
+        [Fact]
+        public void Write_RefusedAfterItsOpen_WhoseCleanupDeletionFails_IsFailed_AndItsFileRemains()
+        {
+            string file = Path.Combine(_root.Path, Execution, "f1.jpg");
+            var clock = new WorkerStepClock(step =>
+            {
+                if (step != 4) return false;
+                _held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                return true;
+            });
+            var store = new TemporaryFrames(_root.Path, _tails, clock);
+
+            TemporaryOutcome written = store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
+
+            Assert.Equal(4, clock.WorkerReadings);
+            Assert.Equal(TemporaryStatus.Failed, written.Status);
+            Assert.True(File.Exists(file));
+            Assert.Equal(0, _tails.Active);
+        }
+
+        // [Constraint] The root is removed at the worker's second admission step, after the root query and before the
+        //   execution directory is created; creating that one segment then fails and nothing recreates the root.
+        [Fact]
+        public void Write_WhenTheRootVanishesBeforeItsDirectoryIsCreated_IsFailed_AndNeverRecreatesTheRoot()
+        {
+            string root = Path.Combine(_root.Path, "vanishing-root");
+            Directory.CreateDirectory(root);
+            var clock = new WorkerStepClock(step =>
+            {
+                if (step == 2) Directory.Delete(root);
+                return false;
+            });
+            var store = new TemporaryFrames(root, _tails, clock);
+
+            TemporaryOutcome written = store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
+
+            Assert.Equal(TemporaryStatus.Failed, written.Status);
+            Assert.False(Directory.Exists(root));
+            Assert.Empty(_root.Snapshot());
+        }
+
+        [Fact]
+        public void Calls_ThroughAnExecutionDirectoryJunction_AreRefused_AndItsTargetIsUntouched()
+        {
+            string sibling = Path.Combine(_root.Path, "exec-sibling");
+            Directory.CreateDirectory(sibling);
+            File.WriteAllBytes(Path.Combine(sibling, "keep.jpg"), Jpeg(9));
+            using (new DirectoryJunction(Path.Combine(_root.Path, Execution), sibling))
+            {
+                Assert.Equal(TemporaryStatus.Failed, _store.Write(Grant(), "f1", ImmutableArray.Create(Jpeg(1)), Cut(), CancellationToken.None).Status);
+                Assert.Equal(TemporaryStatus.Failed, _store.Read(Grant(), "keep", Cut(), CancellationToken.None).Status);
+                Assert.Equal(TemporaryStatus.Failed, _store.Delete(Grant(), "keep", Cut(), CancellationToken.None).Status);
+                Assert.Equal(DirectoryRemovalStatus.Unavailable, _store.RemoveExecution(Grant(), Cut(), CancellationToken.None).Status);
+
+                Assert.Equal(new[] { Path.Combine(sibling, "keep.jpg") }, Directory.GetFileSystemEntries(sibling));
+                Assert.Equal(Jpeg(9), File.ReadAllBytes(Path.Combine(sibling, "keep.jpg")));
+                Assert.Equal(0, _tails.Active);
+            }
+            Assert.Equal(new[] { "\\exec-sibling", "\\exec-sibling\\keep.jpg" }, _root.Snapshot());
+        }
+
         [Fact]
         public void HoldsTenure_BeginsAndDisposesOneTail_WithNoNativeWork()
         {

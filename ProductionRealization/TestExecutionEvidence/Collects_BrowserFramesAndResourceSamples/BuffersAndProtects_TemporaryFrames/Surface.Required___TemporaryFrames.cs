@@ -12,24 +12,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   it only after the native call has returned. Unfinished: the caller's cut lapsed, or the caller withdrew, while
     //   the native call still acts; its tail stays registered until it returns.
     // [Constraint] Precondition: the directory is the grant's execution id under the configured root; no other path is
-    //   ever touched, and the root itself is never created.
-    // [Constraint] Expired and Cancelled: nothing was submitted (the cut lapsed or the caller withdrew before the
-    //   first native call), so no file of this call exists. A native call that returned is answered as established
-    //   (Done, AlreadyAbsent, Failed), even when it returned after the cut. Failed: the call returned failure and may
-    //   have left this frame's file in any state; only a later established deletion releases it. AlreadyAbsent is
-    //   only a successful observation of absence beneath the reachable root.
+    //   ever touched: only that one directory segment is ever created (never the root), and an execution directory
+    //   that is a reparse point is never followed (Failed, or Unavailable for RemoveExecution).
+    // [Constraint] Expired and Cancelled from Write, Read and Delete: the cut lapsed or the caller withdrew before a
+    //   native step, and this call's file does not exist (never created, or created and its deletion established).
+    //   A native call that returned is answered as established (Done, AlreadyAbsent, Failed), even when it returned
+    //   after the cut. Failed: the call returned failure and may have left this frame's file in any state; only a
+    //   later established deletion releases it. AlreadyAbsent is only a successful observation of absence beneath
+    //   the reachable root.
     internal interface ITemporaryFrames
     {
         TemporaryOutcome Write(WriterGrant grant, string frameId, ImmutableArray<byte> jpeg, MonotonicCut cut, CancellationToken cancellation);
         TemporaryRead Read(WriterGrant grant, string frameId, MonotonicCut cut, CancellationToken cancellation);
         TemporaryOutcome Delete(WriterGrant grant, string frameId, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] Waits within the cut until no other native call of this store acts for the execution, then
-        //   deletes the directory's files and the directory, never recursing into a subdirectory: Removed, or
-        //   AlreadyAbsent when the directory is absent beneath the reachable root; Incomplete with the entries left;
-        //   Unavailable when the root is unreachable or the directory cannot be listed. RemainingFiles counts only what
-        //   this call's own completed listing or deletions observed. StillActing: this store's native calls for the
-        //   execution that had not returned when it answered, itself included when Unfinished.
+        // [Constraint] Validates the grant first (NotAdmitted at once), waits within the cut until no other native
+        //   call of this store acts for the execution, then deletes the directory's files and the directory, never
+        //   recursing into a subdirectory: Removed, or AlreadyAbsent when the directory is absent beneath the
+        //   reachable root; Incomplete with the entries left; Unavailable when the root is unreachable or the
+        //   directory cannot be listed. Expired or Cancelled may follow deletions already completed. RemainingFiles
+        //   counts only what this call's own completed listing or deletions observed. StillActing: this store's native
+        //   calls for the execution that had not returned when it answered, itself included when Unfinished.
         DirectoryRemoval RemoveExecution(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Begins and at once disposes one write tail with no native work: Done when admitted, NotAdmitted

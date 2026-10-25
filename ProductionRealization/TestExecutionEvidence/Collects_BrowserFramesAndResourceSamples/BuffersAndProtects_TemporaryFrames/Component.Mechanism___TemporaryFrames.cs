@@ -24,6 +24,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private const int ErrorPathNotFound = 3;
         private const uint InvalidFileAttributes = 0xFFFFFFFF;
         private const uint FileAttributeDirectory = 0x10;
+        private const uint FileAttributeReparsePoint = 0x400;
+        private const int ErrorAlreadyExists = 183;
         private const string FrameSuffix = ".jpg";
 
         private readonly string _root;
@@ -58,7 +60,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!Locate(grant, out key, out directory) || !UsableFrameId(frameId)) return new TemporaryRead(TemporaryStatus.Failed, null);
             string file = Path.Combine(directory, frameId + FrameSuffix);
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => ReadNative(file, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => ReadNative(directory, file, admitted), out refused);
             if (call == null) return new TemporaryRead(refused, null);
             if (!Await(call, cut, cancellation)) return new TemporaryRead(TemporaryStatus.Unfinished, null);
             return new TemporaryRead(call.Status, call.Status == TemporaryStatus.Done ? call.Bytes : null);
@@ -70,7 +72,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!Locate(grant, out key, out directory) || !UsableFrameId(frameId)) return new TemporaryOutcome(TemporaryStatus.Failed);
             string file = Path.Combine(directory, frameId + FrameSuffix);
             TemporaryStatus refused;
-            Call call = Submit(grant, key, cut, cancellation, admitted => DeleteNative(file, admitted), out refused);
+            Call call = Submit(grant, key, cut, cancellation, admitted => DeleteNative(directory, file, admitted), out refused);
             if (call == null) return new TemporaryOutcome(refused);
             return Await(call, cut, cancellation) ? new TemporaryOutcome(call.Status) : new TemporaryOutcome(TemporaryStatus.Unfinished);
         }
@@ -79,6 +81,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             string key, directory;
             if (!Locate(grant, out key, out directory)) return new DirectoryRemoval(DirectoryRemovalStatus.Unavailable, 0, 0);
+            TemporaryStatus early;
+            if (!Admitted(cut, cancellation, out early)) return new DirectoryRemoval(early == TemporaryStatus.Expired ? DirectoryRemovalStatus.Expired : DirectoryRemovalStatus.Cancelled, 0, Acting(key));
+            if (HoldsTenure(grant).Status != TemporaryStatus.Done) return new DirectoryRemoval(DirectoryRemovalStatus.NotAdmitted, 0, Acting(key));
             CutEnd waited = AwaitQuiet(key, cut, cancellation);
             if (waited != CutEnd.None) return new DirectoryRemoval(DirectoryRemovalStatus.Unfinished, 0, Acting(key));
             TemporaryStatus refused;
@@ -254,9 +259,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return true;
         }
 
-        // [Constraint] Native steps, each admitted first: root query, directory creation, open (truncating any earlier
-        //   file of this frame id), then the write. A step refused after the open closes and deletes this frame's file
-        //   and answers Expired or Cancelled; a failure after the open deletes it too (best effort) and answers Failed.
+        // [Constraint] Native steps, each admitted first: root query, creation of the one execution-directory segment
+        //   (never an ancestor; a missing root is Failed), open (truncating any earlier file of this frame id), then the
+        //   write. A step refused after the open closes and deletes this frame's file: Expired or Cancelled only once
+        //   that deletion is established, otherwise Failed, so the caller keeps its reservation. A failure after the
+        //   open deletes it too (best effort) and answers Failed.
         private void WriteNative(string directory, string file, byte[] bytes, Call call)
         {
             if (!call.Admitted()) return;
@@ -266,7 +273,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 return;
             }
             if (!call.Admitted()) return;
-            Directory.CreateDirectory(directory);
+            if (!CreateDirectory(directory, IntPtr.Zero) && Marshal.GetLastWin32Error() != ErrorAlreadyExists || !PlainDirectory(directory))
+            {
+                call.Status = TemporaryStatus.Failed;
+                return;
+            }
             if (!call.Admitted()) return;
             FileStream stream;
             try
@@ -295,14 +306,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             finally
             {
                 stream.Dispose();
-                if (!written) DeleteFile(file);
+                if (!written && !DeleteFile(file) && Marshal.GetLastWin32Error() != ErrorFileNotFound) call.Status = TemporaryStatus.Failed;
             }
             if (written) call.Status = TemporaryStatus.Done;
         }
 
-        // [Constraint] Native steps, each admitted first: the open, then the read to end of file.
-        private void ReadNative(string file, Call call)
+        // [Constraint] Native steps, each admitted first: the directory query (a reparse point is Failed), the open,
+        //   then the read to end of file.
+        private void ReadNative(string directory, string file, Call call)
         {
+            if (!call.Admitted()) return;
+            if (ReparsePoint(directory))
+            {
+                call.Status = TemporaryStatus.Failed;
+                return;
+            }
             if (!call.Admitted()) return;
             try
             {
@@ -342,8 +360,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        private void DeleteNative(string file, Call call)
+        // [Constraint] Native steps, each admitted first: the directory query (a reparse point is Failed), then the
+        //   deletion.
+        private void DeleteNative(string directory, string file, Call call)
         {
+            if (!call.Admitted()) return;
+            if (ReparsePoint(directory))
+            {
+                call.Status = TemporaryStatus.Failed;
+                return;
+            }
             if (!call.Admitted()) return;
             if (DeleteFile(file))
             {
@@ -354,8 +380,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             call.Status = (error == ErrorFileNotFound || error == ErrorPathNotFound) && RootReachable() ? TemporaryStatus.AlreadyAbsent : TemporaryStatus.Failed;
         }
 
-        // [Constraint] Native steps, each admitted first: root query, directory query, listing, each file's deletion,
-        //   then the directory's removal. A step refused part way answers Expired or Cancelled with what remains.
+        // [Constraint] Native steps, each admitted first: root query, directory query (a reparse point is Unavailable,
+        //   never followed), listing, each file's deletion, then the directory's removal. A step refused part way
+        //   answers Expired or Cancelled after any deletions already done, with what remains.
         private void RemoveNative(string directory, Call call)
         {
             if (!call.Admitted())
@@ -377,7 +404,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if ((error == ErrorFileNotFound || error == ErrorPathNotFound) && RootReachable()) call.Removal = DirectoryRemovalStatus.AlreadyAbsent;
                 return;
             }
-            if ((attributes & FileAttributeDirectory) == 0) return;
+            if ((attributes & FileAttributeDirectory) == 0 || (attributes & FileAttributeReparsePoint) != 0) return;
             if (!call.Admitted())
             {
                 call.Removal = call.Stopped;
@@ -429,6 +456,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 call.Remaining = 0;
             }
             call.Removal = DirectoryRemovalStatus.Incomplete;
+        }
+
+        private static bool ReparsePoint(string directory)
+        {
+            uint attributes = GetFileAttributes(directory);
+            return attributes != InvalidFileAttributes && (attributes & FileAttributeReparsePoint) != 0;
+        }
+
+        private static bool PlainDirectory(string directory)
+        {
+            uint attributes = GetFileAttributes(directory);
+            return attributes != InvalidFileAttributes && (attributes & FileAttributeDirectory) != 0 && (attributes & FileAttributeReparsePoint) == 0;
         }
 
         private bool RootReachable()
@@ -506,6 +545,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         [DllImport("kernel32.dll", EntryPoint = "DeleteFileW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool DeleteFile(string fileName);
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
         [DllImport("kernel32.dll", EntryPoint = "RemoveDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool RemoveDirectory(string pathName);

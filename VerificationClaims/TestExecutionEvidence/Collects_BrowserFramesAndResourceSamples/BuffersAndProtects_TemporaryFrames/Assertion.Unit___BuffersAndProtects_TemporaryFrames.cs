@@ -659,10 +659,183 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
             _store.DeleteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Failed);
 
-            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
 
             Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(2), "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
+            Assert.Equal(FrameLossReason.WriteFailed | FrameLossReason.OverBound, Assert.Single(_buffer.Losses()).Reasons);
+        }
+
+        // [Constraint] two stored victims whose deletions would both stall: one offer attempts one deletion only.
+        [Fact]
+        public void Offer_StopsEvictingAfterItsFirstUnfinishedDeletion_AsAnOverBoundLoss()
+        {
+            Begin(Terms(1000000, 2));
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
+            _store.DeleteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Unfinished);
+
+            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+
+            Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
+            Assert.Equal(0, _store.Count("Write " + FrameIdentity.FrameId(3)));
+            Assert.Equal(FrameLossReason.OverBound, Assert.Single(_buffer.Losses()).Reasons);
+            Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
+        }
+
+        [Fact]
+        public void Offer_ANeverSubmittedDeletion_LeavesItsVictimDeletable_AndTheArrivalIsOverBound()
+        {
+            Begin(Terms(1000000, 2));
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.NotAdmitted);
+            Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Done);
+
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
+
+            Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(1), "Delete " + FrameIdentity.FrameId(1) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
+            Assert.Equal(2, _buffer.Occupancy().Frames);
+        }
+
+        // [Constraint] Expired, Cancelled and NotAdmitted writes were never submitted (the port's promise): the
+        //   reservation is released at once and the frame is a WriteFailed loss.
+        [Fact]
+        public void Offer_ANeverSubmittedWrite_ReleasesItsReservation_AsAWriteFailedLoss()
+        {
+            Begin(Terms(1000000, 2));
+            _store.WriteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Expired);
+            _store.WriteAnswers(FrameIdentity.FrameId(2), TemporaryStatus.Cancelled);
+            _store.WriteAnswers(FrameIdentity.FrameId(3), TemporaryStatus.NotAdmitted);
+
+            for (int i = 1; i <= 3; i++) Assert.Equal(SinkAnswer.OverBound, _buffer.Offer(Fresh(i, _t0 + i * Second)));
+
+            BufferOccupancy occupancy = _buffer.Occupancy();
+            Assert.Equal(0, occupancy.ReservedBytes);
+            Assert.Equal(0, occupancy.Frames);
+            FrameLoss summary = Assert.Single(_buffer.Losses());
+            Assert.Equal(FrameLossReason.WriteFailed, summary.Reasons);
+            Assert.Equal(3, summary.KnownCount);
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(5, _t0 + 5 * Second)));
+            Assert.Equal(0, _store.Count("Delete"));
+        }
+
+        [Fact]
+        public void Offer_WritesAndEvictsUnderTheScopesGrant_WithTheOffersOwnFiveSecondBudgets()
+        {
+            CaptureScope scope = Scope(Terms(1000000, 1));
+            _t0 = _clock.GetTimestamp();
+            Assert.Equal(BufferBeginStatus.Begun, _buffer.Begin(scope).Status);
+
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            Assert.Same(scope.Grant, _store.LastGrant);
+            Assert.Equal(TimeSpan.FromSeconds(5), _store.LastWriteBound);
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+
+            Assert.Same(scope.Grant, _store.LastGrant);
+            Assert.Equal(TimeSpan.FromSeconds(5), _store.LastDeleteBound);
+            Assert.Equal(TimeSpan.FromSeconds(5), _store.LastWriteBound);
+        }
+
+        [Fact]
+        public void Read_AnUnfinishedRead_KeepsItsFramePinned_SoItIsNeverEvicted()
+        {
+            Begin(Terms(1000000, 2));
+            FrameProtection protection = Open(1, _t0 + 50 * Second);
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            _store.ReadAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
+
+            Assert.Equal(FramesReadStatus.Unavailable, _buffer.ReadStill(protection, Point(_t0 + 1 * Second), 2, Cut(), CancellationToken.None).Status);
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
+
+            Assert.DoesNotContain("Delete " + FrameIdentity.FrameId(1), _store.Calls);
+            Assert.Contains("Delete " + FrameIdentity.FrameId(2), _store.Calls);
+            Assert.Contains("Delete " + FrameIdentity.FrameId(3), _store.Calls);
+        }
+
+        [Fact]
+        public void ReadStill_TwoFramesAtOneSamplePoint_SelectsTheGreaterSequence()
+        {
+            Begin();
+            FrameProtection protection = Open(1, _t0);
+            _buffer.Offer(Fresh(1, _t0 + 5 * Second));
+            _buffer.Offer(Offer(2, Source(_t0 + 5 * Second, true, _t0 + 1 * Second), 2, true));
+
+            FramesRead still = _buffer.ReadStill(protection, Point(_t0 + 6 * Second), 2, Cut(), CancellationToken.None);
+
+            Assert.Equal(2, Assert.Single(still.Frames).Sequence);
+        }
+
+        [Fact]
+        public void Finish_AWithdrawnOrUnadmittedRemoval_IsUnavailable_AndCanBeRetried()
+        {
+            Begin();
+            _store.Removal = new DirectoryRemoval(DirectoryRemovalStatus.Cancelled, 1, 0);
+            Assert.Equal(BufferFinishStatus.Unavailable, _buffer.Finish(Cut(), CancellationToken.None).Status);
+            _store.Removal = new DirectoryRemoval(DirectoryRemovalStatus.NotAdmitted, 0, 0);
+            Assert.Equal(BufferFinishStatus.Unavailable, _buffer.Finish(Cut(), CancellationToken.None).Status);
+            _store.Removal = new DirectoryRemoval(DirectoryRemovalStatus.Removed, 0, 0);
+
+            Assert.Equal(BufferFinishStatus.Removed, _buffer.Finish(Cut(), CancellationToken.None).Status);
+            Assert.Equal(3, _store.Count("Remove"));
+        }
+
+        // [Constraint] a clock of 1000 timestamps per second at timestamp 5000: Begin's reading is 5 s in persisted
+        //   units (ObservedDuration), with a 1 ms precision.
+        [Fact]
+        public void Begin_ConvertsItsReadingFromTheClocksOwnFrequency()
+        {
+            var buffer = new ProtectedFrameBuffer(_store, new MillisecondClock(5000));
+            Assert.Equal(BufferBeginStatus.Begun, buffer.Begin(Scope()).Status);
+            ProtectionAnswer opened = buffer.Protect(Request(1, 1 * Second, Span));
+            buffer.Offer(Fresh(1, 6 * Second));
+            Assert.Equal(ProtectionStatus.Windowed, buffer.NarrowToWindow(opened.Protection, Window("window-1", 1 * Second, 9 * Second), 1).Status);
+
+            FramesRead read = buffer.Read(opened.Protection, new MonotonicCut(5000, TimeSpan.FromSeconds(30)), CancellationToken.None);
+
+            FrameWindow head = Assert.Single(read.Missing);
+            Assert.Equal(5 * Second, head.To.SourceTick);
+            Assert.Equal(TimeSpan.FromMilliseconds(1), head.To.Precision);
+        }
+
+        [Fact]
+        public void Protect_RequiredDisplacesAnOpenOptional_NeverAWindowedOne()
+        {
+            Begin(Terms(1000000, 100, 2));
+            FrameProtection older = _buffer.Protect(Request(1, _t0, Span, EvidenceRequirement.Optional)).Protection;
+            FrameProtection windowed = _buffer.Protect(Request(2, _t0, Span, EvidenceRequirement.Optional)).Protection;
+            Assert.Equal(ProtectionStatus.Windowed, _buffer.NarrowToWindow(windowed, Window("w", _t0, _t0 + Second), 0).Status);
+
+            ProtectionAnswer required = _buffer.Protect(Request(3, _t0, Span));
+
+            Assert.Equal(ProtectionStatus.Open, required.Status);
+            Assert.Equal(older.Identity, Assert.Single(required.Displaced).Identity);
+            Assert.Equal(FramesReadStatus.PartiallyMissing, _buffer.Read(windowed, Cut(), CancellationToken.None).Status);
+            Assert.True(_buffer.End(windowed, ProtectionEnd.Transferred).Ended);
+        }
+
+        // [Constraint] With this bound policy a Required protection is limited only by MaxWindows: its covered bytes
+        //   and frames never exceed the store's own reservations, which never exceed the same bounds. So displacement is
+        //   insufficient exactly when no Open Optional protection exists, the case below.
+        [Fact]
+        public void Protect_WhenOnlyWindowedOptionalsHoldTheWindows_RequiredIsOverBound_AndNothingEnds()
+        {
+            Begin(Terms(1000000, 100, 1));
+            FrameProtection windowed = _buffer.Protect(Request(1, _t0, Span, EvidenceRequirement.Optional)).Protection;
+            Assert.Equal(ProtectionStatus.Windowed, _buffer.NarrowToWindow(windowed, Window("w", _t0, _t0 + Second), 0).Status);
+
+            ProtectionAnswer required = _buffer.Protect(Request(2, _t0, Span));
+
+            Assert.Equal(ProtectionStatus.OverBound, required.Status);
+            Assert.Empty(required.Displaced);
+            Assert.Equal(1, _buffer.Occupancy().OpenProtections);
+            Assert.True(_buffer.End(windowed, ProtectionEnd.Released).Ended);
         }
 
         [Fact]

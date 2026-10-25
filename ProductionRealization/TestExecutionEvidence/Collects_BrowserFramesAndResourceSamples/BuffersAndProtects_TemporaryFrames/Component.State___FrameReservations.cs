@@ -20,6 +20,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   then the oldest stored frame that no un-ended protection covers and no read pins. A chosen stored frame leaves
     //   membership at once and is folded into the run's eviction envelope; a deletion that failed or did not return
     //   keeps its reservation and is never chosen again, and one never submitted is retried as a failed write.
+    //   Bound: one offer makes at most one deletion attempt that fails, does not return or is not submitted; after it
+    //   the arrival is an OverBound loss, so one offer holds the delivery activity for at most one stalled deletion.
     // [Constraint] Bound: Protect admits a protection while un-ended protections, it included, number at most
     //   terms.MaxWindows and the frames covered by any of them (being written or stored) total at most
     //   terms.MaxExecutionFrames and terms.EvidenceByteBound bytes, less terms.RequiredReserveBytes for an Optional
@@ -148,15 +150,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 Entry chosen, arriving;
                 if (!_byId.TryGetValue(victim, out chosen) | !_byId.TryGetValue(arrival, out arriving)) return Settled(SinkAnswer.Closed);
-                if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent) Release(chosen);
-                else if (status == TemporaryStatus.Failed || status == TemporaryStatus.Unfinished) chosen.Phase = Phase.Retained;
-                else
+                if (status == TemporaryStatus.Done || status == TemporaryStatus.AlreadyAbsent)
                 {
-                    chosen.Phase = Phase.Dead;
-                    Drop(arriving, FrameLossReason.OverBound);
-                    return Settled(SinkAnswer.OverBound);
+                    Release(chosen);
+                    return Reserve(arriving);
                 }
-                return Reserve(arriving);
+                chosen.Phase = status == TemporaryStatus.Failed || status == TemporaryStatus.Unfinished ? Phase.Retained : Phase.Dead;
+                Drop(arriving, FrameLossReason.OverBound);
+                return Settled(SinkAnswer.OverBound);
             }
         }
 
@@ -334,7 +335,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        internal void ReadEnded(ImmutableArray<StoredFrame> frames)
+        // [Constraint] Lifetime: releases the read's pins except `acting`, a frame whose native read answered
+        //   Unfinished: its return is never reported, so that pin is kept until Finish and the frame is never evicted.
+        internal void ReadEnded(ImmutableArray<StoredFrame> frames, string acting)
         {
             lock (_gate)
             {
@@ -342,6 +345,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 foreach (StoredFrame frame in frames)
                 {
                     Entry entry;
+                    if (string.Equals(frame.FrameId, acting)) continue;
                     if (_byId.TryGetValue(frame.FrameId, out entry) && entry.Readers > 0) entry.Readers--;
                 }
             }
