@@ -282,31 +282,36 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] machine values against independent oracles: on this one-group host, processor capacity grows by
         //   about the wall time times the logical processor count (kernel time includes idle, so idle is not added
-        //   again); available memory is within 512 MiB of the OS performance counter Memory, Available Bytes (an
-        //   English counter name), and, whenever in-use and available memory differ by more than twice that, in-use
-        //   memory is not; free disk is the bytes free to the caller on the root's volume as DriveInfo reads them.
+        //   again); available memory lies within the OS performance counter Memory, Available Bytes (an English
+        //   counter name) read just before and just after the subject's read, widened by 512 MiB, and, whenever in-use
+        //   and available memory differ by more than that widened bracket, in-use memory lies outside it; free disk is
+        //   the bytes free to the caller on the root's volume as DriveInfo reads them.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
             string root = Path.GetTempPath();
-            Stopwatch wall = Stopwatch.StartNew();
-            CounterSnapshot first = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
-            Thread.Sleep(1000);
-            CounterSnapshot second = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
-            double expected = wall.Elapsed.Ticks * (double)Environment.ProcessorCount;
-            double ratio = (second.CapacityTime - first.CapacityTime).Ticks / expected;
-            Assert.InRange(ratio, 0.8, 1.25);
+            using (var available = new PerformanceCounter("Memory", "Available Bytes", true))
+            {
+                Stopwatch wall = Stopwatch.StartNew();
+                CounterSnapshot first = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
+                Thread.Sleep(1000);
+                double counterBefore = available.NextValue();
+                CounterSnapshot second = counters.ReadMachine(root, new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound), CancellationToken.None);
+                double counterAfter = available.NextValue();
+                double expected = wall.Elapsed.Ticks * (double)Environment.ProcessorCount;
+                double ratio = (second.CapacityTime - first.CapacityTime).Ticks / expected;
+                Assert.InRange(ratio, 0.8, 1.25);
 
-            float availableCounter;
-            using (var available = new PerformanceCounter("Memory", "Available Bytes", true)) availableCounter = available.NextValue();
-            const double Tolerance = 512.0 * 1024 * 1024;
-            string memory = "available " + second.MemoryAvailable + " in use " + second.MemoryInUse + " counter " + availableCounter;
-            Assert.True(Math.Abs(second.MemoryAvailable - availableCounter) <= Tolerance, memory);
-            if (Math.Abs(second.MemoryInUse - second.MemoryAvailable) > 2 * Tolerance) Assert.True(Math.Abs(second.MemoryInUse - availableCounter) > Tolerance, memory);
+                const double Tolerance = 512.0 * 1024 * 1024;
+                double low = Math.Min(counterBefore, counterAfter) - Tolerance, high = Math.Max(counterBefore, counterAfter) + Tolerance;
+                string memory = "available " + second.MemoryAvailable + " in use " + second.MemoryInUse + " counter " + counterBefore + ".." + counterAfter;
+                Assert.True(second.MemoryAvailable >= low && second.MemoryAvailable <= high, memory);
+                if (Math.Abs(second.MemoryInUse - second.MemoryAvailable) > high - low) Assert.True(second.MemoryInUse < low || second.MemoryInUse > high, memory);
 
-            long drive = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
-            Assert.InRange(second.FreeDisk, drive - 256L * 1024 * 1024, drive + 256L * 1024 * 1024);
+                long drive = new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace;
+                Assert.InRange(second.FreeDisk, drive - 256L * 1024 * 1024, drive + 256L * 1024 * 1024);
+            }
         }
 
         // [Constraint] every opened process handle is closed, also when the cut ends right after the open: hundreds of

@@ -1,6 +1,7 @@
 // ◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that reports its own
 //   identity, waits for the case's stop order and exits with a chosen code; the case holds a handle to it.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -40,28 +41,35 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private int _reportedPid;
 
         // [Constraint] malformedReadiness makes the child report an unparsable creation time, so setup fails after the
-        //   child started: the arrangement then stops the child, joins its launcher, closes what it opened, removes its
-        //   directory and rethrows the setup failure, recording on it the child's PID and whether the owned Job
-        //   confirmed cleanup with no live member (cleanup problems never replace the setup failure).
+        //   child started. Any setup failure (directory, script, launch or readiness) is rethrown after the arrangement
+        //   released what it acquired, each step tried on its own: the stop order and the launcher join only for a
+        //   started launcher, then the held process and the directory. The failure records the child's PID, whether
+        //   it started and whether the owned Job confirmed cleanup with no live member; cleanup problems are recorded
+        //   on it and never replace it.
         internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_control);
-            string script = Path.Combine(_control, "child.ps1");
-            File.WriteAllText(script, Script);
-            string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode + (workload ? " 1" : " 0") + (malformedReadiness ? " 1" : " 0");
-            string stdout = Path.Combine(_control, "stdout.txt"), stderr = Path.Combine(_control, "stderr.txt");
-            _launcher = new Thread(() =>
+            bool started = false;
+            try
             {
-                try { _result = JobLaunch.Run(command, _control, stdout, stderr, 90000, IntPtr.Zero); }
-                catch (Exception failure) { _failure = failure; }
-            });
-            _launcher.IsBackground = true;
-            _launcher.Start();
-            try { Reference = WaitReady(); }
+                Directory.CreateDirectory(_control);
+                string script = Path.Combine(_control, "child.ps1");
+                File.WriteAllText(script, Script);
+                string command = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\" \"" + _control + "\" " + exitCode + (workload ? " 1" : " 0") + (malformedReadiness ? " 1" : " 0");
+                string stdout = Path.Combine(_control, "stdout.txt"), stderr = Path.Combine(_control, "stderr.txt");
+                _launcher = new Thread(() =>
+                {
+                    try { _result = JobLaunch.Run(command, _control, stdout, stderr, 90000, IntPtr.Zero); }
+                    catch (Exception failure) { _failure = failure; }
+                });
+                _launcher.IsBackground = true;
+                _launcher.Start();
+                started = true;
+                Reference = WaitReady();
+            }
             catch (Exception setup)
             {
-                ReleaseAfterFailedSetup(setup);
+                ReleaseAfterFailedSetup(setup, started);
                 throw;
             }
         }
@@ -97,19 +105,23 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             if (_result != null && !_result.CleanupConfirmed) throw new InvalidOperationException("the owned Job's cleanup was not confirmed: " + _result.Describe());
         }
 
-        private void ReleaseAfterFailedSetup(Exception setup)
+        private void ReleaseAfterFailedSetup(Exception setup, bool started)
         {
-            try
+            var problems = new List<string>();
+            bool joined = false;
+            if (started)
             {
-                try { Stop(); } catch (IOException) { }
-                _launcher.Join(Watchdog);
-                if (_held != null) _held.Dispose();
-                try { Directory.Delete(_control, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                setup.Data["OwnedChildPid"] = _reportedPid;
-                setup.Data["OwnedChildCleanupConfirmed"] = !_launcher.IsAlive && _failure == null && _result != null && _result.CleanupConfirmed;
-                setup.Data["OwnedChildLiveMembers"] = _result == null ? -1 : _result.LiveMembers;
+                try { Stop(); } catch (Exception stop) { problems.Add("stop: " + stop.Message); }
+                try { joined = _launcher.Join(Watchdog); } catch (Exception join) { problems.Add("join: " + join.Message); }
             }
-            catch (Exception cleanup) { setup.Data["OwnedChildCleanupFailure"] = cleanup.Message; }
+            try { if (_held != null) _held.Dispose(); } catch (Exception held) { problems.Add("held process: " + held.Message); }
+            try { if (Directory.Exists(_control)) Directory.Delete(_control, true); }
+            catch (Exception directory) { problems.Add("directory: " + directory.Message); }
+            setup.Data["OwnedChildPid"] = _reportedPid;
+            setup.Data["OwnedChildStarted"] = started;
+            setup.Data["OwnedChildCleanupConfirmed"] = started && joined && _failure == null && _result != null && _result.CleanupConfirmed;
+            setup.Data["OwnedChildLiveMembers"] = _result == null ? -1 : _result.LiveMembers;
+            if (problems.Count > 0) setup.Data["OwnedChildCleanupFailure"] = string.Join("; ", problems);
         }
 
         private ProcessRef WaitReady()
