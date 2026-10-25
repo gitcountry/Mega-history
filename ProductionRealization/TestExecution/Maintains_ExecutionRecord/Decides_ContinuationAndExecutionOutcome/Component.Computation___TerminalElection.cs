@@ -98,11 +98,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   otherwise Succeeded. A recorded loss event is not an input.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
+            if (HasSupportedFailure(ending, commands)) return Elect(ending, fact, TerminalOutcome.Failed);
             bool prevented = false;
             for (int i = 0; i < commands.Commands.Length; i++)
             {
                 CommandOutcome command = commands.Commands[i];
-                if (IsFailure(command) || (Unresolved(command) && !ProviderLost(command))) return Elect(ending, fact, TerminalOutcome.Failed);
+                if (Unresolved(command) && !ProviderLost(command)) return Elect(ending, fact, TerminalOutcome.Failed);
                 if (Prevented(command, false)) prevented = true;
             }
             return Elect(ending, fact, prevented ? TerminalOutcome.Interrupted : TerminalOutcome.Succeeded);

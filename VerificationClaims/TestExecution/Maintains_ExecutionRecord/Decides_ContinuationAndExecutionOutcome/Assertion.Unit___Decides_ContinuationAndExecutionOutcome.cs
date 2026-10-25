@@ -144,6 +144,29 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
+        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no EndingView
+        //   precondition excludes that event when there is no terminal yet.
+        [Fact]
+        public void OnLifecycle_ElectsFailedAtNormalEnd_WhenARecordedDeadlineIsTheOnlySupportedFailure()
+        {
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            CommandOutcomeView succeeded = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
+            CommandOutcomeView prevented = OutcomeValues.Commands(
+                OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain,
+                    uncertainty: UncertaintyKind.ProviderLost));
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), succeeded, end, GrantPurpose.Live),
+                TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Interrupted, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), succeeded, end, GrantPurpose.Live),
+                TerminalOutcome.Failed, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Failed, end);
+        }
+
         [Fact]
         public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAnIssuedCommandWithoutAnEstablishedResult()
         {
@@ -765,6 +788,71 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             foreach (LifecycleFact loss in new[] { otherOccurrence, otherId, noSession, host })
             {
                 AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), view, loss, GrantPurpose.Live), TerminalOutcome.Interrupted, loss);
+            }
+        }
+
+        // [Constraint] a supported failure or recorded Deadline outranks an expected stop of the exact ended session;
+        //   the same loss without either failure is appended and permits continuation.
+        [Fact]
+        public void OnLifecycle_ElectsFailedForASupportedFailureOrDeadline_AheadOfAnExpectedStop()
+        {
+            ObservedSession ended = new ObservedSession("main", 2);
+            CommandOutcome stopped = OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed,
+                ObjectiveResultKind.Succeeded, endedSession: ended);
+            CommandOutcome unfinished = OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Issued);
+            CommandOutcome failed = OutcomeValues.Command(3, EffectiveClassification.ContinuationPermitted,
+                CommandStage.Completed, ObjectiveResultKind.Failed, 1);
+            LifecycleFact loss = LossNaming("loss-expected", BoundaryKind.PageLifecycle,
+                BoundaryObservationKind.StopObserved, Reference(2), ended);
+            LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+            CommandOutcomeView healthy = OutcomeValues.Commands(stopped, unfinished);
+
+            EndingDecision appended = outcomes.OnLifecycle(OutcomeValues.Ending(), healthy, loss, GrantPurpose.Live);
+
+            AssertAppendedOnly(appended, loss);
+            Assert.Equal(ContinuationKind.Continue, appended.Continuation);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(stopped, unfinished, failed),
+                loss, GrantPurpose.Live), TerminalOutcome.Failed, loss);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, deadline), healthy, loss, GrantPurpose.Live),
+                TerminalOutcome.Failed, loss);
+        }
+
+        // [Constraint] a recorded loss, unattributed or naming a Succeeded command, is not an input at NormalEnd.
+        //   Succeeded and Completed Neutral lines stay Succeeded; adding ProviderLost gives Interrupted with or without
+        //   that earlier loss, based on the command's own stored fact.
+        [Fact]
+        public void OnLifecycle_AtNormalEnd_IgnoresAnEarlierLoss_WhenOnlyCompletedCleanCommandsRemain()
+        {
+            ObservedSession ended = new ObservedSession("main", 2);
+            CommandOutcome succeeded = OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed,
+                ObjectiveResultKind.Succeeded, endedSession: ended);
+            CommandOutcome expired = OutcomeValues.Command(2, EffectiveClassification.Neutral, CommandStage.Completed,
+                ObjectiveResultKind.WaitExpired);
+            CommandOutcome unobservable = OutcomeValues.Command(3, EffectiveClassification.Neutral, CommandStage.Completed,
+                ObjectiveResultKind.Unobservable);
+            CommandOutcome lost = OutcomeValues.Command(4, EffectiveClassification.ContinuationPermitted,
+                CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
+            CommandOutcomeView clean = OutcomeValues.Commands(succeeded, expired, unobservable);
+            CommandOutcomeView prevented = OutcomeValues.Commands(succeeded, expired, unobservable, lost);
+            LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+            LifecycleFact[] earlierLosses =
+            {
+                LossNaming("loss-unattributed", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, null),
+                LossNaming("loss-succeeded", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved,
+                    Reference(1), ended),
+            };
+
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), clean, end, GrantPurpose.Live),
+                TerminalOutcome.Succeeded, end);
+            AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), prevented, end, GrantPurpose.Live),
+                TerminalOutcome.Interrupted, end);
+            foreach (LifecycleFact loss in earlierLosses)
+            {
+                AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), clean, loss, GrantPurpose.Live), loss);
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, loss), clean, end, GrantPurpose.Live),
+                    TerminalOutcome.Succeeded, end);
+                AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(null, loss), prevented, end, GrantPurpose.Live),
+                    TerminalOutcome.Interrupted, end);
             }
         }
 
