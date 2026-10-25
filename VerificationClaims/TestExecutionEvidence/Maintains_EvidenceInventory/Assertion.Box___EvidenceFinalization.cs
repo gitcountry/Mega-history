@@ -486,6 +486,27 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
+        public void TheSeal_KeepsALifecycleFactsSession_ThroughOpenSource_FromAFreshComposition()
+        {
+            Terminated();
+            var session = new ObservedSession("browser-session-7", 2);
+            _box.History.Events = ImmutableArray.Create(new LifecycleFact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected,
+                ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, MaintainsEvidenceInventorySetup.Time(60), null, null, OwnClosureScope.None, null, session, null, 6));
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+
+            SealAnswer sealedAnswer = Seal(offer);
+            SourceAnswer opened = _box.Compose().Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal(SourceStatus.Opened, opened.Status);
+            ObservedSession kept = opened.Manifest.Execution.Events.Single().Session;
+            Assert.Equal("browser-session-7", kept.SessionId);
+            Assert.Equal(2, kept.Occurrence);
+            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+        }
+
+        [Fact]
         public void SealEvidenceSource_IsRefusedConflict_ForASnapshotNamingAnotherTerminal_EvenWithoutFrozenSettings()
         {
             Terminated();

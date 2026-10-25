@@ -228,6 +228,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Time(f, "l.source", l.Source);
             Time(f, "l.ownClosureBegan", l.OwnClosureBegan);
             Session(f, "l.closureTarget", l.ClosureTarget);
+            Session(f, "l.session", l.Session);
             f.Add("l.authorityEnd=" + (l.AuthorityEnd == null ? "null" : N(l.AuthorityEnd.OriginalEpoch) + "|" + N(l.AuthorityEnd.SupersedingEpoch)));
         }
     }

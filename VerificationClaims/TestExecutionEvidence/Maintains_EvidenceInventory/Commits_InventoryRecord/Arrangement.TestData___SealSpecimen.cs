@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         internal static SourceManifest Manifest(string digest = "digest-1", long inventoryRevision = 11, long historyRevision = 21, bool reviewCopy = true, long lifecycleRevision = 31,
-            string executionId = "exec-1")
+            string executionId = "exec-1", ObservedSession session = null)
         {
             ItemSummary item = InventorySpecimen.Item("item-1", 1, ImmutableArray.Create(InventorySpecimen.Window(), InventorySpecimen.Still()));
             var entries = ImmutableArray.Create(
@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 new TriggerFact(null, TriggerClass.ContinuedFailure, null, null, null, null, false, null, default(ImmutableArray<JobRef>), null, ""),
                 null);
             return new SourceManifest(executionId, digest, inventoryRevision, entries, jobs, triggers, Policy(), new SampleSeriesReference(1L << 40, "series-sha", 12),
-                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision));
+                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision, session));
         }
 
         internal static SourceManifest SparseManifest()
@@ -91,16 +91,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, "policy-digest", terms, InvalidSettingsReason.OldFormat);
         }
 
-        private static SealedExecution Execution(long historyRevision, long lifecycleRevision)
+        // [Constraint] the first lifecycle fact names `session` (the browser loss session it concerns); the second none.
+        private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
             var commands = ImmutableArray.Create(Command(), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, 0, 0), null);
             var events = ImmutableArray.Create(
                 new LifecycleFact("fact-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                     TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(5555, Moment, "encoder"), new CommandReference("exec-1", "adm-1", 7),
-                    Time(100), Time(101), Time(102), OwnClosureScope.Execution, new ObservedSession("session-1", 3), new LiveAuthorityEnd(4, 5), lifecycleRevision),
+                    Time(100), Time(101), Time(102), OwnClosureScope.Execution, new ObservedSession("session-1", 3), session, new LiveAuthorityEnd(4, 5), lifecycleRevision),
                 new LifecycleFact(null, LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None,
-                    null, null, null, null, null, null, OwnClosureScope.None, null, null, 0),
+                    null, null, null, null, null, null, OwnClosureScope.None, null, null, null, 0),
                 null);
             return new SealedExecution(historyRevision, new ExternalReferences("run-1", null, ""), terminal, commands, events);
         }
