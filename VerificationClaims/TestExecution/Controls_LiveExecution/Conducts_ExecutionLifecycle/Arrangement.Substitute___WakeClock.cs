@@ -8,8 +8,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     // [Constraint] Deliver runs, on the calling thread, the callback of each armed timer whose due reading was reached;
     //   DeliverEarly runs every armed timer's callback now (an early or spurious wake). A delivered timer is disarmed
-    //   first, like a one-shot timer. BeforeCreate runs inside CreateTimer before the timer exists, and BeforeChange
-    //   inside Change before it applies, so a case can act exactly there. It decides nothing.
+    //   first, like a one-shot timer. BeforeCreate runs inside CreateTimer before the timer exists, BeforeChange inside
+    //   Change before it applies, and BeforeReading inside GetTimestamp before the reading, each on the calling thread
+    //   and outside this clock's lock, so a case can act exactly there. It decides nothing. A Change after disposal is
+    //   recorded and throws ObjectDisposedException, as a disposed runtime timer does.
     internal sealed class WakeClock : TimeProvider
     {
         private readonly object _gate = new object();
@@ -18,6 +20,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal Action BeforeCreate { get; set; }
         internal Action<WakeTimer> BeforeChange { get; set; }
+        internal Action BeforeReading { get; set; }
 
         internal int Created { get { lock (_gate) return _timers.Count; } }
 
@@ -45,6 +48,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         public override long GetTimestamp()
         {
+            Action before = BeforeReading;
+            if (before != null) before();
             lock (_gate) return _now;
         }
 
@@ -127,7 +132,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 if (before != null) before(this);
                 lock (_clock._gate)
                 {
-                    if (Count("Dispose") > 0) ChangedAfterDisposal = true;
+                    if (Count("Dispose") > 0)
+                    {
+                        ChangedAfterDisposal = true;
+                        throw new ObjectDisposedException(nameof(WakeTimer));
+                    }
                     _events.Add("Change");
                     _dues.Add(dueTime);
                     Set(dueTime, _clock._now);

@@ -16,7 +16,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   runs is coalesced into that attempt's own Schedule at its end, so there are never two attempts at once.
     // [Constraint] Every decision and publication is a memory step under this owner's monitor; creating, changing and
     //   disposing the timer, reading the clock and calling the attempt run outside it. A coalesced wake-up is not
-    //   lost: if no Schedule followed it by the time the running attempt ends, one wake-up is re-armed at once.
+    //   lost: if no Schedule followed it by the time the running attempt ends, one wake-up is re-armed at once. A
+    //   Change in flight is counted and Retire hands it the timer's disposal, so a Retired answer can precede that
+    //   handed-off disposal, which follows the Change on its caller's thread.
     internal sealed class OwedEndingProgress : IOwedEndingProgress
     {
         private static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(1);
@@ -27,7 +29,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private ITimer _timer;
         private ITimer _disposeOwed;
         private int _timerUses;
-        private bool _creating;
         private TimeSpan _delay;
         private Action _attempt;
         private bool _attemptRunning;
@@ -47,12 +48,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   true (the caller's attempt established at least one step), otherwise double the previous delay, at most 60
         //   s; the first Schedule, having no previous delay, waits 1 s. The Worker learns progress only from that
         //   argument; it never reads its owner's standing or infers it from `attempt`. Retired: false and nothing
-        //   scheduled.
+        //   scheduled. Precondition: Schedule calls never overlap; the lifecycle schedules only from the attempt that
+        //   holds its lifecycle attempt slot, so the newest call's delay and attempt are the ones pending.
         public bool Schedule(ExecutionBinding binding, bool established, Action attempt)
         {
-            bool create;
             TimeSpan delay;
-            ITimer timer = null;
+            ITimer timer;
             lock (_gate)
             {
                 if (_slot == Slot.Retired) return false;
@@ -61,35 +62,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 _attempt = attempt;
                 _schedules++;
                 _slot = Slot.Scheduled;
-                create = _timer == null && !_creating;
-                if (create) _creating = true;
-                else if (_timer != null)
-                {
-                    timer = _timer;
-                    _timerUses++;
-                }
+                timer = _timer;
+                if (timer != null) _timerUses++;
             }
-            if (create)
+            if (timer == null)
             {
-                ITimer created;
-                try
-                {
-                    created = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                }
-                catch (Exception)
-                {
-                    lock (_gate) _creating = false;
-                    throw;
-                }
+                ITimer created = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 bool published = false;
                 lock (_gate)
                 {
-                    _creating = false;
                     if (_slot != Slot.Retired)
                     {
                         _timer = created;
                         _timerUses++;
-                        delay = _delay;
                         published = true;
                     }
                 }
@@ -100,13 +85,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 timer = created;
             }
-            if (timer != null) ChangeTo(timer, delay);
+            ChangeTo(timer, delay);
             return true;
         }
 
         // [Constraint] as ExecutionDeadline.Retire: Retired published at once, the timer disposed exactly once,
-        //   admitted attempts joined within the caller's own cut and token (Owed while one runs); from inside an
-        //   admitted attempt it does not join itself.
+        //   admitted attempts joined within the caller's own cut and token (Owed while one runs). From inside the
+        //   running attempt it never waits: Retired when no other admitted callback runs, otherwise Owed. Here no
+        //   other can be running then, since a callback that runs no attempt leaves within its admission step.
         public WorkerRetireAnswer Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer dispose = null;
@@ -136,7 +122,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] The timer's callback: runs the latest attempt once for this due, unless an attempt is already
-        //   running, which coalesces it.
+        //   running, which coalesces it. Once a callback can run, the slot holds the timer until Retire takes it.
         private void Wake(object state)
         {
             int self = Thread.CurrentThread.ManagedThreadId;
@@ -170,7 +156,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 lock (_gate)
                 {
                     _attemptRunning = false;
-                    if (_coalescedAt >= 0 && _schedules == _coalescedAt && _slot == Slot.Scheduled && _timer != null)
+                    if (_schedules == _coalescedAt && _timer != null)
                     {
                         rearm = _timer;
                         _timerUses++;

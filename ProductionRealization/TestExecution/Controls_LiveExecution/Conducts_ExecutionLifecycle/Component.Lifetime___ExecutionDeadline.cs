@@ -19,8 +19,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   still begin, but it is not admitted to act, so it performs no consumer wake after retirement.
     // [Constraint] Every decision and publication is a memory step under this owner's monitor; creating, changing and
     //   disposing the timer, reading the clock and calling onExpiry run outside it. A Change in flight is counted:
-    //   Retire then hands the timer's disposal to the last such Change, so it is disposed exactly once and after it.
-    //   A timer that wakes before the cut lapsed (a timer is not the clock) is re-armed for the remainder.
+    //   Retire then hands the timer's disposal to the last such Change, so it is disposed exactly once and after it;
+    //   a Retired answer can therefore precede that handed-off disposal, which follows the Change on its caller's
+    //   thread. A timer that wakes before the cut lapsed (a timer is not the clock) is re-armed for the remainder.
+    // [Constraint] Binding identity is the whole ExecutionBinding: the storage root's identity and the activation id
+    //   compared ordinally, the execution id ignoring ASCII letter case (as execution ids are declared).
     internal sealed class ExecutionDeadline : IExecutionDeadline
     {
         private readonly TimeProvider _time;
@@ -73,7 +76,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 created.Dispose();
                 return same;
             }
-            ArmFor(created, cut);
+            try
+            {
+                ArmFor(created, cut);
+            }
+            catch (Exception)
+            {
+                Unpublish(created);
+                throw;
+            }
             return true;
         }
 
@@ -90,10 +101,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] publishes Retired at once, idempotently (admission stops; Arm answers false), disposes the
         //   published timer exactly once (a real disposal of the ITimer, never only a disabled timer), then joins
-        //   admitted callbacks: Retired once none is running. Called from inside an admitted callback it answers
-        //   Retired without joining itself; that callback's own end is the last action, and a later external Retire
-        //   performs the final join. From any other caller the join is bounded by that caller's own cut and token and
-        //   answers Owed while one still runs; the caller asks again with its own operation's cut.
+        //   admitted callbacks: Retired once none is running. Called from inside an admitted callback it never waits:
+        //   Retired when no other admitted callback runs (that callback's own end is the last action), otherwise Owed;
+        //   a later external Retire performs the final join. From any other caller the join is bounded by that
+        //   caller's own cut and token and answers Owed while one still runs; the caller asks again with its own
+        //   operation's cut.
         public WorkerRetireAnswer Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer dispose = null;
@@ -124,7 +136,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] The timer's callback. Re-arms an early wake for the remainder and calls onExpiry at most once,
         //   only after the elapsed reading established the lapse and only while the slot is still Armed when it
-        //   decides, so a callback admitted before or after Retire acts on nothing once Retired is published.
+        //   decides. A callback that decides after Retired is published acts on nothing; one that decided before it
+        //   still runs its onExpiry, and an external Retire joins it.
         private void Wake(object state)
         {
             int self = Thread.CurrentThread.ManagedThreadId;
@@ -152,7 +165,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                                 _acting = self;
                             }
                         }
-                        else if (_timer != null)
+                        else
                         {
                             rearm = _timer;
                             _timerUses++;
@@ -166,6 +179,27 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             {
                 lock (_gate) Leave(self);
             }
+        }
+
+        // [Constraint] A failed first arming (the timer's Change threw) leaves no unarmed timer behind: the timer is
+        //   unpublished and disposed and the slot is Idle again, so a later Arm creates and arms a new one; if Retire
+        //   took the timer meanwhile, the slot stays Retired and that Change's own end disposes it.
+        private void Unpublish(ITimer created)
+        {
+            bool dispose = false;
+            lock (_gate)
+            {
+                if (_slot == Slot.Armed && ReferenceEquals(_timer, created))
+                {
+                    _slot = Slot.Idle;
+                    _timer = null;
+                    _held = false;
+                    _binding = null;
+                    _onExpiry = null;
+                    dispose = true;
+                }
+            }
+            if (dispose) created.Dispose();
         }
 
         // [Constraint] One counted Change of a timer taken from the slot, outside the monitor; the last counted use
@@ -251,7 +285,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static bool Same(ExecutionBinding held, ExecutionBinding asked)
         {
             if (held == null || asked == null) return false;
-            return ReferenceEquals(held, asked) || string.Equals(held.ExecutionId, asked.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(held.ActivationId, asked.ActivationId, StringComparison.Ordinal);
+            if (ReferenceEquals(held, asked)) return true;
+            if (held.Root == null || asked.Root == null) return false;
+            return string.Equals(held.Root.Identity, asked.Root.Identity, StringComparison.Ordinal) && string.Equals(held.ExecutionId, asked.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(held.ActivationId, asked.ActivationId, StringComparison.Ordinal);
         }
 
         private enum Slot { Idle, Armed, Retired }
