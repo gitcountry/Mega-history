@@ -39,11 +39,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   Session), whether or not it elects; a boundary observation is evidence, not an outcome. It elects only from
         //   the committed typed facts, in this order: an existing terminal is kept and the fact appended; a supported
         //   failure (a Completed Failed result, also a Neutral one) elects Failed and a loss never replaces it; an
-        //   expected stop (below) is appended; else the loss is necessary and elects Interrupted when it can prevent an
-        //   outcome-determining result or a required observation, meaning a command is unfinished (Admitted, Issued or
-        //   Uncertain), whatever its classification, or a non-Neutral command completed Unobservable; else the fact is
-        //   appended without electing, because every relevant result is established, no outcome is manufactured from
-        //   the observation alone, and a later truthful NormalEnd can still be Succeeded.
+        //   expected stop (below) is appended; else the loss is necessary and elects Interrupted when it prevents an
+        //   outcome-determining result or a required observation: an unfinished command (Admitted, Issued or
+        //   Uncertain) whose result the loss prevents, whatever its classification and a Neutral wait included, or a
+        //   non-Neutral command completed Unobservable; else the fact is appended without electing, because every
+        //   relevant result is established, no outcome is manufactured from the observation alone, and a later
+        //   truthful NormalEnd can still be Succeeded.
         // [Constraint] a Neutral command is not outcome-irrelevant while it is unfinished: a standalone wait can still
         //   conclude Failed, so a required loss that prevents it is necessary. Once Completed, a Neutral WaitExpired or
         //   Unobservable result is an established neutral result and makes no loss necessary. The categories stay
@@ -51,12 +52,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   (established), an unknown required observation (an unfinished command, or a non-Neutral Unobservable
         //   result), an expected stop (Session equals an EndedSession), and a generic Unknown or Ambiguous observation,
         //   which never elects.
-        // [Constraint] Seam: CommandOutcome does not carry the unfinished command's authored session id or page, so ER
-        //   cannot tell whether that command depended on the lost session or boundary. Until a typed dependency exists
-        //   (the command's authored SessionId matched against LifecycleFact.Session, supplied by the committed
-        //   fact), any unfinished command makes a required loss necessary, and an incidental member stop of an
-        //   unrelated session during it is over-classified. Concurrency and layer names never stand in for that
-        //   dependency, and nothing is inferred here.
+        // [Constraint] Seam: whether the loss prevents a given unfinished command's result is not established by the
+        //   current inputs, because CommandOutcome does not carry the command's authored session id or page. Until a
+        //   typed dependency exists (that SessionId matched against LifecycleFact.Session, supplied by the committed
+        //   fact), ER treats any unfinished command as prevented by a required loss, so an incidental member stop of an
+        //   unrelated session during it is over-classified as necessary. Concurrency and layer names never stand in
+        //   for that dependency, and nothing is inferred here.
         // [Constraint] Guarantee [REQ-015, REQ-019, REQ-042]: a loss is an expected session stop, appended without
         //   electing, only when the fact's Session is, exactly (session id and occurrence), the EndedSession of a
         //   command in the view (a Succeeded authored EndSession). A null Session, another occurrence, a RuntimeHost
