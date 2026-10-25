@@ -392,7 +392,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
                 SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
-                SourceManifest manifest = Finalized(decision.Proposal, loaded.Head.Revision + 1);
+                SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
                 return written == Outcome.Done ? SealOf(SealStatus.Sealed, manifest, EvidenceRefusal.None) : SealOf(SealStatusOf(written), null, EvidenceRefusal.None);
@@ -877,14 +877,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             PayloadCheck[] exact = new PayloadCheck[count];
             for (int i = 0; i < count; i++) exact[i] = checks[i];
             return ImmutableArray.Create(exact);
-        }
-
-        // [Constraint] the proposal with its final fields resolved: the commit revision as InventoryRevision, then the
-        //   manifest digest over every other field.
-        private static SourceManifest Finalized(SourceManifest p, long revision)
-        {
-            var draft = new SourceManifest(p.ExecutionId, null, revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
-            return new SourceManifest(p.ExecutionId, InventoryFormat.ManifestDigestOf(draft), revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
         }
 
         // [Constraint] the inputs the seal entered Retired whose deletion was not yet established: their deletion is
