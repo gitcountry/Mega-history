@@ -106,7 +106,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   occurrence. ClosureBegan/ClosureScope/ClosureTarget: what this box had itself begun closing when it received
     //   the loss (EndSession of one session, or RetireBrowser of the execution), and when it began; None and
     //   Unavailable otherwise. Context only: a loss after closure began is not thereby expected or caused by it, and no
-    //   consumer gains or loses outcome authority from this order.
+    //   consumer gains or loses outcome authority from this order. Session: the exact session whose member or control
+    //   connection the loss concerns, kept also when that session's authored EndSession answered Ended (the record,
+    //   not this box, decides from that typed answer whether the stop was expected).
     public enum ClosureScope { None, Session, Execution }
 
     public sealed class BrowserLoss

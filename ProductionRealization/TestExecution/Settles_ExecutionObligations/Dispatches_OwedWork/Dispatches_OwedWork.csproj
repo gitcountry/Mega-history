@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\..\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\..\TestExecutionReview\Publishes_SealedReviewBundles\Publishes_SealedReviewBundles.csproj" />
     <ProjectReference Include="..\..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\Settles_ExecutionObligations.csproj" />
   </ItemGroup>

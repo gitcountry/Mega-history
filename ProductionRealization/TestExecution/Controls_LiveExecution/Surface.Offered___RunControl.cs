@@ -28,10 +28,16 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   Undeliverable, never Delivered.
         ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation);
 
-        // [Constraint] EndRun [REQ-001, REQ-042]: Elect the terminal from the normal end and report it with release
-        //   still owed; before startup completed, never elect one of its own (never Succeeded): report the terminal the
-        //   deadline course established, Owed until it is durable, or Refused for an abandoned startup; a terminal
-        //   report alone never releases the next test.
+        // [Constraint] EndRun [REQ-001, REQ-042]: Its receipt is its first act. An End received before the original
+        //   execution cut lapsed (elapsed first at that receipt, however late the timer callback runs) is the normal
+        //   end: it closes admission and requests every source and browser stop before any wait, and the normal end
+        //   stays frozen at that receipt whatever a later boundary reading or persistence does. It reports the terminal
+        //   once durable, or Owed with its blockers while a classification input (owed line facts, the boundary
+        //   reading, a line still in progress) or the commit is owed; it never assumes no loss or Succeeded from an
+        //   unreadable input. An End received after the lapse is no normal end: it reports the deadline course,
+        //   entering it itself when the timer callback is late. Before startup completed, never elect one of its own
+        //   (never Succeeded): report the terminal the deadline course established, Owed until it is durable, or
+        //   Refused for an abandoned startup; a terminal report alone never releases the next test.
         EndAnswer End(EndRequest request, CancellationToken cancellation);
 
         // [Constraint] AwaitRelease [REQ-017, REQ-034]: Treat this request after the terminal report as its delivery,

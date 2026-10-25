@@ -12,7 +12,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         LaunchResult Launch(LaunchRequest request, CancellationToken cancellation);
 
         // [Constraint] RegisterOwnedProcess [REQ-014, REQ-015]: Adopt one exact process another library started, by PID
-        //   plus expected start time; never adopt by name or nearby time.
+        //   plus expected start time; never adopt by name or nearby time. Each acquisition holds its own pin in its own
+        //   scope: the same process may be held in two scopes, nothing is transferred between them, and operating or
+        //   releasing one scope's pin never releases the other's (the owned-process unit's fact
+        //   ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes).
         RegisterResult Register(RegisterRequest request, CancellationToken cancellation);
 
         // [Constraint] InterveneOwnedProcess [REQ-014, REQ-021]: Stop or kill one exact owned process through its

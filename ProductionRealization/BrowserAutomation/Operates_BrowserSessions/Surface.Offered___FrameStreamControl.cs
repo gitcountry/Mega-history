@@ -17,10 +17,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   source timestamp.
         long ReadAdmitted(Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding binding);
 
-        // [Constraint] RetireFrames [REQ-027, REQ-047]: Latch the terminal cutoff, refuse new subscriptions, join
-        //   provider reservations, callbacks and delivery, then expose final typed loss summaries. Owed remains while
-        //   any of those can act.
-        FrameRetireAnswer RetireFrames(RetireFramesRequest request, CancellationToken cancellation);
+        // [Constraint] RetireFrames [REQ-027, REQ-047]: a nonblocking request and status. The first call latches the
+        //   cutoff (the first latched holds), refuses new subscriptions and marks retirement requested, then returns at
+        //   once with current standing; it never waits for a provider reservation, callback, delivery or sink call, and
+        //   no cut or token can skip or cancel it. Progress belongs to the stream's own owners: when the last provider
+        //   reservation ends, the stream closes its queue and requests the delivery activity's stop, which drains the
+        //   frames admitted before the cutoff and ends itself. A later call answers Retired with the final typed loss
+        //   summaries once delivery is joined, otherwise Owed with the stage (Callbacks or Delivery). Capture requests
+        //   it at its early source stop, possibly before RetireBrowser and before any terminal, and re-reads it later;
+        //   no frame after the cutoff is delivered, and a stream whose provider RetireBrowser already ended reaches
+        //   Retired from that actual end, not a failure.
+        FrameRetireAnswer RetireFrames(RetireFramesRequest request);
     }
 
     // [Constraint] Implemented by the consumer and supplied through StartFrames; called only between StartFrames and a

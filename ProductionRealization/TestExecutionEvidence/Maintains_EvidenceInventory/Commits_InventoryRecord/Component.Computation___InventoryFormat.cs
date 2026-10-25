@@ -25,9 +25,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
+    // [Constraint] format versions: every frame and head is written at Version 2; Versions 1 and 2 are read. Version 2
+    //   adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's facts read
+    //   with Session null (unknown). A frame is decoded by its own version, so committed Version 1 bytes, chain digests
+    //   and the manifest digests stored with them are read as written and never rewritten. A manifest's digest covers
+    //   the version it was sealed under (ManifestDigestOf).
     internal static class InventoryFormat
     {
-        internal const int Version = 1;
+        internal const int Version = 2;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -157,9 +162,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 byte[] hash;
                 using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(region, offset, FrameHeaderBytes + bodyLength); }
                 for (int i = 0; i < DigestBytes; i++) if (hash[i] != region[offset + FrameHeaderBytes + bodyLength + i]) return Broken(InventoryFrameStatus.Corrupt);
-                if (version != Version) return Broken(InventoryFrameStatus.Incompatible);
+                if (version < 1 || version > Version) return Broken(InventoryFrameStatus.Incompatible);
                 if (frameRevision != revision + 1 || !string.Equals(linked, previous)) return Broken(InventoryFrameStatus.Corrupt);
-                InventoryFold applied = ApplyBody(record, frameRevision, region, offset + FrameHeaderBytes, bodyLength, binding);
+                InventoryFold applied = ApplyBody(record, frameRevision, region, offset + FrameHeaderBytes, bodyLength, binding, version);
                 if (applied.Status != InventoryFrameStatus.Valid) return applied;
                 record = applied.Record;
                 revision = frameRevision;
@@ -216,7 +221,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
                     if (reader.ReadInt64() != HeadMagic) return new HeadDecoding(InventoryFrameStatus.Corrupt, null);
-                    if (reader.ReadInt32() != Version) return new HeadDecoding(InventoryFrameStatus.Incompatible, null);
+                    int version = reader.ReadInt32();
+                    if (version < 1 || version > Version) return new HeadDecoding(InventoryFrameStatus.Incompatible, null);
                     ExecutionBinding stored = ReadBinding(stream, reader);
                     long revision = reader.ReadInt64();
                     long end = reader.ReadInt64();
@@ -259,7 +265,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ActivationId, b.ActivationId);
         }
 
-        private static InventoryFold ApplyBody(InventoryRecord prior, long revision, byte[] region, int offset, int length, ExecutionBinding binding)
+        private static InventoryFold ApplyBody(InventoryRecord prior, long revision, byte[] region, int offset, int length, ExecutionBinding binding, int version)
         {
             try
             {
@@ -267,7 +273,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
                     ExecutionBinding stored = ReadBinding(stream, reader);
-                    InventoryDelta delta = ReadDelta(stream, reader);
+                    InventoryDelta delta = ReadDelta(stream, reader, version);
                     if (stream.Position != stream.Length) return Broken(InventoryFrameStatus.Corrupt);
                     if (!SameBinding(stored, binding)) return Broken(InventoryFrameStatus.Foreign);
                     InventoryRecord next = InventoryRevision.Apply(prior, stored, revision, delta);
@@ -296,7 +302,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         // [Constraint] malformed bytes throw for the caller's Corrupt.
-        private static InventoryDelta ReadDelta(MemoryStream s, BinaryReader r)
+        private static InventoryDelta ReadDelta(MemoryStream s, BinaryReader r, int version)
         {
             ImmutableArray<ProducerSummary> producers = ReadProducerSummaries(s, r);
             ImmutableArray<ItemSummary> items = ReadItems(s, r);
@@ -305,7 +311,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             int samples = r.ReadInt32();
             ImmutableArray<JobSummary> jobs = ReadJobs(s, r);
             Handoff handoff = ReadHandoff(s, r);
-            SourceManifest seal = ReadSeal(s, r);
+            SourceManifest seal = ReadSeal(s, r, version);
             ImmutableArray<CleanupDuty> cleanup = ReadCleanups(s, r);
             return new InventoryDelta(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup);
         }
@@ -711,10 +717,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (m == null) return;
             WriteText(w, m.ExecutionId);
             WriteText(w, m.ManifestDigest);
-            WriteManifestBody(w, m);
+            WriteManifestBody(w, m, Version);
         }
 
-        private static SourceManifest ReadSeal(MemoryStream s, BinaryReader r)
+        private static SourceManifest ReadSeal(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             string executionId = ReadText(s, r);
@@ -727,7 +733,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             SampleSeriesReference series = ReadSeries(s, r);
             Completeness completeness = (Completeness)ReadEnum(r, (int)Completeness.Unknown);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
-            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r));
+            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, version));
         }
 
         // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
@@ -738,13 +744,20 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   compares the digest through OpenSource and never re-encodes the manifest.
         internal static string ManifestDigestOf(SourceManifest m)
         {
+            return ManifestDigestOf(m, Version);
+        }
+
+        // [Constraint] the digest a manifest has under format `version` (1 or 2): Version 1 is the digest manifests
+        //   sealed before LifecycleFact.Session carry, without it.
+        internal static string ManifestDigestOf(SourceManifest m, int version)
+        {
             byte[] body;
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
             {
-                writer.Write(Version);
+                writer.Write(version);
                 WriteText(writer, m.ExecutionId);
-                WriteManifestBody(writer, m);
+                WriteManifestBody(writer, m, version);
                 writer.Flush();
                 body = stream.ToArray();
             }
@@ -760,7 +773,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new SourceManifest(p.ExecutionId, ManifestDigestOf(draft), revision, p.Entries, p.Jobs, p.Triggers, p.Policy, p.Series, p.Completeness, p.Gaps, p.Execution);
         }
 
-        private static void WriteManifestBody(BinaryWriter w, SourceManifest m)
+        private static void WriteManifestBody(BinaryWriter w, SourceManifest m, int version)
         {
             w.Write(m.InventoryRevision);
             WriteArrayFlag(w, m.Entries.IsDefault, m.Entries.IsDefault ? 0 : m.Entries.Length);
@@ -773,7 +786,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteSeries(w, m.Series);
             w.Write((int)m.Completeness);
             WriteGaps(w, m.Gaps);
-            WriteExecution(w, m.Execution);
+            WriteExecution(w, m.Execution, version);
         }
 
         private static void WriteSeries(BinaryWriter w, SampleSeriesReference x)
@@ -1043,7 +1056,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new AdmissionTerms(start, pause, scope, new TimeSpan(r.ReadInt64()));
         }
 
-        private static void WriteExecution(BinaryWriter w, SealedExecution e)
+        private static void WriteExecution(BinaryWriter w, SealedExecution e, int version)
         {
             WriteFlag(w, e != null);
             if (e == null) return;
@@ -1059,17 +1072,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteArrayFlag(w, e.Commands.IsDefault, e.Commands.IsDefault ? 0 : e.Commands.Length);
             if (!e.Commands.IsDefault) for (int i = 0; i < e.Commands.Length; i++) WriteCommandFact(w, e.Commands[i]);
             WriteArrayFlag(w, e.Events.IsDefault, e.Events.IsDefault ? 0 : e.Events.Length);
-            if (!e.Events.IsDefault) for (int i = 0; i < e.Events.Length; i++) WriteLifecycle(w, e.Events[i]);
+            if (!e.Events.IsDefault) for (int i = 0; i < e.Events.Length; i++) WriteLifecycle(w, e.Events[i], version);
         }
 
-        private static SealedExecution ReadExecution(MemoryStream s, BinaryReader r)
+        private static SealedExecution ReadExecution(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             long revision = r.ReadInt64();
             ExternalReferences references = ReadExternal(s, r);
             TerminalSnapshot terminal = ReadTerminal(s, r);
             ImmutableArray<CommandFact> commands = ReadCommandFacts(s, r);
-            return new SealedExecution(revision, references, terminal, commands, ReadLifecycles(s, r));
+            return new SealedExecution(revision, references, terminal, commands, ReadLifecycles(s, r, version));
         }
 
         private static ExternalReferences ReadExternal(MemoryStream s, BinaryReader r)
@@ -1412,7 +1425,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new ObservedSession(id, r.ReadInt32());
         }
 
-        private static void WriteLifecycle(BinaryWriter w, LifecycleFact f)
+        private static void WriteLifecycle(BinaryWriter w, LifecycleFact f, int version)
         {
             WriteFlag(w, f != null);
             if (f == null) return;
@@ -1436,6 +1449,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteTime(w, f.OwnClosureBegan);
             w.Write((int)f.ClosureScope);
             WriteSession(w, f.ClosureTarget);
+            if (version >= 2) WriteSession(w, f.Session);
             WriteFlag(w, f.AuthorityEnd != null);
             if (f.AuthorityEnd != null)
             {
@@ -1445,16 +1459,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             w.Write(f.Revision);
         }
 
-        private static ImmutableArray<LifecycleFact> ReadLifecycles(MemoryStream s, BinaryReader r)
+        private static ImmutableArray<LifecycleFact> ReadLifecycles(MemoryStream s, BinaryReader r, int version)
         {
             int count = ReadArrayCount(s, r);
             if (count < 0) return default(ImmutableArray<LifecycleFact>);
             LifecycleFact[] values = new LifecycleFact[count];
-            for (int i = 0; i < count; i++) values[i] = ReadLifecycle(s, r);
+            for (int i = 0; i < count; i++) values[i] = ReadLifecycle(s, r, version);
             return ImmutableArray.Create(values);
         }
 
-        private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r)
+        // [Constraint] a Version 1 fact has no Session in its bytes: it reads as null (unknown).
+        private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             string identity = ReadText(s, r);
@@ -1471,8 +1486,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ObservationTime began = ReadTime(s, r);
             OwnClosureScope scope = (OwnClosureScope)ReadEnum(r, (int)OwnClosureScope.Execution);
             ObservedSession target = ReadSession(s, r);
+            ObservedSession session = version >= 2 ? ReadSession(s, r) : null;
             LiveAuthorityEnd end = ReadAuthorityEnd(r);
-            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, began, scope, target, end, r.ReadInt64());
+            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, began, scope, target, session, end, r.ReadInt64());
         }
 
         private static ParticipantIdentity ReadParticipant(MemoryStream s, BinaryReader r)
