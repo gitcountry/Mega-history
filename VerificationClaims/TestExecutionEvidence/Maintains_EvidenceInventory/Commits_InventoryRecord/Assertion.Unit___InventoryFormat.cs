@@ -394,6 +394,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         [Fact]
+        public void TheRootIdentity_StaysExact_SoARootDifferingOnlyInCaseIsForeign()
+        {
+            ExecutionBinding upper = InventorySpecimen.Binding("D:\\OWNED-ROOT");
+            byte[] head = InventoryFormat.EncodeHead(Binding, new InventoryHead(0, 0, InventoryFormat.GenesisDigest));
+
+            Assert.Equal(InventoryFrameStatus.Foreign, FoldOne(EmptyFrame(), upper).Status);
+            Assert.Equal(InventoryFrameStatus.Foreign, InventoryFormat.DecodeHead(head, upper).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.DecodeHead(head, Binding).Status);
+            Assert.False(InventoryFormat.SameBinding(Binding, upper));
+        }
+
+        [Fact]
         public void Fold_RefusesCorruptNotIncompatible_WhenTheVersionBytesAreDamagedUnderTheOldDigest()
         {
             byte[] damaged = EmptyFrame();

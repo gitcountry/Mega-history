@@ -960,8 +960,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         // [Constraint] the alias of this box's execution: the same id in another ASCII letter case, the same root and
-        //   activation. Root's ruling: one execution. The scripted tail stands in for the authority and admits the
-        //   grant it is given as current; the authority's own alias rule belongs to its owner.
+        //   activation: ExecutionBinding declares ids differing only in ASCII letter case one execution. The scripted
+        //   tail stands in for the authority and admits the grant it is given as current; the authority's own alias
+        //   rule belongs to its owner.
         private ExecutionBinding Alias(string executionId = "EXEC-1", string activationId = "act-1") { return new ExecutionBinding(_box.Root, executionId, activationId); }
 
         private static WriterGrant GrantOf(ExecutionBinding binding) { return new WriterGrant(binding, "live-holder", 3, "fence-3", GrantPurpose.Live); }
@@ -1070,6 +1071,65 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(EvidenceRefusal.Foreign, activation.Refusal);
             Assert.Equal(AcceptStatus.Existing, window.Status);
             Assert.Equal(new[] { "w-1", "W-1" }, Read(offer).Items.Single(i => i.Item.ItemId == first.Item.ItemId).Uses.Select(u => u.WindowId));
+        }
+
+        // [Constraint] true when `call` opened the log while an oplock was held on it (the writer folded it again).
+        private bool LogOpenedBy(Func<AcceptAnswer> call, out AcceptAnswer answer)
+        {
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
+            Task<AcceptAnswer> task = null;
+            Exception primary = null;
+            bool broke = false;
+            try
+            {
+                task = Task.Factory.StartNew(call, TaskCreationOptions.LongRunning);
+                broke = oplock.WaitBreak(TimeSpan.FromSeconds(3));
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, task); }
+            answer = task.Result;
+            return broke;
+        }
+
+        [Fact]
+        public void AnExecutionIdAlias_RetryingUnderTheSameTenure_IsServedFromTheWritersRecord_WithoutReadingTheLogAgain()
+        {
+            EvidenceInventoryOffer offer = _box.Compose();
+            Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            WriterGrant alias = GrantOf(Alias());
+            _box.Tail.Current = alias;
+            AcceptAnswer original;
+            AcceptAnswer viaAlias;
+
+            bool originalRead = LogOpenedBy(() => offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: _box.Cut(60)), CancellationToken.None), out original);
+            bool aliasRead = LogOpenedBy(() => offer.Intake.AcceptCandidate(AsAlias(_box.Candidate(Frame, cut: _box.Cut(60)), alias), CancellationToken.None), out viaAlias);
+
+            Assert.Equal(AcceptStatus.Existing, original.Status);
+            Assert.Equal(AcceptStatus.Existing, viaAlias.Status);
+            Assert.False(originalRead, "the original spelling read the log again");
+            Assert.False(aliasRead, "the alias spelling read the log again");
+        }
+
+        [Fact]
+        public void AnExecutionIdAlias_SealingTheSource_SealsTheRecordedSpelling()
+        {
+            _box.History.Terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Succeeded, 3, 7, MaintainsEvidenceInventorySetup.Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
+            _box.History.Closure = new CommandRecordingClosure(8, MaintainsEvidenceInventorySetup.Time(80));
+            _box.History.Revision = 8;
+            EvidenceInventoryOffer offer = _box.Compose();
+            Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), _box.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None).Status);
+            WriterGrant alias = GrantOf(Alias());
+            _box.Tail.Current = alias;
+
+            HandoffAnswer bound = offer.Finalization.BindHandoff(new HandoffRequest(alias, "terminal-1", true, _box.Cut()), CancellationToken.None);
+            SealAnswer sealedAnswer = offer.Finalization.SealEvidenceSource(new SealRequest(alias, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(HandoffStatus.Bound, bound.Status);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, sealedAnswer.Manifest.ExecutionId);
         }
     }
 }

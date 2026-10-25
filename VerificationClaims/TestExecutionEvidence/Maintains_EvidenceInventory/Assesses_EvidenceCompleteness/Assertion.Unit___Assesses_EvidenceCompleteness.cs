@@ -490,6 +490,33 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         }
 
         [Fact]
+        public void DerivedGapIdentities_UnderAnAliasView_UseTheLowerSpelling_InEveryFamily()
+        {
+            FrozenPolicyResolution policy = Resolved(
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required),
+                Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation));
+            ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking, CommandIntent.VerifyProperty, collection: DiagnosticsCollection.NotCollected));
+            var lost = new EvidenceGap("gap-lost", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.ProducerLost, null, Time(30), null, null);
+            ItemSummary absent = Item("absent", false, Input(EvidenceRequirement.Required));
+            var alias = new ObligationView("EXEC-1", 5, ImmutableArray.Create(Retired(EvidenceSourceKind.BrowserFrames), Retired(EvidenceSourceKind.ResourceSeries)), ImmutableArray.Create(absent),
+                ImmutableArray.Create(lost), ImmutableArray<JobSummary>.Empty, Bound(), null);
+
+            CompletenessAssessment a = rules.Assess(rules.Expected(policy, history), alias, history, policy);
+            SourceManifest m = rules.SealReadiness(alias, ImmutableArray.Create(new PayloadCheck(absent.Item, PayloadAssessment.ConfirmedAbsent)), Sealed(history), history.Settings, policy).Proposal;
+
+            Assert.NotNull(GapOf(a, Digest(Execution, "source-never-started", "ResourceSeries")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "diagnostics", "adm-1", "run")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "still", "adm-1", "run")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "lifecycle", "run")));
+            Assert.NotNull(GapOf(a, Digest(Execution, "lifecycle", "BlockingFailure", TriggerId("Command", "adm-1"))));
+            Assert.NotNull(GapOf(a, Digest(Execution, "diagnostics", "command-unestablished", "EvidenceDegradation", TriggerId("EvidenceGap", "gap-lost"))));
+            Assert.Contains(m.Gaps, g => g.GapId == Digest(Execution, "expected-record-missing", "absent"));
+        }
+
+        [Fact]
         public void Assess_ClassedDiagnosticsAndStills_ApplyOnlyToTheirOwnClassesCommands_UnderTheClassScope()
         {
             FrozenPolicyResolution policy = Resolved(

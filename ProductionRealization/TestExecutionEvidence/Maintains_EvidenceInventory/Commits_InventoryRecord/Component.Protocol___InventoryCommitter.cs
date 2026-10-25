@@ -172,7 +172,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
                 if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
                 InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                var view = new ProducerRetirementView(binding.ExecutionId, record.Revision, FindProducer(record, request.Producer), SharedGaps(record, request.FinalGaps), request.Grant.Purpose);
+                var view = new ProducerRetirementView(record.Binding.ExecutionId, record.Revision, FindProducer(record, request.Producer), SharedGaps(record, request.FinalGaps), request.Grant.Purpose);
                 RetirementDecision decision = _intake.Retire(view, request.Producer, request.FinalGaps);
                 if (decision.Kind == RetirementDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
                 if (decision.Kind == RetirementDecisionKind.Existing) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
@@ -345,7 +345,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (loaded.Failure != Outcome.Done) return HandoffOf(HandoffStatusOf(loaded.Failure), null, HandoffOwedReason.None, loaded.Refusal);
                 InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
                 if (record.Handoff != null) return BoundAlready(record.Handoff, request.TerminalIdentity);
-                HandoffDecision decision = _obligations.HandoffWork(ObligationViewOf(record, binding), request.TerminalIdentity, request.TemporaryFramesRemoved);
+                HandoffDecision decision = _obligations.HandoffWork(ObligationViewOf(record), request.TerminalIdentity, request.TemporaryFramesRemoved);
                 if (decision.Owed != HandoffOwedReason.None || decision.Proposal == null) return HandoffOf(HandoffStatus.Owed, null, decision.Owed, EvidenceRefusal.None);
                 Handoff proposal = decision.Proposal;
                 var handoff = new Handoff(proposal.TerminalIdentity, proposal.FrozenJobCount, proposal.Work, loaded.Head.Revision + 1, request.Grant.Epoch);
@@ -397,7 +397,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
                 }
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
-                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record, binding), checks, execution, activation.Settings, activation.Policy);
+                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record), checks, execution, activation.Settings, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
                 SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
@@ -906,11 +906,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(exact);
         }
 
-        // [Constraint] the record as the obligation rules see it. The series reference is null until sample intake
-        //   exists, so the O75 baseline reads as never started.
-        private static ObligationView ObligationViewOf(InventoryRecord record, ExecutionBinding binding)
+        // [Constraint] the record as the obligation rules see it, under the execution id spelled as recorded (an alias
+        //   caller never respells a derived or sealed fact). The series reference is null until sample intake exists,
+        //   so the O75 baseline reads as never started.
+        private static ObligationView ObligationViewOf(InventoryRecord record)
         {
-            return new ObligationView(binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, null);
+            return new ObligationView(record.Binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, null);
         }
 
         private static CleanupDuty FindDuty(InventoryRecord record, string dutyId)
