@@ -12,11 +12,11 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
     // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
-    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it. The terminal
-    //   identity terminal-<executionId>, the fact identity form live-authority-ended:<live>:<grant>, the revision
-    //   stamp, CommandCut and the Unavailable time shape (SourceKnown false, empty ClockDomain) pin the implemented
-    //   TerminalElection behaviour; their canonical statement on IOutcomeRules is owed. No store, gate, clock or
-    //   ambient service.
+    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it.
+    //   AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false, an empty ClockDomain and
+    //   UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
+    //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
+    //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
@@ -746,12 +746,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             TerminalSnapshot lifecycleTerminal = byLifecycle.Proposal.Elected;
             Assert.Equal("terminal-exec-1", lifecycleTerminal.Identity);
             Assert.Equal(11, lifecycleTerminal.Revision);
-            Assert.Equal(4, lifecycleTerminal.CommandCut);
             Assert.Equal(77, lifecycleTerminal.Observed.ReceiptTick);
             TerminalSnapshot resultTerminal = byResult.Proposal.Elected;
             Assert.Equal("terminal-exec-1", resultTerminal.Identity);
             Assert.Equal(11, resultTerminal.Revision);
-            Assert.Equal(4, resultTerminal.CommandCut);
             Assert.Equal(6, resultTerminal.Observed.ReceiptTick);
         }
 
@@ -942,6 +940,48 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
             Assert.Equal(TerminalOutcome.Failed, outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), history, OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery)).Proposal.Elected.Outcome);
+        }
+
+        [Fact]
+        public void Election_RecordsTheCommittedHighWaterAsAdmittedThroughSequence_InclusiveAndZeroWhenNone()
+        {
+            long[] marks = { 0, 1, 4, 10000 };
+            foreach (long mark in marks)
+            {
+                EndingView ending = new EndingView("exec-1", 10, mark, ImmutableArray<LifecycleFact>.Empty, null, null);
+                LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
+                LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
+                LifecycleFact loss = OutcomeValues.Fact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown);
+                EndingDecision[] elections =
+                {
+                    outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live),
+                    outcomes.OnLifecycle(ending, OutcomeValues.Commands(), deadline, GrantPurpose.Live),
+                    outcomes.OnLifecycle(ending, OutcomeValues.Commands(), loss, GrantPurpose.Live),
+                    outcomes.OnLiveAuthorityEnded(ending, OutcomeValues.Commands(), OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery)),
+                    outcomes.OnResult(ending, History(0), OutcomeValues.Admission(100, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)),
+                };
+                foreach (EndingDecision election in elections)
+                {
+                    Assert.Equal(mark, election.Proposal.Elected.AdmittedThroughSequence);
+                }
+            }
+        }
+
+        [Fact]
+        public void Election_LeavesAFrozenTerminalUnmoved_WhenLaterCompletionsAndFactsArrive()
+        {
+            TerminalSnapshot frozen = OutcomeValues.Terminal(TerminalOutcome.Failed);
+            EndingView ending = OutcomeValues.Ending(frozen);
+            LifecycleFact later = OutcomeValues.Fact("end-2", LifecycleFactKind.NormalEnd);
+
+            EndingDecision completion = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4, frozen);
+            EndingDecision lifecycle = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), later, GrantPurpose.Live);
+            EndingDecision lost = outcomes.OnLiveAuthorityEnded(ending, OutcomeValues.Commands(), OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery));
+
+            Assert.Null(OutcomeValues.Elected(completion));
+            Assert.Null(OutcomeValues.Elected(lifecycle));
+            Assert.Null(OutcomeValues.Elected(lost));
+            Assert.Equal(4, frozen.AdmittedThroughSequence);
         }
     }
 }
