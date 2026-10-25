@@ -67,6 +67,45 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
+        // [Constraint] a sparse candidate declaring 3 GiB against a 1 KiB ceiling is OverBound after the admission
+        //   reading alone, with no exception: the length is compared before any buffer could be allocated.
+        [Fact]
+        public void Read_AnswersOverBound_ForAMultiGigabyteFile_WithoutAllocatingIt()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                string file = root.WriteSparse("declared.bin", 3L << 30);
+                var clock = new ReadingClock(ReadingClock.Never);
+                CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), 1024, Cut, CancellationToken.None);
+                Assert.Equal(CandidateReadStatus.OverBound, read.Status);
+                Assert.Null(read.Bytes);
+                Assert.Equal(1, clock.Readings);
+                AssertClosed(file);
+            }
+        }
+
+        // [Constraint] a read that fails after the open (a sharing reader holds a lock on the bytes) is Unavailable
+        //   with no bytes, never empty or partial bytes, and the handle is closed.
+        [Fact]
+        public void Read_AnswersUnavailable_WhenTheReadFailsOnALockedRange()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                string file = root.Write("locked.bin", Pattern(Large));
+                CandidateRead read;
+                using (var holder = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    holder.Lock(0, Large);
+                    read = new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), Large, Cut, CancellationToken.None);
+                    holder.Unlock(0, Large);
+                }
+                Assert.Equal(CandidateReadStatus.Unavailable, read.Status);
+                Assert.Null(read.Bytes);
+                Assert.Equal(0, read.Length);
+                AssertClosed(file);
+            }
+        }
+
         // [Constraint] only a fully qualified path strictly beneath the allowed root is read; the same bytes in a
         //   sibling whose name extends the root's, a path that climbs out, a relative path, the root itself, a
         //   missing file, a directory, no locator or no root are Unavailable, never read.

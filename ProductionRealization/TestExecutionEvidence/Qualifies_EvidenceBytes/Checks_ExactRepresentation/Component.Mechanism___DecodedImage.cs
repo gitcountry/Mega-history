@@ -9,8 +9,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     // [Constraint] the platform decoder is GDI+ (gdiplus.dll), driven only from this instance's owner thread: the
     //   thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
     //   there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
-    //   stream of the exact bytes, reads its raw format and size, and forces the full decode by locking its pixels;
-    //   a failure of any of those steps is Undecodable. GDI+ that cannot start, or a missing platform entry point, is
+    //   stream of the exact bytes, reads its raw format and size, and locks its pixels so the decoder processes the
+    //   image; a failure of any of those steps, or any other exception they raise, is Undecodable (the work is still
+    //   finished). The facts established are format and dimensions only: GDI+ answers Decoded for truncated or
+    //   corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity rests on JpegFacts' frame and the
+    //   producer digest, not on this decode. GDI+ that cannot start, or a missing platform entry point, is
     //   Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise "other".
     // [Constraint] Decode checks the original cut and cancellation, elapsed first, before submitting (Expired, or
     //   Unavailable when withdrawn), then waits for the owner thread within the cut; when the cut lapses or the caller
@@ -189,6 +192,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
             {
                 return Facts(ImageDecodeStatus.Unavailable);
+            }
+            catch (Exception)
+            {
+                return Facts(ImageDecodeStatus.Undecodable);
             }
             finally
             {

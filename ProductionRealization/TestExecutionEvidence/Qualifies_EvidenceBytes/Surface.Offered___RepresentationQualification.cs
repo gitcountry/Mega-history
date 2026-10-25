@@ -8,6 +8,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         // [Constraint] QualifyRepresentation [REQ-011, REQ-029, REQ-007]: Qualify the exact bounded bytes once, against
         //   the producer's length and digest binding and the admitted layout, returning the qualified snapshot; never
         //   supply a raw fallback or trust a caller's qualification flag.
+        // [Constraint] Qualified means the exact bytes read equal the producer binding (length and SHA-256) and meet
+        //   the admitted layout. Unavailable with Changed means a writer or an exclusive opener held the candidate when
+        //   it was opened, so stable exact bytes could not be held: retryable, never Qualified and never a
+        //   representation defect. The read excludes writers until it ends, so Changed is only that held case; a
+        //   candidate altered despite the exclusion would differ from the producer digest and answer BindingMismatch.
+        //   The exclusion is observed on local NTFS only; SMB, ReFS and other redirectors are unobserved.
         QualificationResult QualifyRepresentation(QualificationRequest request, CancellationToken cancellation);
     }
 }

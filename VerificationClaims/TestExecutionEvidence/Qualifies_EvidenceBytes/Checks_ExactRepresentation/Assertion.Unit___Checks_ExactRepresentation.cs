@@ -225,6 +225,21 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationRetirement.Expired, new RepresentationQualification(read, new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Expired), clock).Retire(retireCut, CancellationToken.None));
         }
 
+        // [Constraint] a Retire that lands after the read and before the decode: the real decoder refuses the decode
+        //   it would have started (Unavailable, never Qualified), and since none started it retired at once.
+        [Fact]
+        public void Qualify_AnswersUnavailable_WhenRetireLandsBetweenTheReadAndTheDecode()
+        {
+            var clock = new UndeliveredTimerClock();
+            var read = new ForwardingCandidateBytes(new CandidateBytes(null, clock));
+            var qualification = new RepresentationQualification(read, new DecodedImage(clock), clock);
+            QualificationRetirement retired = QualificationRetirement.Expired;
+            read.AfterRead = () => retired = qualification.Retire(Cut(clock), CancellationToken.None);
+            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(RepresentationKind.Jpeg, Jpeg(64, 40), clock), CancellationToken.None));
+            Assert.Equal(1, read.Calls);
+            Assert.Equal(QualificationRetirement.Retired, retired);
+        }
+
         [Fact]
         public void Qualify_RefusesANullRequest_AsACallerDefect()
         {

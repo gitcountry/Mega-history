@@ -2,7 +2,9 @@
 //   disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
@@ -34,6 +36,25 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             File.WriteAllBytes(file, bytes);
             return file;
         }
+
+        // [Constraint] a sparse file whose declared length is `length` with no allocated data, so a case can offer a
+        //   multi-gigabyte candidate without writing it.
+        internal string WriteSparse(string name, long length)
+        {
+            string file = System.IO.Path.Combine(Path, name);
+            using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                int returned;
+                if (!DeviceIoControl(stream.SafeFileHandle, SetSparse, IntPtr.Zero, 0, IntPtr.Zero, 0, out returned, IntPtr.Zero)) throw new InvalidOperationException("the owned root does not accept sparse files: error " + Marshal.GetLastWin32Error());
+                stream.SetLength(length);
+            }
+            return file;
+        }
+
+        private const uint SetSparse = 0x000900C4;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool DeviceIoControl(SafeFileHandle device, uint code, IntPtr input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
 
         internal string WriteSibling(string name, byte[] bytes)
         {
