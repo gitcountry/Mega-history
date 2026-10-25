@@ -481,6 +481,139 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("Acquire", world.Calls.Operations.First());
         }
 
+        // [Constraint] a cleanup fault on a normal exit never replaces the attempt's answer: the history read answered
+        //   Expired and the owned Release then throws, so the attempt still answers Expired, with ReleaseOwed, and the
+        //   grant stays retained (still live at the authority); the next attempt drains it first (Release, then
+        //   Acquire). A fault in the drain before an acquisition likewise answers Pending(ReleaseOwed) and acquires
+        //   nothing.
+        [Fact]
+        public void ReconcileExecution_KeepsItsAnswer_AndRetainsTheGrant_WhenItsReleaseFaultsOnANormalExit()
+        {
+            var world = new RecoveryWorld();
+            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            int releases = 0;
+            world.Authority.OnRelease = r => { if (++releases <= 2) throw new InvalidOperationException("release fault"); return world.ReleaseAnswer(r); };
+            var subject = world.Subject();
+
+            ReconcileAnswer faulted = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(faulted.Status == ReconcileStatus.Expired && faulted.Pending.SequenceEqual(new[] { ReconcilePending.ReleaseOwed }), faulted.Status + ": " + string.Join(",", faulted.Pending));
+            Assert.NotNull(world.Held);
+
+            world.Calls.Clear();
+            ReconcileAnswer draining = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(draining.Status == ReconcileStatus.Pending && draining.Pending.SequenceEqual(new[] { ReconcilePending.ReleaseOwed }), draining.Status + ": " + string.Join(",", draining.Pending));
+            Assert.Equal("Release", Course(world));
+
+            world.Calls.Clear();
+            world.History.OnRead = r => RecoveryFacts.Found(world.Snapshot);
+            subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.StartsWith("Release,Acquire", Course(world));
+        }
+
+        // [Constraint] on an exceptional exit whose own Release also faults, the primary failure propagates unchanged
+        //   and the grant stays retained, so the next attempt drains it before acquiring.
+        [Fact]
+        public void ReconcileExecution_PropagatesThePrimaryFailure_AndRetainsTheGrant_WhenItsReleaseAlsoFaults()
+        {
+            var world = new RecoveryWorld();
+            var primary = new InvalidOperationException("primary");
+            var healthyCleanup = world.Recovery.OnCleanup;
+            world.Recovery.OnCleanup = r => { throw primary; };
+            int releases = 0;
+            world.Authority.OnRelease = r => { if (++releases == 1) throw new InvalidOperationException("release fault"); return world.ReleaseAnswer(r); };
+            var subject = world.Subject();
+            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => subject.ReconcileExecution(Request(world), CancellationToken.None));
+            Assert.Same(primary, thrown);
+            Assert.NotNull(world.Held);
+
+            world.Recovery.OnCleanup = healthyCleanup;
+            world.Calls.Clear();
+            ReconcileAnswer next = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(Course(world).StartsWith("Release,Acquire"), "course: " + Course(world) + " " + next.Status);
+        }
+
+        // [Constraint] a fault in the scope retirement never skips the grant's release: the primary failure propagates
+        //   and the grant is released.
+        [Fact]
+        public void ReconcileExecution_StillReleasesTheGrant_WhenTheScopeRetireFaults()
+        {
+            var world = new RecoveryWorld();
+            var primary = new InvalidOperationException("primary");
+            world.Recovery.OnCleanup = r => { throw primary; };
+            int retires = 0;
+            world.Processes.OnRetire = r => { if (++retires == 1) return new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty); throw new InvalidOperationException("retire fault"); };
+            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => world.Subject().ReconcileExecution(Request(world), CancellationToken.None));
+            Assert.Same(primary, thrown);
+            Assert.True(world.Held == null, "grant not released after a scope retire fault");
+        }
+
+        // [Constraint] a Release answered StaleAuthority (a later writer holds a newer epoch) clears the retained
+        //   grant: nothing is owed, and the next attempt starts with its own acquisition.
+        [Fact]
+        public void ReconcileExecution_ClearsTheGrant_WhenItsReleaseAnswersStaleAuthority()
+        {
+            var world = new RecoveryWorld();
+            world.Authority.OnRelease = r => new ReleaseResult(AuthorityReleaseStatus.StaleAuthority, 0);
+            var subject = world.Subject();
+            ReconcileAnswer first = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(first.Pending.IsEmpty, "pending " + string.Join(",", first.Pending));
+            world.Calls.Clear();
+            subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(Course(world).StartsWith("Acquire"), Course(world));
+        }
+
+        // [Constraint] after the attempt's cut lapsed and its caller withdrew during adoption, the adoption scope is
+        //   still retired under its own 5 s cut and with no caller token, the grant is released, and the attempt
+        //   answers Cancelled (Register's answer).
+        [Fact]
+        public void ReconcileExecution_RetiresTheScopeUnderItsOwnCutAndNoToken_AfterLapseAndWithdrawal()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                var world = new RecoveryWorld();
+                world.Processes.OnRegister = r => { source.Cancel(); world.Clock.Advance(TimeSpan.FromSeconds(31)); return new RegisterResult(RegisterStatus.Cancelled, null, OwnedRefusal.None); };
+                ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), source.Token);
+                Assert.Equal(ReconcileStatus.Cancelled, answer.Status);
+                NeighbourCall retire = world.Calls.All.Single(c => c.Operation == "Retire");
+                Assert.False(retire.Token.CanBeCanceled);
+                RetireOwnedRequest retired = (RetireOwnedRequest)retire.Request;
+                Assert.True(retired.Cut.Bound == TimeSpan.FromSeconds(5) && retired.Cut.EntryTimestamp == world.Clock.GetTimestamp(), "scope retire cut");
+                Assert.True(world.Held == null);
+            }
+        }
+
+        // [Constraint] retained ownership is kept per binding: with a release owed for one binding, a binding that
+        //   differs from it only in its execution id, or only in its activation id, has no retained entry and goes
+        //   straight to its own Acquire; the first binding's entry stays and its next attempt drains it first.
+        [Fact]
+        public void ReconcileExecution_KeepsRetainedOwnershipPerBinding_ForBindingsDifferingOnlyInExecutionOrActivation()
+        {
+            var world = new RecoveryWorld { NextRelease = AuthorityReleaseStatus.Owed };
+            var subject = world.Subject();
+            Assert.Equal(ReconcileStatus.Pending, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
+
+            ExecutionBinding binding = RecoveryFacts.Binding();
+            var others = new[]
+            {
+                new ExecutionBinding(binding.Root, "execution-2", binding.ActivationId),
+                new ExecutionBinding(binding.Root, binding.ExecutionId, "activation-2"),
+            };
+            Func<AcquireRequest, AcquireResult> healthy = world.Authority.OnAcquire;
+            world.Authority.OnAcquire = r => new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);
+            foreach (ExecutionBinding other in others)
+            {
+                world.Calls.Clear();
+                ReconcileAnswer answer = subject.ReconcileExecution(new ReconcileRequest(other, world.RequestCut), CancellationToken.None);
+                Assert.True(answer.Status == ReconcileStatus.Busy && Course(world) == "Acquire", other.ExecutionId + "/" + other.ActivationId + ": " + Course(world));
+            }
+
+            world.Authority.OnAcquire = healthy;
+            world.Calls.Clear();
+            world.NextRelease = AuthorityReleaseStatus.Released;
+            subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.StartsWith("Release,Acquire", Course(world));
+        }
+
         private sealed class LaterWriterReconciliationHolder
         {
             private readonly RecoveryWorld _world;

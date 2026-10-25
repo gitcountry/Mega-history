@@ -64,7 +64,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   An attempt first drains what an earlier one left: while that is not confirmed it answers Pending(ReleaseOwed)
     //   and acquires nothing (the authority answers Busy, not Existing, to a writer whose release is still closing),
     //   and no new adoption cohort starts before the old one is Retired. Never Settled while anything stays retained;
-    //   the attempt's own answer (Expired, Cancelled, a refusal) stays the public answer after cleanup.
+    //   the attempt's own answer (Expired, Cancelled, a refusal) stays the public answer after cleanup, also when a
+    //   cleanup step faults: the fault leaves its reference retained and ReleaseOwed added, never an exception in
+    //   place of the answer.
     // [Constraint] Protocol: the recovered Cleanup is Observed only when every recorded Participant (by exact PID and
     //   start time) was established exited: Register answered AlreadyExited, or Registered and the adoption scope's
     //   Retire answered Retired; anything else is Unknown, and a refusal (RetiredScope included) is never proof of
@@ -117,7 +119,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (request == null || request.Binding == null) return Answer(ReconcileStatus.Refused, 0, null);
             string key = RecoveryIdentities.BindingKey(request.Binding);
             int pending = 0;
-            if (!DrainRetained(key, ref pending, false)) return Answer(ReconcileStatus.Pending, pending, null);
+            if (!DrainRetained(key, ref pending)) return Answer(ReconcileStatus.Pending, pending, null);
             AcquireResult acquired = _authority.Acquire(new AcquireRequest(request.Binding, RecoveryHolder, GrantPurpose.Recovery, request.Cut), cancellation);
             switch (acquired.Status)
             {
@@ -139,10 +141,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try { stop = Run(key, grant, request.Cut, ref pending, ref publication, cancellation); }
             catch (Exception)
             {
-                DrainRetained(key, ref pending, true);
+                DrainRetained(key, ref pending);
                 throw;
             }
-            DrainRetained(key, ref pending, false);
+            DrainRetained(key, ref pending);
             if (stop.HasValue && stop.Value != ReconcileStatus.Settled) return Answer(stop.Value, pending, publication);
             return Answer(pending == 0 ? ReconcileStatus.Settled : ReconcileStatus.Pending, pending, publication);
         }
@@ -152,11 +154,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //   ScopeCleanupBudget, then the retained grant is released under its own cut from ReleaseBudget; both run with
         //   no caller token, whatever the attempt's cut or token did. Released (or StaleAuthority) clears the grant and
         //   Retired clears the scope; any other answer, or a fault, keeps the reference retained and adds ReleaseOwed.
-        //   A fault on the exceptional exit never replaces the primary failure; on a normal exit the first fault is
-        //   raised after both steps ran. False while anything is still retained.
-        private bool DrainRetained(string key, ref int pending, bool primaryFailed)
+        //   A cleanup fault never replaces the attempt's outcome: before the acquisition and on a normal exit the
+        //   attempt answers with the retained reference visible as ReleaseOwed (the next attempt drains it first); on
+        //   an exceptional exit the primary failure propagates unchanged. A retire fault never skips the release. False
+        //   while anything is still retained.
+        private bool DrainRetained(string key, ref int pending)
         {
-            Exception fault = null;
             OwnedScope scope = _ownership.Scope(key);
             if (scope != null)
             {
@@ -165,7 +168,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     RetireOwnedResult retired = _processes.Retire(new RetireOwnedRequest(scope, new MonotonicCut(_time.GetTimestamp(), ScopeCleanupBudget)), CancellationToken.None);
                     if (retired.Status == RetireOwnedStatus.Retired) _ownership.ClearScope(key, scope);
                 }
-                catch (Exception retireFault) { fault = retireFault; }
+                catch (Exception) { }
             }
             WriterGrant grant = _ownership.Grant(key);
             if (grant != null)
@@ -175,11 +178,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     ReleaseResult released = _authority.Release(new ReleaseRequest(grant, new MonotonicCut(_time.GetTimestamp(), ReleaseBudget)), CancellationToken.None);
                     if (released.Status == AuthorityReleaseStatus.Released || released.Status == AuthorityReleaseStatus.StaleAuthority) _ownership.ClearGrant(key, grant);
                 }
-                catch (Exception releaseFault) { if (fault == null) fault = releaseFault; }
+                catch (Exception) { }
             }
             bool clear = _ownership.Scope(key) == null && _ownership.Grant(key) == null;
             if (!clear) pending |= Bit(ReconcilePending.ReleaseOwed);
-            if (fault != null && !primaryFailed) throw fault;
             return clear;
         }
 
