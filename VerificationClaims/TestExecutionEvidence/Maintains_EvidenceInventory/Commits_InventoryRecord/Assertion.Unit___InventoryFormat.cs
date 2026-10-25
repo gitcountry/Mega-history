@@ -260,24 +260,79 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return InventoryFormat.Fold(null, Genesis, frame, new InventoryHead(1, frame.Length, InventoryFormat.FrameDigest(frame)), binding ?? Binding);
         }
 
-        // [Constraint] in a frame of an empty delta the body ends: job array flag and count, handoff flag, seal flag,
-        //   cleanup array flag and count, then the frame digest.
-        [Fact]
-        public void Fold_RefusesIncompatibleWithoutThrowing_ForAnIntactFrameCarryingAnOwedSection()
+        private static InventoryDelta[] SealSequence(SourceManifest seal)
         {
-            byte[] frame = EmptyFrame();
-            int bodyEnd = frame.Length - 32;
-            byte[] handoff = (byte[])frame.Clone();
-            handoff[bodyEnd - 7] = 1;
-            byte[] seal = (byte[])frame.Clone();
-            seal[bodyEnd - 6] = 1;
-            byte[] jobs = (byte[])frame.Clone();
-            PutInt32(jobs, bodyEnd - 11, 1);
+            return new[] { Sections(jobs: SealSpecimen.Jobs()), Sections(handoff: SealSpecimen.Handoff()), Sections(seal: seal), InventorySpecimen.Delta(cleanup: ImmutableArray.Create(InventorySpecimen.Duty(true))) };
+        }
 
-            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(Redigest(frame)).Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(handoff)).Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(seal)).Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(Redigest(jobs)).Status);
+        [Fact]
+        public void Fold_OfFramesCarryingJobsAHandoffAndASeal_ReproducesEveryNestedFieldExactly()
+        {
+            InventoryFold full = FoldAll(Frames(Binding, SealSequence(SealSpecimen.Manifest())));
+            InventoryFold sparse = FoldAll(Frames(Binding, SealSequence(SealSpecimen.SparseManifest())));
+
+            Assert.Equal(InventoryFrameStatus.Valid, full.Status);
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Jobs()), SealFieldView.Of(full.Record.Jobs));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Handoff()), SealFieldView.Of(full.Record.Handoff));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Manifest()), SealFieldView.Of(full.Record.Seal));
+            Assert.Contains("l.authorityEnd=4|5", SealFieldView.Of(full.Record.Seal));
+            Assert.Equal(InventoryFrameStatus.Valid, sparse.Status);
+            Assert.Equal(SealFieldView.Of(SealSpecimen.SparseManifest()), SealFieldView.Of(sparse.Record.Seal));
+        }
+
+        // [Constraint] the body length sits in the frame header just before the body.
+        [Fact]
+        public void Fold_RefusesCorruptWithoutThrowing_ForEveryProperPrefixOfABodyCarryingTheSeal()
+        {
+            byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, Sections(handoff: SealSpecimen.Handoff(), seal: SealSpecimen.Manifest()), InventoryFormat.GenesisDigest);
+            int body = frame.Length - FrameHeader - 32;
+            var statuses = new HashSet<InventoryFrameStatus>();
+
+            for (int cut = 1; cut < body; cut++)
+            {
+                byte[] shorter = new byte[frame.Length - cut];
+                Array.Copy(frame, 0, shorter, 0, FrameHeader + body - cut);
+                PutInt32(shorter, FrameHeader - 4, body - cut);
+                statuses.Add(FoldOne(Redigest(shorter)).Status);
+            }
+
+            Assert.Equal(new[] { InventoryFrameStatus.Corrupt }, statuses);
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(frame).Status);
+        }
+
+        [Fact]
+        public void ManifestDigest_CoversEveryFieldButItself()
+        {
+            string digest = InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest());
+
+            Assert.Matches("^[0-9a-f]{64}$", digest);
+            Assert.Equal(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(digest: "another")));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(inventoryRevision: 12)));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(historyRevision: 22)));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(reviewCopy: false)));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(lifecycleRevision: 32)));
+            Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.SparseManifest()));
+        }
+
+        [Fact]
+        public void Apply_KeepsTheSealedManifestUnchangedThroughALaterCleanupRevision()
+        {
+            InventoryFold folded = FoldAll(Frames(Binding, SealSequence(SealSpecimen.Manifest())));
+
+            Assert.Equal(4, folded.Record.Revision);
+            Assert.True(folded.Record.Cleanup[0].Done);
+            Assert.Equal(SealFieldView.Of(SealSpecimen.Manifest()), SealFieldView.Of(folded.Record.Seal));
+        }
+
+        [Fact]
+        public void Apply_RefusesASealBeforeAHandoff_AndAcceptsItWithOrAfterTheHandoff()
+        {
+            SourceManifest seal = SealSpecimen.Manifest();
+
+            Assert.Null(InventoryRevision.Apply(null, Binding, 1, Sections(seal: seal)));
+            Assert.Same(seal, InventoryRevision.Apply(null, Binding, 1, Sections(handoff: SealSpecimen.Handoff(), seal: seal)).Seal);
+            InventoryRecord bound = InventoryRevision.Apply(null, Binding, 1, Sections(handoff: SealSpecimen.Handoff()));
+            Assert.Same(seal, InventoryRevision.Apply(bound, Binding, 2, Sections(seal: seal)).Seal);
         }
 
         [Fact]
