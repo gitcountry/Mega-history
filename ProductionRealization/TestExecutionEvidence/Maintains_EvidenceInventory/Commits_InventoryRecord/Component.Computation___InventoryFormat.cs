@@ -66,6 +66,54 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sealed(content);
         }
 
+        // [Constraint] the bytes of a frame header, which carries the whole frame's length.
+        internal const int FrameHeaderLength = FrameHeaderBytes;
+
+        // [Constraint] the whole length of the frame whose header starts `header`, or -1 when the header is too short,
+        //   has another magic or a negative body length; nothing else of the frame is checked here.
+        internal static long FrameLength(byte[] header)
+        {
+            if (header == null || header.Length < FrameHeaderBytes || ReadInt64(header, 0) != FrameMagic) return -1;
+            int body = ReadInt32(header, 20 + DigestBytes);
+            return body < 0 ? -1 : (long)FrameHeaderBytes + body + DigestBytes;
+        }
+
+        // [Constraint] the frame's own digest when `frame` is exactly one intact frame of this version for `revision`
+        //   chained to `previous` whose body begins with exactly `binding`; otherwise null. Only the binding prefix of
+        //   the body is decoded, each text length admitted against the bytes that remain.
+        internal static string InspectFrame(byte[] frame, long revision, string previous, ExecutionBinding binding)
+        {
+            if (frame == null || FrameLength(frame) != frame.Length || ReadInt32(frame, 8) != Version || ReadInt64(frame, 12) != revision) return null;
+            if (!string.Equals(HexOf(frame, 20), previous)) return null;
+            byte[] hash;
+            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(frame, 0, frame.Length - DigestBytes); }
+            for (int i = 0; i < DigestBytes; i++) if (hash[i] != frame[frame.Length - DigestBytes + i]) return null;
+            try
+            {
+                using (var stream = new MemoryStream(frame, FrameHeaderBytes, frame.Length - FrameHeaderBytes - DigestBytes, false))
+                using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
+                {
+                    if (!SameBinding(ReadBinding(stream, reader), binding)) return null;
+                }
+            }
+            catch (EndOfStreamException) { return null; }
+            catch (ArgumentException) { return null; }
+            return HexOf(frame, frame.Length - DigestBytes);
+        }
+
+        // [Constraint] true for a head DecodeHead could answer Valid: revision 0 with end 0 and the genesis digest,
+        //   or a later revision with a positive end, and a lowercase 64-digit digest.
+        internal static bool ValidHead(InventoryHead head)
+        {
+            if (head == null || head.Revision < 0 || head.TailDigest == null || head.TailDigest.Length != DigestBytes * 2) return false;
+            for (int i = 0; i < head.TailDigest.Length; i++)
+            {
+                char c = head.TailDigest[i];
+                if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) return false;
+            }
+            return head.Revision == 0 ? head.EndOffset == 0 && string.Equals(head.TailDigest, GenesisDigest) : head.EndOffset > 0;
+        }
+
         // [Constraint] the digest of a whole frame as the next frame and the head name it.
         internal static string FrameDigest(byte[] frame)
         {
