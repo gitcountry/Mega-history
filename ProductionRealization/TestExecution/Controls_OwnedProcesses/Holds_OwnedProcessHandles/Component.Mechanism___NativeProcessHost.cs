@@ -26,8 +26,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   - ObserveExit: the zero-timeout poll, then the exit-code read.
     // [Constraint] When the check before Create's start-time read fails, the process is Created with a null StartTime
     //   and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
-    // [Constraint] Stop and OwnedPipes stay owed. Their public refusal, Unsupported before any native call, is owed to
-    //   the Protocol's Launch and Intervene; here Terminate(Stop) and Create(OwnedPipes) answer Failed with
+    // [Constraint] Stop and OwnedPipes stay owed. OwnedProcesses.Launch and Intervene refuse them Unsupported before
+    //   any native call; should one reach this host, Terminate(Stop) and Create(OwnedPipes) answer Failed with
     //   ERROR_NOT_SUPPORTED and submit nothing.
     // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes and TerminateProcess are
     //   synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits here are

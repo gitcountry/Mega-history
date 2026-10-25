@@ -1,12 +1,12 @@
-// ◆ Owed cases for OwnedProcesses over its own-unit IProcessHost substitute: controlled ownership order, never OS or
+// ◆ Cases for OwnedProcesses over its own-unit IProcessHost substitute: controlled ownership order, never OS or
 //   handle behavior. Time is the neutral UndeliveredTimerClock: readings move only when a test moves them and no timer
 //   callback ever runs.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 using Mega.Tests.TestFacilities.Controls_TestTime;
@@ -16,47 +16,401 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     public sealed class OwnedProcessesUnitTest
     {
+        [Fact]
+        public void Construction_CallsNoPort()
+        {
+            var host = new ScriptedProcessHost();
+            var clock = new UndeliveredTimerClock();
+
+            new OwnedProcesses(host, clock);
+            new OwnedProcesses(host, clock, ControlledOwnedProcesses.Image);
+
+            Assert.Empty(host.Calls);
+            Assert.Equal(0, clock.ArmedTimers);
+        }
 
         [Fact]
-        public void Construction_CallsNoPort() { throw new global::System.NotImplementedException("owed"); }
+        public void Launch_AnswersLaunched_WhenAdmittedWithinTheCut()
+        {
+            var o = new ControlledOwnedProcesses();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
+            MonotonicCut requested = o.Cut();
+
+            LaunchResult launched = o.Processes.Launch(o.Launch(requested), CancellationToken.None);
+
+            Assert.Equal(LaunchStatus.Launched, launched.Status);
+            Assert.Equal(OwnedRefusal.None, launched.Refusal);
+            Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), launched.Process));
+            Assert.Equal(requested, o.Host.Calls.Single(call => call.Name == "Create").Cut);
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(0, o.Host.Count("Release"));
+            Assert.True(ControlledOwnedProcesses.Same(launched.Process, o.Processes.ReadMembers(o.Scope).Members.Single()));
+        }
 
         [Fact]
-        public void Launch_AnswersLaunched_WhenAdmittedWithinTheCut() { throw new global::System.NotImplementedException("owed"); }
+        public void ReadMembers_ObservesSelfAtEachRead_AndListsMembersWithoutRetiringThem()
+        {
+            var o = new ControlledOwnedProcesses();
+            o.LaunchNow();
+
+            OwnedMembers first = o.Processes.ReadMembers(o.Scope);
+            o.LaunchNow();
+            OwnedMembers second = o.Processes.ReadMembers(o.Scope);
+
+            Assert.Equal(2, o.Host.Count("ObserveSelf"));
+            Assert.Equal(ScriptedProcessHost.SelfPid, first.Self.Pid);
+            Assert.Equal(ScriptedProcessHost.SelfStart, first.Self.StartTime);
+            Assert.Same(o.Scope, first.Self.Scope);
+            Assert.Equal(1, first.Members.Length);
+            Assert.Equal(2, second.Members.Length);
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(0, o.Host.Count("Release"));
+        }
 
         [Fact]
-        public void ReadMembers_ObservesSelfAtEachRead_AndListsMembersWithoutRetiringThem() { throw new global::System.NotImplementedException("owed"); }
+        public void ReadMembers_SelfAbsent_WhenOwnStartTimeUnreadable_MembersStillListed()
+        {
+            var o = new ControlledOwnedProcesses();
+            o.LaunchNow();
+            o.Host.OnObserveSelf = () => new NativeSelf(NativeSelfStatus.Unavailable, ScriptedProcessHost.SelfPid, default(DateTimeOffset), 5);
 
-        [Fact]
-        public void ReadMembers_SelfAbsent_WhenOwnStartTimeUnreadable_MembersStillListed() { throw new global::System.NotImplementedException("owed"); }
+            OwnedMembers read = o.Processes.ReadMembers(o.Scope);
+
+            Assert.Null(read.Self);
+            Assert.Equal(1, read.Members.Length);
+        }
 
         // [Constraint] The cut lapses while Create is in progress and the clock's timers are held: the answer reads
         //   elapsed time, never a timer.
         [Fact]
-        public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld() { throw new global::System.NotImplementedException("owed"); }
+        public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld()
+        {
+            var o = new ControlledOwnedProcesses();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) =>
+            {
+                o.Lapse();
+                return ScriptedProcessHost.Created(created);
+            };
+            MonotonicCut requested = o.Cut();
+
+            LaunchResult late = o.Processes.Launch(o.Launch(requested), CancellationToken.None);
+
+            Assert.Equal(LaunchStatus.Expired, late.Status);
+            Assert.Null(late.Process);
+            ScriptedProcessHost.Call cleanup = o.Host.Calls.Single(call => call.Name == "Terminate");
+            Assert.Equal(created.Pid, cleanup.Pid);
+            Assert.NotEqual(requested, cleanup.Cut);
+            Assert.False(cleanup.Token.CanBeCanceled);
+            Assert.Same(created, o.Host.Released.Single());
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            Assert.Equal(0, o.Clock.ArmedTimers);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
 
         [Fact]
-        public void Launch_AnswersCancelled_WhenTheCallerCancelsDuringCreate() { throw new global::System.NotImplementedException("owed"); }
+        public void Launch_AnswersCancelled_WhenTheCallerCancelsDuringCreate()
+        {
+            var o = new ControlledOwnedProcesses();
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                PinnedProcess created = o.Host.NewProcess();
+                o.Host.OnCreate = (spec, cut, token) =>
+                {
+                    withdrawal.Cancel();
+                    return ScriptedProcessHost.Created(created);
+                };
+
+                LaunchResult withdrawn = o.Processes.Launch(o.Launch(o.Cut()), withdrawal.Token);
+
+                Assert.Equal(LaunchStatus.Cancelled, withdrawn.Status);
+                Assert.Null(withdrawn.Process);
+                Assert.Same(created, o.Host.Released.Single());
+                Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            }
+        }
 
         [Fact]
-        public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce() { throw new global::System.NotImplementedException("owed"); }
+        public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
+        {
+            var o = new ControlledOwnedProcesses();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) =>
+            {
+                o.Lapse();
+                return ScriptedProcessHost.Created(created);
+            };
+            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
+
+            LaunchResult late = o.Processes.Launch(o.Launch(o.Cut()), CancellationToken.None);
+
+            Assert.Equal(LaunchStatus.Expired, late.Status);
+            Assert.True(ControlledOwnedProcesses.Same(ControlledOwnedProcesses.Reference(created, o.Scope), late.Process));
+            Assert.Empty(o.Host.Released);
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            o.Host.OnTerminate = null;
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Same(created, o.Host.Released.Single());
+            Assert.Equal(2, o.Host.Count("Terminate", created.Pid));
+        }
 
         [Fact]
-        public void Retire_ClosesHeldHandleOnce_WhenExitObserved() { throw new global::System.NotImplementedException("owed"); }
+        public void Retire_ClosesHeldHandleOnce_WhenExitObserved()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult launched = o.LaunchNow();
+
+            RetireOwnedResult retired = o.Retire();
+            RetireOwnedResult again = o.Retire();
+
+            Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
+            Assert.Empty(retired.StillOwned);
+            Assert.Equal(RetireOwnedStatus.Retired, again.Status);
+            Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
+            Assert.Equal(1, o.Host.Count("Terminate"));
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+        }
 
         [Fact]
-        public void Retire_KeepsAnUnexitedMemberOwed_AndNeverReleasesIt() { throw new global::System.NotImplementedException("owed"); }
+        public void Retire_KeepsAnUnexitedMemberOwed_AndNeverReleasesIt()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult launched = o.LaunchNow();
+            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
+
+            RetireOwnedResult retired = o.Retire();
+
+            Assert.Equal(RetireOwnedStatus.Owed, retired.Status);
+            Assert.True(ControlledOwnedProcesses.Same(launched.Process, retired.StillOwned.Single()));
+            Assert.Empty(o.Host.Released);
+            Assert.True(ControlledOwnedProcesses.Same(launched.Process, o.Processes.ReadMembers(o.Scope).Members.Single()));
+        }
 
         [Fact]
-        public void Launch_RefusesAClosedScope_BeforeCreate() { throw new global::System.NotImplementedException("owed"); }
+        public void Launch_RefusesAClosedScope_BeforeCreate()
+        {
+            var o = new ControlledOwnedProcesses();
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+
+            LaunchResult refused = o.LaunchNow();
+
+            Assert.Equal(LaunchStatus.Refused, refused.Status);
+            Assert.Equal(OwnedRefusal.RetiredScope, refused.Refusal);
+            Assert.Null(refused.Process);
+            Assert.Equal(0, o.Host.Count("Create"));
+        }
 
         [Fact]
-        public void Register_ReleasesALatePin_WithoutTerminatingIt() { throw new global::System.NotImplementedException("owed"); }
+        public void Register_ReleasesALatePin_WithoutTerminatingIt()
+        {
+            var o = new ControlledOwnedProcesses();
+            o.Host.OnPin = (pid, cut, token) =>
+            {
+                o.Lapse();
+                return ScriptedProcessHost.Process(pid);
+            };
+
+            RegisterResult late = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.Expired, late.Status);
+            Assert.Null(late.Process);
+            Assert.Equal(1, o.Host.Count("Release", 77));
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(0, o.Host.Count("ObserveExit"));
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+        }
 
         [Fact]
-        public void Register_ReleasesAForeignStartTime_WithoutTerminatingIt() { throw new global::System.NotImplementedException("owed"); }
+        public void Register_ReleasesAForeignStartTime_WithoutTerminatingIt()
+        {
+            var o = new ControlledOwnedProcesses();
+
+            RegisterResult foreign = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), o.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.Refused, foreign.Status);
+            Assert.Equal(OwnedRefusal.Foreign, foreign.Refusal);
+            Assert.Equal(1, o.Host.Count("Release", 77));
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(0, o.Host.Count("ObserveExit"));
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+        }
 
         [Fact]
-        public void Register_AdmitsTheExactProcess_IntoItsScopeOnly() { throw new global::System.NotImplementedException("owed"); }
+        public void Register_AdmitsTheExactProcess_IntoItsScopeOnly()
+        {
+            var o = new ControlledOwnedProcesses();
+            MonotonicCut requested = o.Cut();
+            using (var token = new CancellationTokenSource())
+            {
+                RegisterResult registered = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, requested), token.Token);
 
+                Assert.Equal(RegisterStatus.Registered, registered.Status);
+                Assert.Equal(77, registered.Process.Pid);
+                Assert.Equal(ScriptedProcessHost.StartOf, registered.Process.StartTime);
+                Assert.Same(o.Scope, registered.Process.Scope);
+                ScriptedProcessHost.Call observed = o.Host.Calls.Single(call => call.Name == "ObserveExit");
+                Assert.Equal(requested, observed.Cut);
+                Assert.Equal(token.Token, observed.Token);
+            }
+            Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
+            Assert.Empty(o.Processes.ReadMembers(new OwnedScope("exec-1", OwnedScopeKind.SharedWorker)).Members);
+            Assert.Empty(o.Processes.ReadMembers(new OwnedScope("exec-2", OwnedScopeKind.Execution)).Members);
+            Assert.Empty(o.Host.Released);
+        }
+
+        // [Constraint] Kill through the member's own retained capability; Intervene returns the claim unreleased, so
+        //   the member stays listed until a retirement or passive release settles it.
+        [Fact]
+        public void Intervene_KillsTheExactMemberThroughItsRetainedHandle_AndKeepsItsPin()
+        {
+            var o = new ControlledOwnedProcesses();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
+            PinnedProcess killed = null;
+            o.Host.OnTerminate = (process, cut, token) =>
+            {
+                killed = process;
+                return ScriptedProcessHost.Exited();
+            };
+            LaunchResult launched = o.LaunchNow();
+
+            InterveneResult observed = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None);
+
+            Assert.Equal(InterventionStatus.Observed, observed.Status);
+            Assert.Equal(Disposition.Observed, observed.ExitObserved.UtcDisposition);
+            Assert.Equal(ScriptedProcessHost.StartOf, observed.ExitObserved.UtcBefore);
+            Assert.Same(created, killed);
+            Assert.Empty(o.Host.Released);
+            Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Same(created, o.Host.Released.Single());
+        }
+
+        // [Constraint] Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and the
+        //   exact reference, are observed after the refusals touched nothing.
+        [Fact]
+        public void Intervene_RefusesStopAsUnsupported_AndAForeignOrMalformedRequest_BeforeAnyNativeCall()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult launched = o.LaunchNow();
+            var foreign = new ProcessRef(launched.Process.Pid, launched.Process.StartTime.AddTicks(1), o.Scope);
+
+            InterveneResult stop = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Stop, o.Cut()), CancellationToken.None);
+            InterveneResult other = o.Processes.Intervene(new InterveneRequest(foreign, InterventionKind.Kill, o.Cut()), CancellationToken.None);
+            InterveneResult malformed = o.Processes.Intervene(null, CancellationToken.None);
+
+            Assert.Equal(InterventionStatus.Refused, stop.Status);
+            Assert.Equal(OwnedRefusal.Unsupported, stop.Refusal);
+            Assert.Equal(InterventionStatus.Refused, other.Status);
+            Assert.Equal(OwnedRefusal.Foreign, other.Refusal);
+            Assert.Equal(InterventionStatus.Refused, malformed.Status);
+            Assert.Equal(OwnedRefusal.Invalid, malformed.Refusal);
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(InterventionStatus.Observed, o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None).Status);
+        }
+
+        // [Constraint] The answer follows the last Terminate, elapsed first: a lapse or withdrawal inside that call
+        //   wins over its Exited. None of these answers releases the pin.
+        [Fact]
+        public void Intervene_ReportsFailedOrUnknown_DecidesElapsedFirstAfterTheKill_AndNeverReleases()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult launched = o.LaunchNow();
+            Func<InterveneResult> intervene = () => o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None);
+
+            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.Outcome(NativeExitStatus.Failed);
+            Assert.Equal(InterventionStatus.Failed, intervene().Status);
+            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
+            Assert.Equal(InterventionStatus.Unknown, intervene().Status);
+            o.Host.OnTerminate = (process, cut, token) =>
+            {
+                o.Lapse();
+                return ScriptedProcessHost.Exited();
+            };
+            InterveneResult lapsed = intervene();
+            Assert.Equal(InterventionStatus.Expired, lapsed.Status);
+            Assert.Equal(Disposition.Unavailable, lapsed.ExitObserved.UtcDisposition);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                o.Host.OnTerminate = (process, cut, token) =>
+                {
+                    withdrawal.Cancel();
+                    return ScriptedProcessHost.Exited();
+                };
+                Assert.Equal(InterventionStatus.Cancelled, o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), withdrawal.Token).Status);
+            }
+            Assert.Empty(o.Host.Released);
+            Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
+        }
+
+        // [Constraint] Each malformed or unsupported request is refused before Create, and its minimally corrected
+        //   twin launches: distinct names, no '=', a value present, a full image path, Disabled stdio.
+        [Fact]
+        public void Launch_RefusesMalformedOrUnsupportedRequests_BeforeCreate_WhileEachCorrectedTwinLaunches()
+        {
+            var o = new ControlledOwnedProcesses();
+            ImmutableArray<string> none = ImmutableArray<string>.Empty;
+            ImmutableArray<EnvironmentEntry> empty = ImmutableArray<EnvironmentEntry>.Empty;
+            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, o.Cut()), CancellationToken.None);
+            string image = ControlledOwnedProcesses.Image;
+
+            AssertRefused(OwnedRefusal.Invalid, launch(image, default(ImmutableArray<string>), empty, StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Invalid, launch(image, ImmutableArray.Create((string)null), empty, StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Invalid, launch(image, none, default(ImmutableArray<EnvironmentEntry>), StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Invalid, launch(image, none, ImmutableArray.Create(new EnvironmentEntry("A", "1"), new EnvironmentEntry("a", "2")), StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Invalid, launch(image, none, ImmutableArray.Create(new EnvironmentEntry("A=B", "1")), StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Invalid, launch(image, none, ImmutableArray.Create(new EnvironmentEntry("A", null)), StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.InvalidImage, launch("worker.exe", none, empty, StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.InvalidImage, launch("C:worker.exe", none, empty, StdioInheritance.Disabled));
+            AssertRefused(OwnedRefusal.Unsupported, launch(image, none, empty, StdioInheritance.OwnedPipes));
+            Assert.Equal(0, o.Host.Count("Create"));
+
+            Assert.Equal(LaunchStatus.Launched, launch(image, ImmutableArray.Create("one", ""), empty, StdioInheritance.Disabled).Status);
+            Assert.Equal(LaunchStatus.Launched, launch(image, none, ImmutableArray.Create(new EnvironmentEntry("A", "1"), new EnvironmentEntry("B", "")), StdioInheritance.Disabled).Status);
+            Assert.Equal(LaunchStatus.Launched, launch("\\\\server\\share\\worker.exe", none, empty, StdioInheritance.Disabled).Status);
+            Assert.Equal(3, o.Host.Count("Create"));
+        }
+
+        // [Constraint] A creation that failed with error 5 is answered Failed with 5 inside the cut; when the cut
+        //   lapses inside that Create the answer is Expired and carries 0, for an owned and an independent launch
+        //   alike.
+        [Fact]
+        public void Launch_AndLaunchIndependent_CarryTheCreationErrorOnlyWhenTheAnswerIsFailed()
+        {
+            var o = new ControlledOwnedProcesses();
+            var independent = new OwnedProcesses(o.Host, o.Clock, ControlledOwnedProcesses.Image);
+            bool lapse = false;
+            o.Host.OnCreate = (spec, cut, token) =>
+            {
+                if (lapse) o.Lapse();
+                return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, 5);
+            };
+            Func<IndependentLaunchResult> launchIndependent = () => independent.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, o.Cut()), CancellationToken.None);
+
+            LaunchResult failed = o.LaunchNow();
+            IndependentLaunchResult independentFailed = launchIndependent();
+            lapse = true;
+            LaunchResult expired = o.LaunchNow();
+            IndependentLaunchResult independentExpired = launchIndependent();
+
+            Assert.Equal(LaunchStatus.Failed, failed.Status);
+            Assert.Equal(5, failed.Win32Error);
+            Assert.Equal(IndependentLaunchDisposition.Failed, independentFailed.Disposition);
+            Assert.Equal(5, independentFailed.Win32Error);
+            Assert.Equal(LaunchStatus.Expired, expired.Status);
+            Assert.Equal(0, expired.Win32Error);
+            Assert.Equal(IndependentLaunchDisposition.Expired, independentExpired.Disposition);
+            Assert.Equal(0, independentExpired.Win32Error);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        private static void AssertRefused(OwnedRefusal refusal, LaunchResult result)
+        {
+            Assert.Equal(LaunchStatus.Refused, result.Status);
+            Assert.Equal(refusal, result.Refusal);
+            Assert.Null(result.Process);
+        }
     }
 }

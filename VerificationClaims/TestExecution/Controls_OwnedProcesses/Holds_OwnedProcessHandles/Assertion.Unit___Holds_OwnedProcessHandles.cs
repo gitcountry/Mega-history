@@ -17,8 +17,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Still owed here: Intervene, Retire and ReleaseExited over real children, Register followed by
-    //   intervention through the retained handle, and Stop and OwnedPipes, which stay owed.
+    // [Constraint] Register followed by intervention, retirement or passive release over real children is in
+    //   NativeOwnedProcessesUnitTest. Stop and OwnedPipes stay owed.
     // [Constraint] The owned Jobs are test containment only; the box adds no Job. A case reading a Job tells the
     //   product's observed termination (its own report, the Job completing normally) apart from the Job retiring a
     //   process the case left running on purpose (forced cleanup naming that member).

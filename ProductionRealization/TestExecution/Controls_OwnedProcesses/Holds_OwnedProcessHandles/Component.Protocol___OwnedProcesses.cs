@@ -3,6 +3,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
@@ -28,11 +29,24 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   otherwise stays retained in its reserved entry, owed by its scope until an observed exit and Release, and
     //   claimable by retirement by handle, never by pid.
     // [Constraint] Excludes: deciding when a run ends or what process loss means.
+    // [Constraint] Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
+    //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not
+    //   above zero; an unknown kind), InvalidImage for an image that is not a full local or UNC path, Unsupported for
+    //   the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch or registration into
+    //   a scope whose retirement closed it.
+    // [Constraint] Kill is the only intervention. Intervene and Retire act through the claimed entry's retained
+    //   capability; Retire and ReleaseExited release a pin only after the port answered Exited for it, and Intervene
+    //   never releases. ExitObserved carries the port's observation instant as a UTC point with no clock domain (this
+    //   box reads no boot domain), so it orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
+        // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
+        //   exit), an internal operation of this owner with its own cut, never the caller's; not a configuration knob.
+        private static readonly TimeSpan UnpublishedCleanupBudget = TimeSpan.FromSeconds(5);
         private readonly IProcessHost _host;
         private readonly TimeProvider _time;
         private readonly string _independentImage;
+        private readonly OwnedProcessRegistry _registry = new OwnedProcessRegistry();
 
         internal OwnedProcesses(IProcessHost host, TimeProvider time) : this(host, time, null) { }
         // [Constraint] the composed form; independentImage null means every independent launch is Refused.
@@ -56,49 +70,400 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (argument == null) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, OwnedRefusal.Invalid);
             }
             CutEnd before = Ended(request.Cut, cancellation);
-            if (before != CutEnd.None) return Independent(Disposition(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
+            if (before != CutEnd.None) return Independent(Decided(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
             var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
             NativeLaunchOutcome outcome = _host.Create(spec, request.Cut, cancellation);
             if (outcome == null || (outcome.Status == NativeLaunchStatus.Created && outcome.Process == null))
-                return Independent(Disposition(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
+                return Independent(Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Unknown), IndependentCreation.Unknown, null, 0, OwnedRefusal.None);
             if (outcome.Status == NativeLaunchStatus.Failed)
-                return Independent(Disposition(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Failed), IndependentCreation.NotCreated, null, outcome.Win32Error, OwnedRefusal.None);
+            {
+                IndependentLaunchDisposition failed = Decided(Ended(request.Cut, cancellation), IndependentLaunchDisposition.Failed);
+                return Independent(failed, IndependentCreation.NotCreated, null, failed == IndependentLaunchDisposition.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
+            }
             if (outcome.Status != NativeLaunchStatus.Created)
             {
                 IndependentLaunchDisposition stopped = outcome.Status == NativeLaunchStatus.Cancelled ? IndependentLaunchDisposition.Cancelled : IndependentLaunchDisposition.Expired;
-                return Independent(Disposition(Ended(request.Cut, cancellation), stopped), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
+                return Independent(Decided(Ended(request.Cut, cancellation), stopped), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
             }
             PinnedProcess created = outcome.Process;
             int pid = created.Pid;
             DateTimeOffset? started = created.StartTime;
             _host.Release(created);
             CutEnd end = Ended(request.Cut, cancellation);
-            if (started == null) return Independent(Disposition(end, IndependentLaunchDisposition.Unknown), IndependentCreation.CreatedIdentityUnknown, null, 0, OwnedRefusal.None);
-            return Independent(Disposition(end, IndependentLaunchDisposition.Launched), IndependentCreation.Created, new ProcessRef(pid, started.Value, null), 0, OwnedRefusal.None);
+            if (started == null) return Independent(Decided(end, IndependentLaunchDisposition.Unknown), IndependentCreation.CreatedIdentityUnknown, null, 0, OwnedRefusal.None);
+            return Independent(Decided(end, IndependentLaunchDisposition.Launched), IndependentCreation.Created, new ProcessRef(pid, started.Value, null), 0, OwnedRefusal.None);
         }
         // [Constraint] No unobserved created process is forgotten, including when unpublished cleanup throws. That
         //   cleanup's bound is private to this owner, not a product configuration knob.
-        public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public OwnedMembers ReadMembers(OwnedScope scope) { throw new NotImplementedException(); }
+        // [Constraint] Order: refusals, the elapsed-first check, the reservation, Create, then admission of an
+        //   identified process under a passing check. Anything else created (unidentified, late, withdrawn, or refused
+        //   by a closed scope) takes the unpublished cleanup and is retained when no exit was observed; the reservation
+        //   ends only after that. A throwing Create ends the reservation (the port never throws after creating).
+        public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
+        {
+            OwnedRefusal refused = LaunchRefusal(request);
+            if (refused != OwnedRefusal.None) return new LaunchResult(LaunchStatus.Refused, null, 0, refused);
+            CutEnd before = Ended(request.Cut, cancellation);
+            if (before != CutEnd.None) return new LaunchResult(Decided(before, LaunchStatus.Expired), null, 0, OwnedRefusal.None);
+            object receipt = _registry.BeginAcquisition(request.Scope);
+            if (receipt == null) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.RetiredScope);
+            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
+            NativeLaunchOutcome outcome;
+            try
+            {
+                outcome = _host.Create(spec, request.Cut, cancellation);
+            }
+            catch (Exception)
+            {
+                _registry.EndAcquisition(receipt);
+                throw;
+            }
+            if (outcome == null || outcome.Status != NativeLaunchStatus.Created || outcome.Process == null)
+            {
+                _registry.EndAcquisition(receipt);
+                LaunchStatus notCreated = Decided(Ended(request.Cut, cancellation), NotCreated(outcome));
+                return new LaunchResult(notCreated, null, notCreated == LaunchStatus.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
+            }
+            PinnedProcess created = outcome.Process;
+            CutEnd admission = Ended(request.Cut, cancellation);
+            if (admission == CutEnd.None && created.StartTime != null && _registry.TryAdmit(receipt, created))
+            {
+                _registry.EndAcquisition(receipt);
+                return new LaunchResult(LaunchStatus.Launched, Reference(created, request.Scope), 0, OwnedRefusal.None);
+            }
+            bool closedScope = admission == CutEnd.None && created.StartTime != null;
+            bool released;
+            try
+            {
+                released = CleanUpUnpublished(created, receipt);
+            }
+            finally
+            {
+                _registry.EndAcquisition(receipt);
+            }
+            LaunchStatus reason = created.StartTime == null ? LaunchStatus.Unknown : closedScope ? LaunchStatus.Refused : Decided(admission, LaunchStatus.Expired);
+            LaunchStatus status = Decided(Ended(request.Cut, cancellation), reason);
+            ProcessRef retained = released || created.StartTime == null ? null : Reference(created, request.Scope);
+            return new LaunchResult(status, retained, 0, status == LaunchStatus.Refused ? OwnedRefusal.RetiredScope : OwnedRefusal.None);
+        }
+
+        // [Constraint] Self comes from the port at each read and carries the read's scope; members from the ledger.
+        public OwnedMembers ReadMembers(OwnedScope scope)
+        {
+            NativeSelf self = _host.ObserveSelf();
+            ProcessRef observed = self.Status == NativeSelfStatus.Observed ? new ProcessRef(self.Pid, self.StartTime, scope) : null;
+            return new OwnedMembers(observed, _registry.Members(scope));
+        }
         // [Constraint] One nonblocking exit observation of the held pin under this request's own cut and token. Only an
         //   explicit StillRunning admits, and Registered only for an admitted exact process; Exited answers
         //   AlreadyExited; Failed, Expired or Cancelled from the port never become adoption.
-        public RegisterResult Register(RegisterRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] Order: refusals, the elapsed-first check, the reservation (a closed scope is never pinned), Pin,
+        //   then the decision on the pinned capability: this host process (Invalid), self unobservable (Unavailable), a
+        //   start time other than the expected one (Foreign), else the one exit observation. A pin that is not admitted
+        //   is released before the reservation ends; a Release that throws leaves the reservation owed.
+        public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidScope(request.Scope) || request.Pid <= 0) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
+            CutEnd before = Ended(request.Cut, cancellation);
+            if (before != CutEnd.None) return new RegisterResult(Decided(before, RegisterStatus.Expired), null, OwnedRefusal.None);
+            object receipt = _registry.BeginAcquisition(request.Scope);
+            if (receipt == null) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.RetiredScope);
+            PinnedProcess pin;
+            try
+            {
+                pin = _host.Pin(request.Pid, request.Cut, cancellation);
+            }
+            catch (Exception)
+            {
+                _registry.EndAcquisition(receipt);
+                throw;
+            }
+            if (pin == null)
+            {
+                _registry.EndAcquisition(receipt);
+                return new RegisterResult(Decided(Ended(request.Cut, cancellation), RegisterStatus.Unavailable), null, OwnedRefusal.None);
+            }
+            bool admitted = false;
+            RegisterStatus reason = RegisterStatus.Unavailable;
+            OwnedRefusal refusal = OwnedRefusal.None;
+            try
+            {
+                NativeSelf self = _host.ObserveSelf();
+                if (self.Status != NativeSelfStatus.Observed) reason = RegisterStatus.Unavailable;
+                else if (self.Pid == pin.Pid) refusal = OwnedRefusal.Invalid;
+                else if (pin.StartTime == null || pin.StartTime.Value.UtcTicks != request.ExpectedStartTime.UtcTicks) refusal = OwnedRefusal.Foreign;
+                else if (Ended(request.Cut, cancellation) != CutEnd.None) reason = Decided(Ended(request.Cut, cancellation), RegisterStatus.Expired);
+                else
+                {
+                    NativeExitOutcome observed = _host.ObserveExit(pin, request.Cut, cancellation);
+                    if (observed.Status == NativeExitStatus.Exited) reason = RegisterStatus.AlreadyExited;
+                    else if (observed.Status == NativeExitStatus.StillRunning)
+                    {
+                        CutEnd admission = Ended(request.Cut, cancellation);
+                        if (admission != CutEnd.None) reason = Decided(admission, RegisterStatus.Expired);
+                        else if (_registry.TryAdmit(receipt, pin)) admitted = true;
+                        else refusal = OwnedRefusal.RetiredScope;
+                    }
+                    else if (observed.Status == NativeExitStatus.Expired) reason = RegisterStatus.Expired;
+                    else if (observed.Status == NativeExitStatus.Cancelled) reason = RegisterStatus.Cancelled;
+                    else reason = RegisterStatus.Unavailable;
+                }
+            }
+            finally
+            {
+                if (!admitted) _host.Release(pin);
+                _registry.EndAcquisition(receipt);
+            }
+            if (admitted) return new RegisterResult(RegisterStatus.Registered, Reference(pin, request.Scope), OwnedRefusal.None);
+            if (refusal != OwnedRefusal.None) reason = RegisterStatus.Refused;
+            RegisterStatus status = Decided(Ended(request.Cut, cancellation), reason);
+            return new RegisterResult(status, null, status == RegisterStatus.Refused ? refusal : OwnedRefusal.None);
+        }
+
+        // [Constraint] Kill through every exact matching entry's retained capability, each claimed exclusively and
+        //   returned unreleased; Observed only when every one answered Exited, Failed when any failed, else Unknown.
+        //   No matching entry is Refused Foreign; matching entries held by another operation are Unknown, untouched.
+        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
+        {
+            if (request == null || request.Process == null || !ValidScope(request.Process.Scope)) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Invalid);
+            if (request.Kind == InterventionKind.Stop) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Unsupported);
+            if (request.Kind != InterventionKind.Kill) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Invalid);
+            CutEnd before = Ended(request.Cut, cancellation);
+            if (before != CutEnd.None) return Intervention(Decided(before, InterventionStatus.Expired), null, OwnedRefusal.None);
+            bool present;
+            ImmutableArray<PinnedProcess> claims = _registry.ClaimPins(request.Process, out present);
+            if (!present) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Foreign);
+            if (claims.Length == 0) return Intervention(InterventionStatus.Unknown, null, OwnedRefusal.None);
+            bool failed = false, unobserved = false;
+            NativeExitOutcome exited = null;
+            int finished = 0;
+            try
+            {
+                foreach (PinnedProcess claim in claims)
+                {
+                    try
+                    {
+                        if (Ended(request.Cut, cancellation) != CutEnd.None) unobserved = true;
+                        else
+                        {
+                            NativeExitOutcome ended = _host.Terminate(claim, InterventionKind.Kill, request.Cut, cancellation);
+                            if (ended.Status == NativeExitStatus.Exited) exited = ended;
+                            else if (ended.Status == NativeExitStatus.Failed) failed = true;
+                            else unobserved = true;
+                        }
+                    }
+                    finally
+                    {
+                        _registry.FinishRetirement(claim, false);
+                        finished++;
+                    }
+                }
+            }
+            finally
+            {
+                for (int at = finished; at < claims.Length; at++) _registry.FinishRetirement(claims[at], false);
+            }
+            InterventionStatus reason = failed ? InterventionStatus.Failed : unobserved ? InterventionStatus.Unknown : InterventionStatus.Observed;
+            InterventionStatus status = Decided(Ended(request.Cut, cancellation), reason);
+            return Intervention(status, status == InterventionStatus.Observed ? exited : null, OwnedRefusal.None);
+        }
+
+        // [Constraint] Closes the scope's admission, claims every entry holding a capability, kills each through it and
+        //   releases it only on an observed exit; every claim is returned even when the port throws. The ledger then
+        //   says Retired or Owed (with the established references), decided elapsed first, then cancellation.
+        public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidScope(request.Scope)) return new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty);
+            ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(request.Scope);
+            int finished = 0;
+            try
+            {
+                foreach (PinnedProcess claim in claims)
+                {
+                    bool released = false;
+                    try
+                    {
+                        if (Ended(request.Cut, cancellation) == CutEnd.None && _host.Terminate(claim, InterventionKind.Kill, request.Cut, cancellation).Status == NativeExitStatus.Exited)
+                        {
+                            _host.Release(claim);
+                            released = true;
+                        }
+                    }
+                    finally
+                    {
+                        _registry.FinishRetirement(claim, released);
+                        finished++;
+                    }
+                }
+            }
+            finally
+            {
+                for (int at = finished; at < claims.Length; at++) _registry.FinishRetirement(claims[at], false);
+            }
+            RetireOwnedResult ledger = _registry.ReadRetirement(request.Scope);
+            CutEnd end = Ended(request.Cut, cancellation);
+            if (end == CutEnd.Expired) return new RetireOwnedResult(RetireOwnedStatus.Expired, ledger.StillOwned);
+            if (end == CutEnd.Withdrawn) return new RetireOwnedResult(RetireOwnedStatus.Cancelled, ledger.StillOwned);
+            return ledger;
+        }
         // [Constraint] Protocol: claim the exact existing pins without closing the scope. For each claim, ObserveExit
         //   once under the caller's original cut; only Exited permits Release. Finish every claim even on
         //   expiry/failure; an unestablished observation/release remains owned and Owed. Released only after all
         //   matching pins returned; NoPin only when none existed. Never Terminate or create a released-process
         //   tombstone. Final answer uses elapsed-first Decide again.
-        public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd before = Ended(cut, cancellation);
+            if (before != CutEnd.None) return before == CutEnd.Expired ? ExitPinRelease.Expired : ExitPinRelease.Cancelled;
+            bool present;
+            ImmutableArray<PinnedProcess> claims = _registry.ClaimPins(process, out present);
+            if (!present) return ExitPinRelease.NoPin;
+            if (claims.Length == 0) return ExitPinRelease.Owed;
+            bool allReleased = true;
+            int finished = 0;
+            try
+            {
+                foreach (PinnedProcess claim in claims)
+                {
+                    bool released = false;
+                    try
+                    {
+                        if (Ended(cut, cancellation) == CutEnd.None && _host.ObserveExit(claim, cut, cancellation).Status == NativeExitStatus.Exited)
+                        {
+                            _host.Release(claim);
+                            released = true;
+                        }
+                    }
+                    finally
+                    {
+                        _registry.FinishRetirement(claim, released);
+                        if (!released) allReleased = false;
+                        finished++;
+                    }
+                }
+            }
+            finally
+            {
+                for (int at = finished; at < claims.Length; at++) _registry.FinishRetirement(claims[at], false);
+            }
+            CutEnd end = Ended(cut, cancellation);
+            if (end == CutEnd.Expired) return ExitPinRelease.Expired;
+            if (end == CutEnd.Withdrawn) return ExitPinRelease.Cancelled;
+            return allReleased ? ExitPinRelease.Released : ExitPinRelease.Owed;
+        }
+
+        // [Constraint] Kill under this owner's own cleanup cut and no token, Release only on an observed exit, else the
+        //   capability is retained in its entry; a throwing port leaves it retained too, so nothing created is
+        //   forgotten.
+        private bool CleanUpUnpublished(PinnedProcess created, object receipt)
+        {
+            bool released = false;
+            try
+            {
+                var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
+                if (_host.Terminate(created, InterventionKind.Kill, cleanup, CancellationToken.None).Status == NativeExitStatus.Exited)
+                {
+                    _host.Release(created);
+                    released = true;
+                }
+            }
+            finally
+            {
+                if (!released) _registry.Retain(receipt, created);
+            }
+            return released;
+        }
+
+        private static OwnedRefusal LaunchRefusal(LaunchRequest request)
+        {
+            if (request == null || !ValidScope(request.Scope) || request.Arguments.IsDefault || request.Environment.IsDefault) return OwnedRefusal.Invalid;
+            foreach (string argument in request.Arguments)
+            {
+                if (argument == null) return OwnedRefusal.Invalid;
+            }
+            for (int at = 0; at < request.Environment.Length; at++)
+            {
+                EnvironmentEntry entry = request.Environment[at];
+                if (entry == null || string.IsNullOrEmpty(entry.Name) || entry.Value == null || Holds(entry.Name, '=')) return OwnedRefusal.Invalid;
+                for (int earlier = 0; earlier < at; earlier++)
+                {
+                    if (string.Equals(request.Environment[earlier].Name, entry.Name, StringComparison.OrdinalIgnoreCase)) return OwnedRefusal.Invalid;
+                }
+            }
+            if (request.Stdio != StdioInheritance.Disabled && request.Stdio != StdioInheritance.OwnedPipes) return OwnedRefusal.Invalid;
+            if (!FullPath(request.Image)) return OwnedRefusal.InvalidImage;
+            if (request.Stdio == StdioInheritance.OwnedPipes) return OwnedRefusal.Unsupported;
+            return OwnedRefusal.None;
+        }
+
+        // [Constraint] A drive path (letter, colon, backslash) or a UNC path (two backslashes), with no quote or NUL.
+        private static bool FullPath(string image)
+        {
+            if (string.IsNullOrEmpty(image) || Holds(image, '"') || Holds(image, '\0')) return false;
+            bool drive = image.Length >= 4 && ((image[0] >= 'A' && image[0] <= 'Z') || (image[0] >= 'a' && image[0] <= 'z')) && image[1] == ':' && image[2] == '\\';
+            bool unc = image.Length >= 5 && image[0] == '\\' && image[1] == '\\' && image[2] != '\\';
+            return drive || unc;
+        }
+
+        private static bool Holds(string text, char wanted)
+        {
+            for (int at = 0; at < text.Length; at++)
+            {
+                if (text[at] == wanted) return true;
+            }
+            return false;
+        }
+
+        private static bool ValidScope(OwnedScope scope)
+        {
+            return scope != null && !string.IsNullOrEmpty(scope.ScopeId) && (scope.Kind == OwnedScopeKind.Execution || scope.Kind == OwnedScopeKind.SharedWorker);
+        }
+
+        private static ProcessRef Reference(PinnedProcess process, OwnedScope scope)
+        {
+            return new ProcessRef(process.Pid, process.StartTime.Value, scope);
+        }
+
+        private static LaunchStatus NotCreated(NativeLaunchOutcome outcome)
+        {
+            if (outcome == null || outcome.Status == NativeLaunchStatus.Created) return LaunchStatus.Unknown;
+            if (outcome.Status == NativeLaunchStatus.Failed) return LaunchStatus.Failed;
+            return outcome.Status == NativeLaunchStatus.Cancelled ? LaunchStatus.Cancelled : LaunchStatus.Expired;
+        }
+
+        private static LaunchStatus Decided(CutEnd end, LaunchStatus established)
+        {
+            if (end == CutEnd.Expired) return LaunchStatus.Expired;
+            return end == CutEnd.Withdrawn ? LaunchStatus.Cancelled : established;
+        }
+
+        private static RegisterStatus Decided(CutEnd end, RegisterStatus established)
+        {
+            if (end == CutEnd.Expired) return RegisterStatus.Expired;
+            return end == CutEnd.Withdrawn ? RegisterStatus.Cancelled : established;
+        }
+
+        private static InterventionStatus Decided(CutEnd end, InterventionStatus established)
+        {
+            if (end == CutEnd.Expired) return InterventionStatus.Expired;
+            return end == CutEnd.Withdrawn ? InterventionStatus.Cancelled : established;
+        }
+
+        // [Constraint] An observed exit is a UTC point at the port's observation instant; anything else is Unavailable.
+        private static InterveneResult Intervention(InterventionStatus status, NativeExitOutcome exited, OwnedRefusal refusal)
+        {
+            ObservationTime observed = exited == null
+                ? new ObservationTime("", false, 0, 0, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1))
+                : new ObservationTime("", false, 0, 0, Disposition.Observed, exited.ObservedUtc, exited.ObservedUtc, TimeShape.Point, TimeSpan.FromTicks(1));
+            return new InterveneResult(status, observed, refusal);
+        }
 
         private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        private static IndependentLaunchDisposition Disposition(CutEnd end, IndependentLaunchDisposition established)
+        private static IndependentLaunchDisposition Decided(CutEnd end, IndependentLaunchDisposition established)
         {
             if (end == CutEnd.Expired) return IndependentLaunchDisposition.Expired;
             return end == CutEnd.Withdrawn ? IndependentLaunchDisposition.Cancelled : established;
