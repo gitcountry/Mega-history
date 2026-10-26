@@ -11,7 +11,18 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed class PublicationStore : IPublicationStore
     {
-        internal PublicationStore(string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time) { throw new NotImplementedException(); }
+        private readonly string _root;
+        private readonly IExecutionWriteTail _writeTail;
+        private readonly TimeProvider _time;
+
+        internal PublicationStore(string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time)
+        {
+            _root = publicationRoot;
+            _writeTail = writeTail;
+            _time = time;
+        }
+
+
         public PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public PublishOutcome RecordFailure(WriterGrant grant, string executionId, byte[] failureRecord, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
