@@ -254,7 +254,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.NotNull(ending);
             Assert.False(ending.Displaced);
             standing.RemoveUnprotected(Plain);
-            standing.Opened(start, protection);
+            Assert.True(standing.Opened(start, protection));
             standing.Published(start);
 
             Assert.Empty(standing.OpenProtections());
