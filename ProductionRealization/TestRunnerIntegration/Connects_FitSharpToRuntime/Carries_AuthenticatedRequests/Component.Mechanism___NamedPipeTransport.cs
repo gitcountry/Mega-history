@@ -31,8 +31,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   disposed exactly once, by whichever party ends the last acting operation, setup or cancellation after Close
     //   was asked (or by Close itself when none acts); Closed is published only after that disposal. Waits use the
     //   framework's WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
-    // [Constraint] Mega registers no cancellation callback of its own. The caller's token is observed only through
-    //   the framework's registrations inside WaitAsync and Delay, which do short nonblocking notification; a token
+    // [Constraint] Mega registers no cancellation callback of its own. It reads the caller's token
+    //   (IsCancellationRequested) at each admission and wait decision, and is woken by it only through the
+    //   framework's registrations inside WaitAsync and Delay, which do short nonblocking notification; a token
     //   that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, itself counted as acting. An
     //   operation started after Close or a cancellation ended admission is cancelled the same way as soon as its start
     //   returns. Every Mega call that uses the pipe handle runs inside a counted setup, operation, start or
@@ -223,9 +224,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return true;
         }
 
-        // [Constraint] The one release: disposes the stream and the handle it was made over (the handle alone when no
-        //   stream was made), then publishes Closed as its last act. A disposal that throws certifies nothing: Closed is
-        //   not published, so Close keeps answering Acting, and nothing escapes onto a framework thread.
+        // [Constraint] The one release: disposes the stream and, in its own guarded step, the handle it was made over
+        //   (the handle alone when no stream was made), then publishes Closed as its last act. A disposal that throws
+        //   certifies nothing: Closed is not published, so Close keeps answering Acting, and nothing escapes onto a
+        //   framework thread.
         private void ReleaseNow()
         {
             PipeStream stream;
@@ -235,16 +237,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 stream = _stream;
                 handle = _handle;
             }
-            try
-            {
-                if (stream != null) stream.Dispose();
-                if (handle != null) handle.Dispose();
-            }
-            catch (Exception)
-            {
-                return;
-            }
-            _released.TrySetResult(true);
+            bool disposed = true;
+            try { if (stream != null) stream.Dispose(); }
+            catch (Exception) { disposed = false; }
+            try { if (handle != null) handle.Dispose(); }
+            catch (Exception) { disposed = false; }
+            if (disposed) _released.TrySetResult(true);
         }
 
         private bool Open(bool authenticated)
@@ -304,7 +302,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] One frame, resuming the held read's partial header or body; Expired keeps the read held. An
-        //   over-bound frame ends admission, except for the handshake's credential, whose 0 refusal is still written.
+        //   over-bound frame ends admission, except for the handshake's credential, whose 0 refusal is still written:
+        //   there the read state is reset, and the stream is left unsynchronized, so its caller (Accept) must end the
+        //   connection after that refusal; no later read is possible.
         private TransportStatus ReadFrame(int maxFrameBytes, bool endOnOverBound, MonotonicCut cut, CancellationToken cancellation, out byte[] frame)
         {
             frame = null;
@@ -331,7 +331,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     _headerHave += op.Transferred;
                     if (_headerHave < _header.Length) continue;
                     int length = _header[0] | (_header[1] << 8) | (_header[2] << 16) | (_header[3] << 24);
-                    if (length < 0 || length > maxFrameBytes) return endOnOverBound ? Ended(TransportStatus.OverBound).Status : TransportStatus.OverBound;
+                    if (length < 0 || length > maxFrameBytes)
+                    {
+                        if (endOnOverBound) return Ended(TransportStatus.OverBound).Status;
+                        _headerHave = 0;
+                        return TransportStatus.OverBound;
+                    }
                     _body = new byte[length];
                     _bodyHave = 0;
                 }
