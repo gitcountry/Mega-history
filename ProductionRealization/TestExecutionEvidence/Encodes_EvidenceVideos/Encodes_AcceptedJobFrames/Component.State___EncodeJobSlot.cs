@@ -1,23 +1,29 @@
 // ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
-//   on it, the encode job and session the encoder returned, the encoder exclusion it holds, the last caller answer and
-//   why a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
-//   last machine sample and its retirement.
+//   on it, the encode job, attempt opening and session, the encoder exclusion it holds, the last caller answer and why
+//   a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
+//   last machine sample, its attempt ordinals, its retirement and each job's owed settlement after its native
+//   encode joined (memory only: a crash loses it, and the durable attempt and scratch duty facts remain).
+using System.Collections.Generic;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Free: no job was held, and the slot is now reserved for the asked job; SameJob: the held job is the
-    //   one asked for and no other call acts on it (resume its session, open no attempt); InCall: another call is
-    //   acting on that same job; OtherJob: a different job is held; Retiring: retirement began. For InCall, OtherJob
-    //   and Retiring the caller answers Busy and the job stays Pending. Free and SameJob mark this call as acting
-    //   until Leave or Release.
-    internal enum SlotClaim { Free, SameJob, InCall, OtherJob, Retiring }
+    // [Constraint] Free: the job was neither held nor owed, and the slot is now reserved for it; SameJob: the held job
+    //   is the one asked for and no other call acts on it (resume its session, open no attempt); Settle: the job's
+    //   settlement is owed and no other call settles it (this call now settles it, retrying only that phase); InCall:
+    //   another call is acting on or settling that same job; OtherJob: a different job is held; Retiring: retirement
+    //   began. For InCall, OtherJob and Retiring the caller answers Busy and the job stays Pending. Free, SameJob and
+    //   Settle mark this call as acting until Leave, Release, Owe, Settled or Unsettle.
+    internal enum SlotClaim { Free, SameJob, Settle, InCall, OtherJob, Retiring }
 
     // [Constraint] It holds the encode job, session and exclusion answer and never calls them: the effect steps belong
     //   to EncodingAttempt, and the native thread, Unfinished/Busy and physical retirement to the Media Foundation
     //   Mechanism. Every member takes one short critical section, so concurrent calls and a concurrent Retire agree.
+    //   A job is always in exactly one place (free, held by the slot, or owed in custody) and the one question "may
+    //   this call act on the job" (Enter) reads all three under that one lock, so a hand-off between them (Hand,
+    //   Reclaim) is never seen half done.
     // [Constraint] every key is the exact JobRef from ProcessVideoRequest.Job (execution, job, trigger and accepted
     //   revision, compared ordinally); a late result for A/job1 cannot satisfy B/job1. No global identity registry or
     //   comparison by local JobId alone.
@@ -29,33 +35,73 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private EncodeJob _encode;
         private IEncodeSession _session;
         private ExclusionAnswer _exclusion;
+        private AttemptOpening _opening;
         private EncodeStatus? _answer;
         private PendingReason _abandoning;
         private bool _retiring;
         private MachineSample _previous;
         private long _attempts;
+        private readonly List<Owing> _owed = new List<Owing>();
 
+        // [Constraint] The one question a call asks before acting on job, answered under one lock over the custody and
+        //   the slot together: Settle when the job's settlement is owed and no call settles it (owed is that settlement,
+        //   now settled by this call), InCall when a call settles it, otherwise the slot's own answer (Free,
+        //   SameJob, InCall, OtherJob or Retiring). owed is null unless Settle.
+        internal SlotClaim Enter(JobRef job, out OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                owed = null;
+                if (_retiring) return SlotClaim.Retiring;
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    Owing entry = _owed[i];
+                    if (!Same(entry.Owed.Encode.Job, job)) continue;
+                    if (entry.Settling) return SlotClaim.InCall;
+                    entry.Settling = true;
+                    owed = entry.Owed;
+                    return SlotClaim.Settle;
+                }
+                return ClaimLocked(job);
+            }
+        }
+
+        // [Constraint] The slot's own answer, and itself never Free for a job whose settlement is owed in custody (that
+        //   job is InCall). EncodingAttempt asks only Enter, which returns for any owed job before it reaches the slot's
+        //   answer, so this custody check is a redundant second guard and a test seam, not a path ProcessVideo takes:
+        //   it keeps a caller that looked at the custody before a hand-off and claims after it from finding the job
+        //   unclaimed, which the State-level case drives in that order. Enter's one lock is what makes the production
+        //   path safe.
         internal SlotClaim Claim(JobRef job)
         {
             lock (_gate)
             {
-                if (_retiring) return SlotClaim.Retiring;
-                if (_job == null)
-                {
-                    _job = job;
-                    _acting = true;
-                    _encode = null;
-                    _session = null;
-                    _exclusion = null;
-                    _answer = null;
-                    _abandoning = PendingReason.None;
-                    return SlotClaim.Free;
-                }
-                if (!Same(_job, job)) return SlotClaim.OtherJob;
-                if (_acting) return SlotClaim.InCall;
-                _acting = true;
-                return SlotClaim.SameJob;
+                return ClaimLocked(job);
             }
+        }
+
+        // Precondition: _gate is held.
+        private SlotClaim ClaimLocked(JobRef job)
+        {
+            if (_retiring) return SlotClaim.Retiring;
+            if (_job == null)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                    if (Same(_owed[i].Owed.Encode.Job, job)) return SlotClaim.InCall;
+                _job = job;
+                _acting = true;
+                _encode = null;
+                _session = null;
+                _exclusion = null;
+                _opening = null;
+                _answer = null;
+                _abandoning = PendingReason.None;
+                return SlotClaim.Free;
+            }
+            if (!Same(_job, job)) return SlotClaim.OtherJob;
+            if (_acting) return SlotClaim.InCall;
+            _acting = true;
+            return SlotClaim.SameJob;
         }
 
         // [Constraint] Precondition: this call claimed job (Free or SameJob). Records what is held so far: the
@@ -97,6 +143,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate)
             {
                 return Same(_job, job) ? _exclusion : null;
+            }
+        }
+
+        // [Constraint] the held attempt's frozen AttemptOpening, kept from its accepted Processing commit so a deferral
+        //   that ends it resends exactly that value; null before that commit or when another job (or none) is held.
+        internal void Opened(JobRef job, AttemptOpening opening)
+        {
+            lock (_gate)
+            {
+                if (Same(_job, job)) _opening = opening;
+            }
+        }
+
+        internal AttemptOpening HeldOpening(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _opening : null;
             }
         }
 
@@ -157,6 +221,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _encode = null;
                 _session = null;
                 _exclusion = null;
+                _opening = null;
                 _answer = null;
                 _abandoning = PendingReason.None;
             }
@@ -199,6 +264,111 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _attempts++;
                 return _attempts;
             }
+        }
+
+        // [Constraint] Records (or replaces) the job's owed settlement and ends this call's settling of it.
+        internal void Owe(OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, owed.Encode.Job)) continue;
+                    _owed[i].Owed = owed;
+                    _owed[i].Settling = false;
+                    return;
+                }
+                _owed.Add(new Owing { Owed = owed });
+            }
+        }
+
+        // [Constraint] The job's settlement is no longer owed (recorded, dropped as unestablished, or found terminal).
+        internal void Settled(JobRef job)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _owed.RemoveAt(i);
+                    return;
+                }
+            }
+        }
+
+        // [Constraint] The handoff once job's native work joined, in one critical section: the slot lets go of job (the
+        //   exclusion answer it held is returned for the caller to release) and job's settlement becomes owed, being
+        //   settled by this call, so a concurrent call for job is InCall and never finds it unclaimed.
+        internal ExclusionAnswer Hand(JobRef job, OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                ExclusionAnswer held = null;
+                if (Same(_job, job))
+                {
+                    held = _exclusion;
+                    _job = null;
+                    _acting = false;
+                    _encode = null;
+                    _session = null;
+                    _exclusion = null;
+                    _opening = null;
+                    _answer = null;
+                    _abandoning = PendingReason.None;
+                }
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _owed[i].Owed = owed;
+                    _owed[i].Settling = true;
+                    return held;
+                }
+                _owed.Add(new Owing { Owed = owed, Settling = true });
+                return held;
+            }
+        }
+
+        // [Constraint] The reverse handoff for native decode work, in one critical section: when the slot is free,
+        //   job's owed settlement (which this call is settling) leaves custody and job is held again, acting, with its
+        //   encode job, the exclusion answer this call took and Finalized as its last answer; false when the slot holds
+        //   another job, leaving the settlement owed and still being settled by this call.
+        internal bool Reclaim(JobRef job, ExclusionAnswer exclusion)
+        {
+            lock (_gate)
+            {
+                if (_job != null) return false;
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _job = job;
+                    _acting = true;
+                    _encode = _owed[i].Owed.Encode;
+                    _session = null;
+                    _exclusion = exclusion;
+                    _opening = null;
+                    _answer = EncodeStatus.Finalized;
+                    _abandoning = PendingReason.None;
+                    _owed.RemoveAt(i);
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        // [Constraint] An exception left the settling call: the settlement stays owed as last recorded.
+        internal void Unsettle(JobRef job)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                    if (Same(_owed[i].Owed.Encode.Job, job)) _owed[i].Settling = false;
+            }
+        }
+
+        private sealed class Owing
+        {
+            internal OwedSettlement Owed;
+            internal bool Settling;
         }
 
         private static bool Same(JobRef held, JobRef asked)

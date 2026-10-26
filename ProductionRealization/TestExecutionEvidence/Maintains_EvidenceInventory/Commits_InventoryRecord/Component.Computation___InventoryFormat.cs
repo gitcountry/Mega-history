@@ -27,7 +27,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
-    // [Constraint] format versions: every frame and head is written at Version 3; Versions 1, 2 and 3 are read.
+    // [Constraint] format versions: every frame and head is written at Version 4; Versions 1 to 4 are read, and a
+    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 4 admits AttemptState.Deferred (4) in
+    //   a job's attempt facts, every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
     //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
     //   sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
@@ -35,7 +37,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   its payload (Canonical); a Version 1 or 2 frame's command facts read with Observations null (absent) and
     //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed
     //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
-    //   rewritten. A manifest's digest covers the version it was sealed under (ManifestDigestOf).
+    //   rewritten. A manifest's digest covers the manifest version it was sealed under (ManifestDigestOf): its frame's
+    //   version up to 3, ManifestVersion in a Version 4 frame.
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -47,7 +50,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
-        internal const int Version = 3;
+        internal const int Version = 4;
+        // [Constraint] the manifest's own encoding and digest version: Version 4 changed no sealed field, so a manifest
+        //   in a Version 4 frame is written, read and digested as Version 3.
+        internal const int ManifestVersion = 3;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -504,7 +510,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 long end = r.ReadInt64();
                 series = new SeriesStep(end, ReadDigest(r));
             }
-            ImmutableArray<JobSummary> jobs = ReadJobs(s, r);
+            ImmutableArray<JobSummary> jobs = ReadJobs(s, r, version);
             Handoff handoff = ReadHandoff(s, r);
             SourceManifest seal = ReadSeal(s, r, version);
             ImmutableArray<CleanupDuty> cleanup = ReadCleanups(s, r);
@@ -621,12 +627,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!jobs.IsDefault) for (int i = 0; i < jobs.Length; i++) WriteJob(w, jobs[i]);
         }
 
-        private static ImmutableArray<JobSummary> ReadJobs(MemoryStream s, BinaryReader r)
+        private static ImmutableArray<JobSummary> ReadJobs(MemoryStream s, BinaryReader r, int version)
         {
             int count = ReadArrayCount(s, r);
             if (count < 0) return default(ImmutableArray<JobSummary>);
             JobSummary[] values = new JobSummary[count];
-            for (int i = 0; i < count; i++) values[i] = ReadJob(s, r);
+            for (int i = 0; i < count; i++) values[i] = ReadJob(s, r, version);
             return ImmutableArray.Create(values);
         }
 
@@ -652,7 +658,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteAttempt(w, j.Attempts.LastFoundUnclosed);
         }
 
-        private static JobSummary ReadJob(MemoryStream s, BinaryReader r)
+        private static JobSummary ReadJob(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             JobRef job = ReadJobRef(s, r);
@@ -664,17 +670,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             JobFailure failure = ReadFailure(s, r);
             ImmutableArray<JobWindow> windows = ReadWindows(s, r);
             VideoSpecification specification = ReadSpecification(r);
-            return new JobSummary(job, producer, triggerClass, disposition, pending, output, failure, windows, specification, ReadAttempts(s, r));
+            return new JobSummary(job, producer, triggerClass, disposition, pending, output, failure, windows, specification, ReadAttempts(s, r, version));
         }
 
-        private static AttemptSummary ReadAttempts(MemoryStream s, BinaryReader r)
+        private static AttemptSummary ReadAttempts(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             int opened = r.ReadInt32();
             int foundUnclosed = r.ReadInt32();
             int deferrals = r.ReadInt32();
-            AttemptFact latest = ReadAttempt(s, r);
-            return new AttemptSummary(opened, foundUnclosed, deferrals, latest, ReadAttempt(s, r));
+            AttemptFact latest = ReadAttempt(s, r, version);
+            return new AttemptSummary(opened, foundUnclosed, deferrals, latest, ReadAttempt(s, r, version));
         }
 
         private static void WriteJobRef(BinaryWriter w, JobRef j)
@@ -831,7 +837,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteTime(w, a.FoundAt);
         }
 
-        private static AttemptFact ReadAttempt(MemoryStream s, BinaryReader r)
+        // [Constraint] AttemptState.Deferred exists from Version 4: a Version 1-3 frame holding its value is Corrupt.
+        private static AttemptFact ReadAttempt(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             int number = r.ReadInt32();
@@ -839,7 +846,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             int pid = r.ReadInt32();
             DateTimeOffset start = ReadMoment(r);
             ObservationTime opened = ReadTime(s, r);
-            AttemptState state = (AttemptState)ReadEnum(r, (int)AttemptState.FoundUnclosed);
+            AttemptState state = (AttemptState)ReadEnum(r, version >= 4 ? (int)AttemptState.Deferred : (int)AttemptState.FoundUnclosed);
             return new AttemptFact(number, id, pid, start, opened, state, ReadTime(s, r));
         }
 
@@ -912,7 +919,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (m == null) return;
             WriteText(w, m.ExecutionId);
             WriteText(w, m.ManifestDigest);
-            WriteManifestBody(w, m, Version);
+            WriteManifestBody(w, m, ManifestVersion);
         }
 
         private static SourceManifest ReadSeal(MemoryStream s, BinaryReader r, int version)
@@ -928,7 +935,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             SampleSeriesReference series = ReadSeries(s, r);
             Completeness completeness = (Completeness)ReadEnum(r, (int)Completeness.Unknown);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
-            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, version));
+            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, Math.Min(version, ManifestVersion)));
         }
 
         // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
@@ -939,7 +946,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   compares the digest through OpenSource and never re-encodes the manifest.
         internal static string ManifestDigestOf(SourceManifest m)
         {
-            return ManifestDigestOf(m, Version);
+            return ManifestDigestOf(m, ManifestVersion);
         }
 
         // [Constraint] the digest a manifest has under format `version` (1, 2 or 3): Version 1 is the digest manifests

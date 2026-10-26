@@ -418,7 +418,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryFold fold = FoldOne(frame);
             InventoryFold mixed = FoldAll(new List<byte[]> { old, next });
 
-            Assert.Equal(3, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(4, BitConverter.ToInt32(frame, 8));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
             Assert.Null(fold.Record.Seal.Execution.Commands[0].Observations);
@@ -622,10 +622,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal = WithDigest(Hex("454E56494E46524D 01000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] literal2 = WithDigest(Hex("454E56494E46524D 02000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] literal3 = WithDigest(Hex("454E56494E46524D 03000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+            byte[] literal4 = WithDigest(Hex("454E56494E46524D 04000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
 
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal3, encoded);
+            Assert.Equal(literal4, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal2, new InventoryHead(1, literal2.Length, InventoryFormat.FrameDigest(literal2)), binding).Status);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal3, new InventoryHead(1, literal3.Length, InventoryFormat.FrameDigest(literal3)), binding).Status);
@@ -639,18 +640,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal = WithDigest(Hex("454E564948454144 01000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] literal2 = WithDigest(Hex("454E564948454144 02000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] literal3 = WithDigest(Hex("454E564948454144 03000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            byte[] literal4 = WithDigest(Hex("454E564948454144 04000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
 
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
             HeadDecoding decoded2 = InventoryFormat.DecodeHead(literal2, binding);
             HeadDecoding decoded3 = InventoryFormat.DecodeHead(literal3, binding);
 
-            Assert.Equal(literal3, encoded);
+            Assert.Equal(literal4, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
             Assert.Equal(InventoryFrameStatus.Valid, decoded2.Status);
             Assert.Equal(InventoryFrameStatus.Valid, decoded3.Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 04000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 05000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
         }
 
         [Fact]
@@ -757,7 +759,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             };
             foreach (Tuple<byte[], int> presence in presences)
             {
-                Assert.Equal(3, BitConverter.ToInt32(presence.Item1, 8));
+                Assert.Equal(4, BitConverter.ToInt32(presence.Item1, 8));
                 Assert.Equal(InventoryFrameStatus.Valid, FoldOne(presence.Item1).Status);
                 Assert.True(presence.Item1[FrameHeader + presence.Item2] <= 1, "a presence byte sits at " + presence.Item2);
                 byte[] damaged = (byte[])presence.Item1.Clone();
@@ -893,6 +895,64 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             var bytes = new List<byte>(Concat(Flag(true), Int32Bytes(value.Length)));
             foreach (char c in value) { bytes.Add((byte)c); bytes.Add((byte)(c >> 8)); }
             return bytes.ToArray();
+        }
+
+        private static List<string> JobsView(InventoryRecord record)
+        {
+            var f = new List<string>();
+            SealFieldView.Jobs(f, "jobs", record.Jobs);
+            return f;
+        }
+
+        // [Constraint] the real Version 3 job frame (Version3JobFrame, the Version 3 writer's bytes) folds as written,
+        //   and a Version 4 frame recording the same job's attempt Deferred chains after it.
+        [Fact]
+        public void AVersion3JobFrame_FoldsAsWritten_AndAVersion4DeferralFollowsIt()
+        {
+            byte[] old = Version3JobFrame.Bytes();
+            byte[] next = InventoryFormat.EncodeFrame(Binding, 2, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Deferred, JobDisposition.Pending, PendingReason.Paused)), InventoryFormat.FrameDigest(old));
+
+            InventoryFold first = FoldOne(old);
+            InventoryFold both = FoldAll(new List<byte[]> { old, next });
+
+            Assert.Equal(Version3JobFrame.Length, old.Length);
+            Assert.Equal(3, BitConverter.ToInt32(old, 8));
+            Assert.Equal(Version3JobFrame.FrameDigest, InventoryFormat.FrameDigest(old));
+            Assert.Equal(InventoryFrameStatus.Valid, first.Status);
+            Assert.Equal(JobsView(new InventoryRecord(Binding, 1, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<ItemQualification>.Empty,
+                ImmutableArray<EvidenceGap>.Empty, 0, ImmutableArray.Create(JobSpecimen.Job(AttemptState.Open)), null, null, ImmutableArray<CleanupDuty>.Empty)), JobsView(first.Record));
+            Assert.Equal(4, BitConverter.ToInt32(next, 8));
+            Assert.Equal(InventoryFrameStatus.Valid, both.Status);
+            AttemptSummary attempts = both.Record.Jobs.Single().Attempts;
+            Assert.Equal(AttemptState.Deferred, attempts.Latest.State);
+            Assert.Null(attempts.Latest.FoundAt);
+            Assert.Equal(AttemptState.FoundUnclosed, attempts.LastFoundUnclosed.State);
+            Assert.Equal(1, attempts.FoundUnclosedCount);
+            Assert.Equal(PendingReason.Paused, both.Record.Jobs.Single().Pending);
+        }
+
+        // [Constraint] the same intact frame bytes holding Deferred are Valid under Version 4 and Corrupt under Version
+        //   3, whose enum bound ends at FoundUnclosed; a version above the written one stays Incompatible.
+        [Fact]
+        public void Deferred_IsReadOnlyFromAVersion4Frame_AndAnUnknownVersionStaysIncompatible()
+        {
+            byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Deferred, JobDisposition.Pending, PendingReason.Paused)), InventoryFormat.GenesisDigest);
+            byte[] asVersion3 = (byte[])frame.Clone();
+            PutInt32(asVersion3, 8, 3);
+            asVersion3 = Redigest(asVersion3);
+            byte[] asVersion5 = (byte[])frame.Clone();
+            PutInt32(asVersion5, 8, 5);
+            asVersion5 = Redigest(asVersion5);
+            byte[] open = InventoryFormat.EncodeFrame(Binding, 1, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Open)), InventoryFormat.GenesisDigest);
+            byte[] openAsVersion3 = (byte[])open.Clone();
+            PutInt32(openAsVersion3, 8, 3);
+            openAsVersion3 = Redigest(openAsVersion3);
+
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(frame).Status);
+            Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(asVersion3).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(asVersion5).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(openAsVersion3).Status);
+            Assert.Equal(Version3JobFrame.Bytes(), openAsVersion3);
         }
     }
 }

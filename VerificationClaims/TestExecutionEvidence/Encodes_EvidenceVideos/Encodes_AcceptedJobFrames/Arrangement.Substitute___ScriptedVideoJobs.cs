@@ -23,6 +23,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EvidenceReference VerifiedOutput { get; }
         internal Queue<ProgressAnswer> Answers { get; } = new Queue<ProgressAnswer>();
 
+        // [Constraint] Runs inside RecordWorkProgress after the request is kept and before its answer.
+        internal Action<ProgressRequest> OnRecord { get; set; }
+
         internal ProgressRequest[] Requests()
         {
             lock (_gate) return _requests.ToArray();
@@ -33,9 +36,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new ProgressAnswer(status, null, rejection, EvidenceRefusal.None, 0);
         }
 
+        internal static ProgressAnswer Refusal(EvidenceRefusal refusal)
+        {
+            return new ProgressAnswer(AcceptStatus.Refused, null, CandidateRejection.None, refusal, 0);
+        }
+
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation)
         {
             lock (_gate) _requests.Add(request);
+            if (OnRecord != null) OnRecord(request);
             if (Answers.Count > 0) return Answers.Dequeue();
             return new ProgressAnswer(AcceptStatus.Accepted, request.Kind == ProgressKind.Completed ? VerifiedOutput : null, CandidateRejection.None, EvidenceRefusal.None, request.Kind == ProgressKind.Processing ? 1 : 0);
         }

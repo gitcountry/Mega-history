@@ -383,6 +383,76 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         }
 
         [Fact]
+        public void Progress_AKeyedDeferral_EndsItsOwnOpenAttemptAsDeferred_AndTheNextOpeningFindsNothingUnclosed()
+        {
+            ItemSummary first = JobValues.Item(1);
+            var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
+            JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null), null, null, first);
+            JobView view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+
+            JobDecision deferred = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
+            JobView after = JobValues.View(Items(first), ImmutableArray.Create(deferred.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobDecision retry = rules.Progress(after, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
+            JobDecision otherReason = rules.Progress(after, JobValues.Deferral(JobValues.Opening("a-1", null, 400), PendingReason.CpuBusy), null);
+            JobDecision reopened = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-1", null, 400)), null);
+            JobDecision namedPredecessor = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-2", "a-1", 900)), null);
+            JobDecision next = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-2", null, 900)), null);
+
+            Assert.Equal(JobDecisionKind.Proposed, deferred.Kind);
+            JobSummary ended = deferred.Proposal.Job;
+            Assert.Equal(JobDisposition.Pending, ended.Disposition);
+            Assert.Equal(PendingReason.Paused, ended.Pending);
+            Assert.Equal(AttemptState.Deferred, ended.Attempts.Latest.State);
+            Assert.Equal("a-1", ended.Attempts.Latest.AttemptId);
+            Assert.Equal(400, ended.Attempts.Latest.Opened.SourceTick);
+            Assert.Null(ended.Attempts.Latest.FoundAt);
+            Assert.Equal(0, ended.Attempts.FoundUnclosedCount);
+            Assert.Equal(0, ended.Attempts.DeferralsBeforeFirstAttempt);
+            Assert.Equal(1, ended.Attempts.AttemptsOpened);
+            Assert.Null(deferred.Proposal.ScratchDuty);
+            Assert.Equal(JobDecisionKind.NoChange, retry.Kind);
+            AssertRefused(otherReason, EvidenceRefusal.Conflict);
+            AssertRefused(reopened, EvidenceRefusal.Conflict);
+            AssertRefused(namedPredecessor, EvidenceRefusal.Conflict);
+            Assert.Equal(CandidateRejection.Changed, namedPredecessor.Rejection);
+            Assert.Equal(JobDecisionKind.Proposed, next.Kind);
+            Assert.Equal(2, next.Proposal.Job.Attempts.Latest.Number);
+            Assert.Equal(0, next.Proposal.Job.Attempts.FoundUnclosedCount);
+            Assert.Null(next.Proposal.Job.Attempts.LastFoundUnclosed);
+        }
+
+        [Fact]
+        public void Progress_AKeyedDeferral_ClosesOnlyItsExactAttempt_AndAnUnkeyedPendingLeavesAnOpenAttemptToBeFoundUnclosed()
+        {
+            ItemSummary first = JobValues.Item(1);
+            var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
+            var attempts = new AttemptSummary(2, 1, 0, JobValues.Attempt(2, "a-2"), JobValues.Attempt(1, "a-1", AttemptState.FoundUnclosed));
+            JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, attempts, null, null, first);
+            JobView view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+
+            JobDecision olderAttempt = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
+            JobDecision unknownAttempt = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-9", null, 400)), null);
+            JobDecision otherFacts = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-2", "a-1", 401)), null);
+            JobDecision unkeyed = rules.Progress(view, JobValues.Pending(PendingReason.CpuBusy), null);
+            JobView afterUnkeyed = JobValues.View(Items(first), ImmutableArray.Create(unkeyed.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobDecision opener = rules.Progress(afterUnkeyed, JobValues.Processing(JobValues.Opening("a-3", "a-2", 950)), null);
+
+            AssertRefused(olderAttempt, EvidenceRefusal.Conflict);
+            Assert.Equal(CandidateRejection.Changed, olderAttempt.Rejection);
+            AssertRefused(unknownAttempt, EvidenceRefusal.Conflict);
+            Assert.Equal(CandidateRejection.Changed, unknownAttempt.Rejection);
+            AssertRefused(otherFacts, EvidenceRefusal.Conflict);
+            Assert.Equal(CandidateRejection.None, otherFacts.Rejection);
+            Assert.Equal(AttemptState.Open, unkeyed.Proposal.Job.Attempts.Latest.State);
+            Assert.Equal(PendingReason.CpuBusy, unkeyed.Proposal.Job.Pending);
+            Assert.Equal(0, unkeyed.Proposal.Job.Attempts.DeferralsBeforeFirstAttempt);
+            AttemptSummary found = opener.Proposal.Job.Attempts;
+            Assert.Equal(2, found.FoundUnclosedCount);
+            Assert.Equal("a-2", found.LastFoundUnclosed.AttemptId);
+            Assert.Equal(AttemptState.FoundUnclosed, found.LastFoundUnclosed.State);
+        }
+
+        [Fact]
         public void Progress_Irrecoverable_KeepsTheFirstFailure_AndATerminalJobAnswersOnlyItsEqualRetry()
         {
             ItemSummary first = JobValues.Item(1);

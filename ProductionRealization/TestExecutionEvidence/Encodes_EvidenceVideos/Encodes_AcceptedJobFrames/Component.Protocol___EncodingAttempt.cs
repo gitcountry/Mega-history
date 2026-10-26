@@ -22,8 +22,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   no previous sample takes the priming sample and answers Pending(NotStarted) with no commit, and the first
     //   decision is made by a later call over the interval since that sample. Start below the start percent; after
     //   each slice sample again and continue below the pause percent. Pause at or above it, or a deferral while
-    //   running, abandons the session at once (joined) and records Pending with that reason, never Irrecoverable;
-    //   the slot and exclusion are released and a later call starts over. An unreadable sample or insufficient disk
+    //   running, abandons the session at once and, once that abandonment joined, records Pending with that reason
+    //   keyed by the attempt's frozen AttemptOpening (ending it as Deferred), never Irrecoverable; the slot and
+    //   exclusion are released and a later call starts over. A Pending recorded while native work still acts
+    //   carries no opening, so that attempt stays Open. An unreadable sample or insufficient disk
     //   for the maximum output defers.
     // [Constraint] Lifetime: Scratch: one per job, at the locator derived from the execution and job ids under this
     //   box's scratch root (AttemptNames.ScratchLocator). Before the encoder creates any scratch,
@@ -32,30 +34,55 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   (Pending or Uncertain), so no scratch can exist without a durable owed duty. The duty stays open through
     //   Completed (Maintains_EvidenceInventory adopts a copy, so removing the scratch never touches the adopted
     //   output), a rejected or failed adoption, Irrecoverable, a crash or a lost reply, until RecordCleanup closes it.
-    // [Constraint] Protocol: ProcessVideo first reads the job (IEvidenceRead), holding the configured encoder exclusion
-    //   for the job. Non-terminal: after a Start decision remove a stale scratch at the job's locator, then the
-    //   Processing commit, then encode as above. Terminal (Completed or Irrecoverable, including an earlier Uncertain
-    //   reply whose commit landed): never re-encode; when the job's EncoderScratch duty is open, RemoveScratch at its
-    //   locator and answer the terminal disposition with the outcome in VideoProcessingAnswer.Scratch, which the
-    //   reconciliation (holding IEvidenceFinalization) records with RecordCleanup. After a definite answer in the same
-    //   attempt (Accepted, Existing, or a definitive refusal) the scratch is removed the same way. Only this job's
-    //   locator is ever removed: no other job's scratch, no adopted output, no accepted input. An irrecoverable outcome
-    //   (a failed transformation: the encoder refused the job or failed it, the output could not be decoded back or
-    //   its decoded timeline contradicts the represented one; or a Completed candidate refused with a content
-    //   rejection: Malformed, Truncated or UnsupportedLayout of this deterministic output) reads the clock once where
-    //   it is observed and sends RecordWorkProgress(Irrecoverable, JobFailure{bounded reason, omitted bytes, that
-    //   time}); an unknown reply resends the same value once, and a later attempt that finds the job terminal never
-    //   records a second one. A decoded timeline that is Unestablished is not verified: it answers Uncertain and never
-    //   becomes Completed or Irrecoverable. BindingMismatch or Changed (a race), and a storage refusal, stay
-    //   retryable: the job remains Pending or Processing.
+    // [Constraint] Protocol: a fresh attempt first reads the job (IEvidenceRead), holding the configured encoder
+    //   exclusion for the job. The exclusion is held for every native encoder step (Begin, slices, finalization,
+    //   decode-back, a stale or terminal scratch removal) and for no settlement commit; removing a job's own scratch
+    //   after its accepted commit holds none either (its native work joined and the job is in settlement custody, so no
+    //   attempt of it can start). Non-terminal: after a Start decision remove a stale scratch at the job's locator,
+    //   then the Processing commit, then encode as above. Terminal (Completed or Irrecoverable, including an earlier
+    //   Uncertain reply whose commit landed): never re-encode; when the job's EncoderScratch duty is open,
+    //   RemoveScratch at its locator and answer the terminal disposition with the outcome in
+    //   VideoProcessingAnswer.Scratch, which the reconciliation (holding IEvidenceFinalization) records with
+    //   RecordCleanup. This unit never closes a duty itself and answers a Scratch outcome only together with a terminal
+    //   disposition; every non-terminal answer (Pending, Uncertain, Busy, Unavailable, a race) carries none and leaves
+    //   the duty owed, so nothing it answers invites the inventory's refusal (Conflict) to close an EncoderScratch duty
+    //   of a non-terminal job. After an Accepted or Existing Completed or Irrecoverable commit the scratch is removed the same
+    //   way. Only this job's locator is ever removed: no other job's scratch, no adopted output, no accepted input. An
+    //   irrecoverable outcome (a failed transformation: the encoder refused the job or failed it, the output could not
+    //   be decoded back, its decoded timeline contradicts the represented one or it exceeds the job's frozen
+    //   MaxVideoBytes; or a Completed candidate refused with a content rejection: Malformed, Truncated or
+    //   UnsupportedLayout of this deterministic output) reads the clock once where it is observed and sends
+    //   RecordWorkProgress(Irrecoverable, JobFailure{bounded reason, omitted bytes, that time}); an unknown reply
+    //   resends the same value, and a later attempt that finds the job terminal never records a second one. A decoded
+    //   timeline that is Unestablished is not verified: it answers Uncertain and never becomes Completed or
+    //   Irrecoverable. BindingMismatch or Changed (a race) leaves the candidate unestablished: the job remains
+    //   Processing and a later attempt encodes again. No retry count turns any repeated answer into a failure.
+    // [Constraint] Protocol: Settlement custody: once the session's native work joined, its finalized output and
+    //   the exact owed finding (Decode, Unverified, Complete with the decoded binding, Fail with its frozen
+    //   JobFailure) are kept in the EncodeJobSlot: the job moves from the slot into custody in one step (Hand), and every call
+    //   asks the slot and the custody together in one step (Enter), so no call ever finds it unclaimed, and the exclusion
+    //   is released; a later call for the job retries only that phase
+    //   (Settle), a concurrent one is Busy; it never removes that scratch, opens a fresh Processing attempt or encodes
+    //   the same unchanged inputs again. A storage refusal, an unconfirmed commit or a missing clock stays owed. The
+    //   custody is memory only: after a crash the durable open attempt and EncoderScratch duty remain, and a new
+    //   process's attempt removes the stale scratch and encodes again.
     // [Constraint] Protocol: Attempt opening: holding the configured encoder exclusion and after reading the job
     //   summary, freeze one AttemptOpening (fresh AttemptId, the open attempt read as PredecessorAttemptId, this
     //   process's identity from IOwnedProcessRead's Self) before the first Processing submit, and resend it verbatim on
     //   an unknown reply. A same-job call while the EncodeJobSlot holds the job resumes it and opens no attempt. An
     //   absent Self (this host's identity unreadable at that read) freezes no opening: the attempt defers like an
-    //   unreadable sample (Pending, ResourcesUnknown) and opens on a later call.
+    //   unreadable sample (Pending, ResourcesUnknown) and opens on a later call. An absent clock reading freezes no
+    //   opening either, and records nothing: ReadClock's contract issues no new effect without a reading, so the
+    //   call only answers Pending(ResourcesUnknown); an Irrecoverable observation without a reading stays owed
+    //   (Unavailable).
+    // [Constraint] Protocol: Exceptions: an exception from a received port propagates unchanged, and the slot is left
+    //   owned: once this attempt holds an encode job (Begin was reached) the slot keeps the job, any session and the
+    //   exclusion, and the next call for the job resumes them; before that no native encode activity exists for the
+    //   attempt, so the slot and any exclusion it took are released. An exception while settling leaves the
+    //   settlement owed as last recorded and releases the exclusion that settling took.
     // [Constraint] Protocol: Session steps: EncodingAttempt owns its EncodeJobSlot (created in its constructor) and
-    //   performs the effect sequence itself: Claim (InCall, OtherJob and Retiring answer Busy), IEncoder.Begin, Hold,
+    //   performs the effect sequence itself: Enter (InCall, OtherJob and Retiring answer Busy; Settle retries the owed
+    //   phase), IEncoder.Begin, Hold,
     //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
     //   answer, and Release once the session answered (never on Unfinished, which leaves the slot holding the same job
     //   for resumption: that call answers Expired, or Cancelled when only its token ended). Carry
@@ -75,7 +102,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly TimeProvider _time;
         private readonly EncodeJobSlot _slot = new EncodeJobSlot();
 
-        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string sampleRoot, TimeProvider time)
+        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time)
         {
             _admission = admission;
             _jobs = jobs;
@@ -84,20 +111,30 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _encoder = encoder;
             _observation = observation;
             _owned = owned;
-            _scratchRoot = sampleRoot;
+            _scratchRoot = scratchRoot;
             _time = time;
         }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Job == null || request.Grant == null || request.Grant.Binding == null || request.Job.ExecutionId == null || request.Job.JobId == null) return Plain(VideoProcessingStatus.Refused);
-            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId, StringComparison.OrdinalIgnoreCase)) return Plain(VideoProcessingStatus.Refused);
+            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId)) return Plain(VideoProcessingStatus.Refused);
             VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
             if (ended.HasValue) return Plain(ended.Value);
-            SlotClaim claim = _slot.Claim(request.Job);
-            if (claim == SlotClaim.SameJob) return Resume(request, cancellation);
-            if (claim != SlotClaim.Free) return Busy();
-            return Open(request, cancellation);
+            OwedSettlement owed;
+            SlotClaim claim = _slot.Enter(request.Job, out owed);
+            if (claim != SlotClaim.Free && claim != SlotClaim.SameJob && claim != SlotClaim.Settle) return Busy();
+            try
+            {
+                if (claim == SlotClaim.Settle) return Settle(request, owed, cancellation);
+                return claim == SlotClaim.SameJob ? Resume(request, cancellation) : Open(request, cancellation);
+            }
+            catch
+            {
+                _slot.Unsettle(request.Job);
+                Escaped(request.Job);
+                throw;
+            }
         }
 
         // [Constraint] Protocol: mark retiring (a later ProcessVideo answers Busy and the job stays Pending), then ask
@@ -143,14 +180,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 VideoProcessingStatus? lapsed = Ended(cut, cancellation);
                 if (lapsed.HasValue) return Done(job, Plain(lapsed.Value));
-                return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, cancellation));
+                return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, null, cancellation));
             }
             if (previous == null) return Done(job, Pending(PendingReason.NotStarted));
             AdmissionDecision decision = _admission.Decide(sample, admission, summary.Specification.MaxVideoBytes, false);
-            if (decision == null || decision.Kind != AdmissionDecisionKind.Start) return Done(job, Defer(request, decision == null ? PendingReason.ResourcesUnknown : decision.Reason, summary, cancellation));
+            if (decision == null || decision.Kind != AdmissionDecisionKind.Start) return Done(job, Defer(request, decision == null ? PendingReason.ResourcesUnknown : decision.Reason, summary, null, cancellation));
             OwnedMembers members = _owned.ReadMembers(new OwnedScope(job.ExecutionId, OwnedScopeKind.Execution));
             ProcessRef self = members == null ? null : members.Self;
-            if (self == null) return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, cancellation));
+            if (self == null) return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, null, cancellation));
             ClockReading clock = _observation.ReadClock();
             if (clock == null || clock.Observed == null) return Done(job, Pending(PendingReason.ResourcesUnknown));
             CleanupOutcome stale = _encoder.RemoveScratch(locator, cut, cancellation);
@@ -164,21 +201,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (processing.Status != AcceptStatus.Accepted && processing.Status != AcceptStatus.Existing) return Done(job, Progress(processing));
             var encode = new EncodeJob(request.Grant.Binding, job, summary.Windows, summary.Specification, capture, locator);
             _slot.Hold(job, exclusion, encode, null);
+            _slot.Opened(job, opening);
             return Begin(request, encode, admission, cancellation);
         }
 
         // [Constraint] A call for the job the slot holds: the terms are read again for the between-slice decisions; a
         //   session that Begin has not yet returned is asked for again with the same encode job (the same key resumes
-        //   it), otherwise the held session continues from the state its last call left.
+        //   it); a session whose last noted answer was Finalized decodes its output again directly; otherwise the held
+        //   session continues from the state its last call left. A held job without an encode job started nothing
+        //   native, so it is released (Busy) and the next call opens afresh.
         private VideoProcessingAnswer Resume(ProcessVideoRequest request, CancellationToken cancellation)
         {
             JobRef job = request.Job;
             EncodeJob encode = _slot.HeldEncode(job);
-            if (encode == null)
-            {
-                _slot.Leave(job);
-                return Busy();
-            }
+            if (encode == null) return Done(job, Busy());
+            if (_slot.LastAnswer(job) == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             AdmissionTerms admission;
             CaptureTerms capture;
             VideoProcessingStatus? unread = Terms(request, cancellation, out admission, out capture);
@@ -201,9 +238,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _slot.Hold(job, _slot.HeldExclusion(job), encode, session);
                     return Slices(request, encode, session, admission, cancellation);
                 case EncodeStatus.StartupFailed:
-                    return Done(job, Defer(request, PendingReason.StartupFailed, null, cancellation));
+                    return Done(job, Defer(request, PendingReason.StartupFailed, null, _slot.HeldOpening(job), cancellation));
                 case EncodeStatus.Failed:
-                    return Done(job, Fail(request, encode.ScratchLocator, "the encoder refused the job's inputs before encoding", cancellation));
+                    return Failed(request, encode, "the encoder refused the job's inputs before encoding", cancellation);
                 case EncodeStatus.Busy:
                     return Keep(job, Busy());
                 default:
@@ -224,7 +261,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 EncodeStatus status = slice == null ? EncodeStatus.Failed : slice.Status;
                 _slot.Note(job, status);
                 if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
-                if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, cancellation));
+                if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
                 if (status == EncodeStatus.Failed) return Abandon(request, encode, session, PendingReason.None, cancellation);
                 if (status == EncodeStatus.Busy) return Keep(job, Busy());
                 if (status != EncodeStatus.Started) return Keep(job, Plain(Lapsed(cut, cancellation)));
@@ -242,9 +279,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] Abandon joined: Abandoned records Pending(reason) (Paused when the reason is unstated); a
-        //   session that had failed answers its failure, which becomes Irrecoverable; an Unfinished abandonment keeps
-        //   the slot holding with the reason noted, so the resuming call records the same one.
+        // [Constraint] Abandon joined: Abandoned records the keyed Pending(reason) (Paused when the reason is
+        //   unstated); a session that had failed answers its failure, which becomes Irrecoverable; an Unfinished
+        //   abandonment records an unkeyed Pending(reason) now, keeps the slot holding with the reason noted, and the
+        //   resuming call records the keyed one once the abandonment joined.
         private VideoProcessingAnswer Abandon(ProcessVideoRequest request, EncodeJob encode, IEncodeSession session, PendingReason reason, CancellationToken cancellation)
         {
             JobRef job = request.Job;
@@ -252,10 +290,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EncodeOutcome outcome = session.Abandon(request.Cut, cancellation);
             EncodeStatus status = outcome == null ? EncodeStatus.Failed : outcome.Status;
             _slot.Note(job, status);
-            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(reason), null, cancellation));
-            if (status == EncodeStatus.Failed) return Done(job, Fail(request, encode.ScratchLocator, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode failed" : outcome.Failure, cancellation));
+            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(reason), null, _slot.HeldOpening(job), cancellation));
+            if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode failed" : outcome.Failure, cancellation);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             if (status == EncodeStatus.Busy) return Keep(job, Busy());
+            if (status == EncodeStatus.Unfinished) return Keep(job, Defer(request, Reason(reason), null, null, cancellation));
             return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
         }
 
@@ -266,80 +305,226 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EncodeStatus status = outcome == null ? EncodeStatus.Failed : outcome.Status;
             _slot.Note(job, status);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
-            if (status == EncodeStatus.Failed) return Done(job, Fail(request, encode.ScratchLocator, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode could not be finalized" : outcome.Failure, cancellation));
-            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, cancellation));
+            if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode could not be finalized" : outcome.Failure, cancellation);
+            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
             if (status == EncodeStatus.Busy) return Keep(job, Busy());
             return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
         }
 
-        // [Constraint] The finalized output decoded back against its represented timeline (EncodeTimeline.Compare):
-        //   Matches hands the candidate over; a contradicted count or timing, excess samples or an undecodable output
-        //   is a failed transformation (Irrecoverable); Unestablished is not verified and answers Uncertain. A decode
-        //   that has not answered keeps the slot holding, so the next call decodes the same finalized output again.
+        // [Constraint] The finalized output decoded back against its represented timeline (EncodeTimeline.Compare). A
+        //   decode that is still acting (Unfinished) keeps the slot, session and exclusion, so the next call decodes
+        //   the same finalized output again. Once no native call acts, the job is handed from the slot to settlement
+        //   custody in one step (Hand) and the exclusion released before any bookkeeping, so another job can encode
+        //   while this one's settlement is owed and no call can find the job unclaimed: a decode that did not run
+        //   (Busy, Unavailable, Expired) stays owed as Decode; Matches is owed as Complete, unless the decoded output
+        //   positively exceeds the job's frozen MaxVideoBytes, which is a failed transformation; a contradicted count
+        //   or timing, excess samples or an undecodable output are failed transformations (Fail); Unestablished is
+        //   owed as Unverified and answers Uncertain, never Completed or Irrecoverable (the bound is checked only for
+        //   a verified output, so an unverified one over the bound also stays Uncertain).
         private VideoProcessingAnswer Decode(ProcessVideoRequest request, EncodeJob encode, CancellationToken cancellation)
         {
             JobRef job = request.Job;
             ImmutableArray<TimelineInterval> timeline = EncodeTimeline.Represented(encode.Windows);
-            if (timeline.IsDefault) return Done(job, Plain(VideoProcessingStatus.Uncertain));
+            if (timeline.IsDefault) return Owed(job, new OwedSettlement(encode, SettlementPhase.Unverified, null, null, null), Plain(VideoProcessingStatus.Uncertain));
             DecodeBackOutcome decoded = _encoder.DecodeBack(encode.ScratchLocator, timeline.Length, request.Cut, cancellation);
             DecodeBackStatus status = decoded == null ? DecodeBackStatus.Unavailable : decoded.Status;
-            if (status == DecodeBackStatus.Undecodable) return Done(job, Fail(request, encode.ScratchLocator, "the encoded output could not be decoded back", cancellation));
-            if (status == DecodeBackStatus.Unavailable) return Done(job, Plain(VideoProcessingStatus.Unavailable));
-            if (status == DecodeBackStatus.Busy) return Keep(job, Busy());
-            if (status != DecodeBackStatus.Decoded && status != DecodeBackStatus.ExcessSamples) return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
+            if (status == DecodeBackStatus.Unfinished) return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
+            if (status == DecodeBackStatus.Undecodable) return Failed(request, encode, "the encoded output could not be decoded back", cancellation);
+            if (status != DecodeBackStatus.Decoded && status != DecodeBackStatus.ExcessSamples)
+            {
+                VideoProcessingAnswer unrun = status == DecodeBackStatus.Busy ? Busy() : Plain(status == DecodeBackStatus.Expired ? Lapsed(request.Cut, cancellation) : VideoProcessingStatus.Unavailable);
+                return Owed(job, new OwedSettlement(encode, SettlementPhase.Decode, null, null, null), unrun);
+            }
             switch (EncodeTimeline.Compare(timeline, decoded))
             {
                 case TimelineVerdict.Matches:
-                    return Done(job, Complete(request, encode.ScratchLocator, decoded.Binding, cancellation));
+                    if (decoded.Binding.Length > encode.Specification.MaxVideoBytes) return Failed(request, encode, "the encoded output exceeds the job's output bound", cancellation);
+                    var candidate = new OwedSettlement(encode, SettlementPhase.Complete, decoded.Binding, null, null);
+                    Handoff(job, candidate);
+                    return Complete(request, candidate, cancellation);
                 case TimelineVerdict.CountDiffers:
-                    return Done(job, Fail(request, encode.ScratchLocator, "the decoded output's sample count differs from its timeline", cancellation));
+                    return Failed(request, encode, "the decoded output's sample count differs from its timeline", cancellation);
                 case TimelineVerdict.TimingDiffers:
-                    return Done(job, Fail(request, encode.ScratchLocator, "the decoded output's sample timing differs from its timeline", cancellation));
+                    return Failed(request, encode, "the decoded output's sample timing differs from its timeline", cancellation);
                 case TimelineVerdict.ExcessSamples:
-                    return Done(job, Fail(request, encode.ScratchLocator, "the decoded output holds more samples than its timeline", cancellation));
+                    return Failed(request, encode, "the decoded output holds more samples than its timeline", cancellation);
                 default:
-                    return Done(job, Plain(VideoProcessingStatus.Uncertain));
+                    return Owed(job, new OwedSettlement(encode, SettlementPhase.Unverified, null, null, null), Plain(VideoProcessingStatus.Uncertain));
             }
         }
 
-        // [Constraint] Completed with the producer-bound candidate: Accepted or Existing removes the scratch and
-        //   answers Completed with the owner-issued reference; a content rejection fails the job; a race or storage
-        //   refusal stays retryable (Pending, scratch kept); any other definitive refusal removes the scratch and
-        //   answers Refused.
-        private VideoProcessingAnswer Complete(ProcessVideoRequest request, string locator, ContentBinding binding, CancellationToken cancellation)
+        // [Constraint] A call for a job whose settlement is owed (this call now settling it, so a concurrent call for
+        //   the job is Busy) retries only that phase, never a new attempt or encode of the same inputs. The job is
+        //   read first. Native work holds the configured exclusion, taken here (Busy, Expired or Unavailable when it
+        //   is not Held, the settlement still owed): removing a terminal job's open scratch (the terminal course,
+        //   after which nothing is owed), and Decode, which moves the job back into the slot in one step (Reclaim) to
+        //   decode the retained output again. Unverified answers Uncertain; Complete and Fail retry only their commit,
+        //   holding no exclusion. The exclusion taken for the terminal course is released even when the scratch removal
+        //   throws (the settlement then stays owed). No admission decision is taken for the re-decode, nor for a
+        //   fresh attempt's Resume into Decode: admission gates starting or continuing an encode against the machine's
+        //   load, while a decode-back only reads an output that was already finalized, writes nothing (so the disk test
+        //   is moot) and is bounded by the call's cut; a deferral would only leave the finished output owed without
+        //   progress. It is native CPU work that the start and pause thresholds do not gate.
+        private VideoProcessingAnswer Settle(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
-            ProgressAnswer completed = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Completed, PendingReason.None, null, new VideoCandidate(locator, binding), null, null, request.Cut), request.Cut, cancellation);
+            JobRef job = request.Job;
+            EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, null, request.Cut), cancellation);
+            JobSummary summary = read == null || read.Status != EvidenceReadStatus.Found || read.Snapshot == null ? null : Find(read.Snapshot.Jobs, job);
+            if (summary == null)
+            {
+                _slot.Owe(owed);
+                return Plain(read == null || read.Status == EvidenceReadStatus.Found ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status));
+            }
+            bool terminal = summary.Disposition == JobDisposition.Completed || summary.Disposition == JobDisposition.Irrecoverable;
+            if (!terminal && owed.Phase == SettlementPhase.Unverified)
+            {
+                _slot.Owe(owed);
+                return Plain(VideoProcessingStatus.Uncertain);
+            }
+            if (!terminal && owed.Phase == SettlementPhase.Complete) return Complete(request, owed, cancellation);
+            if (!terminal && owed.Phase == SettlementPhase.Fail) return Fail(request, owed, cancellation);
+            AdmissionTerms admission;
+            CaptureTerms capture;
+            VideoProcessingStatus? unread = Terms(request, cancellation, out admission, out capture);
+            if (unread.HasValue)
+            {
+                _slot.Owe(owed);
+                return Plain(unread.Value);
+            }
+            ExclusionAnswer exclusion = _admission.Acquire(admission.ExclusionScope, request.Cut, cancellation);
+            if (exclusion == null || exclusion.Status != ExclusionStatus.Held)
+            {
+                _slot.Owe(owed);
+                if (exclusion != null && exclusion.Status == ExclusionStatus.Busy) return Busy();
+                return Plain(exclusion != null && exclusion.Status == ExclusionStatus.Expired ? Lapsed(request.Cut, cancellation) : VideoProcessingStatus.Unavailable);
+            }
+            if (terminal)
+            {
+                try
+                {
+                    VideoProcessingAnswer settled = Terminal(summary, read.Snapshot, request.Cut, cancellation);
+                    _slot.Settled(job);
+                    return settled;
+                }
+                finally
+                {
+                    _admission.Release(exclusion);
+                }
+            }
+            if (!_slot.Reclaim(job, exclusion))
+            {
+                _admission.Release(exclusion);
+                _slot.Owe(owed);
+                return Busy();
+            }
+            return Decode(request, owed.Encode, cancellation);
+        }
+
+        // [Constraint] The Completed commit of the retained candidate: Accepted or Existing removes the scratch and
+        //   answers Completed with the owner-issued reference; a content rejection (Malformed, Truncated,
+        //   UnsupportedLayout) fails the job; a race (BindingMismatch, Changed) leaves the candidate unestablished,
+        //   so nothing is retained: the job stays Processing (the answer is Pending) with its scratch for the next
+        //   attempt; any other answer keeps the candidate owed (an OverBound refusal of a candidate within the job's
+        //   own bound is not that finding). The commit holds no exclusion: the native work behind it joined.
+        private VideoProcessingAnswer Complete(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
+        {
+            JobRef job = request.Job;
+            string locator = owed.Encode.ScratchLocator;
+            ProgressAnswer completed = Record(new ProgressRequest(request.Grant, job, ProgressKind.Completed, PendingReason.None, null, new VideoCandidate(locator, owed.Binding), null, null, request.Cut), request.Cut, cancellation);
             if (completed.Status == AcceptStatus.Accepted || completed.Status == AcceptStatus.Existing)
-                return new VideoProcessingAnswer(VideoProcessingStatus.Completed, completed.VerifiedOutput, PendingReason.None, null, _encoder.RemoveScratch(locator, request.Cut, cancellation));
-            if (completed.Status != AcceptStatus.Refused) return Progress(completed);
-            if (completed.Rejection == CandidateRejection.Malformed) return Fail(request, locator, "the inventory rejected the encoded output as malformed", cancellation);
-            if (completed.Rejection == CandidateRejection.Truncated) return Fail(request, locator, "the inventory rejected the encoded output as truncated", cancellation);
-            if (completed.Rejection == CandidateRejection.UnsupportedLayout) return Fail(request, locator, "the inventory rejected the encoded output's layout as unsupported", cancellation);
-            if (completed.Rejection == CandidateRejection.BindingMismatch || completed.Rejection == CandidateRejection.Changed) return Pending(PendingReason.None);
-            return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null, PendingReason.None, null, _encoder.RemoveScratch(locator, request.Cut, cancellation));
+            {
+                CleanupOutcome scratch = _encoder.RemoveScratch(locator, request.Cut, cancellation);
+                _slot.Settled(job);
+                return new VideoProcessingAnswer(VideoProcessingStatus.Completed, completed.VerifiedOutput, PendingReason.None, null, scratch);
+            }
+            if (completed.Status == AcceptStatus.Refused)
+            {
+                if (completed.Rejection == CandidateRejection.Malformed) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output as malformed"), cancellation);
+                if (completed.Rejection == CandidateRejection.Truncated) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output as truncated"), cancellation);
+                if (completed.Rejection == CandidateRejection.UnsupportedLayout) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output's layout as unsupported"), cancellation);
+                if (completed.Rejection == CandidateRejection.BindingMismatch || completed.Rejection == CandidateRejection.Changed)
+                {
+                    _slot.Settled(job);
+                    return Pending(PendingReason.None);
+                }
+            }
+            _slot.Owe(owed);
+            return Progress(completed);
         }
 
-        // [Constraint] Irrecoverable with the reason as observed (bounded at its source: these fixed texts, or the
-        //   Mechanism's failure of at most 256 characters, so no byte is omitted) and the clock read once here. No
-        //   clock reading records nothing (Unavailable); a later attempt observes again.
-        private VideoProcessingAnswer Fail(ProcessVideoRequest request, string locator, string reason, CancellationToken cancellation)
+        // [Constraint] The Irrecoverable commit of a failed transformation: the reason as observed (bounded at its
+        //   source: these fixed texts, or the Mechanism's failure of at most 256 characters, so no byte is omitted) and
+        //   the clock read once, frozen into the JobFailure that every retry resends. No clock reading records nothing
+        //   and keeps the finding owed (Unavailable): a missing clock is recoverable, never itself a failure; the
+        //   first later reading then freezes the JobFailure, so its time is that later finding, not the moment the
+        //   failure was observed. Accepted or Existing removes the scratch; any other answer keeps the finding owed and
+        //   the scratch under its duty. The commit holds no exclusion: the native work behind it joined.
+        private VideoProcessingAnswer Fail(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
-            ClockReading clock = _observation.ReadClock();
-            if (clock == null || clock.Observed == null) return Plain(VideoProcessingStatus.Unavailable);
-            var failure = new JobFailure(reason, 0, clock.Observed);
-            ProgressAnswer failed = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Irrecoverable, PendingReason.None, failure, null, null, null, request.Cut), request.Cut, cancellation);
+            JobRef job = request.Job;
+            JobFailure failure = owed.Failure;
+            if (failure == null)
+            {
+                ClockReading clock = _observation.ReadClock();
+                if (clock == null || clock.Observed == null)
+                {
+                    _slot.Owe(owed);
+                    return Plain(VideoProcessingStatus.Unavailable);
+                }
+                failure = new JobFailure(owed.Reason, 0, clock.Observed);
+                owed = new OwedSettlement(owed.Encode, SettlementPhase.Fail, null, owed.Reason, failure);
+            }
+            ProgressAnswer failed = Record(new ProgressRequest(request.Grant, job, ProgressKind.Irrecoverable, PendingReason.None, failure, null, null, null, request.Cut), request.Cut, cancellation);
             if (failed.Status == AcceptStatus.Accepted || failed.Status == AcceptStatus.Existing)
-                return new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, PendingReason.None, reason, _encoder.RemoveScratch(locator, request.Cut, cancellation));
-            if (failed.Status == AcceptStatus.Refused) return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null, PendingReason.None, null, _encoder.RemoveScratch(locator, request.Cut, cancellation));
-            return Progress(failed);
+            {
+                CleanupOutcome scratch = _encoder.RemoveScratch(owed.Encode.ScratchLocator, request.Cut, cancellation);
+                _slot.Settled(job);
+                return new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, PendingReason.None, failure.Reason, scratch);
+            }
+            _slot.Owe(owed);
+            return failed.Status == AcceptStatus.Refused ? Plain(VideoProcessingStatus.Refused) : Progress(failed);
         }
 
-        // [Constraint] Records Pending(reason) and answers Pending with it; a job whose summary already reads Pending
-        //   with that reason is answered without a second commit.
-        private VideoProcessingAnswer Defer(ProcessVideoRequest request, PendingReason reason, JobSummary summary, CancellationToken cancellation)
+        // [Constraint] A failed transformation after native work joined: the job is handed to custody (Hand) and the
+        //   exclusion released, then the failure is recorded.
+        private VideoProcessingAnswer Failed(ProcessVideoRequest request, EncodeJob encode, string reason, CancellationToken cancellation)
         {
-            if (summary != null && summary.Disposition == JobDisposition.Pending && summary.Pending == reason) return Pending(reason);
-            ProgressAnswer deferred = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Pending, reason, null, null, null, null, request.Cut), request.Cut, cancellation);
+            OwedSettlement failure = Failure(encode, reason);
+            Handoff(request.Job, failure);
+            return Fail(request, failure, cancellation);
+        }
+
+        // [Constraint] Hands the job from the slot to settlement custody in one step (this call still settling it),
+        //   then releases the exclusion the slot held.
+        private void Handoff(JobRef job, OwedSettlement owed)
+        {
+            ExclusionAnswer held = _slot.Hand(job, owed);
+            if (held != null) _admission.Release(held);
+        }
+
+        // [Constraint] Hands the job to custody and leaves the settlement owed, ending this call with answer.
+        private VideoProcessingAnswer Owed(JobRef job, OwedSettlement owed, VideoProcessingAnswer answer)
+        {
+            Handoff(job, owed);
+            _slot.Owe(owed);
+            return answer;
+        }
+
+        private static OwedSettlement Failure(EncodeJob encode, string reason)
+        {
+            return new OwedSettlement(encode, SettlementPhase.Fail, null, reason, null);
+        }
+
+        // [Constraint] Records Pending(reason) and answers Pending with it. Opening is the ended attempt's frozen
+        //   AttemptOpening, exactly as its Processing commit sent it, passed only once that attempt's native work
+        //   joined (its session abandoned or finalized, or its sink positively never started): the deferral then ends
+        //   that attempt as Deferred. Null ends no attempt: a deferral before any attempt, or one recorded while the
+        //   abandonment still acts (the attempt stays Open until a later call records the keyed deferral). An unkeyed
+        //   deferral whose summary already reads Pending with that reason is answered without a second commit.
+        private VideoProcessingAnswer Defer(ProcessVideoRequest request, PendingReason reason, JobSummary summary, AttemptOpening opening, CancellationToken cancellation)
+        {
+            if (opening == null && summary != null && summary.Disposition == JobDisposition.Pending && summary.Pending == reason) return Pending(reason);
+            ProgressAnswer deferred = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Pending, reason, null, null, null, opening, request.Cut), request.Cut, cancellation);
             if (deferred.Status == AcceptStatus.Accepted || deferred.Status == AcceptStatus.Existing) return Pending(reason);
             return Progress(deferred);
         }
@@ -445,6 +630,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _slot.Release(job);
             if (held != null) _admission.Release(held);
             return answer;
+        }
+
+        // [Constraint] An exception left this call: with an encode job held the attempt may own a session or an acting
+        //   native call, so the slot keeps everything for the next call; without one nothing native was started, so the
+        //   attempt ends as by Done.
+        private void Escaped(JobRef job)
+        {
+            if (_slot.HeldEncode(job) != null) _slot.Leave(job);
+            else Done(job, null);
         }
 
         // [Constraint] Ends the call while the slot keeps holding the job, its session and exclusion for resumption.

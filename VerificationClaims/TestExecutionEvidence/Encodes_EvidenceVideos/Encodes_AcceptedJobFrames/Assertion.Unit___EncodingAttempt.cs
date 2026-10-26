@@ -166,10 +166,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Admission.Acquired(), parts.Admission.Released());
         }
 
-        // [Constraint] Throughput under load: each call that reaches the pause percent after its first slice abandons
-        //   at once (Abandon answered before Pending(Paused) is recorded) and records Pending(Paused), never
-        //   Irrecoverable; the job is kept and the next call starts over with a new opening. After two such pauses a
-        //   quiet interval lets the third attempt complete.
+        // [Constraint] Oscillating load: each call that reaches the pause percent after its first slice abandons at
+        //   once (when Abandon is called nothing of that attempt beyond its Processing commit is recorded and its
+        //   exclusion is still held) and only then records Pending(Paused), never Irrecoverable; the job is kept and
+        //   the next call starts over with a new opening. After two such pauses a quiet interval lets the third
+        //   attempt complete.
         [Fact]
         public void RepeatedPauses_ThenAQuietInterval_TheJobCompletes_AndNoPauseBecomesIrrecoverable()
         {
@@ -177,6 +178,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var atAbandon = new System.Collections.Generic.List<int[]>();
+            parts.Encoder.OnAbandon = () => atAbandon.Add(new[] { parts.Jobs.Requests().Length, parts.Admission.Released().Length });
             var answers = new VideoProcessingAnswer[3];
             for (int call = 0; call < 3; call++)
             {
@@ -192,6 +195,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ProgressRequest[] progress = parts.Jobs.Requests();
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Completed }, progress.Select(p => p.Kind).ToArray());
             Assert.Equal(PendingReason.Paused, progress[1].Pending);
+            Assert.Same(progress[0].Opening, progress[1].Opening);
+            Assert.Same(progress[2].Opening, progress[3].Opening);
             Assert.Equal(3, progress.Where(p => p.Kind == ProgressKind.Processing).Select(p => p.Opening.AttemptId).Distinct().Count());
             Assert.DoesNotContain(progress, p => p.Kind == ProgressKind.Irrecoverable);
             Assert.Equal(2, parts.Encoder.Count("Abandon"));
@@ -199,12 +204,135 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string[] calls = parts.Encoder.Calls();
             int firstAbandon = Array.IndexOf(calls, "Abandon");
             Assert.Equal("EncodeFor", calls[firstAbandon - 1]);
+            Assert.Equal(new[] { 1, 1 }, atAbandon[0]);
+            Assert.Equal(new[] { 3, 2 }, atAbandon[1]);
             Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
         }
 
-        // [Constraint] A deferral while running (DiskInsufficient) abandons the same way and records its own reason,
-        //   and an abandonment that answers Unfinished keeps the slot: that call answers Expired without recording,
-        //   and the next call resumes the same abandonment and records the reason noted for it.
+        // [Constraint] Failed transformations are Irrecoverable, each with its observed reason, the clock read where it
+        //   was observed, one Irrecoverable commit after the Processing one, the scratch removed and the exclusion
+        //   released: the encoder refusing the job at Begin, a failed slice (its session abandoned and its failure
+        //   answered), a failed finalization, and an output that cannot be decoded back.
+        [Fact]
+        public void EncoderFailures_BeginSliceFinalizeAndUndecodable_AreIrrecoverableWithTheirReason()
+        {
+            AssertIrrecoverable(p => p.Encoder.BeginAnswers.Enqueue(EncodeStatus.Failed), "the encoder refused the job's inputs before encoding", 0);
+            AssertIrrecoverable(p => p.Encoder.SliceAnswers.Enqueue(EncodeStatus.Failed), "scripted failure", 1);
+            AssertIrrecoverable(p => p.Encoder.FinalizeAnswers.Enqueue(EncodeStatus.Failed), "scripted failure", 0);
+            AssertIrrecoverable(p => p.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, null, default(ImmutableArray<DecodedSample>), 0)), "the encoded output could not be decoded back", 0);
+        }
+
+        // [Constraint] The twin: a sink that could not start (StartupFailed) is not a failed transformation. It records
+        //   Pending(StartupFailed), never Irrecoverable, releases the exclusion, and the next call starts over.
+        [Fact]
+        public void StartupFailure_StaysPending_NeverIrrecoverable_AndTheNextCallStartsOver()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Encoder.BeginAnswers.Enqueue(EncodeStatus.StartupFailed);
+            VideoProcessingAnswer failed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, failed.Status);
+            Assert.Equal(PendingReason.StartupFailed, failed.Pending);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(PendingReason.StartupFailed, parts.Jobs.Requests()[1].Pending);
+            Assert.Same(parts.Jobs.Requests()[0].Opening, parts.Jobs.Requests()[1].Opening);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(2, parts.Encoder.Count("Begin"));
+            Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
+        }
+
+        // [Constraint] A finalization or decode-back that answers Unfinished keeps the slot, session and exclusion:
+        //   that call answers Expired, releases nothing and records nothing, and another job is Busy meanwhile. The
+        //   next call resumes with no second Begin or opening and completes; after an Unfinished decode the finalized
+        //   output is decoded again directly (no further slice).
+        [Fact]
+        public void UnfinishedFinalizeOrDecode_KeepsTheSlotAndExclusion_TheNextCallResumesAndCompletes()
+        {
+            foreach (bool decode in new[] { false, true })
+            {
+                var parts = new AttemptParts();
+                JobRef job = AttemptParts.Job("exec-a", "job-1");
+                JobRef other = AttemptParts.Job("exec-b", "job-1");
+                parts.Accept(job);
+                parts.Accept(other);
+                parts.Attempt.ProcessVideo(parts.Request(job), None);
+                if (decode) parts.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Unfinished, 0, null, default(ImmutableArray<DecodedSample>), 0));
+                else parts.Encoder.FinalizeAnswers.Enqueue(EncodeStatus.Unfinished);
+                Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+                Assert.Single(parts.Admission.Released());
+                Assert.Single(parts.Jobs.Requests());
+                Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(other), None).Status);
+
+                Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+                Assert.Equal(1, parts.Encoder.Count("Begin"));
+                Assert.Single(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Processing);
+                Assert.Equal(2, parts.Admission.Released().Length);
+                string[] calls = parts.Encoder.Calls();
+                if (decode)
+                {
+                    int first = Array.IndexOf(calls, "DecodeBack");
+                    Assert.Equal("DecodeBack", calls[first + 1]);
+                }
+                else Assert.Equal(new[] { "Finalize", "EncodeFor", "DecodeBack" }, calls.Skip(Array.IndexOf(calls, "Finalize")).Take(3).ToArray());
+            }
+        }
+
+        // [Constraint] An exception escaping a port propagates unchanged and leaves the slot owned. After Begin (a
+        //   slice fault) the slot keeps the job, session and exclusion: another job is Busy and the next call resumes
+        //   the same session to completion. Before Begin (a job-read fault) nothing native exists, so the slot and the
+        //   exclusion are released and the next call proceeds normally.
+        [Fact]
+        public void PortException_PropagatesUnchanged_AndLeavesTheSlotOwned()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Accept(AttemptParts.Job("exec-b", "job-1"));
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var fault = new InvalidOperationException("owner-thread fault");
+            parts.Encoder.SliceFault = fault;
+            Assert.Same(fault, Record.Exception(() => parts.Attempt.ProcessVideo(parts.Request(job), None)));
+            Assert.Single(parts.Admission.Released());
+            Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-b", "job-1")), None).Status);
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+
+            var twin = new AttemptParts();
+            twin.Accept(job);
+            var readFault = new InvalidOperationException("read fault");
+            twin.Read.Fault = readFault;
+            Assert.Same(readFault, Record.Exception(() => twin.Attempt.ProcessVideo(twin.Request(job), None)));
+            Assert.Equal(twin.Admission.Acquired(), twin.Admission.Released());
+            Assert.Equal(PendingReason.NotStarted, twin.Attempt.ProcessVideo(twin.Request(job), None).Pending);
+        }
+
+        private static void AssertIrrecoverable(Action<AttemptParts> script, string reason, int abandons)
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            script(parts);
+            VideoProcessingAnswer failed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, failed.Status);
+            Assert.Equal(reason, failed.IrrecoverableReason);
+            Assert.Equal(CleanupOutcome.AlreadyAbsent, failed.Scratch);
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, progress.Select(p => p.Kind).ToArray());
+            Assert.Equal(reason, progress[1].Failure.Reason);
+            Assert.Equal(ScriptedMachine.Domain, progress[1].Failure.Observed.ClockDomain);
+            Assert.Equal(abandons, parts.Encoder.Count("Abandon"));
+            Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
+            Assert.Equal(2, parts.Admission.Released().Length);
+        }
+
+        // [Constraint] A deferral while running (DiskInsufficient) abandons the same way and records its own reason. An
+        //   abandonment that answers Unfinished (its native tail still acts) records Pending with no opening, so the
+        //   attempt stays Open, and keeps the slot and exclusion; the next call resumes the same abandonment and, once
+        //   it joined, records the keyed Pending with the attempt's exact frozen opening, ending it as Deferred.
         [Fact]
         public void RunningDeferral_Abandons_AnUnfinishedAbandonmentIsResumed_AndRecordsTheSameReason()
         {
@@ -215,21 +343,48 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
             parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.DiskInsufficient));
             parts.Encoder.AbandonAnswers.Enqueue(EncodeStatus.Unfinished);
-            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
-            Assert.Single(parts.Jobs.Requests());
+            VideoProcessingAnswer unjoined = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, unjoined.Status);
+            Assert.Equal(PendingReason.DiskInsufficient, unjoined.Pending);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Null(parts.Jobs.Requests()[1].Opening);
             Assert.Single(parts.Admission.Released());
 
             VideoProcessingAnswer resumed = parts.Attempt.ProcessVideo(parts.Request(job), None);
             Assert.Equal(VideoProcessingStatus.Pending, resumed.Status);
             Assert.Equal(PendingReason.DiskInsufficient, resumed.Pending);
-            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
-            Assert.Equal(PendingReason.DiskInsufficient, parts.Jobs.Requests()[1].Pending);
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Pending }, progress.Select(p => p.Kind).ToArray());
+            Assert.Equal(PendingReason.DiskInsufficient, progress[2].Pending);
+            Assert.Same(progress[0].Opening, progress[2].Opening);
             Assert.Equal(1, parts.Encoder.Count("Begin"));
             Assert.Equal(2, parts.Admission.Released().Length);
         }
 
-        // [Constraint] A terminal job is never encoded again: Completed with an open EncoderScratch duty of this job has
-        //   that duty's scratch removed and the outcome answered; the twin without an open duty removes nothing and
+        // [Constraint] The keyed deferral sends the attempt's frozen opening and nothing else: when the inventory
+        //   refuses it as a Conflict (an opening that is not the open attempt's), the call answers Refused, resends
+        //   nothing, rebuilds no opening, and releases the joined session's slot and exclusion.
+        [Fact]
+        public void KeyedDeferral_RefusedAsConflict_AnswersRefused_WithoutRebuildingOrResending()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Pause, PendingReason.Paused));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Refusal(EvidenceRefusal.Conflict));
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, progress.Select(p => p.Kind).ToArray());
+            Assert.Same(progress[0].Opening, progress[1].Opening);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Abandon"));
+        }
+
+        // [Constraint] A terminal job is never encoded again: Completed with an open EncoderScratch duty of this job
+        //   has that duty's scratch removed and the outcome answered; the twin without an open duty removes nothing and
         //   answers no scratch outcome; an Irrecoverable job answers its recorded reason.
         [Fact]
         public void TerminalJobs_AreNeverEncodedAgain_OnlyTheirOpenScratchDutyIsRemoved()
@@ -260,7 +415,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] A decoded timeline the comparison cannot establish (a non-positive timescale) is not verified:
-        //   Uncertain, with neither Completed nor Irrecoverable recorded and the scratch kept under its duty. Its twin
+        //   Uncertain, with neither Completed nor Irrecoverable recorded and the scratch kept under its duty; a later
+        //   call answers Uncertain again from its owed settlement, with no encoder call and no commit. Its twin
         //   decodes a contradicted timing, a failed transformation: Irrecoverable with the reason and the clock read
         //   where it was observed, then the scratch is removed.
         [Fact]
@@ -276,6 +432,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { ProgressKind.Processing }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
             Assert.Equal(1, parts.Encoder.Count("RemoveScratch"));
             Assert.Equal(2, parts.Admission.Released().Length);
+            int calls = parts.Encoder.Calls().Length;
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(calls, parts.Encoder.Calls().Length);
+            Assert.Single(parts.Jobs.Requests());
 
             var twin = new AttemptParts();
             twin.Accept(job);
@@ -293,9 +453,243 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, twin.Encoder.Count("RemoveScratch"));
         }
 
+        // [Constraint] An unconfirmed Completed commit keeps the finalized candidate owed: that call answers Uncertain
+        //   after resending once, and the slot and exclusion were already released when the native work joined, so
+        //   another job encodes and completes meanwhile. The next call for the first job retries only the commit (same
+        //   candidate binding, no new Processing opening, Begin or decode) and completes, removing its scratch once.
+        [Fact]
+        public void UnconfirmedCompletion_KeepsTheFinalizedCandidate_IsNotReEncoded_WhileAnotherJobCompletes()
+        {
+            var parts = new AttemptParts();
+            JobRef a = AttemptParts.Job("exec-a", "job-1");
+            JobRef b = AttemptParts.Job("exec-a", "job-2");
+            parts.Accept(a);
+            parts.Accept(b);
+            parts.Attempt.ProcessVideo(parts.Request(a), None);
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+            Assert.Equal(2, parts.Admission.Released().Length);
+
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(b), None).Status);
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+
+            Assert.Equal(1, parts.Encoder.Count("Begin:exec-a/job-1"));
+            Assert.Equal(1, parts.Encoder.Count("Begin:exec-a/job-2"));
+            Assert.Equal(2, parts.Encoder.Count("DecodeBack"));
+            ProgressRequest[] forA = parts.Jobs.Requests().Where(p => p.Job == a).ToArray();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed, ProgressKind.Completed, ProgressKind.Completed }, forA.Select(p => p.Kind).ToArray());
+            Assert.All(forA.Skip(1), p => Assert.Same(forA[1].Candidate.Binding, p.Candidate.Binding));
+            Assert.Equal(2, parts.Encoder.Count("RemoveScratch:" + parts.Locator(a)));
+        }
+
+        // [Constraint] The handoff from the slot to settlement custody is one step: a second call for the same job made
+        //   while the first call's Completed (or Irrecoverable) commit is in flight is Busy, with no second opening,
+        //   Begin or scratch removal; the first call then completes as usual.
+        [Fact]
+        public void SameJobCall_DuringTheSettlementCommit_IsBusy_AndOpensNothing()
+        {
+            foreach (bool fail in new[] { false, true })
+            {
+                var parts = new AttemptParts();
+                JobRef job = AttemptParts.Job("exec-a", "job-1");
+                parts.Accept(job);
+                parts.Attempt.ProcessVideo(parts.Request(job), None);
+                if (fail) parts.Encoder.BeginAnswers.Enqueue(EncodeStatus.Failed);
+                VideoProcessingAnswer during = null;
+                bool entered = false;
+                ProgressKind settling = fail ? ProgressKind.Irrecoverable : ProgressKind.Completed;
+                parts.Jobs.OnRecord = p =>
+                {
+                    if (p.Kind != settling || entered) return;
+                    entered = true;
+                    during = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                };
+                VideoProcessingAnswer first = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                Assert.Equal(fail ? VideoProcessingStatus.Irrecoverable : VideoProcessingStatus.Completed, first.Status);
+                Assert.Equal(VideoProcessingStatus.Busy, during.Status);
+                Assert.Equal(1, parts.Encoder.Count("Begin"));
+                Assert.Single(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Processing);
+                Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
+            }
+        }
+
+        // [Constraint] A settlement's native re-decode holds the configured exclusion: with the exclusion Busy the call
+        //   is Busy, decodes nothing and keeps the output owed; with it Held the retained output is decoded while the
+        //   exclusion is held and the job is back in the slot (a concurrent same-job call is Busy), then the exclusion
+        //   is released. A terminal job found while its settlement is owed has its scratch removed under the
+        //   exclusion too.
+        [Fact]
+        public void SettlementDecode_AndTerminalRemoval_HoldTheExclusion()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, null, default(ImmutableArray<DecodedSample>), 0));
+            Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            parts.Admission.Exclusions.Enqueue(ExclusionStatus.Busy);
+            Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("DecodeBack"));
+            int heldDuringDecode = -1;
+            VideoProcessingAnswer during = null;
+            bool inDecode = false;
+            parts.Encoder.OnDecode = () =>
+            {
+                if (inDecode) return;
+                inDecode = true;
+                heldDuringDecode = parts.Admission.Acquired().Count(a => a.Status == ExclusionStatus.Held) - parts.Admission.Released().Length;
+                during = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            };
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, heldDuringDecode);
+            Assert.Equal(VideoProcessingStatus.Busy, during.Status);
+            Assert.Equal(parts.Admission.Acquired().Count(a => a.Status == ExclusionStatus.Held), parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+
+            var terminal = new AttemptParts();
+            terminal.Accept(job);
+            terminal.Attempt.ProcessVideo(terminal.Request(job), None);
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, terminal.Attempt.ProcessVideo(terminal.Request(job), None).Status);
+            terminal.Accept(job, JobDisposition.Completed, PendingReason.None, terminal.Jobs.VerifiedOutput);
+            terminal.Read.Open(new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job, terminal.Locator(job), false));
+            int heldAtRemoval = -1;
+            terminal.Encoder.OnRemove = () => heldAtRemoval = terminal.Admission.Acquired().Length - terminal.Admission.Released().Length;
+            Assert.Equal(VideoProcessingStatus.Completed, terminal.Attempt.ProcessVideo(terminal.Request(job), None).Status);
+            Assert.Equal(1, heldAtRemoval);
+            Assert.Equal(terminal.Admission.Acquired().Length, terminal.Admission.Released().Length);
+        }
+
+        // [Constraint] An exception from the scratch removal of a settlement's terminal course (the job found terminal
+        //   while its settlement was owed) propagates unchanged, releases the exclusion that course took (every
+        //   exclusion acquired is released) and leaves the settlement owed: the next call settles it as terminal.
+        [Fact]
+        public void SettlementTerminalRemoval_ThatThrows_ReleasesTheExclusion_AndStaysOwed()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            parts.Accept(job, JobDisposition.Completed, PendingReason.None, parts.Jobs.VerifiedOutput);
+            parts.Read.Open(new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job, parts.Locator(job), false));
+            var fault = new InvalidOperationException("removal fault");
+            parts.Encoder.OnRemove = () => throw fault;
+            int acquired = parts.Admission.Acquired().Length;
+            Assert.Same(fault, Record.Exception(() => parts.Attempt.ProcessVideo(parts.Request(job), None)));
+            Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+            parts.Encoder.OnRemove = null;
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+        }
+
+        // [Constraint] An exception thrown from the first settlement attempt (the Completed commit reached straight
+        //   from the decode) keeps the settlement owed: it propagates unchanged, and the next call retries only the
+        //   commit, with no second opening and no second Begin.
+        [Fact]
+        public void ExceptionDuringTheFirstSettlement_KeepsItOwed_TheNextCallOnlyRecordsAgain()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var fault = new InvalidOperationException("record fault");
+            bool thrown = false;
+            parts.Jobs.OnRecord = p =>
+            {
+                if (p.Kind != ProgressKind.Completed || thrown) return;
+                thrown = true;
+                throw fault;
+            };
+            Assert.Same(fault, Record.Exception(() => parts.Attempt.ProcessVideo(parts.Request(job), None)));
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+            Assert.Single(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Processing);
+            Assert.Equal(2, parts.Jobs.Requests().Count(p => p.Kind == ProgressKind.Completed));
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+        }
+
+        // [Constraint] A missing clock is recoverable: a failed transformation without a reading (the clock goes
+        //   absent after the opening) records nothing and stays owed (Unavailable); the next call with a reading
+        //   records Irrecoverable at that reading, with no new encode. A decoded output positively larger than the
+        //   job's frozen MaxVideoBytes is terminal at once (Irrecoverable with that reason, no Completed commit). The
+        //   inventory's OverBound refusal of a candidate within the job's own bound is not that finding: Refused, the
+        //   candidate stays owed and its next commit completes without a new encode.
+        [Fact]
+        public void MissingClock_Recovers_PositivelyOverBoundOutput_IsTerminal_AnUnprovedOverBoundStaysOwed()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1), new DecodedSample(2, 1));
+            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 10000000);
+            parts.Encoder.OnBegin = () => parts.Machine.ClockAbsent = true;
+            Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Single(parts.Jobs.Requests());
+            parts.Machine.ClockAbsent = false;
+            VideoProcessingAnswer failed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, failed.Status);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+            Assert.Equal(1, parts.Encoder.Count("DecodeBack"));
+
+            var over = new AttemptParts();
+            over.Accept(job);
+            over.Attempt.ProcessVideo(over.Request(job), None);
+            over.Encoder.DecodedLength = over.Video.MaxVideoBytes + 1;
+            VideoProcessingAnswer terminal = over.Attempt.ProcessVideo(over.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, terminal.Status);
+            Assert.Equal("the encoded output exceeds the job's output bound", terminal.IrrecoverableReason);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, over.Jobs.Requests().Select(p => p.Kind).ToArray());
+
+            var unproved = new AttemptParts();
+            unproved.Accept(job);
+            unproved.Attempt.ProcessVideo(unproved.Request(job), None);
+            unproved.Encoder.DecodedLength = unproved.Video.MaxVideoBytes;
+            unproved.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            unproved.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Refused, CandidateRejection.OverBound));
+            Assert.Equal(VideoProcessingStatus.Refused, unproved.Attempt.ProcessVideo(unproved.Request(job), None).Status);
+            Assert.Equal(VideoProcessingStatus.Completed, unproved.Attempt.ProcessVideo(unproved.Request(job), None).Status);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed, ProgressKind.Completed }, unproved.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(1, unproved.Encoder.Count("Begin"));
+        }
+
+        // [Constraint] A decode-back that did not run (Unavailable: nothing of this job acts) releases the slot and the
+        //   exclusion at once and keeps the finalized output owed: another job encodes meanwhile, and the next call
+        //   decodes the retained output (no new Begin or opening) and completes.
+        [Fact]
+        public void DecodeThatDidNotRun_ReleasesNativeResources_KeepsTheOutputOwed_AndDecodesItLater()
+        {
+            var parts = new AttemptParts();
+            JobRef a = AttemptParts.Job("exec-a", "job-1");
+            JobRef b = AttemptParts.Job("exec-a", "job-2");
+            parts.Accept(a);
+            parts.Accept(b);
+            parts.Attempt.ProcessVideo(parts.Request(a), None);
+            parts.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, null, default(ImmutableArray<DecodedSample>), 0));
+            Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(b), None).Status);
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("Begin:exec-a/job-1"));
+            Assert.Single(parts.Jobs.Requests(), p => p.Job == a && p.Kind == ProgressKind.Processing);
+            Assert.Equal(3, parts.Encoder.Count("DecodeBack"));
+        }
+
         // [Constraint] The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
         //   removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
-        //   the scratch kept.
+        //   the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch duty
+        //   stays owed and nothing offers it to be closed).
         [Fact]
         public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
         {
@@ -315,7 +709,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             twin.Attempt.ProcessVideo(twin.Request(job), None);
             twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
             twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Refused, CandidateRejection.Changed));
-            Assert.Equal(VideoProcessingStatus.Pending, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            VideoProcessingAnswer race = twin.Attempt.ProcessVideo(twin.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, race.Status);
+            Assert.Null(race.Scratch);
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed }, twin.Jobs.Requests().Select(p => p.Kind).ToArray());
             Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
         }
@@ -368,6 +764,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("EXEC-A"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(null, None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-b"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, parts.Cut(TimeSpan.Zero)), None).Status);
