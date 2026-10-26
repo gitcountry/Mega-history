@@ -13,13 +13,16 @@ using Microsoft.Win32.SafeHandles;
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf,
-    //   Terminate gives Exited, ObserveExit gives StillRunning, ObserveSelf gives SelfPid with SelfStart. A script runs
+    //   Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
+    //   answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
+    //   SelfPid with SelfStart. A script runs
     //   inside the port call, after the call is recorded, so it can move a test clock, cancel a test token or call the
     //   unit under test again, exactly while that native call is in flight. Calls arrive from the slot's activity and
     //   from callers, so the records are kept under one lock and read as snapshots.
-    // [Constraint] The contained calls (CreateContained, ObserveMembers, TerminateContainment, ReleaseContainment) are
-    //   recorded like the others but have no unscripted answer: no Protocol of this unit reaches them yet, so an
-    //   unscripted one throws, naming the call.
+    // [Constraint] Unscripted contained answers: CreateContained gives a new Job with a new identified root,
+    //   ObserveMembers an Observed round with Partial coverage that pins nothing new (every held pin counted Held),
+    //   RequestContainmentStop true (submitted), TerminateContainment Empty, and ReleaseContainment is recorded with
+    //   its Job.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call
@@ -46,6 +49,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly object _gate = new object();
         private readonly List<Call> _calls = new List<Call>();
         private readonly List<PinnedProcess> _released = new List<PinnedProcess>();
+        private readonly List<ContainmentJob> _releasedJobs = new List<ContainmentJob>();
         private int _nextPid = 1000;
 
         internal ScriptedProcessHost() { }
@@ -54,12 +58,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal Func<int, MonotonicCut, CancellationToken, PinnedProcess> OnPin { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnTerminate { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnObserveExit { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnRequestKill { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnAwaitExit { get; set; }
         internal Action<PinnedProcess> OnRelease { get; set; }
         internal Func<NativeSelf> OnObserveSelf { get; set; }
         internal Func<NativeLaunchSpec, MonotonicCut, CancellationToken, NativeContainedLaunch> OnCreateContained { get; set; }
         internal Func<ContainmentJob, ImmutableArray<PinnedProcess>, MonotonicCut, CancellationToken, NativeMembership> OnObserveMembers { get; set; }
         internal Func<ContainmentJob, MonotonicCut, CancellationToken, NativeContainmentEnd> OnTerminateContainment { get; set; }
+        internal Func<ContainmentJob, MonotonicCut, CancellationToken, bool> OnRequestContainmentStop { get; set; }
         internal Action<ContainmentJob> OnReleaseContainment { get; set; }
+        internal Func<UnissuedCourse, MonotonicCut, CancellationToken, UnissuedSettlement> OnSettleUnissued { get; set; }
 
         internal PinnedProcess NewProcess()
         {
@@ -99,8 +107,25 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeLaunchOutcome(NativeLaunchStatus.Created, process, 0);
         }
 
+        internal static ContainmentJob NewJob()
+        {
+            return new ContainmentJob(Inert());
+        }
+
+        internal static NativeContainedLaunch Contained(ContainmentJob job, PinnedProcess root)
+        {
+            return new NativeContainedLaunch(NativeLaunchStatus.Created, job, root, 0);
+        }
+
+        // [Constraint] A round that listed the held pins and the new ones, all established.
+        internal static NativeMembership Membership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> held, ImmutableArray<PinnedProcess> pinned, MembershipCoverage coverage)
+        {
+            return new NativeMembership(status, pinned, held.Length + pinned.Length, held.Length, 0, 0, 0, null, null, coverage, 0, StartOf);
+        }
+
         internal IReadOnlyList<Call> Calls { get { lock (_gate) return _calls.ToArray(); } }
         internal IReadOnlyList<PinnedProcess> Released { get { lock (_gate) return _released.ToArray(); } }
+        internal IReadOnlyList<ContainmentJob> ReleasedJobs { get { lock (_gate) return _releasedJobs.ToArray(); } }
 
         internal int Count(string name, int pid = 0)
         {
@@ -140,6 +165,20 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return script != null ? script(process, cut, cancellation) : StillRunning();
         }
 
+        public NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("RequestKill", process.Pid, cut, cancellation));
+            var script = OnRequestKill;
+            return script != null ? script(process, cut, cancellation) : StillRunning();
+        }
+
+        public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("AwaitExit", process.Pid, cut, cancellation));
+            var script = OnAwaitExit ?? OnTerminate;
+            return script != null ? script(process, cut, cancellation) : Exited();
+        }
+
         public void Release(PinnedProcess process)
         {
             lock (_gate)
@@ -162,37 +201,48 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             Record(new Call("CreateContained", 0, cut, cancellation));
             var script = OnCreateContained;
-            if (script == null) throw Unscripted("CreateContained");
-            return script(spec, cut, cancellation);
+            return script != null ? script(spec, cut, cancellation) : Contained(NewJob(), NewProcess());
         }
 
         public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
         {
             Record(new Call("ObserveMembers", 0, cut, cancellation));
             var script = OnObserveMembers;
-            if (script == null) throw Unscripted("ObserveMembers");
-            return script(containment, held, cut, cancellation);
+            return script != null ? script(containment, held, cut, cancellation) : Membership(NativeMembershipStatus.Observed, held, ImmutableArray<PinnedProcess>.Empty, MembershipCoverage.Partial);
         }
 
         public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
         {
             Record(new Call("TerminateContainment", 0, cut, cancellation));
             var script = OnTerminateContainment;
-            if (script == null) throw Unscripted("TerminateContainment");
-            return script(containment, cut, cancellation);
+            return script != null ? script(containment, cut, cancellation) : new NativeContainmentEnd(ContainmentEndStatus.Empty, null, 0, StartOf);
+        }
+
+        public bool RequestContainmentStop(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("RequestContainmentStop", 0, cut, cancellation));
+            var script = OnRequestContainmentStop;
+            return script != null ? script(containment, cut, cancellation) : true;
         }
 
         public void ReleaseContainment(ContainmentJob containment)
         {
-            Record(new Call("ReleaseContainment", 0, default(MonotonicCut), CancellationToken.None));
+            lock (_gate)
+            {
+                _calls.Add(new Call("ReleaseContainment", 0, default(MonotonicCut), CancellationToken.None));
+                _releasedJobs.Add(containment);
+            }
             var script = OnReleaseContainment;
-            if (script == null) throw Unscripted("ReleaseContainment");
-            script(containment);
+            if (script != null) script(containment);
         }
 
-        private static InvalidOperationException Unscripted(string call)
+        // [Constraint] Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
+        //   substitute keeps no process from a faulted Create unless a case scripts it.
+        public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
         {
-            return new InvalidOperationException("unscripted contained call " + call + ": no case of this unit scripts it");
+            Record(new Call("SettleUnissued:" + course, 0, cut, cancellation));
+            var script = OnSettleUnissued;
+            return script != null ? script(course, cut, cancellation) : new UnissuedSettlement(UnissuedStatus.Settled, 0);
         }
 
         private void Record(Call call)

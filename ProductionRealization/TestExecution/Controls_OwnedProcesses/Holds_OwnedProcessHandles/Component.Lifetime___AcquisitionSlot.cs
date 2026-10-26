@@ -1,7 +1,8 @@
-// ◆ Owns this box's one reusable native acquisition activity: the single in-flight Create or Pin, its caller's bounded
-//   handoff, the late settlement when that caller is gone, and the activity's own join.
+// ◆ Owns this box's one reusable native acquisition activity: the single in-flight Create, Pin, contained Create
+//   or membership round, its caller's bounded handoff, the late settlement when that caller is gone, and its join.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -24,8 +25,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly IProcessHost _host;
         private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
+        private readonly IScopeCleanup _cleanup;
         private readonly object _gate = new object();
         private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
+        // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
+        //   answered Owed): owed by this slot, never ended, until its retirement observes the host Settled.
+        private readonly List<Reservation> _unsettled = new List<Reservation>();
+        // [Constraint] The same for faulted contained creations: settled with no Job, never ended, until then.
+        private readonly List<Reservation> _unsettledContained = new List<Reservation>();
         private Thread _activity;
         private bool _creating;
         private bool _activityEnded;
@@ -34,11 +41,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private long _wakes;
         private Course _course;
 
-        internal AcquisitionSlot(IProcessHost host, OwnedProcessRegistry registry, TimeProvider time)
+        internal AcquisitionSlot(IProcessHost host, OwnedProcessRegistry registry, TimeProvider time, IScopeCleanup cleanup)
         {
             _host = host;
             _registry = registry;
             _time = time;
+            _cleanup = cleanup;
         }
 
         public AcquisitionStart BeginCreate(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
@@ -54,6 +62,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         public AcquisitionStart BeginIndependent(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
         {
             return Begin(new Course(CourseKind.Independent, null, spec, 0, cut, cancellation));
+        }
+
+        public AcquisitionStart BeginCreateContained(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Begin(new Course(CourseKind.CreateContained, reservation, spec, 0, cut, cancellation));
+        }
+
+        public AcquisitionStart BeginObserve(OwnedScope scope, ContainmentJob job, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Begin(new Course(CourseKind.Observe, null, null, 0, cut, cancellation) { Scope = scope, Job = job, Held = held });
         }
 
         // [Constraint] The caller's handoff: each pass notes the wake count, reads the cut's elapsed time, then the
@@ -104,7 +122,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     _course = null;
                     _wakes++;
                     Monitor.PulseAll(_gate);
-                    return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Fault);
+                    return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Contained, course.Membership, course.Fault);
                 }
             }
             catch (Exception)
@@ -141,6 +159,31 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return released;
         }
 
+        public bool SettleUnpublishedContained(Reservation reservation, NativeContainedLaunch created)
+        {
+            bool jobReleased = false, rootReleased = false;
+            try
+            {
+                var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
+                if (_host.TerminateContainment(created.Containment, cleanup, CancellationToken.None).Status == ContainmentEndStatus.Empty)
+                {
+                    _host.ReleaseContainment(created.Containment);
+                    jobReleased = true;
+                }
+                else _host.RequestKill(created.Process, cleanup, CancellationToken.None);
+                if (_host.AwaitExit(created.Process, cleanup, CancellationToken.None).Status == NativeExitStatus.Exited)
+                {
+                    _host.Release(created.Process);
+                    rootReleased = true;
+                }
+            }
+            finally
+            {
+                _registry.SettleContained(reservation, jobReleased ? null : created.Containment, rootReleased ? null : created.Process);
+            }
+            return rootReleased;
+        }
+
         public void ReleaseNeverOwned(Reservation reservation, PinnedProcess pin)
         {
             _host.Release(pin);
@@ -167,26 +210,46 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
-        //   and was joined within the cut, and only while no temporary pin whose Release threw is held; Owed
-        //   otherwise. A result delivered before closure is its caller's, and that caller's own retirement covers what
-        //   it then does.
+        //   and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
+        //   (each faulted owned creation it kept killed again and observed exited before its handle closed, a contained
+        //   one's Job read empty first), and only while no temporary pin whose Release threw is held; Owed otherwise.
+        //   Only that Settled ends the reservations held for those creations; a later Retire tries again. Then the
+        //   scope-cleanup activity's own root retirement (IScopeCleanup.Retire) must answer Retired under the same
+        //   cut, else Owed. A result delivered before closure is its caller's, and that caller's own retirement
+        //   covers what it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
+            bool started;
             lock (_gate)
             {
                 _closed = true;
                 _wakes++;
                 Monitor.PulseAll(_gate);
-                if (_activity == null && !_creating) return Unreleased();
+                started = _activity != null || _creating;
             }
-            if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-            lock (_gate) activity = _activity;
-            if (activity != null)
+            if (started)
             {
-                TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+                if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+                lock (_gate) activity = _activity;
+                if (activity != null)
+                {
+                    TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+                    if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+                }
+                if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+                Reservation[] settled, contained;
+                lock (_gate)
+                {
+                    settled = _unsettled.ToArray();
+                    _unsettled.Clear();
+                    contained = _unsettledContained.ToArray();
+                    _unsettledContained.Clear();
+                }
+                foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
+                foreach (Reservation reservation in contained) _registry.SettleContained(reservation, null, null);
             }
+            if (_cleanup.Retire(cut, cancellation) != AcquisitionRetirementStatus.Retired) return AcquisitionRetirementStatus.Owed;
             lock (_gate) return Unreleased();
         }
 
@@ -272,12 +335,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             NativeLaunchOutcome created = null;
             PinnedProcess pinned = null;
+            NativeContainedLaunch contained = null;
+            NativeMembership membership = null;
             Exception fault = null;
             if (Submittable(course))
             {
                 try
                 {
                     if (course.Kind == CourseKind.Pin) pinned = _host.Pin(course.Pid, course.Cut, course.Token);
+                    else if (course.Kind == CourseKind.CreateContained) contained = _host.CreateContained(course.Spec, course.Cut, course.Token);
+                    else if (course.Kind == CourseKind.Observe) membership = _host.ObserveMembers(course.Job, course.Held, course.Cut, course.Token);
                     else created = _host.Create(course.Spec, course.Cut, course.Token);
                 }
                 catch (Exception failure)
@@ -285,11 +352,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     fault = failure;
                 }
             }
+            if (fault != null) SettleFault(course);
             bool abandoned;
             lock (_gate)
             {
                 course.Created = created;
                 course.Pinned = pinned;
+                course.Contained = contained;
+                course.Membership = membership;
                 course.Fault = fault;
                 course.Ready = true;
                 _wakes++;
@@ -324,9 +394,68 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             lock (_gate) return end == CutEnd.None && !_closed && course.Owner == CourseOwner.Waiting;
         }
 
+        // [Constraint] A faulted course, settled before it is published, delivered or abandoned. A Pin's reservation
+        //   ends (the port closed its unissued handle and owns no process). A creation's port may have kept the created
+        //   process it could not issue, so the host is asked once, under this owner's own cleanup budget: an owned
+        //   creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
+        //   while anything else (Owed, or a throw) keeps it owed in _unsettled for this owner's retirement; an
+        //   independent creation takes Release (its handle closed, the process never killed) and has no reservation.
+        //   A contained creation's port may have kept a created root with its Job: it takes Stop exactly as an owned
+        //   creation does, and Settled settles its reservation with no Job while anything else keeps it pending, owed
+        //   in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until this
+        //   owner's retirement observes the host Settled. An observation's claim returns with no pin. The fault itself
+        //   is published unchanged.
+        private void SettleFault(Course course)
+        {
+            if (course.Kind == CourseKind.Pin)
+            {
+                _registry.EndAcquisition(course.Reservation);
+                return;
+            }
+            if (course.Kind == CourseKind.Observe)
+            {
+                _registry.FinishObservation(course.Scope, default(ImmutableArray<PinnedProcess>), false);
+                return;
+            }
+            var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
+            bool settled = HostSettled(course.Kind == CourseKind.Independent ? UnissuedCourse.Release : UnissuedCourse.Stop, cleanup, CancellationToken.None);
+            if (course.Reservation == null) return;
+            if (course.Kind == CourseKind.CreateContained)
+            {
+                if (settled) _registry.SettleContained(course.Reservation, null, null);
+                else
+                {
+                    lock (_gate) _unsettledContained.Add(course.Reservation);
+                }
+                return;
+            }
+            if (settled) _registry.EndAcquisition(course.Reservation);
+            else
+            {
+                lock (_gate) _unsettled.Add(course.Reservation);
+            }
+        }
+
+        // [Constraint] Whether the host keeps no created process it could not issue, after one SettleUnissued; a
+        //   throwing port counts as not settled.
+        private bool HostSettled(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
+        {
+            try
+            {
+                return _host.SettleUnissued(course, cut, cancellation).Status == UnissuedStatus.Settled;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
         //   unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
-        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends.
+        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends;
+        //   a created contained launch takes the unpublished contained cleanup; a late observation returns its claim,
+        //   keeping each new pin owned and never admitted, and stops nothing; a faulted course was already settled by
+        //   SettleFault.
         //   A throwing port leaves the resource retained, the reservation owed, or an independent pin held here, and
         //   is not rethrown, so the activity keeps serving its box; the scope's Retire or this owner's retirement still
         //   shows what stays owed.
@@ -334,15 +463,22 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             try
             {
-                if (course.Fault != null)
-                {
-                    if (course.Reservation != null) _registry.EndAcquisition(course.Reservation);
-                    return;
-                }
+                if (course.Fault != null) return;
                 if (course.Kind == CourseKind.Pin)
                 {
                     if (course.Pinned != null) ReleaseNeverOwned(course.Reservation, course.Pinned);
                     else _registry.EndAcquisition(course.Reservation);
+                    return;
+                }
+                if (course.Kind == CourseKind.Observe)
+                {
+                    _registry.FinishObservation(course.Scope, course.Membership != null ? course.Membership.Pinned : default(ImmutableArray<PinnedProcess>), false);
+                    return;
+                }
+                if (course.Kind == CourseKind.CreateContained)
+                {
+                    if (course.Contained != null && course.Contained.Status == NativeLaunchStatus.Created) SettleUnpublishedContained(course.Reservation, course.Contained);
+                    else _registry.SettleContained(course.Reservation, null, null);
                     return;
                 }
                 PinnedProcess capability = course.Created != null && course.Created.Status == NativeLaunchStatus.Created ? course.Created.Process : null;
@@ -366,11 +502,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (end != CutEnd.None)
             {
                 Abandon(course);
-                return new AcquisitionHandoff(end == CutEnd.Expired ? HandoffStatus.Lapsed : HandoffStatus.Withdrawn, null, null, null);
+                return new AcquisitionHandoff(end == CutEnd.Expired ? HandoffStatus.Lapsed : HandoffStatus.Withdrawn, null, null, null, null, null);
             }
             if (!_closed) return null;
             Abandon(course);
-            return new AcquisitionHandoff(HandoffStatus.Closed, null, null, null);
+            return new AcquisitionHandoff(HandoffStatus.Closed, null, null, null, null, null);
         }
 
         private AcquisitionRetirementStatus Unreleased()
@@ -443,7 +579,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (timer != null) timer.Dispose();
         }
 
-        private enum CourseKind { Create, Pin, Independent }
+        private enum CourseKind { Create, Pin, Independent, CreateContained, Observe }
 
         private enum CourseOwner { Waiting, Delivered, Abandoned }
 
@@ -465,12 +601,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal int Pid { get; }
             internal MonotonicCut Cut { get; }
             internal CancellationToken Token { get; }
+            internal OwnedScope Scope { get; set; }
+            internal ContainmentJob Job { get; set; }
+            internal ImmutableArray<PinnedProcess> Held { get; set; }
             internal long Number { get; set; }
             internal bool Started { get; set; }
             internal bool Ready { get; set; }
             internal CourseOwner Owner { get; set; }
             internal NativeLaunchOutcome Created { get; set; }
             internal PinnedProcess Pinned { get; set; }
+            internal NativeContainedLaunch Contained { get; set; }
+            internal NativeMembership Membership { get; set; }
             internal Exception Fault { get; set; }
         }
     }

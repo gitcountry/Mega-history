@@ -5,22 +5,6 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] One acquisition's reservation in the registry: its number, unique within one registry, and its
-    //   scope. It names the reservation; it grants no native access and carries nothing else.
-    internal sealed class Reservation
-    {
-        internal Reservation(long number, OwnedScope scope) { Number = number; Scope = scope; }
-        internal long Number { get; }
-        internal OwnedScope Scope { get; }
-    }
-
-    // [Constraint] The one acquisition a slot started for its caller: its number, unique within one slot.
-    internal sealed class AcquisitionTicket
-    {
-        internal AcquisitionTicket(long number) { Number = number; }
-        internal long Number { get; }
-    }
-
     internal sealed class NativeLaunchSpec
     {
         internal NativeLaunchSpec(string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio)
@@ -53,6 +37,25 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal JobAccounting(int totalProcesses, int activeProcesses) { TotalProcesses = totalProcesses; ActiveProcesses = activeProcesses; }
         internal int TotalProcesses { get; }
         internal int ActiveProcesses { get; }
+    }
+
+    // [Constraint] Which course IProcessHost.SettleUnissued takes for the created processes it kept from Create's
+    //   fault course. Release: each one no course claimed yet was an independent creation; its handle is closed and
+    //   it is never killed. Stop: each one no course claimed yet was an owned creation; it is claimed for stopping and
+    //   then treated as by Continue. Continue: each one claimed for stopping is killed again and its handle closed
+    //   only after its observed exit.
+    internal enum UnissuedCourse { Release, Stop, Continue }
+
+    // [Constraint] IProcessHost.SettleUnissued's answer. Settled: the host keeps no created process it could not
+    //   issue (none was kept, each released one was closed, each stopped one was observed exited and closed). Owed:
+    //   Kept such processes are still kept, each possibly live and reachable only through its kept handle.
+    internal enum UnissuedStatus { Settled, Owed }
+
+    internal sealed class UnissuedSettlement
+    {
+        internal UnissuedSettlement(UnissuedStatus status, int kept) { Status = status; Kept = kept; }
+        internal UnissuedStatus Status { get; }
+        internal int Kept { get; }
     }
 
     // [Constraint] How far one membership observation establishes the containment's members; there is no Complete.
