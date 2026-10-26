@@ -16,12 +16,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     // [Constraint] Bound: terms.EvidenceByteBound and terms.MaxExecutionFrames bound this execution's whole temporary
     //   pool: every frame being written, stored or deleted and every file whose removal is unestablished. A protection
     //   covers at most terms.MaxFramesPerWindow frames, and un-ended protections plus untaken displaced ones number at
-    //   most terms.MaxWindows. REQ-045 priority holds at Protect and at every arrival: only a frame some un-ended
-    //   Required protection covers may spend terms.RequiredReserveBytes. A Required protection, or a Required
-    //   arrival when reclaiming unprotected frames does not suffice, may displace Open Optional protections (already
-    //   ended Abandoned); never a Required, Windowed or read-pinned one, nor a still-acting reservation. Otherwise
-    //   OverBound. Protected frames are never evicted to make room; a protection is bounded coverage, not a promise
-    //   that every future frame fits.
+    //   most terms.MaxWindows for every new candidate, Required included. REQ-045 priority holds at Protect and at
+    //   every arrival: only a frame some un-ended Required protection covers may spend terms.RequiredReserveBytes. An
+    //   Optional Protect must fit the total pledged union (every frame any un-ended protection covers plus its own
+    //   prospective claims, each file once) within terms.EvidenceByteBound less terms.RequiredReserveBytes, with no
+    //   credit for frames a Required protection also covers, since it may outlive that protection. A Required
+    //   protection, or a Required arrival when reclaiming unprotected frames does not suffice, may displace Open
+    //   Optional protections (already ended Abandoned); never a Required, Windowed or read-pinned one, nor a
+    //   still-acting reservation. An arrival no permitted reclaim and displacement can admit is OverBound with nothing
+    //   deleted or displaced. Protected frames are never evicted to make room; a protection is bounded coverage, not
+    //   a promise that every future frame fits.
     // [Constraint] Lifetime: a frame stays while any protection that covers it has not ended or a Read of it is in
     //   progress, until that read physically returns. Ending one protection makes evictable, or deletes, only frames
     //   no other un-ended protection covers. Every temporary write and deletion holds a write tail and its reservation
@@ -41,6 +45,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         // [Constraint] nonblocking: hands back, each once and in order, the protections displaced at frame arrivals
         //   since the last call (Protect's own Displaced are not repeated here). CaptureLifecycle takes them and
         //   records their abandoned uses and gaps before retirement; until taken each keeps occupying a window slot.
+        // [Constraint] Precondition: CaptureLifecycle calls TakeDisplaced before each Protect attempt and owns or
+        //   transfers every handle taken; dropping one never makes room. TakeDisplaced then Protect is not atomic: an
+        //   arrival may refill the set in between, and the resulting OverBound is truthful, never a reason to retry
+        //   without bound.
         System.Collections.Immutable.ImmutableArray<FrameProtection> TakeDisplaced();
         System.Collections.Immutable.ImmutableArray<Mega.BrowserAutomation.Operates_BrowserSessions.FrameLoss> Losses();
 

@@ -22,9 +22,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   protection that claimed it still spans it; covered frames, and frames a read pins, are never evicted.
     // [Constraint] Arrival priority: a frame some un-ended Required protection would claim may fill the whole pool; any
     //   other may not spend terms.RequiredReserveBytes. Room is made by eviction in ring order: first a failed write's
-    //   file, then the oldest uncovered, unpinned stored frame; only when that does not suffice and the arrival is
-    //   Required, Open Optional protections that claim no pinned frame are displaced, newest first, only as many as
-    //   suffice and only when that suffices; they are ended Abandoned and held for TakeDisplaced. Bound: one offer
+    //   file, then the oldest uncovered, unpinned stored frame, but only once evicting every such reservation is known
+    //   to admit the arrival in bytes and frames; only when that does not suffice and the arrival is Required, Open
+    //   Optional protections that claim no pinned frame are displaced, newest first, only as many as make the combined
+    //   reclaim suffice and only when it does; they are ended Abandoned and held for TakeDisplaced. When neither route
+    //   can admit it the arrival is OverBound and nothing is deleted or displaced. Bound: one offer
     //   makes at most one deletion attempt that fails, does not return or is not submitted; after it the arrival is a
     //   storage loss (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on
     //   the predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
@@ -475,8 +477,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 for (int i = 0; i < _guards.Count; i++) if (!_guards[i].Ended && Spans(_guards[i], arriving)) Claim(_guards[i], arriving);
                 return new OfferPlan(OfferStep.Write, Retention.Retained, _scope.Grant, arriving.FrameId, null);
             }
-            Entry victim = Victim();
-            if (victim == null && RequiredArrival(arriving) && DisplaceFor(arriving, limit)) victim = Victim();
+            Entry victim = Reclaimable(arriving, limit) || RequiredArrival(arriving) && DisplaceFor(arriving, limit) ? Victim() : null;
             if (victim == null)
             {
                 Drop(arriving, FrameLossReason.OverBound);
@@ -492,8 +493,25 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new OfferPlan(OfferStep.Evict, Retention.Retained, _scope.Grant, arriving.FrameId, victim.FrameId);
         }
 
-        // [Constraint] displaces the fewest Open Optional protections, newest first, whose end frees enough uncovered
-        //   unpinned stored frames for the arrival within `limit`; displaces none when even all of them would not.
+        // [Constraint] feasibility before any deletion: whether evicting every reservation Victim may choose (with
+        //   protections marked Excluded counted as ended) would admit the arrival within `limit` and the frame bound.
+        private bool Reclaimable(Entry arriving, long limit)
+        {
+            long bytes = 0;
+            int files = 0;
+            for (int i = 0; i < _ring.Count; i++)
+            {
+                Entry entry = _ring[i];
+                if (!Evictable(entry)) continue;
+                bytes += entry.Bytes;
+                files++;
+            }
+            return _reservedBytes - bytes + arriving.Bytes <= limit && _reservedFiles - files < _scope.Terms.MaxExecutionFrames;
+        }
+
+        // [Constraint] displaces the fewest Open Optional protections, newest first, whose end makes the arrival
+        //   reclaimable within `limit` (the same Victim reservations, failed writes' files included); displaces none
+        //   when even all of them would not.
         private bool DisplaceFor(Entry arriving, long limit)
         {
             bool enough = false;
@@ -502,16 +520,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 Guard guard = _guards[i];
                 if (!Displaceable(guard)) continue;
                 guard.Excluded = true;
-                long bytes = 0;
-                int files = 0;
-                for (int j = 0; j < _ring.Count; j++)
-                {
-                    Entry entry = _ring[j];
-                    if (entry.Phase != Phase.Stored || entry.Readers > 0 || CoveredByAny(entry)) continue;
-                    bytes += entry.Bytes;
-                    files++;
-                }
-                enough = _reservedBytes - bytes + arriving.Bytes <= limit && _reservedFiles - files < _scope.Terms.MaxExecutionFrames;
+                enough = Reclaimable(arriving, limit);
             }
             for (int i = 0; i < _guards.Count; i++)
             {
@@ -581,13 +590,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private Entry Victim()
         {
-            for (int i = 0; i < _ring.Count; i++) if (_ring[i].Phase == Phase.Dead && _ring[i].Readers == 0) return _ring[i];
-            for (int i = 0; i < _ring.Count; i++)
-            {
-                Entry entry = _ring[i];
-                if (entry.Phase == Phase.Stored && entry.Readers == 0 && !CoveredByAny(entry)) return entry;
-            }
+            for (int i = 0; i < _ring.Count; i++) if (_ring[i].Phase == Phase.Dead && Evictable(_ring[i])) return _ring[i];
+            for (int i = 0; i < _ring.Count; i++) if (_ring[i].Phase == Phase.Stored && Evictable(_ring[i])) return _ring[i];
             return null;
+        }
+
+        // [Constraint] the one eviction predicate Victim and Reclaimable share: a failed write's file, or a stored frame
+        //   no un-ended, non-Excluded protection covers; never one a read pins.
+        private bool Evictable(Entry entry)
+        {
+            if (entry.Readers > 0) return false;
+            if (entry.Phase == Phase.Dead) return true;
+            return entry.Phase == Phase.Stored && !CoveredByAny(entry);
         }
 
         private void Release(Entry entry)

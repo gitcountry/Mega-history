@@ -143,6 +143,101 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(3, _t0 + 200 * Second, Span, EvidenceRequirement.Optional)).Status);
         }
 
+        [Fact]
+        public void TakeDisplaced_AnUntakenDisplacementAlsoRefusesARequiredProtect_UntilTaken()
+        {
+            Begin(Terms(32, 100, 2));
+            Protect(1, _t0, EvidenceRequirement.Optional);
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            Protect(2, _t0 + 50 * Second, EvidenceRequirement.Required);
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 60 * Second)));
+
+            Assert.Equal(ProtectionStatus.OverBound, _buffer.Protect(Request(3, _t0 + 200 * Second, Span, EvidenceRequirement.Required)).Status);
+            Assert.Single(_buffer.TakeDisplaced());
+            Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(3, _t0 + 200 * Second, Span, EvidenceRequirement.Required)).Status);
+        }
+
+        // [Constraint] Optional ceiling is 64 - 32 = 32 bytes. A Required protection holding 48 bytes leaves a fully
+        //   overlapping Optional nothing new to add, yet its total pledged union exceeds the ceiling.
+        [Fact]
+        public void Protect_AFullyOverlappingOptional_IsRefusedWhenTheTotalPledgedUnionExceedsTheOptionalCeiling()
+        {
+            Begin(Terms(64, 100, 8, 32));
+            Protect(1, _t0, EvidenceRequirement.Required);
+            for (int i = 1; i <= 3; i++) Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(i, _t0 + i * Second)));
+
+            Assert.Equal(ProtectionStatus.OverBound, _buffer.Protect(Request(2, _t0, Span, EvidenceRequirement.Optional)).Status);
+        }
+
+        // [Constraint] the healthy neighbor: the Required protection holds exactly the 32-byte ceiling; the fully
+        //   overlapping Optional's union counts each shared file once and fits.
+        [Fact]
+        public void Protect_AFullyOverlappingOptional_OpensAtTheOptionalCeiling_CountingSharedFilesOnce()
+        {
+            Begin(Terms(64, 100, 8, 32));
+            Protect(1, _t0, EvidenceRequirement.Required);
+            for (int i = 1; i <= 2; i++) Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(i, _t0 + i * Second)));
+
+            Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(2, _t0, Span, EvidenceRequirement.Optional)).Status);
+            Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
+        }
+
+        // [Constraint] 48 Required-covered bytes and one 16-byte uncovered rolling frame fill the 64-byte pool; a
+        //   32-byte Required arrival cannot fit even after every permitted eviction, so nothing is deleted.
+        [Fact]
+        public void Arrival_ThatNoPermittedReclaimCanAdmit_IsOverBound_AndDeletesNoRollingFrame()
+        {
+            Begin(Terms(64));
+            FrameProtection protection = Protect(1, _t0, EvidenceRequirement.Required);
+            for (int i = 1; i <= 3; i++) _buffer.Offer(Fresh(i, _t0 + i * Second));
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 200 * Second)));
+
+            SinkAnswer answer = _buffer.Offer(Offer(5, Source(_t0 + 4 * Second, true, _t0 + 4 * Second), 5, false, null, Execution, 32));
+
+            Assert.Equal(0, _store.Count("Delete"));
+            Assert.Equal(SinkAnswer.OverBound, answer);
+            Assert.Empty(_buffer.TakeDisplaced());
+            Assert.Equal(64, _buffer.Occupancy().ReservedBytes);
+            Assert.Equal(4, Assert.Single(_buffer.ReadStill(protection, Point(_t0 + 200 * Second), 5, Cut(), CancellationToken.None).Frames).Sequence);
+        }
+
+        [Fact]
+        public void Arrival_ThatOrdinaryReclaimCanAdmit_EvictsTheRollingFramesAndIsAccepted()
+        {
+            Begin(Terms(64));
+            Protect(1, _t0, EvidenceRequirement.Required);
+            for (int i = 1; i <= 2; i++) _buffer.Offer(Fresh(i, _t0 + i * Second));
+            _buffer.Offer(Fresh(3, _t0 + 200 * Second));
+            _buffer.Offer(Fresh(4, _t0 + 201 * Second));
+
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Offer(5, Source(_t0 + 4 * Second, true, _t0 + 4 * Second), 5, false, null, Execution, 32)));
+
+            Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(3), "Delete " + FrameIdentity.FrameId(4) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
+            Assert.Empty(_buffer.TakeDisplaced());
+        }
+
+        // [Constraint] ordinary reclaim (the one 16-byte rolling frame) is not enough for the 32-byte Required arrival;
+        //   displacing the Open Optional makes the combined reclaim fit, and its frames go first in ring order.
+        [Fact]
+        public void Arrival_RequiredNeedingReclaimPlusDisplacement_TakesTheCombinedRoute()
+        {
+            Begin(Terms(64));
+            FrameProtection optional = Protect(1, _t0, EvidenceRequirement.Optional);
+            _buffer.Offer(Fresh(1, _t0 + 1 * Second));
+            _buffer.Offer(Fresh(2, _t0 + 2 * Second));
+            _buffer.Offer(Fresh(3, _t0 + 200 * Second));
+            Protect(2, _t0 + 50 * Second, EvidenceRequirement.Required);
+            _buffer.Offer(Fresh(4, _t0 + 60 * Second));
+
+            Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Offer(5, Source(_t0 + 61 * Second, true, _t0 + 61 * Second), 5, false, null, Execution, 32)));
+
+            Assert.Equal(optional.Identity, Assert.Single(_buffer.TakeDisplaced()).Identity);
+            Assert.Equal(new[] { "Delete " + FrameIdentity.FrameId(1), "Delete " + FrameIdentity.FrameId(2) }, _store.Calls.Where(c => c.StartsWith("Delete", StringComparison.Ordinal)).ToArray());
+            Assert.True(_store.Holds(FrameIdentity.FrameId(3)));
+            Assert.Equal(64, _buffer.Occupancy().ReservedBytes);
+        }
+
         // [Constraint] MaxFramesPerWindow is 2: the third frame in the span is not the protection's member; it stays
         //   stored but is disclosed in that window as a known member not retained.
         [Fact]
