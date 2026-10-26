@@ -524,6 +524,28 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Equal(AttemptState.Completed, completed.Proposal.Job.Attempts.Latest.State);
         }
 
+        // [Constraint] JobRules.Completion: only an Open latest attempt completes; a Deferred one needs a new opening.
+        [Fact]
+        public void Progress_Completed_IsRefused_WhenTheLatestAttemptWasDeferred_AndAcceptedOnceANewAttemptOpened()
+        {
+            ItemSummary first = JobValues.Item(1);
+            var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
+            JobSummary deferred = JobValues.Job("job-1", JobDisposition.Pending, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1", AttemptState.Deferred), null), null, null, first);
+            JobSummary reopened = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(2, 0, 0, JobValues.Attempt(2, "a-2"), null), null, null, first);
+            JobSummary noAttempt = JobValues.Job("job-1", JobDisposition.Processing, null, null, null, first);
+
+            JobDecision afterDeferral = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(deferred), cleanup: ImmutableArray.Create(duty)), JobValues.Completed(), JobValues.Mp4());
+            JobDecision withoutAttempt = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(noAttempt), cleanup: ImmutableArray.Create(duty)), JobValues.Completed(), JobValues.Mp4());
+            JobDecision afterReopening = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(reopened), cleanup: ImmutableArray.Create(duty)), JobValues.Completed(), JobValues.Mp4());
+
+            AssertRefused(afterDeferral, EvidenceRefusal.Conflict);
+            Assert.Equal(CandidateRejection.None, afterDeferral.Rejection);
+            AssertRefused(withoutAttempt, EvidenceRefusal.Conflict);
+            Assert.Equal(JobDecisionKind.Proposed, afterReopening.Kind);
+            Assert.Equal(AttemptState.Completed, afterReopening.Proposal.Job.Attempts.Latest.State);
+            Assert.Equal("a-2", afterReopening.Proposal.Job.Attempts.Latest.AttemptId);
+        }
+
         [Fact]
         public void Progress_OnACompletedJob_TheEqualCandidateIsNoChangeWithoutQualification_AndAnotherIsConflict()
         {
