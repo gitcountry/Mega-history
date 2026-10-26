@@ -191,7 +191,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             UnissuedSettlement stopped = host.SettleUnissued(UnissuedCourse.Stop, Cut(), CancellationToken.None);
 
-            Assert.Equal(UnissuedStatus.Settled, stopped.Status);
+            Assert.True(stopped.Status == UnissuedStatus.Settled, "Stop answered " + stopped.Status + " with " + stopped.Kept + " kept; root exit " + LaunchedChild.ExitCodeWithin(root, TimeSpan.Zero) + ", grandchild exit " + LaunchedChild.ExitCodeWithin(grandchild, TimeSpan.Zero));
             Assert.Equal(0, stopped.Kept);
             Assert.True(launch.Containment.Handle.IsClosed && launch.Process.Handle.IsClosed);
             Assert.Equal(KillExitCode, LaunchedChild.ExitCodeWithin(root, Generous));

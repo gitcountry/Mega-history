@@ -194,12 +194,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its Job,
-        //   terminated, was read empty within the cut (TerminateContainment) and then the root's own kill and wait
-        //   observed its exit; anything less keeps both.
+        //   terminated, was read empty within the cut (TerminateContainment) and then, behind its own check, a wait on
+        //   the root's kept handle for the cut's remaining time observed it signalled (a Job read empty can precede
+        //   its root's signal, and a kill of a dying root is refused, so no instant poll decides it); anything less
+        //   keeps both.
         private bool KeptEnded(KeptProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (process.Job != null && TerminateContainment(new ContainmentJob(process.Job), cut, cancellation).Status != ContainmentEndStatus.Empty) return false;
-            return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
+            if (process.Job == null) return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
+            if (TerminateContainment(new ContainmentJob(process.Job), cut, cancellation).Status != ContainmentEndStatus.Empty) return false;
+            if (Ended(cut, cancellation) != CutEnd.None) return false;
+            return Signalled(process.Handle, process.Raw, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
         }
 
         // [Constraint] One kill through the kept handle, then (behind its own check) one wait for the exit: for the
@@ -212,6 +216,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             bool killed = handle != null ? TerminateProcess(handle, KillExitCode) : TerminateRawProcess(rawProcess, KillExitCode);
             if (Ended(cut, cancellation) != CutEnd.None) return false;
             TimeSpan remaining = killed ? cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)) : TimeSpan.Zero;
+            return Signalled(handle, rawProcess, remaining, cancellation);
+        }
+
+        // [Constraint] One wait on the kept handle (the wrapper, else the raw handle) for at most remaining; true only
+        //   when the process object was observed signalled.
+        private static bool Signalled(SafeWaitHandle handle, IntPtr rawProcess, TimeSpan remaining, CancellationToken cancellation)
+        {
             if (handle != null) return WaitForExit(handle, remaining, cancellation) == WaitObject0;
             double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
             return WaitForRawObject(rawProcess, milliseconds >= LongestWait ? LongestWait : (uint)milliseconds) == WaitObject0;
