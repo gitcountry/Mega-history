@@ -1,15 +1,17 @@
-// ◆ The pinned FitSharp fixture entry in fresh child processes: startup configuration, the cached refusal, its member
-//   answers before activation and the pinned-parameter refusals; the crossings through a live host are owed.
+// ◆ The pinned FitSharp fixture entry: startup configuration, the cached refusal, member answers before activation and
+//   pinned-parameter refusals in fresh child processes, then its crossings through the stock runner and a live host.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
-    //   runner composition, fixture execution, private-host launch and owned processes. No runtime host serves: the
-    //   image is absent, or this executable, which exits at once on a launch vector. So nothing here proves a
-    //   crossing, a live runtime, Chrome or the stock FitSharp runner.
+    //   runner composition, fixture execution, private-host launch and owned processes. In those cases no runtime host
+    //   serves: the image is absent, or this executable, which exits at once on a launch vector. The two
+    //   ThroughTheLiveHost cases instead run the stock FitSharp 2022.11.13 runner over stdio Slim (StockRunnerCase)
+    //   with the shipping runtime EXE as the private host; only they prove a crossing.
     public sealed class FixtureEntryProductTest
     {
         private const string Refusal = "System.ArgumentException";
@@ -330,31 +332,206 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Owed oracle, through the real live runtime host: Begin and BeginExecutionWithDuration return
-        //   this fixture and Acknowledged is true; the host's RunActivationRequest carries InvocationId
-        //   scriptInvocationIdentity and ExternalReferences Run runnerIdentity, Test scriptIdentity, Attempt
-        //   requestIdentity, an empty label as null and other text exactly; DurationOverridden only for
-        //   BeginExecutionWithDuration with its text's whole seconds, and its malformed text refused visibly by the
-        //   fixture execution with nothing activated; no soft maximum override; Runner equal to the fixture child's own
-        //   pid and creation time (the launch's exact Self) and to the runner identity in the host's launch arguments;
-        //   ExecutionIdentity is the host's execution id; a Passed row returns its Message; End returns "Released"
-        //   only after the host released; a Dispose whose release is owed throws, and a later Dispose is a new
-        //   Retire; Dispose then answers Retired.
+        // [Constraint] Oracle, observed only through Slim answers, the owned Job and the shipping reads, three fixtures
+        //   in one stock FitSharp runner process over the real live host: Begin and BeginExecutionWithDuration return
+        //   this fixture ("Mega <located execution id>") and Acknowledged is true; ExecutionIdentity is the located id;
+        //   the located references are Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, an empty
+        //   label shown as none; a Passed row returns its Message; End returns Released with the outcome only after
+        //   the host released, and Dispose then returns; the duration's whole seconds act as the execution deadline (a
+        //   20 s override ends Failed where the default ends Succeeded after the same idle), and its malformed text is
+        //   refused visibly with nothing located; every private host's launch arguments name the runner's exact pid
+        //   and creation ticks; each outcome is published and final in the shipping overview; the runner loads the
+        //   fixture's closure once, from its own folder.
+        // [Constraint] Bound: the recorded fields no shipping read exposes are proved at their owners:
+        //   InvocationId, Runner and DurationOverridden in the sent request by Serves_FitSharpFixture FixtureEndpoint
+        //   Activate_SendsTheLaunchRunnerAndAnOpenGateAsNoPredecessor_AndLatchesTheAcknowledgementOnActivated, and
+        //   on the wire by Carries_AuthenticatedRequests PayloadCodec
+        //   Activate_RoundsEveryPopulatedField_IncludingNestedProcessScopeAndBinding. The Entry's own mapping of
+        //   scriptInvocationIdentity to InvocationId has source proof only, and a Dispose whose release is owed (a
+        //   host that cannot release within the budget) is not exercised.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
-            throw new NotImplementedException("owed: needs the shipping live runtime host (runtime-entry freeze)");
+            var live = new StockRunnerCase();
+            SlimRun run = live.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-A", "", "invocation-A", "runner-A", "script-A", "", "", ""),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Page A", "1", "Group A", "SetOperationTimeout", "\t5000"),
+                StockRunnerCase.Step("pause", IdleMs),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-B", "", "invocation-B", "", "script-B", "", "", "", "20"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("pause", IdleMs),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-C", "", "invocation-C", "runner-C", "script-C", "", "", "", "12x"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("call", "Dispose"));
+            AssertSlimRan(run, 16);
+            Located located = live.Locate();
+            string described = run.Describe() + " locate: " + located.Run.Describe();
+            LocatedExecution a = located.ByReferences("run runner-A, test script-A, attempt attempt-A");
+            LocatedExecution b = located.ByReferences("run none, test script-B, attempt attempt-B");
+            Assert.True(located.Run.Launch.NormalCompletion && located.Run.Launch.ExitCode == 0 && located.Executions.Count == 2 && a != null && b != null, described);
+
+            Assert.Equal("OK", run.Answers[0]);
+            Assert.Equal("Mega " + a.ExecutionId, run.Answers[1]);
+            Assert.Equal("true", run.Answers[2], true);
+            Assert.Equal(a.ExecutionId, run.Answers[3]);
+            Assert.StartsWith("Passed: ", run.Answers[4]);
+            Assert.StartsWith("Released: Succeeded", run.Answers[5]);
+            Assert.Equal(Void, run.Answers[6]);
+            Assert.Equal("Mega " + b.ExecutionId, run.Answers[8]);
+            Assert.Equal("true", run.Answers[9], true);
+            Assert.StartsWith("Released: Failed", run.Answers[10]);
+            Assert.Equal(Void, run.Answers[11]);
+            Assert.StartsWith(SlimException, run.Answers[13]);
+            Assert.Contains("Mega activation ", run.Answers[13]);
+            Assert.Equal("false", run.Answers[14], true);
+            Assert.Equal(Void, run.Answers[15]);
+            AssertPublishedOutcome(live, a, "Succeeded");
+            AssertPublishedOutcome(live, b, "Failed");
+
+            var hosts = new HashSet<int>();
+            foreach (SlimObservation observed in run.Observations)
+                foreach (SlimMember host in observed.Members.Where(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    string[] arguments = HostArguments(host.CommandLine);
+                    Assert.True(arguments.Length == 4 && arguments[1] == Number(run.RunnerPid) && arguments[2] == Number(run.RunnerCreatedTicks), host.CommandLine + " " + described);
+                    hosts.Add(host.Pid);
+                }
+            Assert.True(hosts.Count >= 2, described);
+            string runner = System.IO.Path.Combine(live.Deployment, "Runner.exe");
+            Assert.Contains(run.Observations[0].Members, m => m.Pid == run.RunnerPid && m.CreatedTicks == run.RunnerCreatedTicks && string.Equals(m.Image, runner, StringComparison.OrdinalIgnoreCase));
+            AssertClosureLoadedOnce(run.Observations[0], live.Deployment);
         }
 
-        // [Constraint] Owed oracle, through the real live runtime host: each forwarded row's AuthoredLine carries Row,
-        //   Command, Group and Page as supplied and OriginalFields exactly [originalCommand] followed by originalFields
-        //   split on every TAB: empty fields give one empty Target cell, a trailing TAB an empty last cell, and
-        //   untrimmed Unicode text (a supplementary character included) crosses code unit for code unit; a refused row
-        //   sends nothing.
+        // [Constraint] Oracle, observed through Slim answers, the owned Chrome page and the shipping timeline, one
+        //   fixture in the stock FitSharp runner over the real live host: a leading TAB gives the empty Target before
+        //   a setting; an untrimmed value with a supplementary character typed into #field reads back code unit for
+        //   code unit (Passed), and the same value one code unit shorter fails and the script continues; a trailing
+        //   TAB's empty last cell is the Expected "" that #empty satisfies (without it the row is refused for a
+        //   missing field); empty fields give EndSession its one empty Target; a row the entry refuses sends nothing,
+        //   so the timeline holds exactly the forwarded rows' commands; End returns Released with outcome Failed.
+        // [Constraint] Bound: Row, Command, Group, Page and OriginalFields as recorded are not exposed by any shipping
+        //   read and are proved at their owners: Serves_FitSharpFixture FitSharpVocabulary (the typed line's Row,
+        //   OriginalFields, Group and Page), Executes_AuthoredLines CommandSemantics (OriginalFields into the
+        //   recorded meaning) and Carries_AuthenticatedRequests PayloadCodec
+        //   Execute_CarriesTheTypedLine_WithOperationTimeoutPresentOrNull_AndTheFramesRequestId (on the wire).
+        //   REQ-022 and REQ-038 ask the review timeline for them; the shipping rows view does not show them.
         [Fact]
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
-            throw new NotImplementedException("owed: needs the shipping live runtime host (runtime-entry freeze)");
+            const string Value = "  Hello Mega 𝄞 ";
+            var live = new StockRunnerCase();
+            var rows = new[]
+            {
+                new[] { "0", "SetOperationTimeout", "\t60000" },
+                new[] { "7", "EstablishSession", live.Page },
+                new[] { "8", "EnterText", "#field\t" + Value },
+                new[] { "9", "VerifyProperty", "#field\tvalue\t" + Value },
+                new[] { "10", "SetOperationTimeout", "\t1500" },
+                new[] { "11", "VerifyProperty", "#field\tvalue\t" + Value.Substring(0, Value.Length - 1) },
+                new[] { "12", "VerifyProperty", "#empty\ttext\t" },
+                new[] { "2147483647", "EndSession", "" },
+            };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-R", "", "invocation-R", "runner-R", "script-R", "", "", ""),
+            };
+            foreach (string[] row in rows) steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", row[0], " Group 𝄞 ", row[1], row[2]));
+            steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", "x", " Group 𝄞 ", "EstablishSession", live.Page));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            SlimRun run = live.Run(steps.ToArray());
+            AssertSlimRan(run, steps.Count);
+
+            Assert.Equal(new[] { "Passed", "Passed", "Passed", "Passed", "Passed", "FailedContinue", "Passed", "Passed" }, run.Answers.Skip(2).Take(rows.Length).Select(Status).ToArray());
+            Assert.Contains("Mega row refused: sourceRow is not a decimal row number", run.Answers[2 + rows.Length]);
+            Assert.StartsWith("Released: Failed", run.Answers[3 + rows.Length]);
+            Assert.Equal(Void, run.Answers[4 + rows.Length]);
+
+            Located located = live.Locate();
+            LocatedExecution execution = located.ByReferences("run runner-R, test script-R, attempt attempt-R");
+            Assert.True(located.Executions.Count == 1 && execution != null, run.Describe() + " locate: " + located.Run.Describe());
+            CommandRun timeline = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            Assert.True(timeline.Launch.NormalCompletion && timeline.Launch.ExitCode == 0, timeline.Describe());
+            Assert.Equal(rows.Length, timeline.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+        }
+
+        private const string Void = "/__VOID__/";
+        private const string SlimException = "__EXCEPTION__:";
+        private const string IdleMs = "22000";
+
+        // [Constraint] The row answer's leading LineStatus name: a returned Message, or the one an exception carries
+        //   ("<status>: " follows the exception's type text).
+        private static string Status(string answer)
+        {
+            string text = answer.StartsWith(SlimException, StringComparison.Ordinal) ? answer.Substring(answer.IndexOf("ArgumentException: ", StringComparison.Ordinal) + "ArgumentException: ".Length) : answer;
+            return text.Substring(0, text.IndexOf(':'));
+        }
+
+        // [Constraint] The stock run completed normally: the Slim child's owned Job ended with no live member, the
+        //   child exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye, the
+        //   Job drained to the child alone, and there is exactly one answer per make or call step.
+        private static void AssertSlimRan(SlimRun run, int answers)
+        {
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
+            Assert.True(run.Transport == null && run.Handshake == "Slim -- V0.5" && run.RunnerExit == "0" && run.Drained, run.Describe());
+            Assert.True(run.Answers.Length == answers, run.Describe());
+        }
+
+        // [Constraint] The shipping final wait reports the execution Published (exit 0), and the shipping overview
+        //   then shows its final spine with these references and this terminal outcome.
+        private static void AssertPublishedOutcome(StockRunnerCase live, LocatedExecution execution, string outcome)
+        {
+            string report = live.NewFile("final-wait-" + execution.ExecutionId + ".txt");
+            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+            string waited = System.IO.File.Exists(report) ? System.IO.File.ReadAllText(report) : "(no report)";
+            Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+            CommandRun overview = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());
+            Assert.Contains("overview: Found", overview.Output);
+            Assert.Contains("final: true", overview.Output);
+            Assert.Contains("spine: execution " + execution.ExecutionId + ", references " + execution.References + ", terminal ", overview.Output);
+            Assert.Contains(" " + outcome + ", completeness ", overview.Output);
+        }
+
+        private static string Number(long value)
+        {
+            return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // [Constraint] The four launch arguments after the image (endpoint, runner PID, runner creation ticks,
+        //   digest); the image is quoted when it holds a space.
+        private static string[] HostArguments(string commandLine)
+        {
+            string tail = commandLine.StartsWith("\"") ? commandLine.Substring(commandLine.IndexOf('"', 1) + 1) : commandLine.Substring(commandLine.IndexOf(' ') + 1);
+            return tail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        // [Constraint] Every file the runner mapped whose name is a file of the deployed closure was mapped from the
+        //   deployment folder and from one path only, the fixture assembly among them, so no second or conflicting copy
+        //   (System.Runtime.CompilerServices.Unsafe 4.0.4.1 here, against the host's own 6.0.0.0) is in the runner
+        //   process. Mapped paths are device paths, so the folder is matched without its drive.
+        private static void AssertClosureLoadedOnce(SlimObservation observed, string deployment)
+        {
+            Assert.DoesNotContain(null, observed.Mapped);
+            string folder = deployment.Substring(2) + "\\";
+            var closure = new HashSet<string>(System.IO.Directory.GetFiles(deployment).Select(System.IO.Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+            var loaded = observed.Mapped.Where(m => closure.Contains(System.IO.Path.GetFileName(m))).ToList();
+            Assert.Contains(loaded, m => string.Equals(System.IO.Path.GetFileName(m), StockRunnerCase.FixtureAssembly, StringComparison.OrdinalIgnoreCase));
+            foreach (string mapped in loaded)
+                Assert.True(mapped.EndsWith(folder + System.IO.Path.GetFileName(mapped), StringComparison.OrdinalIgnoreCase), mapped);
+            Assert.Equal(loaded.Count, loaded.Select(m => System.IO.Path.GetFileName(m).ToUpperInvariant()).Distinct().Count());
         }
 
         // [Constraint] The child ran every step to completion: its owned Job completed normally, it exited Completed,
