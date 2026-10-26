@@ -484,6 +484,80 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Encoder.Count("RemoveScratch:" + parts.Locator(a)));
         }
 
+        // [Constraint] The handoff from the slot to settlement custody is one step: a second call for the same job made
+        //   while the first call's Completed (or Irrecoverable) commit is in flight is Busy, with no second opening,
+        //   Begin or scratch removal; the first call then completes as usual.
+        [Fact]
+        public void SameJobCall_DuringTheSettlementCommit_IsBusy_AndOpensNothing()
+        {
+            foreach (bool fail in new[] { false, true })
+            {
+                var parts = new AttemptParts();
+                JobRef job = AttemptParts.Job("exec-a", "job-1");
+                parts.Accept(job);
+                parts.Attempt.ProcessVideo(parts.Request(job), None);
+                if (fail) parts.Encoder.BeginAnswers.Enqueue(EncodeStatus.Failed);
+                VideoProcessingAnswer during = null;
+                ProgressKind settling = fail ? ProgressKind.Irrecoverable : ProgressKind.Completed;
+                parts.Jobs.OnRecord = p =>
+                {
+                    if (p.Kind == settling && during == null) during = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                };
+                VideoProcessingAnswer first = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                Assert.Equal(fail ? VideoProcessingStatus.Irrecoverable : VideoProcessingStatus.Completed, first.Status);
+                Assert.Equal(VideoProcessingStatus.Busy, during.Status);
+                Assert.Equal(1, parts.Encoder.Count("Begin"));
+                Assert.Single(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Processing);
+                Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
+            }
+        }
+
+        // [Constraint] A settlement's native re-decode holds the configured exclusion: with the exclusion Busy the call
+        //   is Busy, decodes nothing and keeps the output owed; with it Held the retained output is decoded while the
+        //   exclusion is held and the job is back in the slot (a concurrent same-job call is Busy), then the exclusion
+        //   is released. A terminal job found while its settlement is owed has its scratch removed under the
+        //   exclusion too.
+        [Fact]
+        public void SettlementDecode_AndTerminalRemoval_HoldTheExclusion()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, null, default(ImmutableArray<DecodedSample>), 0));
+            Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            parts.Admission.Exclusions.Enqueue(ExclusionStatus.Busy);
+            Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("DecodeBack"));
+            int heldDuringDecode = -1;
+            VideoProcessingAnswer during = null;
+            parts.Encoder.OnDecode = () =>
+            {
+                heldDuringDecode = parts.Admission.Acquired().Count(a => a.Status == ExclusionStatus.Held) - parts.Admission.Released().Length;
+                during = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            };
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, heldDuringDecode);
+            Assert.Equal(VideoProcessingStatus.Busy, during.Status);
+            Assert.Equal(parts.Admission.Acquired().Count(a => a.Status == ExclusionStatus.Held), parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+
+            var terminal = new AttemptParts();
+            terminal.Accept(job);
+            terminal.Attempt.ProcessVideo(terminal.Request(job), None);
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            terminal.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, terminal.Attempt.ProcessVideo(terminal.Request(job), None).Status);
+            terminal.Accept(job, JobDisposition.Completed, PendingReason.None, terminal.Jobs.VerifiedOutput);
+            terminal.Read.Open(new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job, terminal.Locator(job), false));
+            int heldAtRemoval = -1;
+            terminal.Encoder.OnRemove = () => heldAtRemoval = terminal.Admission.Acquired().Length - terminal.Admission.Released().Length;
+            Assert.Equal(VideoProcessingStatus.Completed, terminal.Attempt.ProcessVideo(terminal.Request(job), None).Status);
+            Assert.Equal(1, heldAtRemoval);
+            Assert.Equal(terminal.Admission.Acquired().Length, terminal.Admission.Released().Length);
+        }
+
         // [Constraint] A missing clock is recoverable: a failed transformation without a reading (the clock goes
         //   absent after the opening) records nothing and stays owed (Unavailable); the next call with a reading
         //   records Irrecoverable at that reading, with no new encode. A decoded output positively larger than the

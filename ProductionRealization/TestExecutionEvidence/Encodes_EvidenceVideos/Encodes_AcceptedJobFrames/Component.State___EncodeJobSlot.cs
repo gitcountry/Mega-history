@@ -277,6 +277,65 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
+        // [Constraint] The handoff once job's native work joined, in one critical section: the slot lets go of job (the
+        //   exclusion answer it held is returned for the caller to release) and job's settlement becomes owed, being
+        //   settled by this call, so a concurrent call for job is InCall and never finds it unclaimed.
+        internal ExclusionAnswer Hand(JobRef job, OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                ExclusionAnswer held = null;
+                if (Same(_job, job))
+                {
+                    held = _exclusion;
+                    _job = null;
+                    _acting = false;
+                    _encode = null;
+                    _session = null;
+                    _exclusion = null;
+                    _opening = null;
+                    _answer = null;
+                    _abandoning = PendingReason.None;
+                }
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _owed[i].Owed = owed;
+                    _owed[i].Settling = true;
+                    return held;
+                }
+                _owed.Add(new Owing { Owed = owed, Settling = true });
+                return held;
+            }
+        }
+
+        // [Constraint] The reverse handoff for native decode work, in one critical section: when the slot is free,
+        //   job's owed settlement (which this call is settling) leaves custody and job is held again, acting, with its
+        //   encode job, the exclusion answer this call took and Finalized as its last answer; false when the slot holds
+        //   another job, leaving the settlement owed and still being settled by this call.
+        internal bool Reclaim(JobRef job, ExclusionAnswer exclusion)
+        {
+            lock (_gate)
+            {
+                if (_job != null) return false;
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _job = job;
+                    _acting = true;
+                    _encode = _owed[i].Owed.Encode;
+                    _session = null;
+                    _exclusion = exclusion;
+                    _opening = null;
+                    _answer = EncodeStatus.Finalized;
+                    _abandoning = PendingReason.None;
+                    _owed.RemoveAt(i);
+                    return true;
+                }
+                return false;
+            }
+        }
+
         // [Constraint] An exception left the settling call: the settlement stays owed as last recorded.
         internal void Unsettle(JobRef job)
         {

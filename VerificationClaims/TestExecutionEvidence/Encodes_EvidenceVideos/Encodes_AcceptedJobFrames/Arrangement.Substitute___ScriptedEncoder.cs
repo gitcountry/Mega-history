@@ -40,6 +40,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] Runs inside Abandon before its answer.
         internal Action OnAbandon { get; set; }
 
+        // [Constraint] Runs inside DecodeBack before its answer.
+        internal Action OnDecode { get; set; }
+
+        // [Constraint] Runs inside RemoveScratch before its answer.
+        internal Action OnRemove { get; set; }
+
         // [Constraint] Thrown once by the next EncodeFor (then cleared), as a fault escaping the encoder port.
         internal Exception SliceFault { get; set; }
 
@@ -88,6 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
             Log("DecodeBack");
+            if (OnDecode != null) OnDecode();
             if (DecodeAnswers.Count > 0) return DecodeAnswers.Dequeue();
             if (Decoded != null) return Decoded;
             EncodeJob job;
@@ -107,6 +114,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
             Log("RemoveScratch:" + scratchLocator);
+            if (OnRemove != null) OnRemove();
             return RemoveAnswers.Count > 0 ? RemoveAnswers.Dequeue() : CleanupOutcome.AlreadyAbsent;
         }
 
