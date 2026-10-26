@@ -16,9 +16,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //   cleanup, a never-owned release, an independent creation's temporary pin release). Owed while one still
         //   acts when the caller's cut lapses or it withdraws. A result already delivered to its caller is that
         //   caller's, covered by the caller's own retirement. An independent launch's temporary pin whose Release
-        //   threw stays owed by this box, so retirement answers Owed while it is held, even after the join. It never
-        //   waits for or ends a launched process: scope members stay with Retire(scope). Repeated calls are safe; Owed
-        //   becomes Retired only after the real join.
+        //   threw stays owed by this box, so retirement answers Owed while it is held, even after the join. It also
+        //   joins every scope cleanup a Retire(scope) requested, and ends each created process the box could not issue
+        //   from a faulted owned launch (killed, observed exited, then released), answering Owed until each has
+        //   actually ended; it never kills an independently launched process. It never waits for or ends a launched
+        //   scope member itself: those stay with Retire(scope). Repeated calls are safe; Owed becomes Retired only
+        //   after the real joins and exits.
         AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

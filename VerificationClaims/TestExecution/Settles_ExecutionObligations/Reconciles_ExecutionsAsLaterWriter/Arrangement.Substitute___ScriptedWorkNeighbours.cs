@@ -49,6 +49,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { _calls.Add("Retire", request, cancellation); return OnRetire(request); }
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { throw Unreached.Call("Launch"); }
         public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { throw Unreached.Call("Intervene"); }
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { throw new InvalidOperationException("not reached by this owner's cases"); }
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { throw Unreached.Call("ReleaseExited"); }
     }
 }
