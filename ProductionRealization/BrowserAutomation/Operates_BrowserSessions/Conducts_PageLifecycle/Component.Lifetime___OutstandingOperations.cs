@@ -24,19 +24,459 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   cross-run registry. PageLifecycle validates the current host/session binding before use. First stop of that
     //   binding latches closure before registration; a different known binding is refused without changing the owned
     //   one.
+    // [Constraint] Lifetime: the one slot is free only after its use finished or was refused, its delivery thread has
+    //   ended (or none was started), its caller registration was disposed and its source was disposed; whichever of
+    //   Register's refusal, Finish, the delivery's own end or Retire reaches that point frees it, so cleanup a call
+    //   started progresses without a further call. A Cancel whose provider callback threw has still ended. Waits read
+    //   the received clock outside the gate and sleep on a wake count; a wake timer firing after its wait only counts.
     internal sealed class OutstandingOperations : IOutstandingOperations
     {
-        internal OutstandingOperations(TimeProvider time) { throw new NotImplementedException(); }
-        public OperationRegistrationStatus Register(ExecutionBinding binding, MonotonicCut operationCut, CancellationToken caller, out IOutstandingOperation operation) { throw new NotImplementedException(); }
-        public OperationStopRequest RequestStop(ExecutionBinding binding) { throw new NotImplementedException(); }
-        public BrowserRetireStatus Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken caller, out int outstandingOperations) { throw new NotImplementedException(); }
+        private readonly TimeProvider _time;
+        private readonly object _gate = new object();
+        private ExecutionBinding _binding;
+        private bool _closed;
+        private Operation _slot;
+        private long _wakes;
 
+        internal OutstandingOperations(TimeProvider time)
+        {
+            if (time == null) throw new ArgumentNullException(nameof(time));
+            _time = time;
+        }
+
+        public OperationRegistrationStatus Register(ExecutionBinding binding, MonotonicCut operationCut, CancellationToken caller, out IOutstandingOperation operation)
+        {
+            operation = null;
+            if (!Valid(binding)) return OperationRegistrationStatus.Invalid;
+            CutEnd before = operationCut.End(_time.GetElapsedTime(operationCut.EntryTimestamp), caller.IsCancellationRequested);
+            if (before == CutEnd.Expired) return OperationRegistrationStatus.Expired;
+            if (before == CutEnd.Withdrawn) return OperationRegistrationStatus.Cancelled;
+            Operation reserved;
+            lock (_gate)
+            {
+                if (_binding == null) _binding = binding;
+                else if (!Same(_binding, binding)) return OperationRegistrationStatus.Foreign;
+                if (_closed) return OperationRegistrationStatus.Closed;
+                if (_slot != null) return OperationRegistrationStatus.Busy;
+                reserved = new Operation(this, operationCut, caller);
+                _slot = reserved;
+            }
+            OperationRegistrationStatus status = reserved.SetUp() ? OperationRegistrationStatus.Registered : OperationRegistrationStatus.Unavailable;
+            CutEnd after = operationCut.End(_time.GetElapsedTime(operationCut.EntryTimestamp), caller.IsCancellationRequested);
+            bool deliver = false;
+            lock (_gate)
+            {
+                if (status == OperationRegistrationStatus.Registered)
+                {
+                    if (after == CutEnd.Expired) status = OperationRegistrationStatus.Expired;
+                    else if (after == CutEnd.Withdrawn) status = OperationRegistrationStatus.Cancelled;
+                    else if (_closed) status = OperationRegistrationStatus.Closed;
+                }
+                if (status == OperationRegistrationStatus.Registered) deliver = reserved.PublishLocked();
+                else reserved.RefuseLocked();
+                ChangedLocked();
+            }
+            if (status != OperationRegistrationStatus.Registered)
+            {
+                reserved.ReleaseRegistration();
+                return status;
+            }
+            if (deliver) reserved.StartDelivery();
+            operation = reserved;
+            return status;
+        }
+
+        public OperationStopRequest RequestStop(ExecutionBinding binding)
+        {
+            if (!Valid(binding)) return OperationStopRequest.Invalid;
+            Operation deliver = null;
+            OperationStopRequest answer;
+            lock (_gate)
+            {
+                if (_binding == null) _binding = binding;
+                else if (!Same(_binding, binding)) return OperationStopRequest.Foreign;
+                _closed = true;
+                Operation current = _slot;
+                if (current == null || !current.CurrentLocked()) answer = OperationStopRequest.NothingRegistered;
+                else
+                {
+                    answer = current.AdmittedLocked() ? OperationStopRequest.MayHaveStarted : OperationStopRequest.ClosedBeforeAdmission;
+                    if (current.RequestDeliveryLocked()) deliver = current;
+                }
+                ChangedLocked();
+            }
+            if (deliver != null) deliver.StartDelivery();
+            return answer;
+        }
+
+        public BrowserRetireStatus Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken caller, out int outstandingOperations)
+        {
+            if (!Valid(binding)) throw new ArgumentException("Retire needs a well-formed execution binding", nameof(binding));
+            Operation current;
+            bool deliver = false;
+            lock (_gate)
+            {
+                if (_binding == null) _binding = binding;
+                else if (!Same(_binding, binding)) throw new ArgumentException("Retire names another execution binding than the owned one", nameof(binding));
+                _closed = true;
+                current = _slot;
+                if (current != null) deliver = current.RequestDeliveryLocked();
+                ChangedLocked();
+            }
+            if (current != null)
+            {
+                if (deliver) current.StartDelivery();
+                current.RetryCleanup();
+            }
+            CutEnd end = CutEnd.None;
+            using (ITimer wake = ArmWake(cut))
+            using (CancellationTokenRegistration withdrawn = caller.Register(Wake, null))
+            {
+                while (true)
+                {
+                    long seen;
+                    lock (_gate)
+                    {
+                        if (_slot == null) break;
+                        seen = _wakes;
+                    }
+                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), caller.IsCancellationRequested);
+                    if (end != CutEnd.None) break;
+                    lock (_gate)
+                    {
+                        if (_slot != null && _wakes == seen) Monitor.Wait(_gate);
+                    }
+                }
+            }
+            lock (_gate) outstandingOperations = _slot == null ? 0 : 1;
+            if (outstandingOperations == 0) return BrowserRetireStatus.Retired;
+            if (end == CutEnd.Expired) return BrowserRetireStatus.Expired;
+            if (end == CutEnd.Withdrawn) return BrowserRetireStatus.Cancelled;
+            return BrowserRetireStatus.Owed;
+        }
+
+        public BindingStanding ReadBinding(ExecutionBinding binding)
+        {
+            if (!Valid(binding)) return BindingStanding.Invalid;
+            lock (_gate)
+            {
+                if (_binding == null) return BindingStanding.Unbound;
+                return Same(_binding, binding) ? BindingStanding.Owned : BindingStanding.Foreign;
+            }
+        }
+
+        // [Constraint] a wake timer for the cut's remaining time, or none when it already lapsed (the waiter then
+        //   decides at once).
+        private ITimer ArmWake(MonotonicCut cut)
+        {
+            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+            if (remaining <= TimeSpan.Zero) return null;
+            return _time.CreateTimer(Wake, null, MonotonicCut.ArmInterval(remaining), Timeout.InfiniteTimeSpan);
+        }
+
+        private void Wake(object state)
+        {
+            lock (_gate) ChangedLocked();
+        }
+
+        private void ChangedLocked()
+        {
+            _wakes++;
+            Monitor.PulseAll(_gate);
+        }
+
+        private static bool Valid(ExecutionBinding binding)
+        {
+            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.Root.Identity) && !string.IsNullOrEmpty(binding.ExecutionId);
+        }
+
+        private static bool Same(ExecutionBinding owned, ExecutionBinding other)
+        {
+            return string.Equals(owned.Root.Identity, other.Root.Identity) && string.Equals(owned.ExecutionId, other.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(owned.ActivationId, other.ActivationId);
+        }
+
+        private enum Use { Pending, Active, Finished, Refused }
+        private enum Delivery { None, Starting, Ended, StartFailed }
+
+        // [Constraint] one registration: its source, caller registration and delivery thread. Every field is guarded by
+        //   the owner's gate, except the token, source and caller registration SetUp writes once before publication.
         private sealed class Operation : IOutstandingOperation
         {
-            internal Operation(OutstandingOperations owner) { throw new NotImplementedException(); }
-            public CancellationToken Token { get { throw new NotImplementedException(); } }
-            public ProviderUseAdmission TryAdmitProviderUse() { throw new NotImplementedException(); }
-            public OperationFinishStatus Finish(MonotonicCut cut, CancellationToken caller) { throw new NotImplementedException(); }
+            private readonly OutstandingOperations _owner;
+            private readonly MonotonicCut _cut;
+            private readonly CancellationToken _caller;
+            private CancellationTokenSource _source;
+            private CancellationToken _token;
+            private CancellationTokenRegistration _callerRegistration;
+            private bool _callerRegistered;
+            private Use _use = Use.Pending;
+            private bool _admitted;
+            private bool _deliveryWanted;
+            private Delivery _delivery = Delivery.None;
+            private bool _releasing;
+            private bool _released;
+            private bool _settled;
+
+            internal Operation(OutstandingOperations owner, MonotonicCut cut, CancellationToken caller)
+            {
+                _owner = owner;
+                _cut = cut;
+                _caller = caller;
+            }
+
+            public CancellationToken Token { get { return _token; } }
+
+            public ProviderUseAdmission TryAdmitProviderUse()
+            {
+                if (_cut.Lapsed(_owner._time.GetElapsedTime(_cut.EntryTimestamp))) return ProviderUseAdmission.Expired;
+                if (_caller.IsCancellationRequested) return ProviderUseAdmission.Cancelled;
+                lock (_owner._gate)
+                {
+                    if (_use != Use.Active || _owner._closed) return ProviderUseAdmission.Closed;
+                    _admitted = true;
+                    return ProviderUseAdmission.Admitted;
+                }
+            }
+
+            public void AwaitNextPoll(TimeSpan interval)
+            {
+                TimeProvider time = _owner._time;
+                long begun = time.GetTimestamp();
+                TimeSpan remaining = _cut.Remaining(time.GetElapsedTime(_cut.EntryTimestamp));
+                TimeSpan due = interval < remaining ? interval : remaining;
+                if (due <= TimeSpan.Zero) return;
+                using (ITimer wake = time.CreateTimer(_owner.Wake, null, MonotonicCut.ArmInterval(due), Timeout.InfiniteTimeSpan))
+                {
+                    while (true)
+                    {
+                        long seen;
+                        lock (_owner._gate)
+                        {
+                            if (_use != Use.Active || _owner._closed) return;
+                            seen = _owner._wakes;
+                        }
+                        if (time.GetElapsedTime(begun) >= interval || _cut.Lapsed(time.GetElapsedTime(_cut.EntryTimestamp)) || _caller.IsCancellationRequested) return;
+                        lock (_owner._gate)
+                        {
+                            if (_owner._wakes == seen) Monitor.Wait(_owner._gate);
+                        }
+                    }
+                }
+            }
+
+            public OperationFinishStatus Finish(MonotonicCut cut, CancellationToken caller)
+            {
+                lock (_owner._gate)
+                {
+                    if (_use == Use.Active) _use = Use.Finished;
+                    _owner.ChangedLocked();
+                }
+                ReleaseRegistration();
+                CutEnd end = CutEnd.None;
+                bool releaseFailed = false;
+                using (ITimer wake = _owner.ArmWake(cut))
+                using (CancellationTokenRegistration withdrawn = caller.Register(_owner.Wake, null))
+                {
+                    while (true)
+                    {
+                        long seen;
+                        lock (_owner._gate)
+                        {
+                            if (SettleLocked()) return OperationFinishStatus.Finished;
+                            releaseFailed = !_released && !_releasing;
+                            seen = _owner._wakes;
+                        }
+                        if (releaseFailed) break;
+                        end = cut.End(_owner._time.GetElapsedTime(cut.EntryTimestamp), caller.IsCancellationRequested);
+                        if (end != CutEnd.None) break;
+                        lock (_owner._gate)
+                        {
+                            if (!_settled && _owner._wakes == seen) Monitor.Wait(_owner._gate);
+                        }
+                    }
+                }
+                if (end == CutEnd.Expired) return OperationFinishStatus.Expired;
+                if (end == CutEnd.Withdrawn) return OperationFinishStatus.Cancelled;
+                return OperationFinishStatus.Owed;
+            }
+
+            // [Constraint] creates the source and the caller registration outside the gate; a caller already withdrawn
+            //   runs the callback inline here, which only marks delivery wanted on this pending registration.
+            internal bool SetUp()
+            {
+                try
+                {
+                    _source = new CancellationTokenSource();
+                    _token = _source.Token;
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+                try
+                {
+                    _callerRegistration = _caller.Register(OnCallerWithdrawn);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+                lock (_owner._gate) _callerRegistered = true;
+                return true;
+            }
+
+            internal bool PublishLocked()
+            {
+                _use = Use.Active;
+                if (!_deliveryWanted || _delivery != Delivery.None) return false;
+                _delivery = Delivery.Starting;
+                return true;
+            }
+
+            internal void RefuseLocked()
+            {
+                _use = Use.Refused;
+            }
+
+            internal bool CurrentLocked()
+            {
+                return _use == Use.Pending || _use == Use.Active;
+            }
+
+            internal bool AdmittedLocked()
+            {
+                return _admitted;
+            }
+
+            // [Constraint] at most one delivery per registration: wanted while pending, started once active, retried
+            //   only after a failed thread start, and never for a finished or refused use (nothing acts on its token).
+            internal bool RequestDeliveryLocked()
+            {
+                if (_use == Use.Pending)
+                {
+                    _deliveryWanted = true;
+                    return false;
+                }
+                if (_use != Use.Active || _delivery == Delivery.Starting || _delivery == Delivery.Ended) return false;
+                _delivery = Delivery.Starting;
+                return true;
+            }
+
+            internal void StartDelivery()
+            {
+                try
+                {
+                    var activity = new Thread(Deliver) { IsBackground = true, Name = "Mega browser operation cancellation" };
+                    activity.Start();
+                }
+                catch (Exception)
+                {
+                    lock (_owner._gate)
+                    {
+                        _delivery = Delivery.StartFailed;
+                        SettleLocked();
+                        _owner.ChangedLocked();
+                    }
+                }
+            }
+
+            // [Constraint] Retire's retry of a release or disposal that failed earlier; an active use keeps its caller
+            //   registration.
+            internal void RetryCleanup()
+            {
+                lock (_owner._gate)
+                {
+                    if (_use == Use.Pending || _use == Use.Active) return;
+                }
+                ReleaseRegistration();
+            }
+
+            // [Constraint] disposes the caller registration once, outside the gate: the wait it may impose is only for
+            //   this owner's own short callback. A throwing disposal keeps the registration owed for a retry.
+            internal void ReleaseRegistration()
+            {
+                lock (_owner._gate)
+                {
+                    if (_releasing) return;
+                    if (_released || !_callerRegistered)
+                    {
+                        _released = true;
+                        SettleLocked();
+                        _owner.ChangedLocked();
+                        return;
+                    }
+                    _releasing = true;
+                }
+                bool released = false;
+                try
+                {
+                    _callerRegistration.Dispose();
+                    released = true;
+                }
+                catch (Exception)
+                {
+                }
+                lock (_owner._gate)
+                {
+                    _releasing = false;
+                    _released = released;
+                    SettleLocked();
+                    _owner.ChangedLocked();
+                }
+            }
+
+            private void OnCallerWithdrawn()
+            {
+                bool deliver;
+                lock (_owner._gate)
+                {
+                    deliver = RequestDeliveryLocked();
+                    _owner.ChangedLocked();
+                }
+                if (deliver) StartDelivery();
+            }
+
+            private void Deliver()
+            {
+                try
+                {
+                    _source.Cancel();
+                }
+                catch (Exception)
+                {
+                }
+                finally
+                {
+                    lock (_owner._gate)
+                    {
+                        _delivery = Delivery.Ended;
+                        SettleLocked();
+                        _owner.ChangedLocked();
+                    }
+                }
+            }
+
+            // [Constraint] frees the slot once nothing of this registration can act; the source is disposed under the
+            //   gate (its Dispose runs no callback), so a freed slot never has an undisposed source behind it.
+            private bool SettleLocked()
+            {
+                if (_settled) return true;
+                if (_use == Use.Pending || _use == Use.Active || _delivery == Delivery.Starting || !_released) return false;
+                if (_source != null)
+                {
+                    try
+                    {
+                        _source.Dispose();
+                    }
+                    catch (Exception)
+                    {
+                        return false;
+                    }
+                }
+                _settled = true;
+                if (_owner._slot == this) _owner._slot = null;
+                return true;
+            }
         }
     }
 }

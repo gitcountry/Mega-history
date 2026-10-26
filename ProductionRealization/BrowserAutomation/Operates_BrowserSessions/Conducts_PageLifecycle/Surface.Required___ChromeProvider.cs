@@ -32,10 +32,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
         //   before or without a page is kept. The page shares that one connection.
         ProviderDisconnect ReadDisconnect();
+
+        // [Constraint] Non-blocking: whether the exact members its Opens returned are every process this provider
+        //   caused to exist (containment course (c)). Exact only when they demonstrably are; the browser's own
+        //   children, an unidentified creation or an unknown launch outcome make it Partial, and a known root's exit
+        //   never upgrades Partial.
+        ProcessMembership ReadMembership();
     }
 
+    // [Constraint] None: no browser launch was ever submitted. Partial makes RetireBrowser answer Owed whatever the
+    //   known members' exits, so the whole-browser promise is never weakened to the known root.
+    internal enum ProcessMembership { None, Exact, Partial }
+
     // [Constraint] One open page. Each call returns only after the provider call has settled or reports
-    //   CompletionUnknown; Close reports callbacks still running rather than assuming they stopped.
+    //   CompletionUnknown; Close reports callbacks still running rather than assuming they stopped. Unsubscribe, Close
+    //   and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
     internal interface IProviderPage
     {
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);

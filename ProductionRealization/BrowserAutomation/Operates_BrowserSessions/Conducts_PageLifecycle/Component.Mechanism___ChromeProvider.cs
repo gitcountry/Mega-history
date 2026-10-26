@@ -18,6 +18,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ProviderDisconnect ReadDisconnect() { throw new NotImplementedException(); }
+        public ProcessMembership ReadMembership() { throw new NotImplementedException(); }
 
         // [Constraint] Holds the SDK browser, context and page objects for one session; screencast, disconnect and
         //   page-closed callbacks only enqueue into ingress or record their receipt time, never call back into the
