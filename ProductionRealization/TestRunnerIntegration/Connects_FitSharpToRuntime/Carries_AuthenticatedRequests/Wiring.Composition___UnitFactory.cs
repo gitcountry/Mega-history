@@ -22,7 +22,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             NamedPipeTransport transport = new NamedPipeTransport(time);
             OutstandingRequests requests = new OutstandingRequests();
-            return new RuntimeChannelServer(run, observation, transport, requests, new RunnerConnection(transport, requests, maxFrameBytes, time), endpoint, exchangeBudget, time);
+            return new RuntimeChannelServer(run, observation, transport, requests, new RunnerConnection(transport, requests, maxFrameBytes, time), new PayloadCodec(maxFrameBytes), endpoint, exchangeBudget, time);
         }
     }
 }

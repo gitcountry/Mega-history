@@ -1,5 +1,5 @@
-// ◆ A scripted ITransport for the channel client and runner connection: queued answers, test-held operations and a
-//   record of every call; it performs no native work.
+// ◆ A scripted ITransport for the channel client, the runner connection and the server: queued answers, test-held
+//   operations and a record of every call; it performs no native work.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -30,6 +30,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private int _closeCalls;
 
         internal TransportStatus ConnectAnswer = TransportStatus.Done;
+        internal TransportStatus AcceptAnswer = TransportStatus.Done;
+        internal int AcceptCalls;
+        internal string AcceptEndpoint;
+        internal ProcessRef AcceptPeer;
+        internal string AcceptDigest;
+        internal MonotonicCut AcceptCut;
         internal volatile TransportCloseStatus CloseDefault = TransportCloseStatus.Closed;
         internal volatile bool ThrowNextRead;
         internal volatile bool ThrowNextWrite;
@@ -48,7 +54,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         public TransportOutcome Accept(string endpoint, ProcessRef expectedPeer, string authenticationDigest, MonotonicCut cut, CancellationToken cancellation)
         {
-            throw new InvalidOperationException("the client and runner connection never accept");
+            lock (_gate)
+            {
+                AcceptCalls++;
+                AcceptEndpoint = endpoint;
+                AcceptPeer = expectedPeer;
+                AcceptDigest = authenticationDigest;
+                AcceptCut = cut;
+                return new TransportOutcome(AcceptAnswer, AcceptAnswer == TransportStatus.Done ? 4242 : 0);
+            }
         }
 
         public TransportOutcome Connect(string endpoint, ProcessRef expectedPeer, string credential, MonotonicCut cut, CancellationToken cancellation)
