@@ -67,8 +67,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] The slot's own answer, and itself never Free for a job whose settlement is owed in custody (that
-        //   job is InCall): a caller that looked at the custody before a hand-off and claims after it cannot find the
-        //   job unclaimed, even outside Enter's one critical section.
+        //   job is InCall). EncodingAttempt asks only Enter, which returns for any owed job before it reaches the slot's
+        //   answer, so this custody check is a redundant second guard and a test seam, not a path ProcessVideo takes:
+        //   it keeps a caller that looked at the custody before a hand-off and claims after it from finding the job
+        //   unclaimed, which the State-level case drives in that order. Enter's one lock is what makes the production
+        //   path safe.
         internal SlotClaim Claim(JobRef job)
         {
             lock (_gate)

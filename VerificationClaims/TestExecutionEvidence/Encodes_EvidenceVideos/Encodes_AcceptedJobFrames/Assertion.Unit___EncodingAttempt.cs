@@ -688,7 +688,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         // [Constraint] The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
         //   removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
-        //   the scratch kept.
+        //   the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch duty
+        //   stays owed and nothing offers it to be closed).
         [Fact]
         public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
         {
@@ -708,7 +709,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             twin.Attempt.ProcessVideo(twin.Request(job), None);
             twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
             twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Refused, CandidateRejection.Changed));
-            Assert.Equal(VideoProcessingStatus.Pending, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            VideoProcessingAnswer race = twin.Attempt.ProcessVideo(twin.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, race.Status);
+            Assert.Null(race.Scratch);
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed }, twin.Jobs.Requests().Select(p => p.Kind).ToArray());
             Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
         }

@@ -43,7 +43,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   Uncertain reply whose commit landed): never re-encode; when the job's EncoderScratch duty is open,
     //   RemoveScratch at its locator and answer the terminal disposition with the outcome in
     //   VideoProcessingAnswer.Scratch, which the reconciliation (holding IEvidenceFinalization) records with
-    //   RecordCleanup. After an Accepted or Existing Completed or Irrecoverable commit the scratch is removed the same
+    //   RecordCleanup. This unit never closes a duty itself and answers a Scratch outcome only together with a terminal
+    //   disposition; every non-terminal answer (Pending, Uncertain, Busy, Unavailable, a race) carries none and leaves
+    //   the duty owed, so nothing it answers invites the inventory's refusal (Conflict) to close an EncoderScratch duty
+    //   of a non-terminal job. After an Accepted or Existing Completed or Irrecoverable commit the scratch is removed the same
     //   way. Only this job's locator is ever removed: no other job's scratch, no adopted output, no accepted input. An
     //   irrecoverable outcome (a failed transformation: the encoder refused the job or failed it, the output could not
     //   be decoded back, its decoded timeline contradicts the represented one or it exceeds the job's frozen
@@ -78,7 +81,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   attempt, so the slot and any exclusion it took are released. An exception while settling leaves the
     //   settlement owed as last recorded and releases the exclusion that settling took.
     // [Constraint] Protocol: Session steps: EncodingAttempt owns its EncodeJobSlot (created in its constructor) and
-    //   performs the effect sequence itself: Claim (InCall, OtherJob and Retiring answer Busy), IEncoder.Begin, Hold,
+    //   performs the effect sequence itself: Enter (InCall, OtherJob and Retiring answer Busy; Settle retries the owed
+    //   phase), IEncoder.Begin, Hold,
     //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
     //   answer, and Release once the session answered (never on Unfinished, which leaves the slot holding the same job
     //   for resumption: that call answers Expired, or Cancelled when only its token ended). Carry
