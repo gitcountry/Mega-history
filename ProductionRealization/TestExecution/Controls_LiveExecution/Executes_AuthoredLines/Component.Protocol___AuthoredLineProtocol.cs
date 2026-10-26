@@ -180,6 +180,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   applied (a set within range, or a reset); the current session changes only on an Established answer with
         //   a reference, or on Ended for the exact session the end line named. An absent (null) provider answer is no
         //   answer: nothing is frozen (null), so the line stays held Unanswered exactly as if the call had thrown.
+        //   A session line gives the browser its exact authored target, never normalized: EstablishSession's
+        //   StartLocation and EndSession's AuthoredTarget; for an end line the current SessionRef alone selects the
+        //   session closed.
         private OwedLine Operate(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CommandAdmission admission, SessionRef current, OwedLine unasked, bool verification, TimeSpan budget, MonotonicCut cut, CancellationToken cancellation, out long endedByLoss)
         {
             endedByLoss = 0;
@@ -213,7 +216,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             else if (line.Intent == CommandIntent.EndSession)
             {
                 _custody.Acting(unanswered);
-                SessionEndAnswer answer = _sessions.EndSession(new EndSessionRequest(current, Attempt(context, command, attempt), cut), cancellation);
+                SessionEndAnswer answer = _sessions.EndSession(new EndSessionRequest(current, line.Target, Attempt(context, command, attempt), cut), cancellation);
                 if (answer == null) return null;
                 conclusion = LineOutcomeRules.OfEnd(answer, current, attempt, context.Arrival);
                 end = answer.Observed;
