@@ -18,6 +18,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   deleted. A default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null
         //   value) or two entries whose names differ only by case are Failed with ERROR_INVALID_PARAMETER before any
         //   submission.
+        // [Constraint] A fault after creation and before the answer exists (an allocation failure) is thrown unchanged
+        //   with no capability issued. Create then neither kills nor closes the created process: this host keeps its
+        //   exact handle, unclaimed, and SettleUnissued, under the caller's course, is its only exit.
         NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] A capability for control: one handle with SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION and
         //   PROCESS_TERMINATE on the exact process, bound to the start time read through that same handle; never
@@ -48,6 +51,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   needs no pin), so nothing is owed to Release. Unavailable, with the error, when the start time cannot be
         //   read; never a sentinel pid.
         NativeSelf ObserveSelf();
+
+        // [Constraint] the exit of every created process this host kept from Create's fault course, by UnissuedCourse:
+        //   Release closes each unclaimed one's handle without any kill; Stop claims each unclaimed one for stopping
+        //   and continues; Continue kills each claimed one again through its kept handle and awaits its exit within
+        //   the caller's original cut (elapsed first; nothing submitted once the cut or the token ended), closing a
+        //   kept handle only after its process was observed exited. Never by pid; never a close of a stopping process
+        //   not observed exited. Settled when nothing stays kept (with nothing kept, Settled and no native call);
+        //   otherwise Owed with the count still kept.
+        UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Opt-in containment; Create stays uncontained, and nothing contained ever stands in for it. The
         //   root is created inside a fresh unnamed, non-inheritable Job that this call creates, with kill-on-close and

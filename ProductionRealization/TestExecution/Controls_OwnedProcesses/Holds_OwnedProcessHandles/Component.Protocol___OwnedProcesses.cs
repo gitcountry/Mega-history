@@ -112,9 +112,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] Order: refusals, the elapsed-first check, the reservation, Create on the slot, its delivery,
         //   then admission of an identified process under a passing check. Anything else delivered (unidentified, late,
         //   withdrawn, or refused by a closed scope) takes the slot's unpublished cleanup and is retained when no exit
-        //   was observed; the reservation ends only after that. A delivered port exception ends the reservation (the
-        //   port never throws after creating). An undelivered Create is the slot's to settle: Expired, Cancelled, or
-        //   Unknown when root retirement closed the slot first.
+        //   was observed; the reservation ends only after that. A delivered port exception is thrown unchanged; the
+        //   slot settled its reservation before delivery (IAcquisitionSlot.Await). An undelivered Create is the slot's
+        //   to settle: Expired, Cancelled, or Unknown when root retirement closed the slot first.
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
             OwnedRefusal refused = LaunchRefusal(request);
@@ -141,11 +141,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             AcquisitionHandoff handoff = _slot.Await(start.Ticket);
             if (handoff.Status != HandoffStatus.Delivered) return new LaunchResult(Decided(Lost(handoff.Status), LaunchStatus.Unknown), null, 0, OwnedRefusal.None);
-            if (handoff.Fault != null)
-            {
-                _registry.EndAcquisition(reservation);
-                throw handoff.Fault;
-            }
+            if (handoff.Fault != null) throw handoff.Fault;
             NativeLaunchOutcome outcome = handoff.Created;
             if (outcome == null || outcome.Status != NativeLaunchStatus.Created || outcome.Process == null)
             {
@@ -208,11 +204,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             AcquisitionHandoff handoff = _slot.Await(start.Ticket);
             if (handoff.Status != HandoffStatus.Delivered) return new RegisterResult(Decided(Lost(handoff.Status), RegisterStatus.Unavailable), null, OwnedRefusal.None);
-            if (handoff.Fault != null)
-            {
-                _registry.EndAcquisition(reservation);
-                throw handoff.Fault;
-            }
+            if (handoff.Fault != null) throw handoff.Fault;
             PinnedProcess pin = handoff.Pinned;
             if (pin == null)
             {

@@ -60,6 +60,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal Func<ContainmentJob, ImmutableArray<PinnedProcess>, MonotonicCut, CancellationToken, NativeMembership> OnObserveMembers { get; set; }
         internal Func<ContainmentJob, MonotonicCut, CancellationToken, NativeContainmentEnd> OnTerminateContainment { get; set; }
         internal Action<ContainmentJob> OnReleaseContainment { get; set; }
+        internal Func<UnissuedCourse, MonotonicCut, CancellationToken, UnissuedSettlement> OnSettleUnissued { get; set; }
 
         internal PinnedProcess NewProcess()
         {
@@ -188,6 +189,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var script = OnReleaseContainment;
             if (script == null) throw Unscripted("ReleaseContainment");
             script(containment);
+        }
+
+        // [Constraint] Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
+        //   substitute keeps no process from a faulted Create unless a case scripts it.
+        public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("SettleUnissued:" + course, 0, cut, cancellation));
+            var script = OnSettleUnissued;
+            return script != null ? script(course, cut, cancellation) : new UnissuedSettlement(UnissuedStatus.Settled, 0);
         }
 
         private static InvalidOperationException Unscripted(string call)

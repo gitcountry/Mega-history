@@ -26,6 +26,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
+        // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
+        //   answered Owed): owed by this slot, never ended, until its retirement observes the host Settled.
+        private readonly List<Reservation> _unsettled = new List<Reservation>();
         private Thread _activity;
         private bool _creating;
         private bool _activityEnded;
@@ -167,9 +170,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
-        //   and was joined within the cut, and only while no temporary pin whose Release threw is held; Owed
-        //   otherwise. A result delivered before closure is its caller's, and that caller's own retirement covers what
-        //   it then does.
+        //   and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
+        //   (each faulted owned creation it kept killed again and observed exited before its handle closed), and only
+        //   while no temporary pin whose Release threw is held; Owed otherwise. Only that Settled ends the
+        //   reservations held for those creations; a later Retire tries again. A result delivered before closure is
+        //   its caller's, and that caller's own retirement covers what it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
@@ -187,6 +192,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
                 if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
             }
+            if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+            Reservation[] settled;
+            lock (_gate)
+            {
+                settled = _unsettled.ToArray();
+                _unsettled.Clear();
+            }
+            foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
             lock (_gate) return Unreleased();
         }
 
@@ -285,6 +298,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     fault = failure;
                 }
             }
+            if (fault != null) SettleFault(course);
             bool abandoned;
             lock (_gate)
             {
@@ -324,9 +338,48 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             lock (_gate) return end == CutEnd.None && !_closed && course.Owner == CourseOwner.Waiting;
         }
 
+        // [Constraint] A faulted course, settled before it is published, delivered or abandoned. A Pin's reservation
+        //   ends (the port closed its unissued handle and owns no process). A creation's port may have kept the created
+        //   process it could not issue, so the host is asked once, under this owner's own cleanup budget: an owned
+        //   creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
+        //   while anything else (Owed, or a throw) keeps it owed in _unsettled for this owner's retirement; an
+        //   independent creation takes Release (its handle closed, the process never killed) and has no reservation.
+        //   The fault itself is published unchanged.
+        private void SettleFault(Course course)
+        {
+            if (course.Kind == CourseKind.Pin)
+            {
+                _registry.EndAcquisition(course.Reservation);
+                return;
+            }
+            var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
+            bool settled = HostSettled(course.Kind == CourseKind.Independent ? UnissuedCourse.Release : UnissuedCourse.Stop, cleanup, CancellationToken.None);
+            if (course.Reservation == null) return;
+            if (settled) _registry.EndAcquisition(course.Reservation);
+            else
+            {
+                lock (_gate) _unsettled.Add(course.Reservation);
+            }
+        }
+
+        // [Constraint] Whether the host keeps no created process it could not issue, after one SettleUnissued; a
+        //   throwing port counts as not settled.
+        private bool HostSettled(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
+        {
+            try
+            {
+                return _host.SettleUnissued(course, cut, cancellation).Status == UnissuedStatus.Settled;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
         //   unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
-        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends.
+        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends;
+        //   a faulted course was already settled by SettleFault.
         //   A throwing port leaves the resource retained, the reservation owed, or an independent pin held here, and
         //   is not rethrown, so the activity keeps serving its box; the scope's Retire or this owner's retirement still
         //   shows what stays owed.
@@ -334,11 +387,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             try
             {
-                if (course.Fault != null)
-                {
-                    if (course.Reservation != null) _registry.EndAcquisition(course.Reservation);
-                    return;
-                }
+                if (course.Fault != null) return;
                 if (course.Kind == CourseKind.Pin)
                 {
                     if (course.Pinned != null) ReleaseNeverOwned(course.Reservation, course.Pinned);

@@ -55,6 +55,25 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal int ActiveProcesses { get; }
     }
 
+    // [Constraint] Which course IProcessHost.SettleUnissued takes for the created processes it kept from Create's
+    //   fault course. Release: each one no course claimed yet was an independent creation; its handle is closed and
+    //   it is never killed. Stop: each one no course claimed yet was an owned creation; it is claimed for stopping and
+    //   then treated as by Continue. Continue: each one claimed for stopping is killed again and its handle closed
+    //   only after its observed exit.
+    internal enum UnissuedCourse { Release, Stop, Continue }
+
+    // [Constraint] IProcessHost.SettleUnissued's answer. Settled: the host keeps no created process it could not
+    //   issue (none was kept, each released one was closed, each stopped one was observed exited and closed). Owed:
+    //   Kept such processes are still kept, each possibly live and reachable only through its kept handle.
+    internal enum UnissuedStatus { Settled, Owed }
+
+    internal sealed class UnissuedSettlement
+    {
+        internal UnissuedSettlement(UnissuedStatus status, int kept) { Status = status; Kept = kept; }
+        internal UnissuedStatus Status { get; }
+        internal int Kept { get; }
+    }
+
     // [Constraint] How far one membership observation establishes the containment's members; there is no Complete.
     //   Partial: the round finished, both accounting readings were taken and every listed member was pinned, already
     //   held, or found gone or outside; members that joined after the listing, or ended before it, are still not

@@ -59,7 +59,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     internal enum HandoffStatus { Delivered, Lapsed, Withdrawn, Closed }
 
     // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (null when the port
-    //   pinned nothing), or Fault when the port threw. Lapsed, Withdrawn and Closed carry nothing: none of them
+    //   pinned nothing), or Fault when the port threw. A Fault arrives already settled by the slot: its reservation
+    //   ended, or, while the host still keeps an owned creation it could not issue, held owed by the slot until its
+    //   root retirement; the caller only rethrows it. Lapsed, Withdrawn and Closed carry nothing: none of them
     //   establishes whether anything was created or pinned.
     internal sealed class AcquisitionHandoff
     {

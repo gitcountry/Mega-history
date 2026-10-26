@@ -367,6 +367,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         // [Constraint] A null Job handle reads the Job the calling process is immediately in.
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length, IntPtr returned);
+
+        // [Constraint] A handle on a live process a case arranged, with SYNCHRONIZE and
+        //   PROCESS_QUERY_LIMITED_INFORMATION only: a kill through it is refused for lack of PROCESS_TERMINATE, a real
+        //   refused kill. Invalid when the open is refused; the case owns and closes it.
+        internal static Microsoft.Win32.SafeHandles.SafeWaitHandle OpenWithoutTerminate(int pid)
+        {
+            return OpenProcess(0x00100000 | 0x1000, false, pid);
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern Microsoft.Win32.SafeHandles.SafeWaitHandle OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:

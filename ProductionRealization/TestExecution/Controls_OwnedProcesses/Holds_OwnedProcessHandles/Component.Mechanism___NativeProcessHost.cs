@@ -48,8 +48,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
     //   succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
     //   thrown, and closing the Job kills a root already created inside it. No finalizer is relied on. Create and
-    //   Pin keep the same single temporary owner until they answer: Create kills and closes an unissued created
-    //   process (EndUnissued, since no Job holds it), and Pin only closes its unissued handle.
+    //   Pin keep the same single temporary owner until they answer: Create keeps an unissued created process's
+    //   exact handle, never killing or closing it there (KeepUnissued; SettleUnissued is its only exit), and Pin
+    //   only closes its unissued handle, owning no process.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -81,6 +82,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ProcThreadAttributeJobList = 0x0002000D;
         // [Constraint] The pause between two accounting readings while TerminateContainment awaits emptiness.
         private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
+        private readonly object _keptGate = new object();
+        private readonly List<KeptProcess> _kept = new List<KeptProcess>(8);
 
         private readonly TimeProvider _time;
 
@@ -137,26 +140,79 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             finally
             {
-                if (issued == null) EndUnissued(handle, rawProcess);
+                if (issued == null) KeepUnissued(handle, rawProcess);
             }
         }
 
         // [Constraint] The fault course of a created, uncontained process that was never issued (an allocation failure
-        //   between CreateProcess and its answer): no Job can end it and no owner will receive it, so it is killed
-        //   through the one handle this call still owns (the wrapper, else the raw handle), that handle is closed, and
-        //   the fault is then thrown. Nothing is left live and unowned, and nothing is left to a finalizer.
-        private static void EndUnissued(SafeWaitHandle handle, IntPtr rawProcess)
+        //   between CreateProcess and its answer): its exact handle (the wrapper, else the raw handle) is kept in this
+        //   host's kept list, unclaimed, and neither killed nor closed here, since only the caller's course knows
+        //   whether it was an owned or an independent creation; SettleUnissued is its only exit. The fault is then
+        //   thrown. Internal rather than private only so the unit's own test can place a real process on this course
+        //   (the allocation fault itself is not forced).
+        internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
         {
-            if (handle != null)
+            if (handle == null && rawProcess == IntPtr.Zero) return;
+            lock (_keptGate) _kept.Add(new KeptProcess(handle, rawProcess));
+        }
+
+        public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
+        {
+            KeptProcess[] kept;
+            lock (_keptGate)
             {
-                TerminateProcess(handle, KillExitCode);
-                handle.Dispose();
+                if (course == UnissuedCourse.Release || course == UnissuedCourse.Stop)
+                {
+                    foreach (KeptProcess process in _kept)
+                    {
+                        if (process.Claim == KeptClaim.Unclaimed) process.Claim = course == UnissuedCourse.Release ? KeptClaim.Released : KeptClaim.Stopping;
+                    }
+                }
+                kept = _kept.ToArray();
             }
-            else if (rawProcess != IntPtr.Zero)
+            foreach (KeptProcess process in kept)
             {
-                TerminateRawProcess(rawProcess, KillExitCode);
-                CloseHandle(rawProcess);
+                if (process.Claim == KeptClaim.Released) Drop(process);
+                else if (process.Claim == KeptClaim.Stopping && course != UnissuedCourse.Release && KilledAndExited(process.Handle, process.Raw, cut, cancellation)) Drop(process);
             }
+            int still;
+            lock (_keptGate) still = _kept.Count;
+            return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
+        }
+
+        // [Constraint] One kill through the kept handle, then (behind its own check) one wait for the exit: for the
+        //   cut's remaining time when the kill was accepted, an instant poll when it was refused (the process may have
+        //   ended by itself). True only when the process object was observed signalled; nothing is submitted once the
+        //   cut or the token ended.
+        private bool KilledAndExited(SafeWaitHandle handle, IntPtr rawProcess, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (Ended(cut, cancellation) != CutEnd.None) return false;
+            bool killed = handle != null ? TerminateProcess(handle, KillExitCode) : TerminateRawProcess(rawProcess, KillExitCode);
+            if (Ended(cut, cancellation) != CutEnd.None) return false;
+            TimeSpan remaining = killed ? cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)) : TimeSpan.Zero;
+            if (handle != null) return WaitForExit(handle, remaining, cancellation) == WaitObject0;
+            double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
+            return WaitForRawObject(rawProcess, milliseconds >= LongestWait ? LongestWait : (uint)milliseconds) == WaitObject0;
+        }
+
+        // [Constraint] Removes a kept process from the list, then closes its one handle (a close that cannot throw).
+        private void Drop(KeptProcess process)
+        {
+            lock (_keptGate) _kept.Remove(process);
+            if (process.Handle != null) process.Handle.Dispose();
+            else CloseHandle(process.Raw);
+        }
+
+        private enum KeptClaim { Unclaimed, Released, Stopping }
+
+        // [Constraint] A created process this host could not issue: its only handle (the wrapper or, when none could
+        //   be made, the raw handle) and the course that claimed it, if any.
+        private sealed class KeptProcess
+        {
+            internal KeptProcess(SafeWaitHandle handle, IntPtr raw) { Handle = handle; Raw = raw; }
+            internal SafeWaitHandle Handle { get; }
+            internal IntPtr Raw { get; }
+            internal KeptClaim Claim { get; set; }
         }
 
         // [Constraint] A handle opened for this exact pid, bound to the start time read through that same handle; null
@@ -892,6 +948,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         [DllImport("kernel32.dll", EntryPoint = "TerminateProcess", SetLastError = true)]
         private static extern bool TerminateRawProcess(IntPtr process, uint exitCode);
+
+        [DllImport("kernel32.dll", EntryPoint = "WaitForSingleObject", SetLastError = true)]
+        private static extern uint WaitForRawObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);
