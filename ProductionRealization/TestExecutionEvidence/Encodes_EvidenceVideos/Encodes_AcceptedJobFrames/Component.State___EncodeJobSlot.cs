@@ -1,7 +1,9 @@
 // ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
 //   on it, the encode job and session the encoder returned, the encoder exclusion it holds, the last caller answer and
 //   why a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
-//   last machine sample, its attempt ordinals and its retirement.
+//   last machine sample, its attempt ordinals, its retirement and each job's owed settlement after its native
+//   encode joined (memory only: a crash loses it, and the durable attempt and scratch duty facts remain).
+using System.Collections.Generic;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -34,6 +36,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private bool _retiring;
         private MachineSample _previous;
         private long _attempts;
+        private readonly List<Owing> _owed = new List<Owing>();
 
         internal SlotClaim Claim(JobRef job)
         {
@@ -199,6 +202,74 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _attempts++;
                 return _attempts;
             }
+        }
+
+        // [Constraint] A job's owed settlement for this call: Free when none is owed (owed null); SameJob when one is
+        //   owed and no other call is settling it (this call now settles it, until Owe, Settled or Unsettle);
+        //   InCall when another call is settling it; Retiring once retirement began.
+        internal SlotClaim Settling(JobRef job, out OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                owed = null;
+                if (_retiring) return SlotClaim.Retiring;
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    Owing entry = _owed[i];
+                    if (!Same(entry.Owed.Encode.Job, job)) continue;
+                    if (entry.Settling) return SlotClaim.InCall;
+                    entry.Settling = true;
+                    owed = entry.Owed;
+                    return SlotClaim.SameJob;
+                }
+                return SlotClaim.Free;
+            }
+        }
+
+        // [Constraint] Records (or replaces) the job's owed settlement and ends this call's settling of it.
+        internal void Owe(OwedSettlement owed)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, owed.Encode.Job)) continue;
+                    _owed[i].Owed = owed;
+                    _owed[i].Settling = false;
+                    return;
+                }
+                _owed.Add(new Owing { Owed = owed });
+            }
+        }
+
+        // [Constraint] The job's settlement is no longer owed (recorded, dropped as unestablished, or found terminal).
+        internal void Settled(JobRef job)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                {
+                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    _owed.RemoveAt(i);
+                    return;
+                }
+            }
+        }
+
+        // [Constraint] An exception left the settling call: the settlement stays owed as last recorded.
+        internal void Unsettle(JobRef job)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _owed.Count; i++)
+                    if (Same(_owed[i].Owed.Encode.Job, job)) _owed[i].Settling = false;
+            }
+        }
+
+        private sealed class Owing
+        {
+            internal OwedSettlement Owed;
+            internal bool Settling;
         }
 
         private static bool Same(JobRef held, JobRef asked)

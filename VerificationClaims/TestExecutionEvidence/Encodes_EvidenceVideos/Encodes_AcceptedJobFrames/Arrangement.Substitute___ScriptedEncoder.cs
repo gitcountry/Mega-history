@@ -46,6 +46,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] Answered by DecodeBack before Decoded or the matching default, one per call.
         internal Queue<DecodeBackOutcome> DecodeAnswers { get; } = new Queue<DecodeBackOutcome>();
 
+        // [Constraint] The byte length the default decode binds (its digest stays fixed).
+        internal long DecodedLength { get; set; } = 4096;
+
         internal string[] Calls()
         {
             lock (_gate) return _calls.ToArray();
@@ -98,7 +101,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 samples[i] = new DecodedSample(at, duration);
                 at += duration;
             }
-            return new DecodeBackOutcome(DecodeBackStatus.Decoded, samples.Length, new ContentBinding(4096, new string('a', 64)), ImmutableArray.Create(samples), 10000000);
+            return new DecodeBackOutcome(DecodeBackStatus.Decoded, samples.Length, new ContentBinding(DecodedLength, new string('a', 64)), ImmutableArray.Create(samples), 10000000);
         }
 
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
