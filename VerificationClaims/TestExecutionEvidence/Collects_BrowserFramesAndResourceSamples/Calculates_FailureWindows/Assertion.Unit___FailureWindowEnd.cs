@@ -375,5 +375,36 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(failed.Clamped);
             Assert.Equal(WindowDecisionKind.Release, succeeded.Kind);
         }
+
+        [Fact]
+        public void OnEnd_AnswersUnestablishedWithANullEnd_WhenAFailedEndHasNoObservedEndpoint()
+        {
+            foreach (TimeSpan cap in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(40) })
+            {
+                var protection = new ProtectionSpec(WindowSpecimen.At(990), cap);
+
+                WindowDecision decision = End(protection, BoundaryPhase.EndFailed, null);
+
+                Assert.Equal(WindowDecisionKind.Unestablished, decision.Kind);
+                Assert.Same(protection.From, decision.From);
+                Assert.Null(decision.To);
+                Assert.False(decision.Clamped);
+            }
+            WindowDecision unprotected = End(new ProtectionSpec(null, TimeSpan.FromSeconds(40)), BoundaryPhase.EndFailed, null);
+            Assert.Equal(WindowDecisionKind.Unestablished, unprotected.Kind);
+            Assert.Null(unprotected.From);
+            Assert.Null(unprotected.To);
+        }
+
+        [Fact]
+        public void OnEnd_ReleasesOrRefusesByPhaseAlone_WhenTheEndIsAbsent()
+        {
+            ProtectionSpec protection = Protect(1000, 30);
+
+            Assert.Equal(WindowDecisionKind.Release, End(protection, BoundaryPhase.EndSucceeded, null).Kind);
+            Assert.Equal(WindowDecisionKind.Release, End(protection, BoundaryPhase.NotPerformed, null).Kind);
+            Assert.Throws<ArgumentException>(() => End(protection, BoundaryPhase.Start, null));
+            Assert.Throws<ArgumentException>(() => End(protection, (BoundaryPhase)99, null));
+        }
     }
 }
