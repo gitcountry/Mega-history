@@ -1,14 +1,15 @@
-// ◆ The line in progress, the one returned line's loss attribution, and the frozen line facts the record still owes.
+// ◆ Custody of the unit's lines: the line in progress, the last returned line's loss attribution, and the one owed
+//   line whose facts the record or capture has not yet established, with its send claim.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] State: one private gate. At most one line is in progress and at most one line's frozen facts are
-    //   held; a line is begun only while none are held, so frozen facts are never replaced or dropped before the
-    //   record holds them. Whoever holds the claim alone sends them (Run for its own line, or one SettleOwed call);
-    //   another caller finds them Busy and sends nothing. The attribution pair is the last returned line's
-    //   reference and its answer's EndedByLoss, cleared while a line is in progress.
-    internal sealed class LineSettlement
+    // [Constraint] State: one private gate over three facts that must change together. At most one line is in
+    //   progress and at most one owed line is held; a line is begun only while none is held, so an owed line is never
+    //   replaced or dropped before its facts are established. Whoever holds the claim alone sends the owed line (Run
+    //   for its own line, or one SettleOwed call); another caller finds it Busy and sends nothing. The attribution
+    //   pair is the last returned line's reference and its answer's EndedByLoss, cleared when a line begins.
+    internal sealed class LineCustody
     {
         private readonly object _gate = new object();
         private bool _inProgress;
@@ -17,7 +18,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private OwedLine _owed;
         private bool _claimed;
 
-        // [Constraint] false, changing nothing, while a line is in progress or frozen facts are held.
+        // [Constraint] false, changing nothing, while a line is in progress or an owed line is held.
         internal bool TryBegin()
         {
             lock (_gate)
@@ -30,7 +31,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] Precondition: the caller holds a begun line. Holds its frozen facts, claimed by that caller.
+        // [Constraint] Precondition: the caller holds a begun line. Holds its owed line, claimed by that caller.
         internal void Freeze(OwedLine owed)
         {
             lock (_gate)
@@ -62,20 +63,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        internal SettlementClaim TryClaim(out OwedLine owed)
+        internal OwedLineClaim TryClaim(out OwedLine owed)
         {
             lock (_gate)
             {
                 owed = _owed;
-                if (_owed == null) return SettlementClaim.Nothing;
-                if (_claimed) return SettlementClaim.Busy;
+                if (_owed == null) return OwedLineClaim.Nothing;
+                if (_claimed) return OwedLineClaim.Busy;
                 _claimed = true;
-                return SettlementClaim.Claimed;
+                return OwedLineClaim.Claimed;
             }
         }
 
-        // [Constraint] Precondition: the caller holds the claim. Keeps the updated facts unclaimed, or none once
-        //   settled (every fact durable).
+        // [Constraint] Precondition: the caller holds the claim. Keeps the updated owed line unclaimed, or none once
+        //   settled (every fact established).
         internal void Release(OwedLine updated, bool settled)
         {
             lock (_gate)

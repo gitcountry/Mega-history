@@ -1,4 +1,5 @@
-// ◆ One returned line's frozen facts: what its answer records and what the record still owes for it.
+// ◆ One returned line's facts still owed to the record and capture: its frozen conclusion and values, their
+//   standings, and the read-back and claim vocabularies that settle them.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -11,7 +12,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   or no returned response). Result: one objective result. Uncertainty: one typed uncertainty.
     internal enum LineRecording { Nothing, Result, Uncertainty }
 
-    // [Constraint] Owed: not yet durable. Durable: the record answered it established (also an exact retry).
+    // [Constraint] Owed: not yet established. Durable: its receiver answered it established: the record for a
+    //   Participant, result or uncertainty (also an exact retry), capture's answer for the closing boundary.
     //   Refused: the record refused it for good; it is kept, never dropped.
     internal enum FactStanding { Owed, Durable, Refused }
 
@@ -20,9 +22,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   with the full reference exists. Owed: the read was not Found, or the command is still Admitted.
     internal enum ReadBackVerdict { Issued, Foreign, Owed }
 
-    // [Constraint] Nothing: no frozen facts are held. Claimed: the caller now alone sends them. Busy: another caller
-    //   holds them.
-    internal enum SettlementClaim { Nothing, Claimed, Busy }
+    // [Constraint] Nothing: no owed line is held. Claimed: the caller now alone sends it. Busy: another caller holds
+    //   it.
+    internal enum OwedLineClaim { Nothing, Claimed, Busy }
 
     // [Constraint] the outcome one returned answer's own facts decide, frozen once: Result holds the objective result
     //   with its observations; Uncertainty its kind and the returned observations (never null: an absent response
@@ -40,9 +42,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal bool Withdrawn { get; }
     }
 
-    // [Constraint] one admitted line's frozen facts in their settlement order: its Participant facts, then its result
-    //   or uncertainty, then its closing boundary at the frozen End (the answer's own closing observation, null when
-    //   none was obtained). Every resend uses these exact values with the sending call's own cut. OriginalAttempt is
+    // [Constraint] one admitted line's facts in their settlement order: its Participant facts, then its result or
+    //   uncertainty, then its closing boundary at the frozen End (the answer's own closing observation, null when
+    //   none was obtained). The values are frozen when the answer returns and every resend uses them with the
+    //   sending call's own cut; only the standings, the receipt and the recorded attempt advance. OriginalAttempt is
     //   the attempt this line asked issuance for (null for a line that asks none); RecordedAttempt the attempt the
     //   result is sent under, which only an Issued read-back changes from null to OriginalAttempt. Receipt is the
     //   record's receipt once the result is durable.
