@@ -1,6 +1,6 @@
 // ◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records the native-effect
-//   calls in order (ObserveExit with its cut) and each Pin answer, and can run one test step right after a real Create or a real Release
-//   returns. It decides nothing.
+//   calls in order (ObserveExit with its cut) and each Pin answer, and can run one test step right after a real
+//   Create or a real Release returns. It decides nothing.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
