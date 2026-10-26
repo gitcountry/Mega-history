@@ -40,7 +40,17 @@ namespace Mega.Tests.CooperationGuarantees
         private Process _rootHandle;
         private ProcessRef _rootProcess;
         private bool _acquireUnanswered;
-        private bool _browserRetired, _framesRetired, _processesRetired, _writerReleased;
+        private bool _browserRetired, _framesRetired, _processesRetired, _writerReleased, _rootExitEstablished;
+        private readonly Func<IHostObservation, IHostObservation> _hostView;
+
+        internal SessionLineParticipants() : this(host => host) { }
+
+        // [Constraint] The view receives the real host and may withhold its readings from this arrangement; it
+        //   supplies no process, clock or exit fact the real host did not establish.
+        internal SessionLineParticipants(Func<IHostObservation, IHostObservation> hostView)
+        {
+            _hostView = hostView;
+        }
 
         internal IHostObservation Host { get; private set; }
         internal SingleExecutionWriterOffer Writer { get; private set; }
@@ -64,7 +74,7 @@ namespace Mega.Tests.CooperationGuarantees
             string profiles = Path.Combine(_root, "profiles");
             Directory.CreateDirectory(storage);
             Directory.CreateDirectory(profiles);
-            Host = HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, HostMachineBox.CreateClockContextSource().Acquire()));
+            Host = _hostView(HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, HostMachineBox.CreateClockContextSource().Acquire())));
             PolicyResolutionResult policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Path.Combine(_root, "undeployed-policy"), TimeProvider.System)).ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, Cut()), CancellationToken.None);
             if (policy.Status != PolicyResolutionStatus.NoConfiguredCoverage) throw new InvalidOperationException("policy absence was not established: " + policy.Status);
             var root = new StorageRoot(storage);
@@ -204,10 +214,12 @@ namespace Mega.Tests.CooperationGuarantees
         // [Constraint] Every product owner must establish its own exit. Errors are returned for the assertion to
         //   combine with its primary failure; no cleanup error, Owed tail or failed root removal is swallowed.
         //   The owned roots hold the writer's durable record and the browser profiles: they are removed only after
-        //   the browser and process owners are joined, the listener activity has joined, and the real authority
-        //   answered Released with zero acting for the grant (or no grant was ever held). Any other writer release
-        //   answer leaves the roots in place and reports them. A repeated call re-attempts only the owners that have
-        //   not yet been established, with its own writer release budget.
+        //   the browser, frame and process owners are joined, the held root's exit is established by the process still
+        //   alive check and the real host's exact-identity observation, the listener activity has joined, and the real
+        //   authority answered Released with zero acting for the grant (or no grant was ever held). Any other answer
+        //   leaves the roots in place and reports them. A repeated call re-attempts only the owners that have not yet
+        //   been established, with its own writer release budget; the held root's exact identity and independent
+        //   handle are kept until its exit is established and are never dropped by a failed attempt.
         internal Exception Cleanup()
         {
             return Cleanup(LineBudget);
@@ -253,18 +265,25 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 catch (Exception failure) { failures.Add(failure); }
             }
-            if (_rootHandle != null)
+            if (_rootProcess != null && !_rootExitEstablished)
             {
                 try
                 {
-                    if (!_rootHandle.WaitForExit(0)) throw new InvalidOperationException("the independently held Chrome root is still alive");
+                    if (_rootHandle != null && !_rootHandle.WaitForExit(0)) throw new InvalidOperationException("the independently held Chrome root is still alive");
                     ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(_rootProcess), Cut()), CancellationToken.None);
                     if (observed.Status != ReadingStatus.Found || observed.Standings.Length != 1 || observed.Standings[0].State != ProcessState.Exited) throw new InvalidOperationException("the real host did not establish the exact Chrome root's exit");
+                    _rootExitEstablished = true;
                 }
                 catch (Exception failure) { failures.Add(failure); }
-                try { _rootHandle.Dispose(); }
+            }
+            if (_rootExitEstablished && _rootHandle != null)
+            {
+                try
+                {
+                    _rootHandle.Dispose();
+                    _rootHandle = null;
+                }
                 catch (Exception failure) { failures.Add(failure); }
-                _rootHandle = null;
             }
             if (Grant != null && !_writerReleased)
             {
@@ -291,8 +310,8 @@ namespace Mega.Tests.CooperationGuarantees
             bool serverJoined = !_serverStarted || _server.Join(Watchdog);
             if (!serverJoined) failures.Add(new InvalidOperationException("HTTP witness activity did not join"));
             if (_serverFailure != null) failures.Add(new InvalidOperationException("HTTP witness failed", _serverFailure));
-            bool browserJoined = Browser == null || _browserRetired, processesJoined = Owned == null || _processesRetired;
-            for (int attempt = 0; browserJoined && processesJoined && serverJoined && writerFree && attempt < 40 && Directory.Exists(_root); attempt++)
+            bool browserJoined = Browser == null || (_browserRetired && _framesRetired), processesJoined = Owned == null || _processesRetired, rootExited = _rootProcess == null || _rootExitEstablished;
+            for (int attempt = 0; browserJoined && processesJoined && rootExited && serverJoined && writerFree && attempt < 40 && Directory.Exists(_root); attempt++)
             {
                 try { Directory.Delete(_root, true); }
                 catch (IOException) { Thread.Sleep(50); }
