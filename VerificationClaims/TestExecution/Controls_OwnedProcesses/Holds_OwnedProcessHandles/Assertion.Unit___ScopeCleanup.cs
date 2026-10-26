@@ -128,17 +128,33 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     return ScriptedProcessHost.Created(o.Host.NewProcess());
                 };
                 LaunchResult late = null;
-                var launching = new Thread(() => late = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1))), CancellationToken.None)) { IsBackground = true };
+                RetireOwnedResult owed = null;
+                Exception launchFault = null;
+                var launching = new Thread(() =>
+                {
+                    try { late = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1))), CancellationToken.None); }
+                    catch (Exception failure) { launchFault = failure; }
+                }) { IsBackground = true };
                 launching.Start();
-                Assert.True(entered.Wait(Watchdog), "the second Create never started");
+                bool heldThroughTheStop, joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the second Create never started");
 
-                RetireOwnedResult owed = o.Retire();
+                    owed = o.Retire();
+                    heldThroughTheStop = !launching.Join(0);
+                }
+                finally
+                {
+                    release.Set();
+                    joined = launching.Join(Watchdog);
+                }
 
                 Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
                 Assert.Equal(known.Process.Pid, o.Host.Released.Single().Pid);
-                Assert.False(launching.Join(0), "the held Create returned before the known member's stop");
-                release.Set();
-                Assert.True(launching.Join(Watchdog), "the late launch never answered");
+                Assert.True(heldThroughTheStop, "the held Create returned before the known member's stop");
+                Assert.True(joined, "the late launch never answered");
+                Assert.Null(launchFault);
                 Assert.NotEqual(LaunchStatus.Launched, late.Status);
             }
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());

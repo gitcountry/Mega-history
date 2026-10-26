@@ -63,17 +63,31 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held CreateContained was never released");
                     return ScriptedProcessHost.Contained(ScriptedProcessHost.NewJob(), o.Host.NewProcess());
                 };
-                LaunchResult first = null;
-                var launching = new Thread(() => first = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), ProcessContainment.OwnedJob), CancellationToken.None)) { IsBackground = true };
+                LaunchResult first = null, whilePending = null;
+                Exception launchFault = null;
+                var launching = new Thread(() =>
+                {
+                    try { first = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), ProcessContainment.OwnedJob), CancellationToken.None); }
+                    catch (Exception failure) { launchFault = failure; }
+                }) { IsBackground = true };
                 launching.Start();
-                Assert.True(entered.Wait(Watchdog), "the first CreateContained never started");
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the first CreateContained never started");
 
-                LaunchResult whilePending = o.LaunchContainedNow();
+                    whilePending = o.LaunchContainedNow();
+                }
+                finally
+                {
+                    release.Set();
+                    joined = launching.Join(Watchdog);
+                }
 
+                Assert.True(joined, "the first OwnedJob launch never answered");
+                Assert.Null(launchFault);
                 Assert.Equal(LaunchStatus.Refused, whilePending.Status);
                 Assert.Equal(OwnedRefusal.Invalid, whilePending.Refusal);
-                release.Set();
-                Assert.True(launching.Join(Watchdog), "the first OwnedJob launch never answered");
                 Assert.Equal(LaunchStatus.Launched, first.Status);
             }
             o.Host.OnCreateContained = null;
@@ -161,16 +175,31 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     return ScriptedProcessHost.Contained(ScriptedProcessHost.NewJob(), o.Host.NewProcess());
                 };
                 LaunchResult launched = null;
-                var launching = new Thread(() => launched = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), ProcessContainment.OwnedJob), CancellationToken.None)) { IsBackground = true };
+                ContainedMembersResult pending = null;
+                Exception launchFault = null;
+                var launching = new Thread(() =>
+                {
+                    try { launched = o.Unbounded.Launch(o.Launch(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), ProcessContainment.OwnedJob), CancellationToken.None); }
+                    catch (Exception failure) { launchFault = failure; }
+                }) { IsBackground = true };
                 launching.Start();
-                Assert.True(entered.Wait(Watchdog), "the CreateContained never started");
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the CreateContained never started");
 
-                ContainedMembersResult pending = o.Observe();
+                    pending = o.Observe();
+                }
+                finally
+                {
+                    release.Set();
+                    joined = launching.Join(Watchdog);
+                }
 
+                Assert.True(joined, "the OwnedJob launch never answered");
+                Assert.Null(launchFault);
                 Assert.Equal(ContainedMembersStatus.Unknown, pending.Status);
                 Assert.Empty(pending.Members);
-                release.Set();
-                Assert.True(launching.Join(Watchdog), "the OwnedJob launch never answered");
                 Assert.Equal(LaunchStatus.Launched, launched.Status);
             }
             Assert.Equal(0, o.Host.Count("ObserveMembers"));
@@ -256,17 +285,31 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held round was never released");
                     return ScriptedProcessHost.Membership(NativeMembershipStatus.Observed, held, ImmutableArray<PinnedProcess>.Empty, MembershipCoverage.Partial);
                 };
-                ContainedMembersResult first = null;
-                var observing = new Thread(() => first = o.Unbounded.ObserveContainedMembers(o.Scope, new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None)) { IsBackground = true };
+                ContainedMembersResult first = null, busy = null;
+                Exception observeFault = null;
+                var observing = new Thread(() =>
+                {
+                    try { first = o.Unbounded.ObserveContainedMembers(o.Scope, new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None); }
+                    catch (Exception failure) { observeFault = failure; }
+                }) { IsBackground = true };
                 observing.Start();
-                Assert.True(entered.Wait(Watchdog), "the first round never started");
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the first round never started");
 
-                ContainedMembersResult busy = o.Observe();
+                    busy = o.Observe();
+                }
+                finally
+                {
+                    release.Set();
+                    joined = observing.Join(Watchdog);
+                }
 
+                Assert.True(joined, "the first round never answered");
+                Assert.Null(observeFault);
                 Assert.Equal(ContainedMembersStatus.Refused, busy.Status);
                 Assert.Equal(OwnedRefusal.AcquisitionBusy, busy.Refusal);
-                release.Set();
-                Assert.True(observing.Join(Watchdog), "the first round never answered");
                 Assert.Equal(ContainedMembersStatus.Observed, first.Status);
             }
             Assert.Equal(1, o.Host.Count("ObserveMembers"));
