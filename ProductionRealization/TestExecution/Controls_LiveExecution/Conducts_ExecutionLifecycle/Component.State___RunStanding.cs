@@ -57,12 +57,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   ending entries (D1, the normal end's receipt, a loss election, the runner-loss latch) for the cutoff, the
         //   stop contract, the Stop order's step-2 standings and delivery; each read is one consistent value.
         private bool _attemptRequested;
+        private long? _lineFaultTimestamp;
         private IScriptStop _stop;
         private string _outstandingRequest;
         private long? _lapseTimestamp;
         private ObservationTime _cutoff;
         private ObservationTime _deliveryObserved;
         private BrowserInterveneAnswer _deadlineIntervention;
+        private bool _deadlineIntervened;
         private TerminalSnapshot _terminal;
         private bool _fenced;
         private int _steps;
@@ -197,17 +199,35 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   this flag, so an ending never waits on a settlement it drives itself. Each ending step that needs a line's
         //   facts (the normal end's terminal step, CloseCommandRecording) waits for LineInProgress false, then runs
         //   SettleOwed itself and proceeds only on None.
-        // [Constraint] one line at a time, and none once the runner loss latched (it closes admission); EndLine clears
-        //   the flag in any phase, so a line begun while Admitting still ends after the run entered Ending.
+        // [Constraint] one line at a time, and none once the runner loss or a line fault latched (each closes
+        //   admission); EndLine clears the flag in any phase, so a line begun while Admitting still ends after the run
+        //   entered Ending.
         internal bool TryBeginLine()
         {
             lock (_gate)
             {
-                if (_phase != RunPhase.Admitting || _lineInProgress || _runnerLost) return false;
+                if (_phase != RunPhase.Admitting || _lineInProgress || _runnerLost || _lineFaultTimestamp.HasValue) return false;
                 _lineInProgress = true;
                 return true;
             }
         }
+
+        // [Constraint] the line fault latch, class L like the runner-loss latch (no slot, no storage): a line whose
+        //   Run ended by an exception closes line admission for good, with one timestamp read inside the gate frozen as
+        //   the fault's reading (the source stop's cutoff). It changes no phase and elects nothing: the run ends by its
+        //   existing normal end or deadline course. True only for the first latch.
+        internal bool TryLatchLineFault()
+        {
+            lock (_gate)
+            {
+                if (_lineFaultTimestamp.HasValue || _phase == RunPhase.Released) return false;
+                _lineFaultTimestamp = _time.GetTimestamp();
+                return true;
+            }
+        }
+
+        // [Constraint] the frozen fault reading; null while no line fault latched.
+        internal long? LineFaultTimestamp { get { lock (_gate) return _lineFaultTimestamp; } }
 
         internal void EndLine()
         {
@@ -424,10 +444,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal IScriptStop Stop { get { lock (_gate) return _stop; } }
 
         // [Constraint] the runner's Execute request outstanding from its arrival to its return, the one a timeout
-        //   notice answers; DropRequest clears only that same request.
-        internal void HoldRequest(string requestId)
+        //   notice answers: held only while no other request is outstanding (a concurrent Execute never replaces
+        //   the request actually blocked); DropRequest clears only that same request.
+        internal bool TryHoldRequest(string requestId)
         {
-            lock (_gate) _outstandingRequest = requestId;
+            lock (_gate)
+            {
+                if (_outstandingRequest != null) return false;
+                _outstandingRequest = requestId;
+                return true;
+            }
         }
 
         internal void DropRequest(string requestId)
@@ -470,15 +496,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] null until RecordDelivery(delivery, observed) recorded the standing.
         internal ObservationTime DeliveryObserved { get { lock (_gate) return _deliveryObserved; } }
 
-        // [Constraint] the deadline course's own Intervene answer (D2), the first one kept for its intervention fact.
+        // [Constraint] the deadline course's own Intervene answer (D2), kept for its intervention fact the moment
+        //   Intervene returned (null when it answered nothing or threw); DeadlineIntervened says D2's request is
+        //   settled, so D4 never decides the intervention fact before it.
         internal void HoldDeadlineIntervention(BrowserInterveneAnswer answer)
         {
-            if (answer == null) return;
             lock (_gate)
             {
-                if (_deadlineIntervention == null) _deadlineIntervention = answer;
+                if (_deadlineIntervened) return;
+                _deadlineIntervened = true;
+                _deadlineIntervention = answer;
             }
         }
+
+        internal bool DeadlineIntervened { get { lock (_gate) return _deadlineIntervened; } }
 
         internal BrowserInterveneAnswer DeadlineIntervention { get { lock (_gate) return _deadlineIntervention; } }
 

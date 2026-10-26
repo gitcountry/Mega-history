@@ -55,9 +55,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        internal Hold KickHold { get; set; }
+
         public KickAnswer Kick(KickRequest request)
         {
             _journal.Add("Kick");
+            Hold hold = KickHold;
+            if (hold != null) hold.Pass();
             lock (_gate) _kicks.Add(request);
             return KickAnswer.Enqueued;
         }

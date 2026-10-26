@@ -27,6 +27,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private readonly List<LifecycleFact> _facts = new List<LifecycleFact>();
         private readonly Dictionary<string, Queue<LifecycleStatus>> _failures = new Dictionary<string, Queue<LifecycleStatus>>();
         private readonly Dictionary<string, Hold> _holds = new Dictionary<string, Hold>();
+        private readonly Dictionary<string, bool> _throws = new Dictionary<string, bool>();
         private readonly Queue<CloseRecordingStatus> _closures = new Queue<CloseRecordingStatus>();
         private readonly List<CloseRecordingRequest> _closeRequests = new List<CloseRecordingRequest>();
         private readonly Queue<ReadExecutionStatus> _reads = new Queue<ReadExecutionStatus>();
@@ -94,6 +95,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
                 foreach (LifecycleStatus answer in answers) queue.Enqueue(answer);
             }
+        }
+
+        // [Constraint] the next RecordLifecycle of `identity` throws instead of answering (nothing is stored).
+        internal void ThrowOnce(string identity)
+        {
+            lock (_gate) _throws[identity] = true;
         }
 
         internal Hold HoldFact(string identity, Hold hold)
@@ -168,6 +175,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             if (hold != null) hold.Pass();
             lock (_gate)
             {
+                bool throwing;
+                if (_throws.TryGetValue(fact.Identity, out throwing) && throwing)
+                {
+                    _throws[fact.Identity] = false;
+                    throw new InvalidOperationException("scripted record failure for " + fact.Identity);
+                }
                 Queue<LifecycleStatus> failures;
                 if (_failures.TryGetValue(fact.Identity, out failures) && failures.Count > 0) return new LifecycleAnswer(failures.Dequeue(), null, null, 0, RefusalExplanation.None);
                 foreach (LifecycleFact recorded in _facts)

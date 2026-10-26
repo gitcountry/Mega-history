@@ -434,6 +434,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ObservationAnswer.Recorded, recorded);
                 Assert.Equal(StopOrder, latched);
                 Assert.Same(observed, rig.Capture.StopRequests[0].Cutoff);
+                Assert.Equal(TimeSpan.Zero, rig.Browser.RetireRequests[0].Cut.Bound);
+                Assert.Equal(TimeSpan.Zero, rig.Processes.Requests[0].Cut.Bound);
                 Assert.Equal(LineStatus.Refused, refused.Status);
                 Assert.Empty(rig.Lines.Contexts);
                 Assert.Equal(0, factsBeforeLapse);
@@ -470,8 +472,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Runner loss in Ending: the latch alone changes delivery, recorded Undeliverable by the attempt
-        //   it starts, and the course reaches release with no AwaitRelease.
+        // [Constraint] Runner loss in Ending: the latch alone changes delivery. It is answered Recorded with no record
+        //   write on the reporting thread; a wake-up then records Undeliverable from the latch and the course reaches
+        //   release with no AwaitRelease.
         [Fact]
         public void RunnerLoss_AfterTheNormalEnd_RecordsUndeliverable_AndReleasesWithoutAwaitRelease()
         {
@@ -480,14 +483,120 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 rig.Admit();
                 EndAnswer end = rig.End();
                 ObservationTime observed = rig.Observed();
+                int mark = rig.Journal.Mark();
 
                 ObservationAnswer recorded = rig.Run.ObserveBoundary(new BoundaryObservationRequest(LifecycleRig.Invocation, rig.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, null, observed), CancellationToken.None);
+                string[] onTheReportingThread = rig.Journal.Since(mark);
+                rig.Wake();
 
                 Assert.Equal(EndStatus.TerminalReported, end.Status);
                 Assert.Equal(ObservationAnswer.Recorded, recorded);
-                Assert.Equal(TerminalDeliveryStanding.Undeliverable, rig.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
+                Assert.Empty(onTheReportingThread);
+                LifecycleFact delivery = rig.Record.Fact(LifecycleTranslation.DeliveryIdentity);
+                Assert.Equal(TerminalDeliveryStanding.Undeliverable, delivery.Delivery);
+                Assert.Same(observed, delivery.Observed);
                 Assert.Single(rig.Authority.ReleaseRequests);
                 Assert.Single(rig.Obligations.Kicks);
+            }
+        }
+
+        // [Constraint] Root's window ruling 3: once the Deadline terminal is durable, no line is in progress and step 2
+        //   has run SettleOwed, a definitive refusal does not gate RetireCapture (actual basis, class and the lapse
+        //   cutoff) or the Cleanup fact; recording close, handoff and release stay held on LineFactRefused. Twin: a
+        //   transient Owed retires no capture, keeping the frozen endpoints and joins.
+        [Fact]
+        public void RefusedLineFact_AfterADurableDeadline_StillRetiresCapture_AndHoldsCloseHandoffAndRelease()
+        {
+            using (var refused = new LifecycleRig())
+            using (var owed = new LifecycleRig())
+            {
+                refused.Admit();
+                owed.Admit();
+                refused.Run.Execute(refused.Line("line-1"), CancellationToken.None);
+                owed.Run.Execute(owed.Line("line-1"), CancellationToken.None);
+                refused.Lines.SettleDefault = OwedLineFacts.Refused;
+                owed.Lines.SettleDefault = OwedLineFacts.Owed;
+
+                refused.Lapse();
+                owed.Lapse();
+                refused.Wake();
+                owed.Wake();
+                ReleaseAnswer held = refused.AwaitRelease("terminal-1");
+
+                RetireCaptureRequest retired = Assert.Single(refused.Capture.RetireRequests);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, retired.TerminalBasis.FactId);
+                Assert.Equal(TriggerClass.ExecutionTimeout, retired.TerminalClass);
+                Assert.Same(refused.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.TerminalBoundary);
+                Assert.Equal(ObservedEffect.Observed, refused.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Empty(refused.Record.CloseRequests);
+                Assert.Empty(refused.Obligations.HandoffRequests);
+                Assert.Empty(refused.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Owed, held.Status);
+                Assert.Equal(new[] { ReleaseBlocker.LineFactRefused }, held.Blockers);
+                Assert.NotNull(owed.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.Empty(owed.Capture.RetireRequests);
+                Assert.Empty(owed.Authority.ReleaseRequests);
+            }
+        }
+
+        // [Constraint] A collaborator throwing inside an ending attempt leaves that step owed with its frozen fact
+        //   (End answers Owed, nothing escapes the caller) and the next wake-up records it; a throwing Intervene in the
+        //   deadline callback skips only itself: every other stop, the timeout notice (Stop Requested) and D4 follow.
+        [Fact]
+        public void CollaboratorExceptions_LeaveTheStepOwed_AndSkipOnlyTheThrowingStopRequest()
+        {
+            using (var ending = new LifecycleRig())
+            using (var deadline = new LifecycleRig())
+            {
+                ending.Admit();
+                deadline.Admit();
+                ending.Record.ThrowOnce(LifecycleTranslation.NormalEndIdentity);
+                deadline.Browser.InterveneThrows = true;
+
+                EndAnswer owed = ending.End();
+                ending.Wake();
+                EndAnswer reported = ending.End();
+                deadline.Lapse();
+
+                Assert.Equal(EndStatus.Owed, owed.Status);
+                Assert.Equal(EndStatus.TerminalReported, reported.Status);
+                LifecycleRequest[] sends = Array.FindAll(ending.Record.LifecycleRequests, request => request.Fact.Identity == LifecycleTranslation.NormalEndIdentity);
+                Assert.Equal(2, sends.Length);
+                Assert.Same(sends[0].Fact, sends[1].Fact);
+                AssertOrder(deadline.Journal.Calls(), "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned", "AnswerTimeout", "RecordLifecycle:deadline");
+                Assert.Equal(StopStanding.Requested, Assert.Single(deadline.Stop.Requests).Notice.Stop);
+                Assert.Null(deadline.Record.Fact(LifecycleTranslation.InterventionIdentity));
+                Assert.NotNull(deadline.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+            }
+        }
+
+        // [Constraint] Release waits for the deadline's Retired asked by the releasing attempt itself: while the
+        //   deadline callback still runs its D3, a release by another thread joins it within that caller's cut and
+        //   answers Owed (AuthorityOwed) with no Release; the callback's own attempt then releases once.
+        [Fact]
+        public void Release_ByAnotherThread_WaitsForTheRunningDeadlineCallback_AndTheCallbackReleasesOnce()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                Hold notice = rig.NewHold("notice");
+                rig.Stop.AnswerHold = notice;
+                CaseThread callback = rig.Start(() => rig.Lapse());
+                Assert.True(notice.AwaitEntered());
+
+                EndAnswer end = rig.End();
+                var lapsed = new AwaitReleaseRequest(rig.Binding, end.Terminal.Identity, new MonotonicCut(rig.Clock.GetTimestamp(), TimeSpan.Zero));
+                ReleaseAnswer owed = rig.Run.AwaitRelease(lapsed, CancellationToken.None);
+                int releasesWhileRunning = rig.Authority.ReleaseRequests.Length;
+                notice.Release();
+                Assert.True(callback.Join(LifecycleRig.Watchdog));
+
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.AuthorityOwed }, owed.Blockers);
+                Assert.Equal(0, releasesWhileRunning);
+                Assert.Single(rig.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
             }
         }
 

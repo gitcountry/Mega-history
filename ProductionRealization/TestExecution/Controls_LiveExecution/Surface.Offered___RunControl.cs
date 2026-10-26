@@ -20,12 +20,19 @@ namespace Mega.TestExecution.Controls_LiveExecution
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
 
         // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
-        //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal.
+        //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal. A line
+        //   whose operation ends with no answer to freeze answers Unestablished with Stop (no terminal unless one was
+        //   already durable), closes further line admission and requests every source and browser stop at once; the
+        //   run then ends by its End or the execution deadline, and nothing is replayed.
         LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation);
 
-        // [Constraint] ObserveBoundary [REQ-015, REQ-019]: Record a runner, connection or browser observation as a
-        //   fact; an observation alone never ends the run; an observed runner channel loss makes terminal delivery
-        //   Undeliverable, never Delivered.
+        // [Constraint] ObserveBoundary [REQ-015, REQ-019]: The authenticated runner channel's loss report: an accepted
+        //   Runner Disconnected for this host's invocation or binding is latched at once, without the lifecycle attempt
+        //   slot or storage, and answered Recorded (a duplicate too); from then on no line is admitted and terminal
+        //   delivery is Undeliverable, never Delivered; the observation alone never ends the run. Unsupported input
+        //   and an observation for another invocation or binding are Ignored and record nothing. Browser, control
+        //   connection and page losses are not reported here: IBrowserSessions.ReadBoundary carries them, read at
+        //   Execute entry, the normal end and the deadline course with their exact sequence and attribution.
         ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation);
 
         // [Constraint] EndRun [REQ-001, REQ-042]: Its receipt is its first act. An End received before the original

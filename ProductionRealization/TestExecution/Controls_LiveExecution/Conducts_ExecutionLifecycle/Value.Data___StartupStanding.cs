@@ -36,6 +36,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 && string.Equals(held.ActivationId, asked.ActivationId, StringComparison.Ordinal);
         }
 
+        // [Constraint] whether the held execution cut was stamped for `duration` (its bound), so a retry before the
+        //   inputs are held cannot change the duration the deadline already runs with.
+        internal bool StampedFor(TimeSpan duration)
+        {
+            return DeadlineHeld && DeadlineCut.Bound == duration;
+        }
+
         // [Constraint] whether a retry's external references and overrides equal the held inputs' (ordinal text,
         //   exact durations and counts); false while no inputs are held. Anything else is a conflicting reuse.
         internal bool AgreesWith(ExternalReferences references, bool durationOverridden, TimeSpan duration, bool softMaximumOverridden, int softMaximum)

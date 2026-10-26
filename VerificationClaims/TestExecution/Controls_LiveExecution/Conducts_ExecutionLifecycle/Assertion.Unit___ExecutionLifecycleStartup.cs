@@ -319,29 +319,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A deadline timer that cannot be armed answers Unavailable with the grant and the stamped cut
-        //   held; the retry arms that same cut again (its due is the remainder, never a restamp) and completes.
+        // [Constraint] A deadline timer that cannot be armed leaves no held grant without a running deadline: nothing
+        //   was resolved or sent, so the startup abandons with nothing durable, retires the deadline before Release,
+        //   answers Refused and closes the host; AwaitRelease is Released and host retirement completes with no caller
+        //   retry. Twin: an armable deadline completes the startup (the first case).
         [Fact]
-        public void Activate_WhenTheDeadlineCannotBeArmed_AnswersUnavailable_AndTheRetryArmsTheSameHeldCut()
+        public void Activate_WhenTheDeadlineCannotBeArmed_AbandonsWithNothingDurable_AndReleasesTheGrantWithoutARetry()
         {
             using (var rig = new LifecycleRig())
             {
                 rig.Clock.BeforeChange = timer => { throw new InvalidOperationException("timer refused"); };
+                int disposalsAtRelease = -1;
+                rig.Authority.OnRelease = () => disposalsAtRelease = rig.Clock.Timer(0).Disposals;
 
-                RunActivationAnswer unavailable = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
-                int resolvedBeforeRetry = rig.Policy.Requests.Length;
+                RunActivationAnswer refused = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
                 rig.Clock.BeforeChange = null;
-                rig.Clock.Advance(TimeSpan.FromSeconds(2));
-                RunActivationAnswer retried = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+                RunActivationAnswer closed = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
 
-                Assert.Equal(RunActivationStatus.Unavailable, unavailable.Status);
-                Assert.Equal(0, resolvedBeforeRetry);
-                Assert.Single(rig.Policy.Requests);
-                Assert.Equal(RunActivationStatus.Existing, retried.Status);
+                Assert.Equal(RunActivationStatus.Refused, refused.Status);
+                Assert.Null(refused.Policy);
+                Assert.Empty(rig.Policy.Requests);
+                Assert.Empty(rig.Record.ActivateRequests);
+                Assert.Single(rig.Authority.ReleaseRequests);
+                Assert.Equal(1, disposalsAtRelease);
+                Assert.Equal(RefusalExplanation.Closed, closed.Refusal);
                 Assert.Single(rig.Authority.AcquireRequests);
-                Assert.Equal(1, rig.Clock.Timer(0).Disposals);
-                Assert.Equal(LifecycleRig.Duration - TimeSpan.FromSeconds(2), rig.Clock.Timer(1).Dues[0]);
-                Assert.Equal(Assert.Single(rig.Record.ActivateRequests).Deadline.ArmedMonotonicTick, ObservedDuration.ToPersistedUnits(Assert.Single(rig.Capture.StartRequests).ExecutionCut.EntryTimestamp, rig.Clock.TimestampFrequency));
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease("terminal-1").Status);
+                Assert.Equal(RunRetireStatus.Retired, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
             }
         }
 

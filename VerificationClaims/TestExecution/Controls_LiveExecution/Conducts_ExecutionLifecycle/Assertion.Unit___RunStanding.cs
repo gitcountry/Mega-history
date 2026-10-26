@@ -676,6 +676,37 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(Invocation, latched.InvocationId);
         }
 
+        // [Constraint] The line fault latch closes line admission for good with its first reading frozen, changes no
+        //   phase and is never latched twice; the outstanding request is held by its first holder only.
+        [Fact]
+        public void LineFaultLatch_ClosesLineAdmissionOnce_AndTheFirstOutstandingRequestIsKept()
+        {
+            var clock = new WakeClock();
+            var standing = new RunStanding(clock);
+            Admit(standing, clock);
+            long fault = clock.GetTimestamp();
+
+            bool latched = standing.TryLatchLineFault();
+            clock.Advance(TimeSpan.FromSeconds(1));
+            bool again = standing.TryLatchLineFault();
+            bool line = standing.TryBeginLine();
+            bool first = standing.TryHoldRequest("request-1");
+            bool second = standing.TryHoldRequest("request-2");
+            standing.DropRequest("request-2");
+            string kept = standing.OutstandingRequest;
+            standing.DropRequest("request-1");
+
+            Assert.True(latched);
+            Assert.False(again);
+            Assert.Equal(fault, standing.LineFaultTimestamp);
+            Assert.False(line);
+            Assert.Equal(RunPhase.Admitting, standing.Phase);
+            Assert.True(first);
+            Assert.False(second);
+            Assert.Equal("request-1", kept);
+            Assert.Null(standing.OutstandingRequest);
+        }
+
         private static LifecycleFact Fact(string identity, ObservationTime observed)
         {
             return new LifecycleFact(identity, LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, observed, observed, observed, OwnClosureScope.Execution, null, null, null, 0);

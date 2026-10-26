@@ -14,10 +14,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal ScriptStopRequest[] Requests { get { lock (_gate) return _requests.ToArray(); } }
 
+        // [Constraint] parks the next AnswerTimeout call only (the deadline callback inside its D3), then clears.
+        internal Hold AnswerHold { get; set; }
+
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)
         {
             _journal.Add("AnswerTimeout");
             lock (_gate) _requests.Add(request);
+            Hold hold;
+            lock (_gate)
+            {
+                hold = AnswerHold;
+                AnswerHold = null;
+            }
+            if (hold != null) hold.Pass();
             return ScriptStopAnswer.Enqueued;
         }
     }

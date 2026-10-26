@@ -149,9 +149,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the stop standing a timeout notice states: Observed, Failed or Unknown as Intervene answered
-        //   them; Requested before an answer and for NothingOutstanding, which observed no operation to stop, so no
-        //   stop effect is claimed (REQ-021: no unobserved effect is reported as successful).
+        // [Constraint] Intervene's answer in StopStanding's declared vocabulary (its home: Value.Data___RunControl):
+        //   Observed, Failed or Unknown as answered; Requested before an answer and for NothingOutstanding.
         internal static StopStanding Stop(BrowserInterveneAnswer answer)
         {
             if (answer == null) return StopStanding.Requested;
@@ -175,29 +174,39 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the ending class (ExecutionLifecycle step 3) of a command-elected terminal, by ObligationRules'
-        //   command trigger classes over the frozen soft maximum; a ContinuedFailure is no ending class.
-        internal static TriggerClass? CommandClass(CommandFact command, LifecycleSettings settings)
+        // [Constraint] the ending class (ExecutionLifecycle step 3) of the command a terminal's basis names, from
+        //   IOutcomeRules.OnResult's offered election rule: a Blocking or Neutral failure elects at once
+        //   (BlockingFailure); a ContinuationPermitted one elects only as the failure over the frozen maximum
+        //   (ContinuationThreshold). No owner offers this derivation for RetireCaptureRequest (Raised).
+        internal static TriggerClass? CommandClass(CommandFact command)
         {
-            if (command == null || command.Stage != CommandStage.Completed || command.Admission == null || command.Result == null) return null;
-            bool failed = command.Result.Kind == ObjectiveResultKind.Failed
-                || command.Result.Kind == ObjectiveResultKind.WaitExpired && command.Admission.Classification != EffectiveClassification.Neutral;
-            if (!failed) return null;
-            if (command.Admission.Classification != EffectiveClassification.ContinuationPermitted) return TriggerClass.BlockingFailure;
-            if (settings == null || command.SoftFailureCount <= settings.SoftFailureMaximum) return null;
-            return TriggerClass.ContinuationThreshold;
+            if (command == null || command.Admission == null) return null;
+            return command.Admission.Classification == EffectiveClassification.ContinuationPermitted ? TriggerClass.ContinuationThreshold : TriggerClass.BlockingFailure;
         }
 
-        // [Constraint] the ending class of a fact-elected terminal, by ObligationRules' lifecycle trigger classes;
-        //   an Encoder or unestablished observation, NormalEnd and every other fact give none.
+        // [Constraint] the ending class of the lifecycle fact a terminal's basis names, from IOutcomeRules'
+        //   offered election rules: a Deadline is ExecutionTimeout; an electing boundary observation (an established
+        //   necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) is InterruptionOrBoundaryLoss;
+        //   NormalEnd and every other fact give none.
         internal static TriggerClass? LifecycleClass(LifecycleFact fact)
         {
             if (fact == null) return null;
             if (fact.Kind == LifecycleFactKind.Deadline) return TriggerClass.ExecutionTimeout;
-            if (fact.Kind != LifecycleFactKind.BoundaryObservation) return null;
-            bool established = fact.Observation == BoundaryObservationKind.Disconnected || fact.Observation == BoundaryObservationKind.StopObserved || fact.Observation == BoundaryObservationKind.LiveAuthorityEnded;
-            bool interruption = fact.Boundary == BoundaryKind.Runner || fact.Boundary == BoundaryKind.RuntimeHost || fact.Boundary == BoundaryKind.PageLifecycle || fact.Boundary == BoundaryKind.Chrome;
-            return established && interruption ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
+            return fact.Kind == LifecycleFactKind.BoundaryObservation ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
+        }
+
+        // [Constraint] `blockers` with `added` once more (unchanged when already named).
+        internal static ImmutableArray<ReleaseBlocker> With(ImmutableArray<ReleaseBlocker> blockers, ReleaseBlocker added)
+        {
+            if (blockers.IsDefault) return ImmutableArray.Create(added);
+            for (int i = 0; i < blockers.Length; i++)
+            {
+                if (blockers[i] == added) return blockers;
+            }
+            ReleaseBlocker[] grown = new ReleaseBlocker[blockers.Length + 1];
+            for (int i = 0; i < blockers.Length; i++) grown[i] = blockers[i];
+            grown[blockers.Length] = added;
+            return ImmutableArray.Create(grown);
         }
 
         // [Constraint] the handoff's blockers in the release vocabulary, each named once and in a fixed order;

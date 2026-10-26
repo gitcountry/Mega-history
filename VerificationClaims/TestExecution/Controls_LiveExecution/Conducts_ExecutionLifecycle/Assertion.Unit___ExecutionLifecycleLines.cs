@@ -204,6 +204,218 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] Root's line-fault ruling: a line whose Run throws closes further admission and requests every
+        //   source and browser stop at once (request-only, before any storage call), from the fault's own reading and
+        //   not the ending's cutoff; it answers Unestablished with Stop, no terminal and NotApplicable. The next
+        //   Execute is refused without any entry step. Twin: a line that returns keeps admission open.
+        [Fact]
+        public void LineFault_ClosesAdmission_RequestsEveryStopAtOnce_AndAnswersUnestablished()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                LineAnswer healthy = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                rig.Clock.Advance(TimeSpan.FromSeconds(3));
+                long fault = rig.Clock.GetTimestamp();
+                rig.Lines.RunThrows = new InvalidOperationException("operation ended without an answer");
+
+                LineAnswer unestablished = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                string[] atTheFault = rig.Journal.Since(rig.Journal.Last("RunReturned"));
+                rig.Lines.RunThrows = null;
+                int next = rig.Journal.Mark();
+                LineAnswer refused = rig.Run.Execute(rig.Line("line-3"), CancellationToken.None);
+                string[] nextCalls = rig.Journal.Since(next);
+
+                Assert.Equal(LineStatus.Passed, healthy.Status);
+                Assert.Equal(LineStatus.Unestablished, unestablished.Status);
+                Assert.Equal(ContinuationKind.Stop, unestablished.Continuation);
+                Assert.Null(unestablished.Terminal);
+                Assert.Equal(TerminalPersistence.NotApplicable, unestablished.Persistence);
+                Assert.Equal(new[] { "RunReturned", "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned" }, atTheFault);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(fault, rig.Clock.TimestampFrequency), rig.Capture.StopRequests[0].Cutoff.ReceiptTick);
+                Assert.Equal(LifecycleRig.Domain, rig.Capture.StopRequests[0].Cutoff.ClockDomain);
+                Assert.Equal(TimeSpan.Zero, rig.Browser.RetireRequests[0].Cut.Bound);
+                Assert.Equal(LineStatus.Refused, refused.Status);
+                Assert.Equal(new[] { "ReadClock" }, nextCalls);
+                Assert.Equal(2, rig.Lines.Contexts.Length);
+                Assert.Empty(rig.Record.LifecycleRequests);
+            }
+        }
+
+        // [Constraint] After a line fault a real End is the normal end: its terminal step waits for the line owner's
+        //   own settlement of the faulted line (SettleOwed Owed, then None) and records NormalEnd at End's receipt, not
+        //   at the fault; the record's own election (Failed for the unfinished command) is reported. The lifecycle
+        //   records no command fact and replays nothing.
+        [Fact]
+        public void LineFault_ThenEnd_EndsThroughTheNormalEnd_AfterTheLineOwnersSettlement()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Record.NormalEndOutcome = TerminalOutcome.Failed;
+                rig.Lines.RunThrows = new InvalidOperationException("operation ended without an answer");
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                rig.Clock.Advance(TimeSpan.FromSeconds(5));
+                long receipt = rig.Clock.GetTimestamp();
+                rig.Lines.QueueSettle(OwedLineFacts.Owed);
+
+                EndAnswer owed = rig.End();
+                rig.Wake();
+                EndAnswer reported = rig.End();
+
+                Assert.Equal(EndStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactsOwed }, owed.Blockers);
+                Assert.Equal(EndStatus.TerminalReported, reported.Status);
+                Assert.Equal(TerminalOutcome.Failed, reported.Terminal.Outcome);
+                Assert.Equal(LifecycleTranslation.NormalEndIdentity, reported.Terminal.Basis.FactId);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(receipt, rig.Clock.TimestampFrequency), rig.Record.Fact(LifecycleTranslation.NormalEndIdentity).Observed.ReceiptTick);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.Single(rig.Lines.Contexts);
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(reported.Terminal.Identity).Status);
+            }
+        }
+
+        // [Constraint] After a line fault with no End, the original execution deadline supplies the terminal (Root
+        //   accepts that wait); the timeout notice names no outstanding request, since the faulted Execute answered.
+        [Fact]
+        public void LineFault_WithoutAnEnd_LeavesTheTerminalToTheExecutionDeadline()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Lines.RunThrows = new InvalidOperationException("operation ended without an answer");
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                rig.Wake();
+                int beforeLapse = rig.Record.LifecycleRequests.Length;
+
+                rig.Lapse();
+
+                Assert.Equal(0, beforeLapse);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, rig.Record.Terminal.Basis.FactId);
+                Assert.Equal(TerminalOutcome.Failed, rig.Record.Terminal.Outcome);
+                Assert.Null(Assert.Single(rig.Stop.Requests).RequestId);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.NormalEndIdentity));
+                Assert.Equal(EndStatus.TerminalReported, rig.End().Status);
+            }
+        }
+
+        // [Constraint] A terminal independently durable before the fault is kept in the Unestablished answer.
+        [Fact]
+        public void LineFault_AfterAnEarlierDurableTerminal_KeepsThatTerminalInItsAnswer()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Record.ElectFromCommand("admission-1", TerminalOutcome.Failed, rig.Observed());
+                rig.Browser.Publish(BrowserLossKind.MemberExited, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                rig.Lines.RunThrows = new InvalidOperationException("operation ended without an answer");
+
+                LineAnswer unestablished = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+
+                Assert.Equal(LineStatus.Unestablished, unestablished.Status);
+                Assert.Equal("terminal-1", unestablished.Terminal.Identity);
+                Assert.Equal(TerminalPersistence.Durable, unestablished.Persistence);
+            }
+        }
+
+        // [Constraint] An entry step that throws admits no line (Refused); the loss frozen before it stays pending and
+        //   the next entry resends the same frozen fact before its line runs.
+        [Fact]
+        public void Execute_WhenAnEntryStepThrows_AdmitsNoLine_AndTheNextEntryResendsTheFrozenLoss()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Browser.Publish(BrowserLossKind.MemberExited, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                rig.Record.ThrowOnce("loss:1");
+
+                LineAnswer refused = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                LineAnswer passed = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+
+                Assert.Equal(LineStatus.Refused, refused.Status);
+                Assert.Equal(LineStatus.Passed, passed.Status);
+                Assert.Single(rig.Lines.Contexts);
+                LifecycleRequest[] sends = Array.FindAll(rig.Record.LifecycleRequests, request => request.Fact.Identity == "loss:1");
+                Assert.Equal(2, sends.Length);
+                Assert.Same(sends[0].Fact, sends[1].Fact);
+            }
+        }
+
+        // [Constraint] One line at a time: an Execute arriving while a line runs is refused at once, before any entry
+        //   step, and never replaces the running line's request id, which the timeout notice still names. Twin: the
+        //   loss read later is not recorded early by the refused call.
+        [Fact]
+        public void Execute_DuringARunningLine_IsRefusedAtOnce_AndKeepsTheRunningLinesRequestId()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                Hold provider = rig.NewHold("provider");
+                rig.Lines.RunHold = provider;
+                CaseThread running = rig.Start(() => rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                Assert.True(provider.AwaitEntered());
+                rig.Browser.Publish(BrowserLossKind.ControlDisconnected, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                int mark = rig.Journal.Mark();
+
+                LineAnswer second = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                string[] secondCalls = rig.Journal.Since(mark);
+                rig.Lapse();
+                provider.Release();
+                Assert.True(running.Join(LifecycleRig.Watchdog));
+
+                Assert.Equal(LineStatus.Refused, second.Status);
+                Assert.Equal(new[] { "ReadClock" }, secondCalls);
+                Assert.Equal("line-1", Assert.Single(rig.Stop.Requests).RequestId);
+                Assert.Null(rig.Record.Fact("loss:1").Command);
+                Assert.True(rig.Record.FactIndex(LifecycleTranslation.DeadlineIdentity) < rig.Record.FactIndex("loss:1"));
+            }
+        }
+
+        // [Constraint] Execute's entry steps run within the held execution cut (the run's own bound), not an ending
+        //   attempt's fixed bound.
+        [Fact]
+        public void Execute_RunsItsEntryStepsWithinTheHeldExecutionCut()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Clock.Advance(TimeSpan.FromSeconds(7));
+
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+
+                StartCaptureRequest started = Assert.Single(rig.Capture.StartRequests);
+                MonotonicCut settle = Assert.Single(rig.Lines.SettleCuts);
+                Assert.Equal(started.ExecutionCut.EntryTimestamp, settle.EntryTimestamp);
+                Assert.Equal(LifecycleRig.Duration, settle.Bound);
+            }
+        }
+
+        // [Constraint] The deadline lapsing while Execute's entry is in a store call admits no line: the entry
+        //   re-checks the held cut before TryBeginLine, enters D1 itself and answers the terminal course.
+        [Fact]
+        public void Execute_WhenTheDeadlineLapsesDuringItsEntry_AdmitsNoLine_AndEntersTheDeadlineCourse()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Browser.Publish(BrowserLossKind.MemberExited, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                Hold store = rig.Record.HoldFact("loss:1", rig.NewHold("store"));
+                LineAnswer answer = null;
+                CaseThread entry = rig.Start(() => answer = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                Assert.True(store.AwaitEntered());
+
+                rig.Clock.Advance(LifecycleRig.Duration);
+                store.Release();
+                Assert.True(entry.Join(LifecycleRig.Watchdog));
+                rig.Wake();
+
+                Assert.Equal(LineStatus.Terminal, answer.Status);
+                Assert.Empty(rig.Lines.Contexts);
+                Assert.Single(rig.Stop.Requests);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, rig.Record.Terminal.Basis.FactId);
+            }
+        }
+
         private static void AssertOrder(string[] journal, params string[] calls)
         {
             Assert.True(CallJournal.InOrder(journal, calls), string.Join(", ", calls) + " out of order in: " + string.Join(", ", journal));

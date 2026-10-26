@@ -199,6 +199,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
     }
 
     public enum TerminalPersistence { NotApplicable, Unconfirmed, Durable }
+    // [Constraint] Requested: a bounded intervention was requested and no successful stop was established, also when
+    //   no operation was outstanding to stop; it is a coarse summary, so a consumer needing the intervention's own
+    //   answer reads that answer's contract, never reconstructs it from Requested. Observed, Failed and Unknown state
+    //   the intervention's observed outcome.
     public enum StopStanding { Requested, Observed, Failed, Unknown }
 
     // [Constraint] what the deadline path can say without storage: the lapse, the intervention so far, and whether the

@@ -87,21 +87,27 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         // [Constraint] With no AwaitRelease, an observed exit of the held runner makes delivery Undeliverable (observed
-        //   at that finding) and the course releases; a runner still Alive leaves delivery owed and authority held.
+        //   at that finding) and the course releases; a runner still Alive, or of Unknown standing, leaves delivery
+        //   owed and authority held.
         [Fact]
         public void Delivery_WithoutAwaitRelease_IsUndeliverableOnlyOnceTheRunnerIsObservedExited()
         {
             using (var exited = new LifecycleRig())
             using (var alive = new LifecycleRig())
+            using (var unknown = new LifecycleRig())
             {
                 exited.Admit();
                 alive.Admit();
+                unknown.Admit();
                 exited.End();
                 alive.End();
+                unknown.End();
                 exited.Host.RunnerState = ProcessState.Exited;
+                unknown.Host.RunnerState = ProcessState.Unknown;
 
                 exited.Wake();
                 alive.Wake();
+                unknown.Wake();
 
                 LifecycleFact delivery = exited.Record.Fact(LifecycleTranslation.DeliveryIdentity);
                 Assert.Equal(TerminalDeliveryStanding.Undeliverable, delivery.Delivery);
@@ -111,6 +117,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Null(alive.Record.Fact(LifecycleTranslation.DeliveryIdentity));
                 Assert.Empty(alive.Authority.ReleaseRequests);
                 Assert.Equal(2, alive.Host.Observations.Length);
+                Assert.Null(unknown.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Empty(unknown.Authority.ReleaseRequests);
             }
         }
 
@@ -195,33 +203,45 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it, the
-        //   record holds one Unknown Cleanup (not one per attempt), and the first Retired adds one Observed Cleanup;
-        //   nothing later runs before it.
+        // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it and the
+        //   record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. The
+        //   browser's Owed gates no later step (Root's B1 containment course (c)): delivery and closure proceed, it is
+        //   reported as BrowserOwed, and only the handoff owner's own Owed answer holds release. Twin: a browser that
+        //   never retires still releases once the handoff binds, with its Cleanup recorded Unknown.
         [Fact]
         public void Cleanup_NotObserved_IsReDrivenEachAttempt_AndRecordedOncePerChange()
         {
             using (var rig = new LifecycleRig())
+            using (var stuck = new LifecycleRig())
             {
                 rig.Admit();
+                stuck.Admit();
                 rig.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
+                stuck.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
+                var notObserved = new LiveHandoffAnswer(LiveHandoffStatus.Owed, null, ImmutableArray.Create(HandoffBlocker.CleanupNotObserved));
+                rig.Obligations.QueueHandoff(notObserved, notObserved);
 
                 EndAnswer end = rig.End();
                 ReleaseAnswer owed = rig.AwaitRelease(end.Terminal.Identity);
                 int closesWhileOwed = rig.Record.CloseRequests.Length;
                 rig.Wake();
                 ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
+                EndAnswer stuckEnd = stuck.End();
+                ReleaseAnswer stuckReleased = stuck.AwaitRelease(stuckEnd.Terminal.Identity);
 
                 Assert.Equal(EndStatus.TerminalReported, end.Status);
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
-                Assert.Equal(new[] { ReleaseBlocker.BrowserOwed, ReleaseBlocker.CleanupNotObserved }, owed.Blockers);
-                Assert.Equal(0, closesWhileOwed);
+                Assert.Equal(new[] { ReleaseBlocker.CleanupNotObserved, ReleaseBlocker.HandoffOwed, ReleaseBlocker.BrowserOwed }, owed.Blockers);
+                Assert.Equal(1, closesWhileOwed);
                 Assert.Equal(4, rig.Journal.Count("RetireBrowser"));
                 Assert.Equal(1, rig.Journal.Count("RecordLifecycle:cleanup:1"));
                 Assert.Equal(ObservedEffect.Unknown, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
                 Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(2)).Effect);
                 Assert.Null(rig.Record.Fact(LifecycleTranslation.CleanupIdentity(3)));
                 Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(ReleaseStatus.Released, stuckReleased.Status);
+                Assert.Equal(ObservedEffect.Unknown, stuck.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Null(stuck.Record.Fact(LifecycleTranslation.CleanupIdentity(2)));
             }
         }
 
@@ -322,6 +342,65 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(idle.Authority.AcquireRequests);
                 Assert.Equal(RunRetireStatus.Owed, owed.Status);
                 Assert.Empty(held.Journal.Since(mark));
+            }
+        }
+
+        // [Constraint] An unknown read never permits abandonment: when D4's pre-activation read-back answers
+        //   Unavailable or Changing the startup stays owed (no Abandoning, no release, AwaitRelease not Released); the
+        //   next read that finds this tenure's activation records the Deadline through the normal course.
+        [Fact]
+        public void D4_WithAnUnreadableReadBack_NeverAbandons_AndTheNextReadFindsThisTenure()
+        {
+            using (var unavailable = new LifecycleRig())
+            using (var changing = new LifecycleRig())
+            {
+                unavailable.Record.QueueRead(ReadExecutionStatus.Unavailable, ReadExecutionStatus.Unavailable);
+                changing.Record.QueueRead(ReadExecutionStatus.Changing);
+
+                RunActivationAnswer first = LapseDuringActivate(unavailable, ScriptedAuthority.GrantEpoch);
+                RunActivationAnswer second = LapseDuringActivate(changing, ScriptedAuthority.GrantEpoch);
+                ReleaseAnswer stillHeld = unavailable.AwaitRelease("terminal-1");
+                int releasesWhileUnread = unavailable.Authority.ReleaseRequests.Length;
+                LifecycleFact deadlineWhileUnread = unavailable.Record.Fact(LifecycleTranslation.DeadlineIdentity);
+                unavailable.Wake();
+                changing.Wake();
+                EndAnswer end = unavailable.End();
+
+                Assert.Equal(RunActivationStatus.Failed, first.Status);
+                Assert.Equal(RunActivationStatus.Failed, second.Status);
+                Assert.NotEqual(ReleaseStatus.Released, stillHeld.Status);
+                Assert.Equal(0, releasesWhileUnread);
+                Assert.Null(deadlineWhileUnread);
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, end.Terminal.Basis.FactId);
+                Assert.NotNull(changing.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.True(unavailable.Record.ReadRequests.Length >= 2);
+            }
+        }
+
+        // [Constraint] Host retirement answers Retired only once the releasing attempt has finished: while that
+        //   attempt is still in its kick after Released was published it answers Owed.
+        [Fact]
+        public void Retire_WhileTheReleasingAttemptStillKicks_AnswersOwed_ThenRetired()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                EndAnswer end = rig.End();
+                Hold kick = rig.NewHold("kick");
+                rig.Obligations.KickHold = kick;
+                ReleaseAnswer released = null;
+                CaseThread release = rig.Start(() => released = rig.Run.AwaitRelease(new AwaitReleaseRequest(rig.Binding, end.Terminal.Identity, rig.Cut()), CancellationToken.None));
+                Assert.True(kick.AwaitEntered());
+
+                RunRetireAnswer whileKicking = rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None);
+                kick.Release();
+                Assert.True(release.Join(LifecycleRig.Watchdog));
+                RunRetireAnswer after = rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None);
+
+                Assert.Equal(RunRetireStatus.Owed, whileKicking.Status);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(RunRetireStatus.Retired, after.Status);
             }
         }
 

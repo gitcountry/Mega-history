@@ -14,7 +14,7 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     // [Constraint] Expected values come from the declared contracts (ObservedDuration's unit, the loss mapping in
-    //   ExecutionLifecycle's Losses, ObligationRules' classes, REQ-021's stop reporting), never from this code.
+    //   ExecutionLifecycle's Losses, IOutcomeRules' election rules, StopStanding's data home), never from this code.
     public sealed class LifecycleTranslationUnitTest
     {
         [Fact]
@@ -89,32 +89,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.True(LifecycleTranslation.ReceivedBefore(Time(null, 101), receipt));
         }
 
-        // [Constraint] ObligationRules' classes for a failed supported result: Blocking and Neutral failures are
-        //   BlockingFailure; a counted soft failure over the frozen maximum is ContinuationThreshold, at or under it
-        //   no ending class; success and a Neutral wait expiry none.
+        // [Constraint] IOutcomeRules.OnResult's election rule decides the class of a command basis: a Blocking or
+        //   Neutral failure elects at once (BlockingFailure); a ContinuationPermitted one elects only past the frozen
+        //   maximum (ContinuationThreshold), so the count itself is never re-judged here.
         [Fact]
-        public void CommandClass_FollowsTheCommittedClassification_AndTheFrozenSoftMaximum()
+        public void CommandClass_OfAnElectingCommand_FollowsItsCommittedClassification()
         {
-            var settings = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
-
-            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 0), settings));
-            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Neutral, ObjectiveResultKind.Failed, 0), settings));
-            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.WaitExpired, 0), settings));
-            Assert.Equal(TriggerClass.ContinuationThreshold, LifecycleTranslation.CommandClass(Command(EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 5), settings));
-            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4), settings));
-            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 0), settings));
-            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.Succeeded, 0), settings));
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 0)));
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Neutral, ObjectiveResultKind.Failed, 0)));
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.WaitExpired, 0)));
+            Assert.Equal(TriggerClass.ContinuationThreshold, LifecycleTranslation.CommandClass(Command(EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 5)));
+            Assert.Null(LifecycleTranslation.CommandClass(null));
         }
 
+        // [Constraint] IOutcomeRules.OnLifecycle's election rule decides the class of a lifecycle basis: only a
+        //   Deadline (ExecutionTimeout) or an electing boundary observation (InterruptionOrBoundaryLoss) can be one;
+        //   a NormalEnd basis gives none.
         [Fact]
-        public void LifecycleClass_IsExecutionTimeoutForTheDeadline_AndInterruptionOnlyForAnEstablishedRequiredLoss()
+        public void LifecycleClass_IsExecutionTimeoutForADeadlineBasis_AndInterruptionForAnElectingBoundaryBasis()
         {
             Assert.Equal(TriggerClass.ExecutionTimeout, LifecycleTranslation.LifecycleClass(LifecycleTranslation.Deadline(Time("d", 1))));
             Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)));
             Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved)));
-            Assert.Null(LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Encoder, BoundaryObservationKind.Disconnected)));
-            Assert.Null(LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Chrome, BoundaryObservationKind.Unknown)));
             Assert.Null(LifecycleTranslation.LifecycleClass(LifecycleTranslation.NormalEnd(Time("d", 1))));
+            Assert.Null(LifecycleTranslation.LifecycleClass(null));
+        }
+
+        [Fact]
+        public void With_AddsABlockerOnce_AndKeepsTheOrder()
+        {
+            ImmutableArray<ReleaseBlocker> base1 = ImmutableArray.Create(ReleaseBlocker.CaptureOwed, ReleaseBlocker.CleanupNotObserved);
+
+            Assert.Equal(new[] { ReleaseBlocker.CaptureOwed, ReleaseBlocker.CleanupNotObserved, ReleaseBlocker.LineFactRefused }, LifecycleTranslation.With(base1, ReleaseBlocker.LineFactRefused));
+            Assert.Equal(new[] { ReleaseBlocker.CaptureOwed, ReleaseBlocker.CleanupNotObserved }, LifecycleTranslation.With(base1, ReleaseBlocker.CaptureOwed));
+            Assert.Equal(new[] { ReleaseBlocker.WritersOwed }, LifecycleTranslation.With(default(ImmutableArray<ReleaseBlocker>), ReleaseBlocker.WritersOwed));
         }
 
         // [Constraint] REQ-021: no unobserved stop is reported as successful; NothingOutstanding observed nothing to

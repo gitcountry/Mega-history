@@ -101,26 +101,31 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   and runs the ending course as usual (Released once the handoff is bound and authority released). For
     //   Abandoning: NothingDurable answers Released once Release is established (there is nothing to settle);
     //   OtherTenure or Fenced answers Refused, and the runner gate stays closed for a later writer's settlement.
-    // [Constraint] Protocol: Runner channel loss (L1). ObserveBoundary(Runner, Disconnected) from RuntimeChannelServer
-    //   (a Retire frame or a transport loss of the authenticated peer) first calls
-    //   RunStanding.TryLatchRunnerLoss(invocation id, observed), without the lifecycle attempt slot and without
-    //   storage, so the report is never lost to a busy slot or to S1 still in flight, and answers Recorded once latched
-    //   (a duplicate report answers Recorded too). Owed is answered only for an accepted observation whose durable work
-    //   is still owed, never for a dropped one. Then: - S1 still in flight, or no startup held yet: the latch waits; a
-    //   startup acquired for that invocation inherits it. An acquired grant is still held (TryBeginStartup) and S2
+    // [Constraint] Protocol: Runner channel loss (L1). ObserveBoundary's one producer is the authenticated runner
+    //   channel (RuntimeChannelServer: a Retire frame or a transport loss of the authenticated peer). An accepted
+    //   Runner Disconnected first calls RunStanding.TryLatchRunnerLoss(invocation id, observed), without the lifecycle
+    //   attempt slot and without storage, so the report is never lost to a busy slot or to S1 still in flight, and
+    //   answers Recorded once latched (a duplicate report answers Recorded too). It never answers Owed: the latch's
+    //   durable consequence, TerminalDelivery(Undeliverable), is ending step 5's. Unsupported input and one for
+    //   another invocation or binding are Ignored. Then: - S1 still in flight, or no startup held yet: the latch waits;
+    //   a startup acquired for that invocation inherits it. An acquired grant is still held (TryBeginStartup) and S2
     //   still stamps and arms its deadline at once, so no grant leaks. - Starting, any stage: no further startup stage
     //   runs (TryHoldInputs and TryReach refuse once RunnerLost). The stage alone never proves nothing durable
     //   (Prepared may follow an S3 whose unknown reply froze an activation), so no abandonment is inferred from it. The
     //   startup ends by its original deadline: D4 reads ReadExecution under the slot (Found under this tenure: the
     //   Failed deadline terminal; Absent: Abandon(NothingDurable); unknown: owed). - Admitting: no line can arrive;
-    //   the latch runs the Stop order's steps 1 and 2 at once (a line still in progress does not delay them) and the
-    //   run ends by its own deadline course (J5), whose terminal is the deadline's. - Ending: the normal end or the
-    //   deadline already holds; only delivery changes. Ending step 5 records TerminalDelivery(Undeliverable) from the
-    //   latch, under the slot, even while the runner process is alive. Owed progress then reaches Release and the
-    //   controller answers Retired; the runner gate stays closed until settled.
+    //   the latch runs the Stop order's steps 1 and 2 at once (a line still in progress does not delay them) as
+    //   requests only, with a zero wait bound, so the report is answered without waiting for any join (later attempts
+    //   re-drive and join), and the run ends by its own deadline course (J5), whose terminal is the deadline's. -
+    //   Ending: the normal end or the deadline already holds; only delivery changes. The latch leaves that change to an
+    //   attempt (the slot holder's or a scheduled wake-up), never one run on the reporting thread; ending step 5 then
+    //   records TerminalDelivery(Undeliverable) from the latch, under the slot, even while the runner process is
+    //   alive. Owed progress then reaches Release and the controller answers Retired; the runner gate stays closed
+    //   until settled.
     // [Constraint] Protocol: Retirement (this host's process lifetime, owned here; the entry owns process exit):
     //   Retire(cut) answers from standing and writes no record: - Released: no slot is needed (none can be taken any
-    //   more); retire OwedEndingProgress and ExecutionDeadline (bounded joins; any Owed join answers Owed), then
+    //   more), but the releasing attempt may still be finishing its kick, so Owed while it holds the slot; then
+    //   retire OwedEndingProgress and ExecutionDeadline (bounded joins; any Owed join answers Owed), then
     //   Retired; - nothing acquired (no startup held: PredecessorUnsettled, S1 Busy, Refused or Unavailable, or no
     //   Activate at all): take the lifecycle attempt slot within the cut (Owed if a call still holds it), MarkReleased
     //   so no later call can start a startup, retire both Workers as above, then Retired; - a held startup, Admitting,
@@ -140,7 +145,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   the normal end's receipt, the deadline lapse or a loss election; a lapse during the ending course is no second
     //   terminal source) or Abandoning: Retire publishes Retired at once;
     //   from inside the deadline callback it never waits; from any other caller it joins a running callback within that
-    //   caller's cut and answers Owed otherwise. Release waits for Retired. A retry, late callback or re-check never
+    //   caller's cut and answers Owed otherwise. Release waits for Retired, asked by the releasing attempt itself: an
+    //   answer from inside the callback counts only for a release that callback makes, so a release by any other
+    //   thread joins a callback still running its D2 or D3. A retry, late callback or re-check never
     //   re-arms it: Arm after Retire answers false. Retire is never called while RunStanding is held (class L, never
     //   held across a call), so the callback can always reach RunStanding and finish.
     // [Constraint] Protocol: Losses: at each Execute entry, End and the deadline course, read Operates_BrowserSessions
@@ -164,11 +171,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   only through ReadBoundary at these three points (Execute entry, the normal end, the deadline course), never
     //   through ObserveBoundary in the middle of a line. A line's facts precede any loss: at Execute entry
     //   ILineExecution.SettleOwed runs first, and a loss is recorded and a line admitted only after it answers None;
-    //   while it answers Owed, or Refused for a result or uncertainty, Execute answers Refused and records no loss. At
-    //   the normal end a refused result or uncertainty holds the losses received before the receipt together with
-    //   NormalEnd; a refused Participant alone holds nothing, since the result is recorded after it. So every stop is
-    //   recorded after its EndSession's result is committed, or after a terminal, and the record needs no exemption
-    //   for an EndSession still pending.
+    //   while it answers anything else Execute answers Refused and records no loss. At the normal end a refused result
+    //   or uncertainty holds the losses received before the receipt together with NormalEnd. A refused Participant
+    //   alone (RefusedParticipantOnly) holds no terminal election but still holds new admission and release
+    //   (LineFactRefused); until that value of B's OwedLineFacts is consumed, every Refused holds as a refused result
+    //   does, because the answer does not say which fact was refused. So every stop is recorded after its EndSession's
+    //   result is committed, or after a terminal, and the record needs no exemption for an EndSession still pending.
     // [Constraint] Protocol: Deadline course (A34). Steps D1 to D3 never wait for storage, for the lifecycle attempt
     //   slot or for any durable terminal work: D1 lapse detected, elapsed first; standing Ending (TryEnterEnding, from
     //   Starting or Admitting); no new admission and no further startup stage. D2 Intervene by the exact execution
@@ -223,17 +231,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   the operator acts.
     // [Constraint] Protocol: Ending course, shared by the normal end, the deadline and an established loss once the
     //   Stop order's step 2 has been requested; each step needs its predecessors established and is re-read from
-    //   current standing on retry. Re-drive capture and browser retirement on later attempts; no cleanup, handoff or
-    //   release before capture AND browser are Retired; this never creates a sibling construction edge:
+    //   current standing on retry, except that a definitive line-fact refusal at step 2 does not gate the physical
+    //   steps 3 and 4 (it holds step 5 onward). Re-drive capture and browser retirement on later attempts; no
+    //   handoff or release before capture and owned processes are Retired (a browser retirement still Owed is
+    //   reported and re-driven but gates no step, terminal or release: step 4); this never creates a sibling
+    //   construction edge:
     //   1 terminal durable (normal end: as Normal end above; deadline: D4; loss: its election) 2 late facts: SettleOwed
     //   again, then the losses received after the receipt or the lapse (append) 3 RetireCapture, once no authored line
     //   is in progress, so that line's frozen closing boundary is admitted first (terminal boundary = the frozen
     //   cutoff, which never moves; TerminalBasis = the terminal's Basis, null for Succeeded, and the class of that
     //   ending: Deadline ExecutionTimeout, boundary loss InterruptionOrBoundaryLoss, a blocking or threshold command
     //   its class, NormalEnd none; capture maps the basis to its trigger source), re-driving RetireBrowser (closes
-    //   every page and owned Chrome process and joins outstanding operation/cancellation tails; Owed blocks release
-    //   even with zero page uses/processes; no authored EndSession after the terminal) and Controls_OwnedProcesses
-    //   Retire until Retired
+    //   every page and owned Chrome process and joins outstanding operation/cancellation tails; its Owed, also with
+    //   zero page uses/processes, is reported, never a gate (step 4); no authored EndSession after the terminal) and
+    //   Controls_OwnedProcesses Retire until Retired
     //   4 RecordLifecycle(Cleanup: Observed, Failed or Unknown); while Cleanup is not Observed, each later attempt
     //   re-drives step 3's retirement (closing and retiring are idempotent) and step 4, whose equal effect is
     //   ExistingFact, so the record holds one fact per change, not per attempt; the existing 60 s wake-up bound
@@ -283,14 +294,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   before its line) run within the held execution cut, which already bounds every line (REQ-021); an ending
     //   step started by Execute, ObserveBoundary, the deadline callback or a wake-up runs as its own attempt with the
     //   fixed 10 s ending-attempt bound (Time).
-    // [Constraint] Clock absence: Execute and AwaitRelease each take their one ReadClock reading on arrival and S2
-    //   one for the activation's observation and DeadlineCoordinates. A null reading (no raw reading established)
-    //   performs nothing new: Execute answers Refused, S2 answers Unavailable before ResolvePolicy, AwaitRelease
-    //   records no delivery, and a Cleanup or closing observation stays owed; no time, domain or reading is made
-    //   up. A reading whose domain is unestablished is passed on unchanged.
-    // [Constraint] ObserveBoundary records only the runner channel loss (Runner, Disconnected), the one observation
-    //   its producer (RuntimeChannelServer) reports; Chrome and page losses enter through ReadBoundary. Any other
-    //   observation, or one naming another invocation or binding, is answered Ignored and nothing is recorded.
+    // [Constraint] Clock absence (IHostObservation.ReadClock answers null only when no raw reading was established;
+    //   a returned reading always carries its actual raw Timestamp): Execute and AwaitRelease each take their one
+    //   reading on arrival, and S2 one for the activation's observation and DeadlineCoordinates. A null reading
+    //   manufactures no 0, endpoint reading, domain or effect budget and issues no new effect; the facts actually known
+    //   stay on their unestablished or owed course: Execute answers Refused and runs nothing, S2 answers Unavailable
+    //   before ResolvePolicy, AwaitRelease records no delivery, and a Cleanup or closing observation stays owed. A
+    //   reading whose domain is unestablished is passed on unchanged, never compared as established.
+    // [Constraint] Line fault (Root's line-fault ruling 1): a line whose Run ends by an exception returns no answer
+    //   to freeze; its admission, attempt and facts stay in the line owner's custody, settled by
+    //   ILineExecution.SettleOwed's exact read-back, which the normal end and the ending course consume. The
+    //   lifecycle latches line admission closed (RunStanding.TryLatchLineFault, class L), requests the Stop order's
+    //   step 2 at once as requests only, before any storage call or wait, from the fault's own frozen reading (the
+    //   source cutoff only, never a NormalEnd receipt or a terminal cause), and answers Unestablished with Stop, no
+    //   terminal and NotApplicable (an earlier durable terminal is kept, Durable). It invents no terminal, result,
+    //   NotPerformed or ProviderLost, adds no line-fault elector and replays nothing: the run ends by a real End's
+    //   normal end or, without one, by the original execution deadline; every later Execute is refused.
+    // [Constraint] Collaborator exceptions: one thrown inside an ending or abandonment attempt leaves that step owed
+    //   with its frozen facts kept, and the holder schedules a wake-up as for any owed step; one thrown by a Stop order
+    //   step-2 request skips only that request, which later attempts re-drive. An Execute entry step that throws
+    //   admits no line (Refused); its frozen losses stay pending.
     internal sealed class ExecutionLifecycle : IRunControl
     {
         private static readonly TimeSpan EndingAttemptBound = TimeSpan.FromSeconds(10);
@@ -301,6 +324,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private const string LineFactsHeld = "an earlier line's facts are not yet durable";
         private const string BoundaryOwed = "the browser boundary reading or a loss record is owed";
         private const string RunEnded = "the run has ended";
+        private const string LineRunning = "another authored line is in progress";
+        private const string EntryFailed = "an entry step failed before the line was admitted";
+        private const string AdmissionClosed = "line admission is closed after a line ended without an answer";
+        private const string LineEnded = "the line ended without an answer; its outcome is not established and the run is stopping";
 
         private readonly ILineExecution _lines;
         private readonly IExecutionAuthority _authority;
@@ -381,14 +408,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             ClockReading arrival = _observation.ReadClock();
-            _standing.HoldRequest(request.RequestId);
+            if (_standing.LineInProgress) return Refused(LineRunning);
+            bool held = _standing.TryHoldRequest(request.RequestId);
             try
             {
                 return Line(request, arrival, cancellation);
             }
             finally
             {
-                _standing.DropRequest(request.RequestId);
+                if (held) _standing.DropRequest(request.RequestId);
             }
         }
 
@@ -410,8 +438,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (duplicate) return ObservationAnswer.Recorded;
             held = _standing.Startup;
             RunPhase phase = _standing.Phase;
-            if (held != null && phase == RunPhase.Admitting) StopSources(held, request.Observed, EndingCut(), CancellationToken.None);
-            else if (phase == RunPhase.Ending) RunAttempt(EndingCut(), CancellationToken.None);
+            if (held != null && phase == RunPhase.Admitting) StopSources(held, request.Observed, RequestOnlyCut(), CancellationToken.None);
+            else if (phase == RunPhase.Ending) Nudge();
             return ObservationAnswer.Recorded;
         }
 
@@ -476,6 +504,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 if (!unheld) return new RunRetireAnswer(RunRetireStatus.Owed);
             }
+            else if (_standing.LifecycleAttemptInProgress) return new RunRetireAnswer(RunRetireStatus.Owed);
             StartupStanding held = _standing.Startup;
             ExecutionBinding binding = held == null ? null : held.Binding;
             WorkerRetireAnswer progress = _progress.Retire(binding, request.Cut, cancellation);
@@ -546,13 +575,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 case RunPhase.Starting: break;
                 default: return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
             }
+            if (held.DeadlineHeld && !held.StampedFor(request.Duration)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             if (held.Inputs != null && !held.AgreesWith(request.ExternalReferences, request.DurationOverridden, request.Duration, request.SoftMaximumOverridden, request.SoftMaximum))
                 return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             return Continue(request, binding, attempt, true);
         }
 
-        // [Constraint] An Arm that throws (its timer could not be armed) answers Unavailable: the stage stays, the
-        //   grant and cut stay held, and a retry arms the same held cut again; nothing is restamped.
+        // [Constraint] An Arm that throws (its timer could not be armed) can only be the first arming, before
+        //   anything is resolved or sent to the record, so nothing is durable: Abandon(NothingDurable) retires the
+        //   deadline and releases the grant within this attempt, and the startup answers Refused; a held grant never
+        //   waits for a caller retry to gain a running deadline.
         private RunActivationAnswer Continue(RunActivationRequest request, ExecutionBinding binding, Attempt attempt, bool retry)
         {
             if (EnterDeadline(attempt.Cut, attempt.Cancellation)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
@@ -565,7 +597,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             catch (Exception)
             {
-                return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+                return Abandoned(AbandonCause.NothingDurable, binding, RefusalExplanation.None, attempt);
             }
             if (!armed || _standing.RunnerLost) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
             if (held.Inputs == null)
@@ -686,6 +718,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RunPhase phase = _standing.Phase;
             if (phase == RunPhase.Starting) return Refused(NotAdmitting);
             if (phase != RunPhase.Admitting) return Ended();
+            if (_standing.LineFaultTimestamp.HasValue) return Refused(AdmissionClosed);
             if (arrival == null || arrival.Observed == null) return Refused(NoArrivalReading);
             MonotonicCut execution = held.DeadlineCut;
             if (execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp, arrival.Timestamp)))
@@ -706,6 +739,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 if (refused == null && !_standing.TryBeginLine()) refused = _standing.Phase == RunPhase.Admitting ? Refused(NotAdmitting) : Ended();
             }
+            catch (Exception)
+            {
+                refused = Refused(EntryFailed);
+            }
             finally
             {
                 Finish(attempt);
@@ -716,12 +753,29 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 var context = new LineContext(held.Binding, held.Grant, Scope(held.Binding), held.Inputs.Settings, arrival.Timestamp, arrival.Observed);
                 return _lines.Run(context, request.Line, cancellation);
             }
+            catch (Exception)
+            {
+                return LineFault(held);
+            }
             finally
             {
                 _standing.EndLine();
                 RunPhase after = _standing.Phase;
                 if (after == RunPhase.Ending || after == RunPhase.Abandoning) Nudge();
             }
+        }
+
+        // [Constraint] the caught exceptional exit of a line (Line fault above): the latch first, then every stop
+        //   requested at once with a request-only bound from the fault's own frozen reading; it claims nothing.
+        private LineAnswer LineFault(StartupStanding held)
+        {
+            _standing.TryLatchLineFault();
+            long? fault = _standing.LineFaultTimestamp;
+            ObservationTime cutoff = fault.HasValue ? LifecycleTranslation.Reading(fault.Value, _time.TimestampFrequency, Domain(held)) : null;
+            StopSources(held, cutoff, RequestOnlyCut(), CancellationToken.None);
+            TerminalSnapshot terminal = _standing.Terminal;
+            if (terminal != null) return new LineAnswer(LineStatus.Unestablished, LineEnded, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
+            return new LineAnswer(LineStatus.Unestablished, LineEnded, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
         }
 
         // [Constraint] Execute's entry, under the slot: SettleOwed first; only on None the new losses are read
@@ -754,52 +808,107 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!_standing.TryEnterDeadline()) return false;
             StartupStanding held = _standing.Startup;
             ObservationTime lapse = Cutoff(held);
-            RetireDeadline(held.Binding, cut, cancellation);
-            BrowserInterveneAnswer intervened = StopSources(held, lapse, cut, cancellation);
+            PublishDeadlineRetired(held.Binding, cut, cancellation);
+            RequestCaptureStop(held, lapse);
+            BrowserInterveneAnswer intervened = Intervene(held, cut, cancellation);
             _standing.HoldDeadlineIntervention(intervened);
+            RetirePhysical(held, cut, cancellation);
             IScriptStop stop = _standing.Stop;
-            if (stop != null)
+            if (stop == null) return true;
+            TerminalSnapshot terminal = _standing.Terminal;
+            var notice = new TimeoutNotice(lapse, LifecycleTranslation.Stop(intervened), terminal != null ? TerminalPersistence.Durable : TerminalPersistence.Unconfirmed, terminal);
+            try
             {
-                TerminalSnapshot terminal = _standing.Terminal;
-                var notice = new TimeoutNotice(lapse, LifecycleTranslation.Stop(intervened), terminal != null ? TerminalPersistence.Durable : TerminalPersistence.Unconfirmed, terminal);
                 stop.AnswerTimeout(new ScriptStopRequest(held.Binding, _standing.OutstandingRequest, notice));
+            }
+            catch (Exception)
+            {
+                // [Workaround] the notice is best effort: a throwing stop contract delivers nothing more, and the run
+                //   still ends through D4 and its course.
             }
             return true;
         }
 
         // [Constraint] the Stop order's step 2: StopCaptureSources, Intervene, RetireBrowser, then owned-process
         //   Retire, slotless and storage-free, each request made whatever the cut or token; the last two wait only
-        //   within `cut`. A retirement already Retired is not asked again.
+        //   within `cut`. A retirement already Retired is not asked again; a request that throws skips only itself.
         private BrowserInterveneAnswer StopSources(StartupStanding held, ObservationTime cutoff, MonotonicCut cut, CancellationToken cancellation)
         {
             RequestCaptureStop(held, cutoff);
-            BrowserInterveneAnswer intervened = _effects.Intervene(new BrowserInterveneRequest(held.Binding, cut), cancellation);
+            BrowserInterveneAnswer intervened = Intervene(held, cut, cancellation);
             RetirePhysical(held, cut, cancellation);
             return intervened;
+        }
+
+        private BrowserInterveneAnswer Intervene(StartupStanding held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            try
+            {
+                return _effects.Intervene(new BrowserInterveneRequest(held.Binding, cut), cancellation);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private void RequestCaptureStop(StartupStanding held, ObservationTime cutoff)
         {
             if (cutoff == null || _standing.Has(EndingStep.CaptureStopped)) return;
-            CaptureStopAnswer stopped = _capture.StopCaptureSources(new StopCaptureSourcesRequest(held.Binding, cutoff));
-            if (stopped != null && stopped.Status == CaptureStopStatus.Stopped) _standing.Establish(EndingStep.CaptureStopped);
+            try
+            {
+                CaptureStopAnswer stopped = _capture.StopCaptureSources(new StopCaptureSourcesRequest(held.Binding, cutoff));
+                if (stopped != null && stopped.Status == CaptureStopStatus.Stopped) _standing.Establish(EndingStep.CaptureStopped);
+            }
+            catch (Exception)
+            {
+                return;
+            }
         }
 
-        private void RetirePhysical(StartupStanding held, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] false when a retirement threw: it stays unestablished and later attempts re-drive it.
+        private bool RetirePhysical(StartupStanding held, MonotonicCut cut, CancellationToken cancellation)
         {
             OwnedScope scope = Scope(held.Binding);
+            bool browserThrew = false;
+            bool processesThrew = false;
             if (!_standing.Has(EndingStep.BrowserRetired))
             {
-                BrowserRetireAnswer browser = _sessions.RetireBrowser(new RetireBrowserRequest(held.Binding, scope, cut), cancellation);
-                if (browser != null && browser.Status == BrowserRetireStatus.Retired) _standing.Establish(EndingStep.BrowserRetired);
+                try
+                {
+                    BrowserRetireAnswer browser = _sessions.RetireBrowser(new RetireBrowserRequest(held.Binding, scope, cut), cancellation);
+                    if (browser != null && browser.Status == BrowserRetireStatus.Retired) _standing.Establish(EndingStep.BrowserRetired);
+                }
+                catch (Exception)
+                {
+                    browserThrew = true;
+                }
             }
             if (!_standing.Has(EndingStep.ProcessesRetired))
             {
-                RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
-                if (owned != null && owned.Status == RetireOwnedStatus.Retired) _standing.Establish(EndingStep.ProcessesRetired);
+                try
+                {
+                    RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
+                    if (owned != null && owned.Status == RetireOwnedStatus.Retired) _standing.Establish(EndingStep.ProcessesRetired);
+                }
+                catch (Exception)
+                {
+                    processesThrew = true;
+                }
             }
+            return !browserThrew && !processesThrew;
         }
 
+        // [Constraint] publishes the deadline's Retired at once (no further callback acts) without counting it as
+        //   the join: an answer from inside the callback says only that the caller is that callback's own work.
+        private void PublishDeadlineRetired(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _deadline.Retire(binding, cut, cancellation);
+        }
+
+        // [Constraint] the deadline's join as the asking attempt sees it: Retired is kept only from this answer, so
+        //   the release step's own ask decides whether a callback still runs (from inside that callback it is the
+        //   callback's own end; from any other thread a bounded join).
         private bool RetireDeadline(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             if (_standing.Has(EndingStep.DeadlineRetired)) return true;
@@ -840,6 +949,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (phase == RunPhase.Ending) Ending(attempt);
                 else if (phase == RunPhase.Abandoning) Abandonment(attempt);
             }
+            catch (Exception)
+            {
+                attempt.Reported = false;
+            }
             finally
             {
                 Finish(attempt);
@@ -869,6 +982,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestCaptureStop(held, Cutoff(held));
             RetirePhysical(held, attempt.Cut, attempt.Cancellation);
             if (!_standing.Fenced && Course(held, attempt)) return;
+            if (!_standing.Has(EndingStep.BrowserRetired)) attempt.Blockers = LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.BrowserOwed);
             if (_standing.Phase == RunPhase.Abandoning)
             {
                 Abandonment(attempt);
@@ -877,12 +991,29 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_standing.Fenced) FencedCourse(held, attempt);
         }
 
+        // [Constraint] durable facts and physical cleanup stay separate: once the terminal is durable and step 2 has
+        //   run SettleOwed with no line in progress, a definitive refusal (LineFactRefused) no longer gates step 3's
+        //   RetireCapture with the actual basis, class and cutoff, nor step 4; it then holds the course before step 5,
+        //   so recording close, handoff and release stay held. A transient Owed holds before step 3, keeping the frozen
+        //   endpoints and the admitted-call joins unraced.
         private bool Course(StartupStanding held, Attempt attempt)
         {
             if (!TerminalStep(held, attempt)) return false;
-            if (!LateFacts(held, attempt)) return false;
+            LateStanding late = LateFacts(held, attempt);
+            if (late == LateStanding.Owed) return false;
             bool retired = Retirement(held, attempt);
-            if (!CleanupStep(held, attempt, retired)) return false;
+            bool cleaned = CleanupStep(held, attempt, retired);
+            if (late == LateStanding.Refused)
+            {
+                attempt.Blockers = cleaned ? ImmutableArray.Create(ReleaseBlocker.LineFactRefused) : LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.LineFactRefused);
+                return false;
+            }
+            if (late == LateStanding.LossesOwed)
+            {
+                attempt.Blockers = cleaned ? ImmutableArray.Create(ReleaseBlocker.WritersOwed) : LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.WritersOwed);
+                return false;
+            }
+            if (!cleaned) return false;
             if (!DeliveryStep(held, attempt)) return false;
             if (!CloseStep(held, attempt)) return false;
             if (!HandoffStep(held, attempt)) return false;
@@ -914,13 +1045,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
                 return false;
             }
-            OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
-            if (owed == OwedLineFacts.Owed)
+            LineFacts facts = Settle(attempt);
+            if (facts == LineFacts.Owed)
             {
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactsOwed);
                 return false;
             }
-            if (owed == OwedLineFacts.Refused)
+            if (facts == LineFacts.Refused)
             {
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused);
                 return false;
@@ -977,6 +1108,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (!_standing.Has(EndingStep.InterventionRecorded))
             {
+                if (!_standing.DeadlineIntervened)
+                {
+                    attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                    return false;
+                }
                 BrowserInterveneAnswer intervened = _standing.DeadlineIntervention;
                 if (intervened != null && intervened.Status != BrowserInterveneStatus.NothingOutstanding)
                 {
@@ -995,25 +1131,44 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] step 2: SettleOwed again once no line is in progress (a line still running settles at step
-        //   6), then every loss read after the terminal's own, appended in order.
-        private bool LateFacts(StartupStanding held, Attempt attempt)
+        //   6), then every loss read after the terminal's own, appended in order. A transient Owed answers Owed and
+        //   records no loss; a definitive refusal still records the losses (the line owner sends the values after a
+        //   refused one) and answers Refused; an owed loss record answers LossesOwed.
+        private LateStanding LateFacts(StartupStanding held, Attempt attempt)
         {
+            bool refused = false;
             if (!_standing.LineInProgress)
             {
-                OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
-                if (owed != OwedLineFacts.None)
+                LineFacts facts = Settle(attempt);
+                if (facts == LineFacts.Owed)
                 {
-                    attempt.Blockers = ImmutableArray.Create(owed == OwedLineFacts.Refused ? ReleaseBlocker.LineFactRefused : ReleaseBlocker.LineFactsOwed);
-                    return false;
+                    attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.LineFactsOwed);
+                    return LateStanding.Owed;
                 }
+                refused = facts != LineFacts.Settled;
             }
             LifecycleFact elected;
             if (!ReadLosses(held, attempt, LossOrder.AfterTerminal, null) || !RecordLosses(held, attempt, false, out elected))
             {
-                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
-                return false;
+                attempt.Blockers = refused ? ImmutableArray.Create(ReleaseBlocker.LineFactRefused, ReleaseBlocker.WritersOwed) : ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                return refused ? LateStanding.Refused : LateStanding.LossesOwed;
             }
-            return true;
+            return refused ? LateStanding.Refused : LateStanding.Settled;
+        }
+
+        // [Constraint] the line owner's settlement answer as the course uses it: None settled; Owed transient; Refused,
+        //   and any value this owner does not yet consume, a definitive refusal that may include the result or
+        //   uncertainty (it holds the normal terminal). RefusedParticipantOnly (Root's B/C decision 1: every outcome
+        //   fact established, only a Participant refused) is mapped here once B's declaration is consumed; it then
+        //   lets the normal terminal be evaluated while still holding admission and release.
+        private LineFacts Settle(Attempt attempt)
+        {
+            switch (_lines.SettleOwed(attempt.Cut, attempt.Cancellation))
+            {
+                case OwedLineFacts.None: return LineFacts.Settled;
+                case OwedLineFacts.Owed: return LineFacts.Owed;
+                default: return LineFacts.Refused;
+            }
         }
 
         // [Constraint] step 3: RetireCapture once no line is in progress, with the frozen cutoff, the terminal's
@@ -1055,12 +1210,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (terminal.Basis.Kind == BasisKind.Command)
             {
                 if (snapshot.Commands.IsDefault) return;
-                LifecycleSettings settings = snapshot.Activation != null && snapshot.Activation.Settings != null ? snapshot.Activation.Settings : held.Inputs.Settings;
                 foreach (CommandFact command in snapshot.Commands)
                 {
                     if (command == null || command.Admission == null || command.Admission.Reference == null) continue;
                     if (!string.Equals(command.Admission.Reference.AdmissionId, fact, StringComparison.Ordinal)) continue;
-                    _standing.ResolveClass(LifecycleTranslation.CommandClass(command, settings));
+                    _standing.ResolveClass(LifecycleTranslation.CommandClass(command));
                     return;
                 }
                 return;
@@ -1075,8 +1229,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] step 4: one Cleanup fact per change of effect (Observed once capture, browser and owned
-        //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable; the later
-        //   steps need Observed.
+        //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable. The later
+        //   steps need capture and owned processes Retired and the fact for the current effect durable. A browser
+        //   retirement still Owed holds none of them, nor the terminal or release: under Root's B1 containment course
+        //   (c) RetireBrowser stays Owed after any real Chrome launch until containment exists (PageLifecycle's
+        //   reviewed contract), so it stays reported honestly (BrowserOwed, Cleanup Unknown) and is re-driven each
+        //   attempt.
         private bool CleanupStep(StartupStanding held, Attempt attempt, bool retired)
         {
             ObservedEffect effect = retired ? ObservedEffect.Observed : ObservedEffect.Unknown;
@@ -1095,8 +1253,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (!RecordFact(held, pending, attempt)) return Cleanup(attempt, retired);
                 _standing.CleanupRecorded();
             }
-            ObservedEffect? recorded = _standing.LastCleanup;
-            if (retired && recorded.HasValue && recorded.Value == ObservedEffect.Observed) return true;
+            if (_standing.Has(EndingStep.CaptureRetired) && _standing.Has(EndingStep.ProcessesRetired)) return true;
             return Cleanup(attempt, retired);
         }
 
@@ -1153,10 +1310,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
                 return false;
             }
-            OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
-            if (owed != OwedLineFacts.None)
+            LineFacts facts = Settle(attempt);
+            if (facts != LineFacts.Settled)
             {
-                attempt.Blockers = ImmutableArray.Create(owed == OwedLineFacts.Refused ? ReleaseBlocker.LineFactRefused : ReleaseBlocker.LineFactsOwed);
+                attempt.Blockers = ImmutableArray.Create(facts == LineFacts.Owed ? ReleaseBlocker.LineFactsOwed : ReleaseBlocker.LineFactRefused);
                 return false;
             }
             ObservationTime observed = _standing.ClosureObserved;
@@ -1235,11 +1392,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ReleaseStep(_standing.Startup, attempt);
         }
 
-        // [Constraint] a fenced ending writes nothing more: once browser and owned processes are Retired, the timer
-        //   is retired, the stale grant released and the later writer kicked.
+        // [Constraint] a fenced ending writes nothing more: once owned processes are Retired (a browser retirement
+        //   still Owed holds nothing, as at step 4), the timer is retired, the stale grant released and the later
+        //   writer kicked.
         private void FencedCourse(StartupStanding held, Attempt attempt)
         {
-            if (!_standing.Has(EndingStep.BrowserRetired) || !_standing.Has(EndingStep.ProcessesRetired))
+            if (!_standing.Has(EndingStep.ProcessesRetired))
             {
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.BrowserOwed);
                 return;
@@ -1346,6 +1504,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new MonotonicCut(_time.GetTimestamp(), EndingAttemptBound);
         }
 
+        // [Constraint] a request-only bound for the Stop order's step 2 made on a reporting or answering thread
+        //   (the runner-loss latch, a line fault): RetireBrowser and owned-process Retire make their closure and stop
+        //   requests whatever the cut and wait for no join; later attempts re-drive and join them.
+        private MonotonicCut RequestOnlyCut()
+        {
+            return new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
+        }
+
+        private static string Domain(StartupStanding held)
+        {
+            return held.Inputs != null && held.Inputs.Deadline != null ? held.Inputs.Deadline.ClockDomain : null;
+        }
+
         private LineAnswer Ended()
         {
             TerminalSnapshot terminal = _standing.Terminal;
@@ -1365,6 +1536,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         private enum LossOrder { BeforeTerminal, ByReceipt, AfterTerminal }
+
+        private enum LineFacts { Settled, Owed, Refused, RefusedParticipantOnly }
+
+        private enum LateStanding { Settled, Owed, Refused, LossesOwed }
 
         // [Constraint] one lifecycle attempt's own operation: its cut and token, whether it established a step
         //   (OwedEndingProgress's input) and what it left owed.

@@ -33,6 +33,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal LineAnswer Answer { get; set; }
         internal Hold RunHold { get; set; }
         internal Action DuringRun { get; set; }
+        // [Constraint] when set, Run throws it after DuringRun and the hold, as a line operation that returns no
+        //   answer to freeze does.
+        internal Exception RunThrows { get; set; }
 
         internal bool Running { get { lock (_gate) return _running > 0; } }
 
@@ -67,6 +70,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 if (during != null) during();
                 Hold hold = RunHold;
                 if (hold != null) hold.Pass();
+                Exception thrown = RunThrows;
+                if (thrown != null) throw thrown;
                 return Answer;
             }
             finally
