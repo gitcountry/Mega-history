@@ -391,6 +391,47 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
+        // [Constraint] a Start that throws before its loop runs (here its t0 reading fails) has started nothing: it is
+        //   never reported as started, and the retry with the same execution cut starts the one series, whose first
+        //   tick hands over its sample; the joined series then answers Stopped.
+        [Fact]
+        public void Start_ThatThrowsBeforeItsLoopRuns_StartsTheOneSeriesOnItsRetry()
+        {
+            MonotonicCut cut = ExecutionCut(TimeSpan.FromMinutes(1));
+            _clock.ThrowOnNextTimestamp = true;
+
+            Assert.Throws<InvalidOperationException>(() => Start(cut));
+            Assert.Empty(_host.Requests);
+            Start(cut);
+            AwaitWaiting(1);
+            Join();
+
+            Assert.Single(_host.Requests);
+            Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
+            Assert.Empty(_submission.Gaps);
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+        }
+
+        // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
+        //   once (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts
+        //   no series.
+        [Fact]
+        public void Stop_AfterAStartThatThrewBeforeItsLoopRan_AnswersStopped_AndALaterStartStartsNothing()
+        {
+            MonotonicCut cut = ExecutionCut(TimeSpan.FromMinutes(1));
+            _clock.ThrowOnNextTimestamp = true;
+            Assert.Throws<InvalidOperationException>(() => Start(cut));
+
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Join();
+            Start(cut);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Empty(_host.Requests);
+            Assert.Equal(0, _clock.Arms);
+        }
+
         // [Constraint] a Stop before Start leaves nothing to join (Stopped), and the later Start starts no series.
         [Fact]
         public void StopBeforeStart_AnswersStopped_AndStartStartsNothing()
