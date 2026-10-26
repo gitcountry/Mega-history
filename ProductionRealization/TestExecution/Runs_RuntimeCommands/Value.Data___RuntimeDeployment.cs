@@ -7,6 +7,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     internal enum ProcessExitKind { Live, SharedWorker, Recovery, OperatorOutput }
     internal enum WorkerLingerOrigin { KickedFrozenPolicy, OperationalDefault }
 
+    // [Constraint] A field the selected mode does not read is null, 0 or TimeSpan.Zero: not configured, never a value
+    //   to act on. Review reads OutputBudget and RetirementBudget only when present; its evidence view refuses
+    //   while either is TimeSpan.Zero.
     internal sealed class RuntimeDeployment
     {
         internal const string DataRootSetting = "MEGA_DATA_ROOT";

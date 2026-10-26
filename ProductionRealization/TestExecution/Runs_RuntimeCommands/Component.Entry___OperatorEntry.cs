@@ -1,5 +1,9 @@
 // ◆ The operator final-wait helper: explicit selection, bounded observation and a newly created report.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
@@ -16,9 +20,93 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   verdict. Report output overwrites nothing. The routine's observation is bounded by wait plus output cuts;
         //   Main retains output retirement before actual process exit, also on failed/partial/late output setup.
         //   This read root has no process/video/qualification box retirement; output I/O is a distinct owned tail.
+        // [Constraint] --report-file splits at its last '\': the text before it is the directory (the bare drive root
+        //   keeps its '\'), the text after it the leaf; flags may appear in any order after the mode token.
         private static class OperatorEntry
         {
-            internal static int RunFinalWait(IFinalWait wait, IOperatorOutputFile output, string[] arguments, RuntimeDeployment deployment, TimeProvider time) { throw new NotImplementedException(); }
+            private const string ReportFileFlag = "--report-file";
+            private const string EmptyFlag = "--empty";
+            private const string ExecutionFlag = "--execution";
+            private const string TimeoutFlag = "--timeout-seconds";
+            private const string PollFlag = "--poll-ms";
+
+            internal static string Refusal(string[] arguments)
+            {
+                FinalWaitCommand command;
+                return Parse(arguments, null, out command);
+            }
+
+            internal static int RunFinalWait(IFinalWait wait, IOperatorOutputFile output, string[] arguments, RuntimeDeployment deployment, TimeProvider time)
+            {
+                FinalWaitCommand command;
+                string refusal = Parse(arguments, new StorageRoot(deployment.DataRoot), out command);
+                if (refusal != null) return Refuse(refusal);
+                var request = new FinalWaitRequest(command.Selection, new TimeSpan(command.TimeoutSeconds * TimeSpan.TicksPerSecond), Milliseconds(command.PollMilliseconds));
+                FinalWaitAnswer answer = wait.WaitForFinalization(request, CancellationToken.None);
+                string report = FinalWaitReport.Render(command.Selection, answer);
+                Console.WriteLine(report);
+                var cut = Stamp(time, deployment.OutputBudget);
+                OperatorOutputWrite written = output.CreateNew(command.Directory, command.Leaf, FinalWaitReport.Utf8(report), cut, CancellationToken.None);
+                if (written != OperatorOutputWrite.Written) return Refuse("final-wait report not written: " + written);
+                if (answer == null) return Refused;
+                return (int)answer.Exit;
+            }
+
+            private static string Parse(string[] arguments, StorageRoot root, out FinalWaitCommand command)
+            {
+                command = null;
+                string reportFile = null, timeout = null, poll = null;
+                bool empty = false;
+                var listed = new ExecutionBinding[arguments.Length];
+                int count = 0;
+                for (int i = 1; i < arguments.Length; i++)
+                {
+                    string flag = arguments[i];
+                    if (flag == EmptyFlag)
+                    {
+                        if (empty) return "duplicate " + EmptyFlag;
+                        empty = true;
+                    }
+                    else if (flag == ExecutionFlag)
+                    {
+                        if (i + 2 >= arguments.Length || arguments[i + 1].Length == 0 || arguments[i + 2].Length == 0) return ExecutionFlag + " needs a nonempty EXECUTION and ACTIVATION";
+                        listed[count++] = new ExecutionBinding(root, arguments[i + 1], arguments[i + 2]);
+                        i += 2;
+                    }
+                    else if (flag == ReportFileFlag || flag == TimeoutFlag || flag == PollFlag)
+                    {
+                        if (i + 1 >= arguments.Length || arguments[i + 1].Length == 0) return flag + " needs a nonempty value";
+                        string value = arguments[++i];
+                        if (flag == ReportFileFlag) { if (reportFile != null) return "duplicate " + flag; reportFile = value; }
+                        else if (flag == TimeoutFlag) { if (timeout != null) return "duplicate " + flag; timeout = value; }
+                        else { if (poll != null) return "duplicate " + flag; poll = value; }
+                    }
+                    else return "unknown final-wait token " + flag;
+                }
+                if (reportFile == null) return ReportFileFlag + " is required";
+                if (empty == (count > 0)) return "final wait needs exactly one of " + EmptyFlag + " or one or more " + ExecutionFlag + " pairs";
+                long timeoutSeconds = 600, pollMilliseconds = 1000;
+                if (timeout != null && (!Decimal(timeout, out timeoutSeconds) || timeoutSeconds > 86400)) return TimeoutFlag + " accepts 0 through 86400";
+                if (poll != null && (!Decimal(poll, out pollMilliseconds) || pollMilliseconds < 50 || pollMilliseconds > 10000)) return PollFlag + " accepts 50 through 10000";
+                int split = reportFile.LastIndexOf('\\');
+                string directory = split < 0 ? "" : split == 2 && reportFile.Length > 2 && reportFile[1] == ':' ? reportFile.Substring(0, 3) : reportFile.Substring(0, split);
+                string leaf = split < 0 ? reportFile : reportFile.Substring(split + 1);
+                var selection = new ExecutionBinding[count];
+                for (int k = 0; k < count; k++) selection[k] = listed[k];
+                command = new FinalWaitCommand(ImmutableArray.Create(selection), directory, leaf, timeoutSeconds, pollMilliseconds);
+                return null;
+            }
+
+            private sealed class FinalWaitCommand
+            {
+                internal FinalWaitCommand(ImmutableArray<ExecutionBinding> selection, string directory, string leaf, long timeoutSeconds, long pollMilliseconds)
+                { Selection = selection; Directory = directory; Leaf = leaf; TimeoutSeconds = timeoutSeconds; PollMilliseconds = pollMilliseconds; }
+                internal ImmutableArray<ExecutionBinding> Selection { get; }
+                internal string Directory { get; }
+                internal string Leaf { get; }
+                internal long TimeoutSeconds { get; }
+                internal long PollMilliseconds { get; }
+            }
         }
     }
 }
