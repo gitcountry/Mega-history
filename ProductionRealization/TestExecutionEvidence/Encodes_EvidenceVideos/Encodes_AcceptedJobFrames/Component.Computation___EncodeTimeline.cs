@@ -19,12 +19,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   the two bounds' combined Precision (ObservedDuration's order rule):
         //   - established backward (an overlap or a revisit): nothing is added; the next window simply starts;
         //   - established forward: the transition minus the union of every accepted window's [From, To] (all of
-        //     them, in any position, internal Gaps included as requested time) leaves zero or more uncovered parts in
-        //     source order; each part longer than its own two bounds' combined Precision is a Between segment with its
-        //     actual span, and any shorter part is unestablished;
-        //   - within the combined Precision, or an unestablished uncovered part: no duration is invented (no zero,
-        //     touch, overlap or shorter gap is claimed) and the next displayed Frame or Gap carries
-        //     UnestablishedBoundary.
+        //     them, in any position, internal Gaps included as requested time). Walking the union in From order,
+        //     each boundary inside the transition (its start or end against a covering window's bound, or one
+        //     covering window's To against the next one's From) is judged by the same rule against its own two
+        //     bounds' combined Precision: a separation beyond it is a Between segment with its actual span; an
+        //     overlap beyond it adds nothing; anything within it (a touch, a nominal sliver or a nominal overlap)
+        //     is an unestablished boundary;
+        //   - within the combined Precision, or an unestablished boundary inside the union: no duration is invented
+        //     (no zero, touch, overlap or shorter gap is claimed) and the next displayed interval after that
+        //     boundary carries UnestablishedBoundary: a later Between of the same transition, or else the next
+        //     window's first Frame or Gap.
         //   Bounds and frames are compared at their ReceiptTick, the represented sample point, never by SourceTick, all
         //   in one nonempty clock domain. Missing (default) answers inputs that cannot be represented: missing windows
         //   or frames, a null window, bound or occurrence, mixed or empty domains, To before From, or an unestablished
@@ -79,18 +83,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                             JobWindow covering = windows[coverage[k]];
                             if (covering.To.ReceiptTick <= covering.From.ReceiptTick || covering.To.ReceiptTick <= cursor.ReceiptTick) continue;
                             if (covering.From.ReceiptTick >= from) break;
-                            if (covering.From.ReceiptTick > cursor.ReceiptTick)
+                            long separation = covering.From.ReceiptTick - cursor.ReceiptTick;
+                            long precision = cursor.Precision.Ticks + covering.From.Precision.Ticks;
+                            if (separation > precision)
                             {
-                                if (covering.From.ReceiptTick - cursor.ReceiptTick > cursor.Precision.Ticks + covering.From.Precision.Ticks) built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Between, -1, cursor.ReceiptTick, covering.From.ReceiptTick, false, false);
-                                else pending = true;
+                                built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Between, -1, cursor.ReceiptTick, covering.From.ReceiptTick, false, pending);
+                                pending = false;
                             }
+                            else if (separation >= -precision) pending = true;
                             cursor = covering.To;
                         }
-                        if (cursor.ReceiptTick < from)
+                        long residual = from - cursor.ReceiptTick;
+                        long residualPrecision = cursor.Precision.Ticks + window.From.Precision.Ticks;
+                        if (residual > residualPrecision)
                         {
-                            if (from - cursor.ReceiptTick > cursor.Precision.Ticks + window.From.Precision.Ticks) built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Between, -1, cursor.ReceiptTick, from, false, false);
-                            else pending = true;
+                            built[count++] = new TimelineInterval(w, window.WindowId, TimelineSegment.Between, -1, cursor.ReceiptTick, from, false, pending);
+                            pending = false;
                         }
+                        else if (residual >= -residualPrecision) pending = true;
                     }
                     else if (delta >= -tolerance) pending = true;
                 }
@@ -129,19 +139,25 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   evidenced conversion below, then compared sample by sample on presentation and duration, interior and
         //   accumulated timing included; equal count and total with different interior timing is TimingDiffers. No
         //   tolerance, per-rate table or total-only comparison.
-        // [Constraint] The evidenced conversion (recorded real-sink tables, rechecked by this unit's real-sink case on
-        //   each test run; raw C4 evidence sink-observation/): each sample's duration is round-half-up(d_i x
-        //   TimescaleHz / 10^7), d_i its
-        //   represented duration in 100 ns units, corrected by one unit when the running total of written durations
-        //   would otherwise differ from the exact running total (sum of d_i x TimescaleHz / 10^7) by strictly more than
-        //   one unit: one less when it would run ahead, one more when it would lag. A difference of exactly one unit is
-        //   kept; each sample presents at the sum of the earlier written durations. It reproduces all 15 recorded
-        //   series exactly, sample by sample, including both strict thresholds (exactly +1 and exactly -1 kept), the
-        //   1 fps lag correction and three 300-sample jittered runs, where flooring cumulative starts and plain
-        //   per-sample rounding each fail. Provider/profile scope of that evidence, and nothing beyond it: this one
-        //   host's software H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200),
-        //   timescale 1000 per frame per second, at 4 fps for 960x600 (the product size) and 320x200, and at 1, 10 and
-        //   30 fps for 320x200. Every other host, encoder, size and rate remains owed.
+        // [Constraint] The evidenced conversion: each sample's duration is round-half-up(d_i x TimescaleHz / 10^7),
+        //   d_i its represented duration in 100 ns units, corrected by one unit when the running total of written
+        //   durations would otherwise differ from the exact running total (sum of d_i x TimescaleHz / 10^7) by
+        //   strictly more than one unit: one less when it would run ahead, one more when it would lag. A difference
+        //   of exactly one unit is kept; each sample presents at the sum of the earlier written durations.
+        //   Evidence (C4 video-encoder/sink-observation/): 14 saved raw series, six.txt (inputs A and B: a-4, b-4,
+        //   a-10, b-30, b-1) and probe-dev16.txt (Tiny, Quarter and Jitter at 4 fps 960x600, 30 fps and 1 fps
+        //   320x200). The rule reproduces all 14 exactly, sample by sample. The real-sink case rechecks 12 on each
+        //   run: a-4, a-10, b-30, b-1, a-4 and b-4 at 960x600 (a-4 at 960x600 has no saved raw copy), the three
+        //   4 fps product series, Jitter at 30 fps, and Quarter and Jitter at 1 fps; Tiny and Quarter at 30 fps and
+        //   Tiny at 1 fps are saved raw only. Discrimination: plain per-sample rounding fails 7 saved series (b-1,
+        //   the three 4 fps product series, Quarter and Jitter at 30 fps, Tiny at 1 fps) and fits the other 7,
+        //   including Jitter at 1 fps, where no correction occurs; flooring cumulative starts fails 8 (b-30, the
+        //   three 4 fps product series, Quarter and Jitter at 30 fps, Tiny and Jitter at 1 fps). Exactly +1 is kept
+        //   in Tiny at 4 and 1 fps and Quarter at 30 fps, exactly -1 in Quarter at 4 fps; a lag is corrected in b-1
+        //   and Tiny at 1 fps. Provider/profile scope of that evidence, and nothing beyond it: this one host's
+        //   software H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200),
+        //   timescale 1000 per frame per second, at 4 fps for 960x600 (the product size) and 320x200, and at 1, 10
+        //   and 30 fps for 320x200. Every other host, encoder, size and rate remains owed.
         //   ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to the
         //   intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so nothing is
         //   verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing was counted),

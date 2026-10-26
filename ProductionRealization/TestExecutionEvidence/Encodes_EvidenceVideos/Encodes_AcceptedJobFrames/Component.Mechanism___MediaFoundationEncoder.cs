@@ -1,6 +1,6 @@
-// ◆ Media Foundation H.264 sink writer and source reader, GDI+ frame decoding into the native NV12 sample buffers
-//   and MPEG-4 timing read-back, on one owner thread: owns that thread's call protocol, the scratch files, the
-//   painting of what FrameDisclosure decides and the mapping of frame reads to faults.
+// ◆ Media Foundation H.264 sink writer and source reader, GDI+ decoding into a managed BGRA staging buffer then
+//   the native NV12 samples, and MPEG-4 timing read-back, on one owner thread: owns its call protocol, the scratch
+//   files, painting what FrameDisclosure decides and the mapping of frame reads to faults.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -795,8 +795,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private enum Composed { Done, Transient, Failed }
 
-            // [Constraint] Fills `pixels` (top-down BGRA, the native sample buffer this Mechanism owns) for one
-            //   interval with the image or card and the bands FrameDisclosure decides; it decides none of them itself.
+            // [Constraint] Fills `pixels` (the managed top-down BGRA staging buffer, later converted into the native
+            //   NV12 sample) for one interval with the image or card and the bands FrameDisclosure decides; it decides
+            //   none of them itself.
             private Composed Compose(TimelineInterval interval, byte[] pixels, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 failure = null;

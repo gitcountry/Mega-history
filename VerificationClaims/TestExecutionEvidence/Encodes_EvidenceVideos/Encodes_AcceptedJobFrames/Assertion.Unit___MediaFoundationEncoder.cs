@@ -86,9 +86,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   row 117. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The windows leave
         //   three positive gaps (each its own Between sample, never marked missing), then an overlap (no Between, only
         //   the blue boundary band), then a 50 ms forward separation under 100 ms bound Precision (no Between, no
-        //   invented time, the magenta band instead of blue); the decoded container timing must still match.
+        //   invented time, the magenta band instead of blue). The last transition (w6 to w7) is measured against the
+        //   union: w8, presented after w7, starts where w6 ends (a touch within Precision, unestablished) and ends
+        //   1 s before w7, so that second is a Between that carries the magenta band, w7's established start keeps
+        //   the blue band, and w8's start after w7 is an established backward transition (blue). The decoded
+        //   container timing must still match.
         [Fact]
-        public void Disclosures_GapCardHeldBorderMissingAndWindowBands_AreVisibleOnTheDecodedSamples()
+        public void Disclosures_CardsBorderMissingWindowAndUnestablishedBands_AreVisibleOnTheDecodedSamples()
         {
             const int Width = 320, Height = 240;
             EvidenceReference white = _setup.Image("white", Width, Height, Color.White);
@@ -100,21 +104,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow fourth = EncoderScratchSetup.Window("w4", 90000000, 100000000, ImmutableArray<EvidenceGap>.Empty);
             JobWindow fifth = EncoderScratchSetup.Window("w5", 95000000, 105000000, ImmutableArray<EvidenceGap>.Empty, EncoderScratchSetup.Frame(white, 95000000, false));
             JobWindow sixth = EncoderScratchSetup.WindowWithPrecision("w6", 105500000, 115500000, 1000000, EncoderScratchSetup.Frame(white, 105500000, false));
-            EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth, fifth, sixth);
+            JobWindow seventh = EncoderScratchSetup.Window("w7", 130000000, 140000000, EncoderScratchSetup.Frame(white, 130000000, false));
+            JobWindow eighth = EncoderScratchSetup.Window("w8", 115500000, 120000000, EncoderScratchSetup.Frame(white, 115500000, false));
+            EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth, fifth, sixth, seventh, eighth);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(job.Windows);
             DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, represented.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded));
-            Assert.Equal(new long[] { 4000, 4000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 4000, 4000, 4000 }, decoded.Samples.Select(s => s.Duration).ToArray());
+            Assert.Equal(new long[] { 4000, 4000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 1800 }, decoded.Samples.Select(s => s.Duration).ToArray());
 
-            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 13);
-            Assert.Equal(12, frames.Count);
-            bool[] between = { false, false, false, true, false, false, true, false, true, false, false, false };
-            bool[] card = { false, false, false, false, true, false, false, false, false, true, false, false };
-            bool[] held = { false, false, true, false, false, false, false, false, false, false, false, false };
-            bool[] red = { false, true, false, false, true, true, false, true, false, false, false, false };
-            bool[] blue = { false, false, false, false, true, false, false, true, false, true, true, false };
-            bool[] uncertain = { false, false, false, false, false, false, false, false, false, false, false, true };
+            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 16);
+            Assert.Equal(15, frames.Count);
+            bool[] between = { false, false, false, true, false, false, true, false, true, false, false, false, true, false, false };
+            bool[] card = { false, false, false, false, true, false, false, false, false, true, false, false, false, false, false };
+            bool[] held = { false, false, true, false, false, false, false, false, false, false, false, false, false, false, false };
+            bool[] red = { false, true, false, false, true, true, false, true, false, false, false, false, false, false, false };
+            bool[] blue = { false, false, false, false, true, false, false, true, false, true, true, false, false, true, true };
+            bool[] uncertain = { false, false, false, false, false, false, false, false, false, false, false, true, true, false, false };
             for (int i = 0; i < frames.Count; i++)
             {
                 byte[] f = frames[i];

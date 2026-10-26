@@ -16,11 +16,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private const string Domain = "mega-clock-disclosure";
 
         [Fact]
-        public void For_BetweenIsAPlainCardOnly_EvenInAWindowWithDefaultMissing()
+        public void For_BetweenIsNeverMissingHeldOrAWindowStart_ItCarriesOnlyAnUnestablishedBoundary()
         {
             JobWindow window = Window(default(ImmutableArray<EvidenceGap>));
             Disclosures between = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, false), window, true);
             AssertDisclosures(between, DisclosureCard.Between, false, false, DisclosureBoundary.None);
+            Disclosures flagged = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, true), window, true);
+            AssertDisclosures(flagged, DisclosureCard.Between, false, false, DisclosureBoundary.Unestablished);
         }
 
         [Fact]

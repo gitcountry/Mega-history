@@ -10,8 +10,8 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Every expected interval is written out as (window index, window id, segment, frame index or -1,
-    //   start, end, held) in persisted units; none is computed from the subject's arithmetic. Bounds carry a
-    //   Precision of one unit unless a case names another.
+    //   start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
+    //   Bounds carry a Precision of one unit unless a case names another.
     public sealed class EncodeTimelineUnitTest
     {
         private const string Domain = "mega-clock-timeline";
@@ -95,7 +95,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   transition minus the union of all accepted windows, never prefix or adjacent-end coverage.
         //   [0,100],[20,30],[60,70]: 30..60 lies inside the first window, so it is not unrequested;
         //   [100,110],[0,10],[20,30]: 10..20 is covered by no window, so it is unrequested;
-        //   [0,10],[20,30],[10,20]: 10..20 is requested by the third window, so it is not unrequested.
+        //   [0,10],[20,30],[10,20]: 10..20 is requested by the third window, so it is not unrequested; its two
+        //   boundaries (a.To against c.From at 10, c.To against b.From at 20) touch within Precision, so the
+        //   transition's next displayed interval is marked unestablished rather than shown as an established touch.
         [Fact]
         public void Represented_BetweenIsTheForwardTransitionMinusTheUnionOfAllAcceptedWindows()
         {
@@ -104,7 +106,35 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 100, 110), Window("b", 0, 10), Window("c", 20, 30))),
                 G(0, "a", 100, 110), G(1, "b", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 30));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 20, 30), Window("c", 10, 20))),
-                G(0, "a", 0, 10), G(1, "b", 20, 30), G(2, "c", 10, 20));
+                G(0, "a", 0, 10), GU(1, "b", 20, 30), G(2, "c", 10, 20));
+        }
+
+        // [Constraint] A boundary inside the union is judged like a direct transition: a touch or a nominal overlap
+        //   within its two bounds' combined Precision (2 units here) is unestablished and disclosed; beside each, its
+        //   healthy neighbour: a clear separation is a Between of its actual span, a clear overlap adds nothing.
+        [Fact]
+        public void Represented_BoundariesInsideTheUnion_WithinPrecision_AreUnestablished_ClearOnesAreBetweenOrNothing()
+        {
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 10, 100))),
+                G(0, "a", 0, 10), GU(1, "b", 100, 110), G(2, "c", 10, 100));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 9, 90))),
+                G(0, "a", 0, 10), BU(1, "b", 90, 100), G(1, "b", 100, 110), G(2, "c", 9, 90));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
+                G(0, "a", 0, 10), B(1, "b", 10, 20), B(1, "b", 90, 100), G(1, "b", 100, 110), G(2, "c", 20, 90));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105))),
+                G(0, "a", 0, 10), G(1, "b", 100, 110), G(2, "c", 5, 105));
+        }
+
+        // [Constraint] The flag lands on the first displayed interval after the boundary that is actually
+        //   unestablished: a sliver before an established Between marks that Between, and the window's own start,
+        //   which the Between establishes, stays plain; a sliver after a Between marks the window's start.
+        [Fact]
+        public void Represented_AnUnestablishedBoundaryBeforeABetween_IsDisclosedOnThatBetween_NotOnTheEstablishedWindowStart()
+        {
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 12, 50))),
+                G(0, "a", 0, 10), BU(1, "b", 50, 100), G(1, "b", 100, 110), G(2, "c", 12, 50));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 40, 99))),
+                G(0, "a", 0, 10), B(1, "b", 10, 40), GU(1, "b", 100, 110), G(2, "c", 40, 99));
         }
 
         // [Constraint] One forward transition can leave several uncovered parts, each its own Between in source
@@ -223,9 +253,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000), S(1000, 1000))));
         }
 
+        // [Constraint] A verdict that was never assigned (a defaulted field or array element) reads as Unestablished,
+        //   never as Matches.
+        [Fact]
+        public void Verdict_TheDefaultValue_IsUnestablished_NeverMatches()
+        {
+            Assert.Equal(TimelineVerdict.Unestablished, default(TimelineVerdict));
+            Assert.Equal(TimelineVerdict.Unestablished, (new TimelineVerdict[1])[0]);
+        }
+
         // [Constraint] Unestablished is kept for what is actually not established: when the conversion's exact
         //   integer arithmetic cannot represent the running total or the timescale, nothing is verified or
-        //   contradicted. A representable input never answers Unestablished (the evidenced rows above do not).
+        //   contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
+        //   do not).
         [Fact]
         public void Compare_AConversionItsExactArithmeticCannotRepresent_IsUnestablished_NotTimingDiffers()
         {
@@ -280,10 +320,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, false); }
 
-        // [Constraint] F and G after a boundary whose order or duration is unestablished (UnestablishedBoundary).
+        // [Constraint] F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
         private static TimelineInterval FU(int window, string id, int frame, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, false, true); }
 
         private static TimelineInterval GU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false, true); }
+
+        private static TimelineInterval BU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, true); }
 
         private static JobWindow WindowWithPrecision(string id, long from, long to, long precision, params JobFrame[] frames)
         {

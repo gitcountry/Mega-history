@@ -15,9 +15,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   window in the job's Windows (for Between, the window whose transition it lies in) and WindowId that window's
     //   id. Frame is the shown frame's index in that window's Frames, -1 for Gap and Between. Held when the source
     //   image is an earlier occurrence repeated (its advancing ReceiptTick is used, not its unchanged SourceTick);
-    //   only for Frame. UnestablishedBoundary marks the first displayed interval after a window transition (or
-    //   an uncovered part of one) whose order or duration is not established by the bounds' combined Precision;
-    //   the bounds themselves stay in the job's windows, and no duration is invented for it.
+    //   only for Frame. UnestablishedBoundary marks the first displayed interval after a boundary whose order or
+    //   duration the bounds' combined Precision does not establish (a window transition, or a boundary inside the
+    //   union a forward transition is measured against): a later Between of the same transition, or else the next
+    //   window's first Frame or Gap. The bounds themselves stay in the job's windows, and no duration is invented
+    //   for it.
     internal sealed class TimelineInterval
     {
         internal TimelineInterval(int window, string windowId, TimelineSegment segment, int frame, long start, long end, bool held, bool unestablishedBoundary) { Window = window; WindowId = windowId; Segment = segment; Frame = frame; Start = start; End = end; Held = held; UnestablishedBoundary = unestablishedBoundary; }
@@ -36,6 +38,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   made (no counted decode, a missing or empty timeline, a missing sample, an unusable timescale, or arithmetic
     //   the conversion cannot represent); it is neither verified timing nor evidence of corruption, and a consumer
     //   must keep it as "not verified". CountDiffers: the decoded sample count differs from the intervals.
-    //   ExcessSamples: the file holds more samples than expected.
-    internal enum TimelineVerdict { Matches, CountDiffers, TimingDiffers, ExcessSamples, Unestablished }
+    //   ExcessSamples: the file holds more samples than expected. Unestablished is the default value, so a verdict
+    //   that was never assigned can never read as Matches; the values are not persisted.
+    internal enum TimelineVerdict { Unestablished, Matches, CountDiffers, TimingDiffers, ExcessSamples }
 }
