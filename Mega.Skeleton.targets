@@ -28,6 +28,12 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <!-- Decline the three unused vendor generators through their packages' documented switches. This also applies to
+         downstream projects receiving those packages transitively; MegaRequireGuard still requires exactly the reviewed
+         guard and refuses skipped analyzers or any other generator. No general Analyzer removal is performed here. -->
+    <DisableMicrosoftExtensionsLoggingSourceGenerator>true</DisableMicrosoftExtensionsLoggingSourceGenerator>
+    <DisableMicrosoftExtensionsOptionsSourceGenerator>true</DisableMicrosoftExtensionsOptionsSourceGenerator>
+    <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <!-- Project references stay the dependency truth: no SDK-implicit framework assemblies (System.Data, System.Xml, ...) beyond the
