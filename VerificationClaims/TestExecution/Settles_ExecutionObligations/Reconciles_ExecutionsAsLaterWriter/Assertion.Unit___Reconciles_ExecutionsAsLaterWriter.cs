@@ -249,7 +249,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         // [Constraint] ProcessJobs: every scratch outcome a Completed or Irrecoverable answer returned is recorded
         //   after the whole pass, by a read made after the last processing, whatever an earlier or later job answered
         //   (Uncertain, Refused, Unavailable); a job-local answer that carries none records nothing. The aggregate is
-        //   Refused over Unavailable over Pending, with JobsPending owed whenever a job waits.
+        //   Refused over Unavailable over Pending, with JobsPending owed whenever a job waits. A RecordCleanup the
+        //   inventory refuses leaves only that duty owed (CleanupOwed): the next job's outcome is still recorded.
         [Fact]
         public void ReconcileExecution_RecordsEveryReturnedScratchOutcome_WhateverAnotherJobAnswered()
         {
@@ -281,6 +282,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer unread = unavailable.Subject().ReconcileExecution(Request(unavailable), CancellationToken.None);
             Assert.True(unread.Status == ReconcileStatus.Unavailable && unread.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), "unavailable: " + Describe(unread));
             Assert.Equal("duty-scratch-3=Removed", Recorded(unavailable));
+
+            var refusedRecord = new RecoveryWorld { JobCount = 3 };
+            refusedRecord.Video.OnProcess = r => RecoveryWorld.Number(r.Job) == 2 ? Answered(VideoProcessingStatus.Uncertain) : refusedRecord.Complete(r.Job);
+            refusedRecord.Finalization.OnCleanup = r =>
+            {
+                if (r.DutyId == "duty-scratch-1") return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
+                refusedRecord.RecordScratch(r);
+                return new CleanupAnswer(CleanupStatus.Done, EvidenceRefusal.None);
+            };
+            ReconcileAnswer owed = refusedRecord.Subject().ReconcileExecution(Request(refusedRecord), CancellationToken.None);
+            Assert.True(owed.Status == ReconcileStatus.Pending && owed.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending, ReconcilePending.CleanupOwed }), "refused record: " + Describe(owed));
+            Assert.Equal("duty-scratch-1=Removed,duty-scratch-3=Removed", Recorded(refusedRecord));
+            Assert.True(!refusedRecord.ScratchRecordedFor(1) && refusedRecord.ScratchRecordedFor(3), "refused record: duties");
+            Assert.Equal(new[] { "job-1", "job-3" }, RetiredJobs(refusedRecord));
         }
 
         // [Constraint] ProcessJobs: a global answer stops the job pass at once with no further effect, not even the
