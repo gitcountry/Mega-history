@@ -69,6 +69,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
     internal enum AcquisitionStartStatus { Started, Busy, Closed }
 
+    // [Constraint] The one acquisition a slot started for its caller: its number, unique within one slot.
+    internal sealed class AcquisitionTicket
+    {
+        internal AcquisitionTicket(long number) { Number = number; }
+        internal long Number { get; }
+    }
+
     // [Constraint] Ticket is present only with Started.
     internal sealed class AcquisitionStart
     {

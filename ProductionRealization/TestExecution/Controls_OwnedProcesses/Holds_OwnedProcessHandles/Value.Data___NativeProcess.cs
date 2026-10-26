@@ -5,22 +5,6 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] One acquisition's reservation in the registry: its number, unique within one registry, and its
-    //   scope. It names the reservation; it grants no native access and carries nothing else.
-    internal sealed class Reservation
-    {
-        internal Reservation(long number, OwnedScope scope) { Number = number; Scope = scope; }
-        internal long Number { get; }
-        internal OwnedScope Scope { get; }
-    }
-
-    // [Constraint] The one acquisition a slot started for its caller: its number, unique within one slot.
-    internal sealed class AcquisitionTicket
-    {
-        internal AcquisitionTicket(long number) { Number = number; }
-        internal long Number { get; }
-    }
-
     internal sealed class NativeLaunchSpec
     {
         internal NativeLaunchSpec(string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio)
