@@ -1,5 +1,6 @@
 // ◆ ChannelEnvelope unit claims against independently written literal byte vectors; payloads stay opaque.
 using System.Collections.Immutable;
+using System.Linq;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 

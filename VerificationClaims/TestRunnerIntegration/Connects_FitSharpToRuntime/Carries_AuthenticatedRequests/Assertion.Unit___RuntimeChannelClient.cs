@@ -2,6 +2,7 @@
 //   and its connection exit.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;

@@ -1,4 +1,4 @@
-// ◆ Bounded correlated frames; the first answer for a request id wins.
+// ◆ A correlated channel request frame and the reply observation that answers it.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
@@ -26,11 +26,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Answered and OverBound (Busy refusal) are what a host writes; Disconnected, Expired and Cancelled
     //   are only the client's own local wait or transport outcomes, never received from a host.
     public enum ChannelReplyStatus { Answered, Disconnected, OverBound, Expired, Cancelled }
-
-    // [Constraint] Closed: the transport answered Closed (released, no native operation acting, or no connection made).
-    //   Owed: the transport answered Acting within the caller's cut; the transport still releases by itself, and a
-    //   later Close observes it.
-    public enum ChannelCloseAnswer { Closed, Owed }
 
     public sealed class ChannelReply
     {

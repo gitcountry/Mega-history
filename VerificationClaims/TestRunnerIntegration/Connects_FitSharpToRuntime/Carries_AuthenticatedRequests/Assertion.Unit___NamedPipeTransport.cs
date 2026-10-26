@@ -13,12 +13,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class NamedPipeTransportUnitTest
     {
-        // [Constraint] Literal vectors computed outside Mega (Windows PowerShell SHA256 over ValueDigest's declared
-        //   canonical bytes for the one-element list): the credential and its uppercase form have distinct digests.
-        private const string Credential = "6b1f0e9a4c2d7385f0a1b2c3d4e5f607";
-        private const string Digest = "55a4ff9d53ff80f3326c2cd39279205cd603bd21c841b3fa92166df3c4738b45";
-        private const string UpperCredential = "6B1F0E9A4C2D7385F0A1B2C3D4E5F607";
-        private const string UpperCredentialDigest = "53d27e8396429caeed8a961e3200a55d1fb5965b6bc4eab1e2246527866d57b6";
+        private const string Credential = CredentialVectors.Credential;
+        private const string Digest = CredentialVectors.Digest;
+        private const string UpperCredential = CredentialVectors.UpperCredential;
 
         private static readonly TimeProvider Clock = TimeProvider.System;
 
@@ -40,7 +37,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static ProcessRef Self()
         {
             long ticks;
-            Assert.True(PipePeerChildSetup.SelfStart(out ticks));
+            Assert.True(PipePeerChild.SelfStart(out ticks));
             return new ProcessRef(Process.GetCurrentProcess().Id, new DateTimeOffset(ticks, TimeSpan.Zero), null);
         }
 
@@ -57,22 +54,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             TransportRead read = transport.Read(4 * 1024 * 1024, Cut(10), CancellationToken.None);
             Assert.Equal(TransportStatus.Done, read.Status);
             Assert.Equal(frame, read.Frame);
-        }
-
-        [Fact]
-        public void CredentialMatches_AcceptsTheLiteralVector_AndRefusesCaseVariantsAndMalformedDigests()
-        {
-            Assert.True(NamedPipeTransport.CredentialMatches(Credential, Digest));
-            Assert.True(NamedPipeTransport.CredentialMatches(UpperCredential, UpperCredentialDigest));
-            Assert.False(NamedPipeTransport.CredentialMatches(UpperCredential, Digest));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, UpperCredentialDigest));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.ToUpperInvariant()));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.Substring(0, 63)));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest + "0"));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, Digest.Substring(0, 63) + "4"));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, "g" + Digest.Substring(1)));
-            Assert.False(NamedPipeTransport.CredentialMatches(Credential, null));
-            Assert.False(NamedPipeTransport.CredentialMatches(null, Digest));
         }
 
         [Fact]
@@ -482,8 +463,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             try
             {
                 Stopwatch waited = Stopwatch.StartNew();
-                while (!PipePeerChildSetup.Listening(endpoint) && waited.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(5);
-                Assert.True(PipePeerChildSetup.Listening(endpoint));
+                while (!PipePeerChild.Listening(endpoint) && waited.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(5);
+                Assert.True(PipePeerChild.Listening(endpoint));
                 Stopwatch took = Stopwatch.StartNew();
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.True(acceptor.Join(TimeSpan.FromSeconds(10)));
@@ -495,7 +476,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 acceptor.Join(TimeSpan.FromSeconds(40));
             }
             Assert.Equal(TransportStatus.Disconnected, accepted);
-            Assert.False(PipePeerChildSetup.Listening(endpoint));
+            Assert.False(PipePeerChild.Listening(endpoint));
         }
 
         [Fact]

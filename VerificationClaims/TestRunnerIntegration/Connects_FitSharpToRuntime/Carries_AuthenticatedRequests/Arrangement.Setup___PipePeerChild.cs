@@ -23,7 +23,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   credential frame announcing 70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and
     //   answer0 (an empty answer frame) replace the host's answer; each then reads nothing. Every wait is bounded by a
     //   60 s watchdog; the child exits on the exit order.
-    public static class PipePeerChildSetup
+    public static class PipePeerChild
     {
         public const int Completed = 0;
         public const int Usage = 2;
@@ -323,7 +323,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             Control = Path.Combine(Path.GetTempPath(), "c5-pipe-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Control);
-            string command = PipePeerChildSetup.Quote(PipePeerChildSetup.BoundEntry()) + " " + role + " " + PipePeerChildSetup.Quote(endpoint) + " " + PipePeerChildSetup.Quote(credential) + " " + script + " " + PipePeerChildSetup.Quote(Control);
+            string command = PipePeerChild.Quote(PipePeerChild.BoundEntry()) + " " + role + " " + PipePeerChild.Quote(endpoint) + " " + PipePeerChild.Quote(credential) + " " + script + " " + PipePeerChild.Quote(Control);
             string stdout = Path.Combine(Control, "child.stdout.txt");
             string stderr = Path.Combine(Control, "child.stderr.txt");
             string directory = Control;
@@ -342,7 +342,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         // [Constraint] The named event's content once the child published it; throws with diagnostics otherwise.
         internal string Await(string name)
         {
-            string path = PipePeerChildSetup.EventFile(Control, name);
+            string path = PipePeerChild.EventFile(Control, name);
             Stopwatch waited = Stopwatch.StartNew();
             while (waited.Elapsed < EventWait)
             {
@@ -354,9 +354,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             throw new InvalidOperationException("the child never published " + name + ": " + Diagnostics());
         }
 
-        internal bool Published(string name) { return File.Exists(PipePeerChildSetup.EventFile(Control, name)); }
+        internal bool Published(string name) { return File.Exists(PipePeerChild.EventFile(Control, name)); }
 
-        internal void Order(string name) { PipePeerChildSetup.Order(Control, name); }
+        internal void Order(string name) { PipePeerChild.Order(Control, name); }
 
         // [Constraint] Kills the exact child (pid and creation time, while its launcher still holds it) from outside.
         internal void Kill()
@@ -368,7 +368,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             {
                 long created, exited, kernel, user;
                 if (!GetProcessTimes(process, out created, out exited, out kernel, out user) || DateTime.FromFileTimeUtc(created).Ticks != StartTicks) throw new InvalidOperationException("pid " + Pid + " is not the child that published its identity");
-                if (!TerminateProcess(process, PipePeerChildSetup.AbruptExit)) throw new InvalidOperationException("the child could not be terminated (error " + Marshal.GetLastWin32Error() + ")");
+                if (!TerminateProcess(process, PipePeerChild.AbruptExit)) throw new InvalidOperationException("the child could not be terminated (error " + Marshal.GetLastWin32Error() + ")");
                 if (WaitForSingleObject(process, 30000) != 0) throw new InvalidOperationException("the killed child did not exit");
                 _killed = true;
             }
@@ -386,8 +386,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Order("exit");
             Join();
             if (!_result.CleanupConfirmed || !_result.SingleProcess) throw new InvalidOperationException("the owned child's cleanup was not confirmed as one process: " + _result.Describe());
-            if (!_killed && (!_result.NormalCompletion || _result.ExitCode != PipePeerChildSetup.Completed)) throw new InvalidOperationException("the owned child did not complete normally: " + Diagnostics());
-            if (_killed && _result.ExitCode != (int)PipePeerChildSetup.AbruptExit) throw new InvalidOperationException("the killed child reported another exit: " + Diagnostics());
+            if (!_killed && (!_result.NormalCompletion || _result.ExitCode != PipePeerChild.Completed)) throw new InvalidOperationException("the owned child did not complete normally: " + Diagnostics());
+            if (_killed && _result.ExitCode != (int)PipePeerChild.AbruptExit) throw new InvalidOperationException("the killed child reported another exit: " + Diagnostics());
             return _result;
         }
 

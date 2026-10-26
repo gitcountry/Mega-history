@@ -1,4 +1,5 @@
-// ◆ Named-pipe transport with exact peer process identity; decides nothing.
+// ◆ Named-pipe transport that authenticates its one connection (exact peer process identity both ways, the
+//   credential through CredentialDigest) and then carries length-prefixed frames.
 using System;
 using System.Collections.Immutable;
 using System.IO.Pipes;
@@ -7,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
@@ -72,7 +72,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             {
                 TransportStatus admitted = Admit(cut, cancellation);
                 if (admitted != TransportStatus.Done) return Outcome(admitted);
-                if (!UsableEndpoint(endpoint) || expectedPeer == null || !DigestShaped(authenticationDigest)) return Outcome(TransportStatus.Refused);
+                if (!UsableEndpoint(endpoint) || expectedPeer == null || !CredentialDigest.Shaped(authenticationDigest)) return Outcome(TransportStatus.Refused);
                 SafePipeHandle created = CreateNamedPipe(PipePath(endpoint), PipeAccessDuplex | FileFlagOverlapped | FileFlagFirstPipeInstance, PipeRejectRemoteClients, 1, PipeBufferBytes, PipeBufferBytes, 0, IntPtr.Zero);
                 if (created.IsInvalid)
                 {
@@ -97,7 +97,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 TransportStatus read = ReadFrame(HandshakeBytes, cut, cancellation, out presented);
                 if (read != TransportStatus.Done && read != TransportStatus.OverBound) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
                 string credential = read == TransportStatus.Done ? Utf16(presented) : null;
-                if (credential == null || !CredentialMatches(credential, authenticationDigest))
+                if (credential == null || !CredentialDigest.Matches(credential, authenticationDigest))
                 {
                     WriteFrame(new byte[] { 0 }, cut, cancellation);
                     return Ended(TransportStatus.Refused);
@@ -492,30 +492,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             {
                 CloseHandle(process);
             }
-        }
-
-        // [Constraint] LaunchBootstrap.AuthenticationDigest's relation, recomputed here: ValueDigest.Of([credential]),
-        //   case-sensitive. A digest that is not 64 lowercase hexadecimal characters is refused before any comparison;
-        //   a well-formed one is compared over all 64 characters with one accumulator, no early mismatch return.
-        internal static bool CredentialMatches(string credential, string authenticationDigest)
-        {
-            if (credential == null || !DigestShaped(authenticationDigest)) return false;
-            string presented = ValueDigest.Of(ImmutableArray.Create(credential));
-            if (presented.Length != authenticationDigest.Length) return false;
-            int difference = 0;
-            for (int i = 0; i < presented.Length; i++) difference |= presented[i] ^ authenticationDigest[i];
-            return difference == 0;
-        }
-
-        internal static bool DigestShaped(string digest)
-        {
-            if (digest == null || digest.Length != 64) return false;
-            for (int i = 0; i < digest.Length; i++)
-            {
-                char c = digest[i];
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
-            }
-            return true;
         }
 
         private static byte[] Utf16(string text)
