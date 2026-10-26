@@ -33,8 +33,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         // [Constraint] The same nine fields, space separated, that Parse accepts back.
         internal static string Format(ObservationTime time)
         {
+            return time == null ? "none" : Format(time, time.ClockDomain);
+        }
+
+        // [Constraint] The same nine fields with the first written as the supplied text, for a caller that quotes it.
+        internal static string Format(ObservationTime time, string domainText)
+        {
             if (time == null) return "none";
-            return time.ClockDomain + " " + (time.SourceKnown ? "true" : "false") + " " + time.SourceTick.ToString(CultureInfo.InvariantCulture) + " " +
+            return domainText + " " + (time.SourceKnown ? "true" : "false") + " " + time.SourceTick.ToString(CultureInfo.InvariantCulture) + " " +
                 time.ReceiptTick.ToString(CultureInfo.InvariantCulture) + " " + time.UtcDisposition + " " + Instant(time.UtcBefore) + " " +
                 Instant(time.UtcAfter) + " " + time.Shape + " " + time.Precision.Ticks.ToString(CultureInfo.InvariantCulture);
         }
