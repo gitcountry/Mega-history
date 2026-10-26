@@ -199,9 +199,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         }
 
 
-        // [Constraint] the catalog lists exec-b2 only under another activation, so the selected binding is not indexed:
-        //   NotIndexed, exit 2 ahead of a FinalizationFailed and a Running execution, after the one round (no wait), and
-        //   no record read is made for it.
+        // [Constraint] the catalog lists exec-b2 only under another activation, so the selected binding is not
+        //   indexed: NotIndexed, exit 2 ahead of a FinalizationFailed and a Running execution, after the one round (no
+        //   wait), and no record read is made for it.
         [Fact]
         public void WaitForFinalization_AnswersInvalidAfterOneRound_WhenACompleteCleanTraversalDoesNotListTheBinding()
         {
@@ -267,8 +267,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         }
 
         // [Constraint] a traversal that is not complete and clean never establishes absence: Partial to the end, a
-        //   refusal, an unavailable listing and an expired one each leave the binding Unavailable(ReadFailed), retried
-        //   every round, with no record read and exit 3 at the budget, never 2.
+        //   refusal, an unavailable listing, an expired one, a Page ending without a continuation but not complete, and
+        //   a Partial page claiming completeness each leave the binding Unavailable(ReadFailed), retried every round,
+        //   with no record read and exit 3 at the budget, never 2.
         [Fact]
         public void WaitForFinalization_NeverAnswersNotIndexed_WhenTheTraversalIsNotCompleteAndClean()
         {
@@ -278,6 +279,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 new EnumerateResult(EnumerateStatus.Refused, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty),
                 new EnumerateResult(EnumerateStatus.Unavailable, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty),
                 new EnumerateResult(EnumerateStatus.Expired, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty),
+                new EnumerateResult(EnumerateStatus.Page, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty),
+                new EnumerateResult(EnumerateStatus.Partial, ImmutableArray<CatalogItem>.Empty, true, null, ImmutableArray.Create("key-damaged")),
             };
 
             foreach (EnumerateResult listing in unestablished)
@@ -313,7 +316,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         // [Constraint] lapse placement: A's history read outlasts the whole budget mid-round, so B is never read (its
         //   readiness stays not observed), no pause is armed, and the answer is 3 although nothing failed.
         [Fact]
-        public void WaitForFinalization_SubmitsNoFurtherReadAndNoPause_WhenTheCutLapsesMidRound()
+        public void WaitForFinalization_ReadsNoFurtherBindingAndArmsNoPause_WhenTheCutLapsesMidRound()
         {
             _reads.Script(A, RecordAnswers.Running(A));
             _reads.Script(B, RecordAnswers.Published(B));
@@ -333,7 +336,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         // [Constraint] a withdrawal during round 2 ends the wait unresolved: B is not read again, nothing else is
         //   armed, and the answer is 3 even though B would have published.
         [Fact]
-        public void WaitForFinalization_EndsUnresolvedWithoutAnotherRead_WhenTheCallerWithdrawsMidRound()
+        public void WaitForFinalization_EndsUnresolvedReadingNoFurtherBinding_WhenTheCallerWithdrawsMidRound()
         {
             _reads.Script(A, RecordAnswers.Running(A));
             _reads.Script(B, RecordAnswers.Running(B), RecordAnswers.Published(B));
