@@ -1,9 +1,8 @@
 // ◆ The Pair arrangement's own teardown: an unjoined qualifier retains its root and diagnostic, while an assertion
-//   failure stays visible beside incomplete cleanup. The retirement stand-in wraps the real inert qualifier.
+//   failure stays visible beside incomplete cleanup. The retirement stand-in
+//   (Arrangement.Substitute___HeldQualificationRetirement) wraps the real inert qualifier.
 using System;
 using System.IO;
-using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Xunit;
 
@@ -76,30 +75,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
             });
             Assert.False(Directory.Exists(pair.RootPath));
-        }
-
-        private sealed class HeldQualificationRetirement : IQualificationRetirement
-        {
-            private readonly IQualificationRetirement _actual;
-            private readonly QualificationRetirement _answer;
-            internal bool Release;
-            internal int Calls;
-            internal bool ActuallyRetired;
-
-            internal HeldQualificationRetirement(IQualificationRetirement actual, QualificationRetirement answer)
-            {
-                _actual = actual;
-                _answer = answer;
-            }
-
-            public QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-            {
-                Calls++;
-                if (!Release) return _answer;
-                QualificationRetirement result = _actual.Retire(cut, cancellation);
-                ActuallyRetired = result == QualificationRetirement.Retired;
-                return result;
-            }
         }
     }
 }

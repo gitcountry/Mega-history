@@ -164,7 +164,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   ignored when that protection or command is already open or held by a course (a repeated Start never
         //   duplicates it). When the buffer displaced this very protection before it was published (Displace marked
         //   the entry with it), it is never opened: its command takes the unprotected CaptureMissing standing (stage
-        //   displaced), unless the command already has an unprotected standing, which holds.
+        //   displaced), unless the command already has an unprotected standing, which holds. A protection whose
+        //   standing an ending already consumed while this call was in flight (RemoveUnprotected of its displaced
+        //   standing, or Ended of its course) is published as nothing, so a delayed duplicate never recreates it.
         internal void Opened(object entry, FrameProtection protection)
         {
             lock (_gate)
@@ -173,6 +175,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 CommandReference command = publication.Command;
                 if (protection == null || OpenIndex(command) >= 0 || CourseOf(protection) >= 0) return;
                 for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) return;
+                if (ReferenceEquals(publication.Consumed, protection)) return;
                 if (ReferenceEquals(publication.Displaced, protection))
                 {
                     if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, GapKind.CaptureMissing, "displaced", true));
@@ -244,12 +247,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
+        // [Constraint] removing a displaced standing consumes it for every Start of its command still publishing the
+        //   handle it was marked with, so that call's later Opened does not recreate it; an OverBound or refused
+        //   standing consumes nothing.
         internal void RemoveUnprotected(CommandReference command)
         {
             lock (_gate)
             {
                 int at = UnprotectedIndex(command);
-                if (at >= 0) _unprotected.RemoveAt(at);
+                if (at < 0) return;
+                if (_unprotected[at].Displaced)
+                {
+                    for (int i = 0; i < _publishing.Count; i++)
+                        if (SameCommand(_publishing[i].Command, command) && _publishing[i].Displaced != null) _publishing[i].Consumed = _publishing[i].Displaced;
+                }
+                _unprotected.RemoveAt(at);
             }
         }
 
@@ -368,13 +380,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] the claim holder's actual End: the course leaves and the end is counted (Counted).
+        // [Constraint] the claim holder's actual End: the course leaves and the end is counted (Counted). A Start of
+        //   its command still publishing this same protection has it consumed, so that call's later Opened does not
+        //   reopen the ended protection.
         internal void Ended(FrameProtection protection, ProtectionEnd end, bool windowed)
         {
             lock (_gate)
             {
                 int at = CourseOf(protection);
-                if (at >= 0) _courses.RemoveAt(at);
+                if (at >= 0)
+                {
+                    for (int i = 0; i < _publishing.Count; i++)
+                        if (SameCommand(_publishing[i].Command, _courses[at].Boundary.Command)) _publishing[i].Consumed = protection;
+                    _courses.RemoveAt(at);
+                }
                 Count(end, windowed);
             }
         }
@@ -448,13 +467,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
-        // [Constraint] one Start call's publication in flight: its command and the handle the buffer displaced before
-        //   the call published it (null while none), read and changed only under the gate.
+        // [Constraint] one Start call's publication in flight: its command, the handle the buffer displaced before the
+        //   call published it, and the handle whose standing an ending consumed while it was in flight (each null
+        //   while none), read and changed only under the gate.
         private sealed class Publication
         {
             internal Publication(CommandReference command) { Command = command; }
             internal CommandReference Command { get; }
             internal FrameProtection Displaced;
+            internal FrameProtection Consumed;
         }
 
         // [Constraint] one pending course: its current boundary snapshot, whether a driver holds its claim, and whether
