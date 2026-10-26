@@ -211,36 +211,45 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] the attribution pair: null while the line is in progress, then the full reference its admission
-        //   answered for the sequence its own answer's EndedByLoss named; null for another sequence and for 0, and a
-        //   later line whose answer names no loss leaves none.
+        //   answered for the sequence its own answer's EndedByLoss named; a later line clears the earlier pair as it
+        //   begins, so no loss is attributed to a line that is still running; null for another sequence and for 0.
         [Fact]
         public void AttributedCommand_IsNullWhileInProgress_ThenNamesTheReturnedLine()
         {
             var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 4, true, LineInputs.At(6000));
+            arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
+            CommandReference first = arrangement.Record.LastAdmission.Reference;
+            Assert.Same(first, arrangement.Protocol.AttributedCommand(4));
+            CommandReference duringOld, duringOwn;
+            arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 6, true, LineInputs.At(6000));
             using (var hold = new Rendezvous())
             {
                 arrangement.Browser.OperationHold = hold;
-                using (var line = new BackgroundLine(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""))))
+                using (var line = new BackgroundLine(() => arrangement.Run(LineInputs.Line("a-2", CommandIntent.ActivateTarget, "#go", ""))))
                 {
                     hold.AwaitEntered();
-                    CommandReference during = arrangement.Protocol.AttributedCommand(4);
+                    duringOld = arrangement.Protocol.AttributedCommand(4);
+                    duringOwn = arrangement.Protocol.AttributedCommand(6);
                     hold.Release();
                     line.Join();
-
-                    Assert.Null(during);
                 }
             }
-            CommandReference attributed = arrangement.Protocol.AttributedCommand(4);
-            Assert.Same(arrangement.Record.LastAdmission.Reference, attributed);
+            arrangement.Browser.OperationHold = null;
+
+            Assert.Null(duringOld);
+            Assert.Null(duringOwn);
+            CommandReference second = arrangement.Record.LastAdmission.Reference;
+            Assert.NotSame(first, second);
+            Assert.Same(second, arrangement.Protocol.AttributedCommand(6));
+            Assert.Null(arrangement.Protocol.AttributedCommand(4));
             Assert.Null(arrangement.Protocol.AttributedCommand(3));
             Assert.Null(arrangement.Protocol.AttributedCommand(0));
-            Assert.Equal(UncertaintyKind.ProviderLost, Assert.Single(arrangement.Record.Uncertainties).Kind);
+            Assert.Equal(UncertaintyKind.ProviderLost, arrangement.Record.Uncertainties[1].Kind);
 
-            arrangement.Browser.OperationHold = null;
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Succeeded, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
-            arrangement.Run(LineInputs.Line("a-2", CommandIntent.ActivateTarget, "#go", ""));
-            Assert.Null(arrangement.Protocol.AttributedCommand(4));
+            arrangement.Run(LineInputs.Line("a-3", CommandIntent.ActivateTarget, "#go", ""));
+            Assert.Null(arrangement.Protocol.AttributedCommand(6));
         }
 
         // [Constraint] while the line's operation is still acting (the deadline course's position), no line fact is
