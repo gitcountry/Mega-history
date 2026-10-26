@@ -87,6 +87,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new byte[] { 0x10, 0x20 }, reply.Payload.ToArray());
         }
 
+        // [Constraint] Undelivered (5), id "r1", missing payload (-1), written out by hand.
+        [Fact]
+        public void Send_ReturnsAHostUndeliveredReplyUnchanged_NeverRemapped_AndLaterSendsStillWork()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.Done, new byte[] { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0xFF, 0xFF, 0xFF, 0xFF });
+            ChannelReply reply = client.Send(ExecuteR1(), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Undelivered, reply.Status);
+            Assert.Equal("r1", reply.RequestId);
+            Assert.True(reply.Payload.IsDefault);
+            transport.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(2, transport.Written.Length);
+        }
+
         [Fact]
         public void Send_DropsALateReplyForAnotherId_AndReturnsItsOwn()
         {
