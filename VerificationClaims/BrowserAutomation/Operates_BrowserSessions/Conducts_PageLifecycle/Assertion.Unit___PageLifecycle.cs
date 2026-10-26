@@ -446,7 +446,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
         //   withdrawn, still passes B1's Retire the caller's original cut and token, once and with no substitute cut or
         //   fallback (B1 requests its cleanup whatever that cut); while B1 still owes the scope the answer is Expired or
-        //   Cancelled, never Retired.
+        //   Cancelled, never Retired. The clock moves between each request and its call, so a substitute cut would differ.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
@@ -454,6 +454,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Established();
             world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty);
             RetireBrowserRequest lapsed = world.Retire(TimeSpan.Zero);
+            world.Clock.Advance(TimeSpan.FromSeconds(1));
             Assert.Equal(BrowserRetireStatus.Expired, world.Pages.RetireBrowser(lapsed, CancellationToken.None).Status);
             RetireOwnedRequest first = Assert.Single(world.Processes.Retires());
             Assert.Same(world.Scope, first.Scope);
@@ -464,6 +465,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 withdrawn.Cancel();
                 RetireBrowserRequest later = world.Retire(Budget);
+                world.Clock.Advance(TimeSpan.FromSeconds(1));
                 Assert.Equal(BrowserRetireStatus.Cancelled, world.Pages.RetireBrowser(later, withdrawn.Token).Status);
                 RetireOwnedRequest second = world.Processes.Retires()[1];
                 Assert.Equal(later.Cut.EntryTimestamp, second.Cut.EntryTimestamp);
