@@ -78,12 +78,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
     //   running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
     //   page uses/processes are zero. No memory gate is held across those calls.
-    // [Constraint] Retired additionally needs the provider's process membership None or Contained (containment course
-    //   (a)): Contained means every launch went into the scope's own B1 OwnedJob, so B1's Retired for the scope (every
-    //   resource of it, the Job included, observed ended and released) is the whole browser's end. A Partial
-    //   membership keeps the whole-browser promise Owed after the known members exited. A process the browser caused
-    //   outside its own process tree is not covered; none is known for Chrome, and one that becomes known is an
-    //   explicit gap, never folded into Retired.
+    // [Constraint] Retired only when all of these are established (root-contained-retirement-decision-20261026.md):
+    //   the page and provider activities joined (the provider's Retire Done with no callback running, which covers
+    //   every page); outstanding browser operations and page uses joined (operations Retired, zero uses); admission
+    //   closed (done first, unconditionally); and B1's Retire answering Retired for the scope under its exact
+    //   contract (every resource, late acquisition and cleanup activity of the scope ended and released, its exact
+    //   pins observed exited and its OwnedJob observed empty), with a present, empty StillOwned; with the provider's
+    //   membership None or Contained. A cleanup request, a returned stop or Job termination request, kill-on-close
+    //   intent, the root process returning, or the caller's cut lapsing is never that result. A missing (null or
+    //   default), Partial or unknown fact never proves it: the answer stays Owed, or the caller's elapsed-first
+    //   Expired/Cancelled.
+    // [Constraint] Limits on Retired (owed, routed with the Contained decision): the provider's Done joins only what
+    //   that file holds. A PuppeteerSharp message-dispatch flow outside its ledger is not joined: an event queued
+    //   before the disconnect may still enter a handler after its Retire counted zero, and such a flow can still wait
+    //   in the SDK's transport disposal (ChromeProvider N1 row 6). So Retired does not establish that no SDK flow
+    //   still unwinds; B1's kill of the scope bounds them physically. Proving or bounding them is owed to the Pair.
+    // [Constraint] Supported launch profile and its coverage limit, stated once: the ChromeProvider's one launch
+    //   profile submits every browser launch into B1's own no-breakaway OwnedJob, and Contained is that conditional
+    //   guarantee (B1: assignment before execution, no uncontained fallback, one Job per scope, late and unpublished
+    //   resources still owned), not an enumerated member list; an observed-empty Job ends the browser it contains
+    //   without per-process identities. A broker-created or delegated browser process outside that Job is outside
+    //   this proof: a known such case keeps cleanup unestablished until a real owner exists or the profile refuses
+    //   it, and is never folded into Retired. No machine scan stands in for it.
     // [Constraint] Bound: this host serves one execution binding. The first well-formed binding any operation brings
     //   (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
     //   later operation naming another binding is Foreign there and changes nothing.
@@ -199,7 +215,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             int uses = _pages.UsesActing();
             ImmutableArray<ProcessRef> stillOwned = owned == null ? default(ImmutableArray<ProcessRef>) : owned.StillOwned;
             bool providerJoined = provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0;
-            bool processesRetired = owned != null && owned.Status == RetireOwnedStatus.Retired;
+            bool processesRetired = owned != null && owned.Status == RetireOwnedStatus.Retired && !owned.StillOwned.IsDefault && owned.StillOwned.Length == 0;
             if (providerJoined && processesRetired && operations == BrowserRetireStatus.Retired && uses == 0 && membership != ProcessMembership.Partial)
                 return new BrowserRetireAnswer(BrowserRetireStatus.Retired, stillOwned, 0, 0);
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);

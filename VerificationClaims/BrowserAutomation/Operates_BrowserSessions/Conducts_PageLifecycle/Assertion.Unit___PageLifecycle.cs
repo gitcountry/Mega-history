@@ -414,6 +414,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
+        // [Constraint] Root's contained-retirement conjunction: B1's Retired counts only with its ownership fact
+        //   present and empty. A Retired answer with a missing (default) StillOwned, or one still listing a process,
+        //   proves nothing and leaves the browser Owed; the complete answer then retires it.
+        [Fact]
+        public void PageLifecycle_RetireStaysOwed_WhenB1AnswersRetiredWithoutAPresentEmptyStillOwned()
+        {
+            var world = new PageLifecycleWorld();
+            ProcessRef member = Member(world, 4242);
+            world.Chrome.Members = ImmutableArray.Create(member);
+            world.Established();
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, default(ImmutableArray<ProcessRef>));
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray.Create(member));
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+        }
+
         [Fact]
         public void PageLifecycle_RetireKeepsTheOperationTailOwed_UntilItsHeldCancellationEnds()
         {
@@ -471,6 +489,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(later.Cut.EntryTimestamp, second.Cut.EntryTimestamp);
                 Assert.Equal(later.Cut.Bound, second.Cut.Bound);
                 Assert.Equal(2, world.Processes.Retires().Length);
+                Assert.False(world.Processes.LiveAtRetire()[1]);
             }
         }
 
