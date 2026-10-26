@@ -14,7 +14,7 @@ param(
   [string]$RunnerVariant = 'net462',
   [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
   [string]$EncoderEvidence = '',
-  [string]$EncoderEvidenceCase = 'QueuedVideoNextTestCooperationTest',
+  [string[]]$EncoderEvidenceCases = @(),
   [string]$ExpectedManifestSha256 = '',
   [switch]$Prove,
   [switch]$Verify
@@ -64,6 +64,49 @@ function Get-HostEvidence([string]$Chrome) {
   return [ordered]@{ machine = $env:COMPUTERNAME; os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $c; mediaFoundation = $mi }
 }
 
+# Decides whether an Invoke-Acceptance receipt may be recorded as encoder evidence FOR THIS STAGE. It must (1) be a PASS receipt whose
+# executed cases equal its expected cases, with nothing not passed; (2) name every required case among its expected cases (the caller
+# names the exact Fact identities; there is no default); (3) carry, in its inputs, an `output:` hash for each staged
+# Encodes_EvidenceVideos assembly equal to the staged file's sha256, so the code it ran is the staged code; and (4) name a test
+# assembly that this build contains and that declares every required case as a Fact (read from metadata in an owned Job).
+function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $StagedEncoder, [string]$WorkDir) {
+  $no = { param($why) [pscustomobject]@{ ok = $false; why = $why } }
+  $r = $null
+  try { $r = Get-Content -LiteralPath $Receipt -Raw | ConvertFrom-Json } catch { return (& $no 'not JSON') }
+  if ($null -eq $r -or $r.verdict -ne 'PASS') { return (& $no "verdict is '$(if ($r) { $r.verdict })', not PASS") }
+  if (-not @($r.expected).Count) { return (& $no 'no expected cases') }
+  if (@($r.notPassed).Count -or @($r.failures).Count) { return (& $no 'the receipt lists cases not passed or failures') }
+  if (@(Compare-Object @($r.expected) @($r.executed)).Count) { return (& $no 'executed cases differ from expected cases') }
+  if (-not $Cases -or -not $Cases.Count) { return (& $no 'no required case names were given (-EncoderEvidenceCases)') }
+  foreach ($c in $Cases) { if (@($r.expected) -notcontains $c) { return (& $no "required case '$c' is not among the receipt's expected cases") } }
+  if ($StagedEncoder.Count -eq 0) { return (& $no 'the stage holds no Encodes_EvidenceVideos assembly to bind the receipt to') }
+  $inputs = @{}; foreach ($p in $r.inputs.PSObject.Properties) { $inputs[$p.Name] = [string]$p.Value }
+  foreach ($leaf in @($StagedEncoder.Keys | Sort-Object)) {
+    $hit = @($inputs.Keys | Where-Object { $_ -like 'output:*' -and (Split-Path $_ -Leaf) -eq $leaf })
+    if ($hit.Count -ne 1) { return (& $no "the receipt's inputs do not name exactly one output $leaf") }
+    if ($inputs[$hit[0]] -ine $StagedEncoder[$leaf]) { return (& $no "the receipt's hash of $leaf is not the staged file's sha256") }
+  }
+  $asm = @($r.assemblies | Where-Object { $a = [string]$_; -not @($Cases | Where-Object { -not $_.StartsWith($a + '.', [StringComparison]::Ordinal) }).Count })
+  if ($asm.Count -ne 1) { return (& $no 'the required cases are not all in one test assembly the receipt names') }
+  $built = $null
+  foreach ($mf in @(Get-ChildItem -LiteralPath (Join-Path $Out 'manifest') -Filter '*.txt')) {
+    $lines = @(Get-Content -LiteralPath $mf.FullName)
+    if ($lines -contains ('assembly=' + $asm[0])) { $built = @($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0] }
+  }
+  if (-not $built -or -not (Test-Path -LiteralPath $built -PathType Leaf)) { return (& $no "this build holds no test assembly $($asm[0])") }
+  New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+  if (-not ('Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch' -as [type])) { Add-Type -Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs') }
+  $listOut = Join-Path $WorkDir 'listing.json'; $listErr = Join-Path $WorkDir 'listing.stderr.txt'
+  $cmd = '"' + (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'List-Facts.ps1') + '" -Paths "' + $built + '"'
+  $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::Run($cmd, (Split-Path $PSScriptRoot -Parent), $listOut, $listErr, 120000, [IntPtr]::Zero)
+  if (-not $job.NormalCompletion -or $job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' did not complete normally: ' + $job.Describe())) }
+  $declared = @((Get-Content -LiteralPath $listOut -Raw | ConvertFrom-Json).facts)
+  foreach ($c in $Cases) { if ($declared -notcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
+  $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq ($asm[0] + '.dll') })
+  $same = ($selHit.Count -eq 1) -and ($inputs[$selHit[0]] -ieq (Get-Sha $built))
+  return [pscustomobject]@{ ok = $true; why = $null; receipt = $r; cases = @($Cases); assembly = $asm[0]; testAssemblySha256 = (Get-Sha $built); testAssemblySameAsRan = $same; boundEncoderFiles = @($StagedEncoder.Keys | Sort-Object) }
+}
+
 # Re-hashes a stage against its stage-manifest.json, hidden files included; returns the problems found (empty when it matches).
 function Test-Stage([string]$Stage, $Manifest) {
   $bad = @()
@@ -97,12 +140,16 @@ if ($Verify) {
   if ($bad.Count) { $bad | ForEach-Object { Write-Output $_ }; Fail "stage $StageRoot does not match $ManifestName (commit $($m.source.commit))" }
   $count = @($m.folders | ForEach-Object { $_.files.Count } | Measure-Object -Sum).Sum + $m.runner.files.Count + @($m.loose).Count
   Write-Output ("PASS stage $StageRoot matches ${ManifestName}: $count files, commit " + $m.source.commit + "; manifest sha256 $manifestSha" + $(if ($ExpectedManifestSha256) { ' (equals the expected hash)' } else { ' (NOT bound to a hash carried apart from the stage)' }))
-  $hostNow = Get-HostEvidence $ChromeImage
-  Write-Output ('this host: ' + ($hostNow | ConvertTo-Json -Depth 4 -Compress))
-  if ($EvidenceDir) {
-    New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
-    ($hostNow | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath (Join-Path $EvidenceDir 'receiving-host-evidence.json') -Encoding UTF8
+  # The verdict above stands on its own: a host fact that cannot be read is reported, never turned into a failed verification.
+  try {
+    $hostNow = Get-HostEvidence $ChromeImage
+    Write-Output ('this host: ' + ($hostNow | ConvertTo-Json -Depth 4 -Compress))
+    if ($EvidenceDir) {
+      New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
+      ($hostNow | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath (Join-Path $EvidenceDir 'receiving-host-evidence.json') -Encoding UTF8
+    }
   }
+  catch { Write-Output ('this host: facts could not be read: ' + $_.Exception.Message) }
   exit 0
 }
 
@@ -111,6 +158,7 @@ if ($Prove) {
   if (-not $StageRoot -or -not $EvidenceDir) { Fail '-Prove needs -StageRoot and -EvidenceDir' }
   $m = Get-Content -LiteralPath (Join-Path $StageRoot $ManifestName) -Raw | ConvertFrom-Json
   # The stage must be exactly what its manifest records before anything is run from it.
+  if ($ExpectedManifestSha256 -and $ExpectedManifestSha256.ToLowerInvariant() -ne (Get-Sha (Join-Path $StageRoot $ManifestName))) { Fail "-Prove: $ManifestName does not hash to the expected $ExpectedManifestSha256; nothing was run" }
   $stageProblems = @(Test-Stage $StageRoot $m)
   if ($stageProblems.Count) { $stageProblems | ForEach-Object { Write-Output $_ }; Fail "-Prove: stage $StageRoot does not match $ManifestName; nothing was run" }
   $entry = @($m.folders | Where-Object { $_.assembly -like '*Runs_RuntimeCommands.Entry' })
@@ -410,26 +458,20 @@ if ($startupConstraint.Count -eq 0) { Fail 'StartupPaths lost its path Constrain
 $host_ = Get-HostEvidence $ChromeImage
 $chrome = $host_.chrome; $mfInfo = $host_.mediaFoundation
 $os = [pscustomobject]@{ Caption = $host_.os; Version = $host_.osVersion; OSArchitecture = $host_.osArchitecture }; $release = $host_.dotNetFrameworkRelease
-# Real encoder outcome: recorded only for an Invoke-Acceptance receipt of the form the queue-join run produces: verdict PASS, a
-# non-empty expected set equal to the executed set, nothing not passed, no failures, and at least one expected case whose
-# identity contains $EncoderEvidenceCase. Anything else is rejected with its reason and the slot stays NOT RECORDED.
-$encoder = [ordered]@{ recorded = $false; rejected = $null; meaning = 'real encoder outcome evidence is owed: a passing Media Foundation encode acceptance receipt from the queue-join run (Root R4) is not yet supplied' }
+# Real encoder outcome: recorded only when Test-EncoderReceipt accepts the receipt for this stage (see there); anything else is
+# rejected with its reason and the slot stays NOT RECORDED.
+$encoder = [ordered]@{ recorded = $false; rejected = $null; meaning = 'real encoder outcome evidence is owed: a passing acceptance receipt of the queue-join run that names its required cases, hashes the staged encoder assemblies and whose cases exist in this build (Root R4) is not yet supplied' }
 if ($EncoderEvidence) {
   if (-not (Test-Path -LiteralPath $EncoderEvidence -PathType Leaf)) { Fail "no encoder evidence file $EncoderEvidence" }
-  $why = $null; $receipt = $null
-  try { $receipt = Get-Content -LiteralPath $EncoderEvidence -Raw | ConvertFrom-Json } catch { $why = 'not JSON' }
-  if (-not $why) {
-    if ($receipt.verdict -ne 'PASS') { $why = "verdict is '$($receipt.verdict)', not PASS" }
-    elseif (-not @($receipt.expected).Count) { $why = 'no expected cases' }
-    elseif (@($receipt.notPassed).Count -or @($receipt.failures).Count) { $why = 'the receipt lists cases not passed or failures' }
-    elseif (@(Compare-Object @($receipt.expected) @($receipt.executed)).Count) { $why = 'executed cases differ from expected cases' }
-    elseif (-not @($receipt.expected | Where-Object { $_ -like "*$EncoderEvidenceCase*" }).Count) { $why = "no expected case contains '$EncoderEvidenceCase'" }
-  }
-  if ($why) { $encoder['rejected'] = "${EncoderEvidence}: $why"; Write-Output "NOTE encoder evidence not recorded: $why" }
+  if (-not $EvidenceDir) { Fail '-EncoderEvidence needs -EvidenceDir (the case listing is written there)' }
+  $stagedEncoder = @{}
+  foreach ($fo in $folders) { foreach ($x in $fo.files) { if ($x.Path -like 'Mega.TestExecutionEvidence.Encodes_EvidenceVideos*.dll') { $stagedEncoder[$x.Path] = $x.Sha256 } } }
+  $verdict = Test-EncoderReceipt $EncoderEvidence $EncoderEvidenceCases $out $stagedEncoder (Join-Path $EvidenceDir 'encoder-gate')
+  if (-not $verdict.ok) { $encoder['rejected'] = "${EncoderEvidence}: $($verdict.why)"; Write-Output "NOTE encoder evidence not recorded: $($verdict.why)" }
   else {
-    $encoder = [ordered]@{ recorded = $true; rejected = $null; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); run = $receipt.run; build = $receipt.build
-      cases = @($receipt.expected | Where-Object { $_ -like "*$EncoderEvidenceCase*" })
-      meaning = 'an acceptance receipt that names passing cases; the claim about the encoder is the encoding owner''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
+    $encoder = [ordered]@{ recorded = $true; rejected = $null; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); run = $verdict.receipt.run; build = $verdict.receipt.build
+      cases = @($verdict.cases); testAssembly = $verdict.assembly; testAssemblySha256InThisBuild = $verdict.testAssemblySha256; testAssemblySameAsRan = $verdict.testAssemblySameAsRan; boundEncoderFiles = @($verdict.boundEncoderFiles)
+      meaning = 'a passing acceptance receipt whose inputs hash the staged encoder assemblies and whose named cases are Facts of this build''s test assembly; the encoder claim itself is the encoding owner''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
   }
 }
 $host_['encoderOutcome'] = $encoder
@@ -458,7 +500,7 @@ Line ""
 Line "## 2. What the staged product needs, and what it does not"
 Line ""
 Line "- Runtime prerequisites on the receiving host, reported, not installed: Windows 10 or Server 2016 or later (creation-time job containment; unsupported hosts refuse), .NET Framework 4.7.2 or later (the Entry builds for ``$entryRid``), Chrome for the live mode (``MEGA_BROWSER_EXECUTABLE``), the OS Media Foundation H.264 encoder for video jobs. Starting the program is not proof that video encoding works."
-Line "- Rebuild-only inputs: the .NET SDK, the 4.7.2 targeting pack and the NuGet package cache are inputs of REBUILDING from source, listed with their hashes in ``$ManifestName`` (``inputs``). No staged assembly references them (closure check, section 8), and the staged-EXE runs of the freeze were made with none of them named in the child's environment, PATH or working directory. Evidence limit: those runs covered refusal and read modes only, on the staging host where the SDK, cache and source tree were present but not reachable from the child's environment. Live, worker and recovery modes, Chrome, the encoder and the Unsafe redirects have not been exercised from the stage."
+Line "- Rebuild-only inputs: the .NET SDK, the 4.7.2 targeting pack and the NuGet package cache are inputs of REBUILDING from source, listed with their hashes in ``$ManifestName`` (``inputs``). No staged assembly references them (closure check, section 8), and the staged-EXE runs that -Prove records (refusal-runs.json, written beside the stage) were made with none of them named in the child's environment, PATH or working directory. Evidence limit: those runs covered refusal and read modes only, on the staging host where the SDK, cache and source tree were present but not reachable from the child's environment. Live, worker and recovery modes, Chrome, the encoder and the Unsafe redirects have not been exercised from the stage."
 Line "- Every assembly reference of every staged assembly resolves to a staged file or a .NET Framework 4 file on the staging host (closure check, section 8); the receiving host must provide the same Framework files."
 Line ""
 Line "- The tables below follow the source at the commit above and are regenerated with it; a requirement the owners later change (for example a mode's read budget) changes the table, not this prose."
@@ -496,7 +538,7 @@ Line ""
 Line "Recorded on the STAGING host ($($host_.machine)). Nothing here is a fact about the receiving host."
 Line ("- Chrome image (staging host): " + $(if ($chrome.present) { "``$($chrome.path)``, file version $($chrome.fileVersion), product version $($chrome.productVersion), $($chrome.size) bytes, sha256 ``$($chrome.sha256)``." } else { "NOT FOUND at ``$ChromeImage``." }) + " Chrome is a host prerequisite, not part of the stage.")
 Line ("- Media Foundation (staging host): " + $(if ($mfInfo.present) { "``mfreadwrite.dll`` $($mfInfo.fileVersion) present (presence only)." } else { "``mfreadwrite.dll`` NOT present." }))
-Line ("- Real encoder outcome: " + $(if ($encoder.recorded) { "receipt ``$($encoder.path)`` (run ``$($encoder.run)``, build ``$($encoder.build)``), sha256 ``$($encoder.sha256)``, naming $(@($encoder.cases).Count) passing case(s) containing ``$EncoderEvidenceCase``. Caveat: " + $encoder.meaning + "." } else { "NOT RECORDED. $($encoder.meaning)." + $(if ($encoder.rejected) { " A supplied receipt was rejected: $($encoder.rejected)." } else { '' }) }))
+Line ("- Real encoder outcome: " + $(if ($encoder.recorded) { "receipt ``$($encoder.path)`` (run ``$($encoder.run)``, build ``$($encoder.build)``), sha256 ``$($encoder.sha256)``, naming $(@($encoder.cases).Count) passing case(s) (Facts of ``$($encoder.testAssembly)`` in this build; test assembly bytes identical to the run's: $($encoder.testAssemblySameAsRan)) and hashing the staged encoder assemblies ($(@($encoder.boundEncoderFiles).Count) files) as run: $(@($encoder.cases) -join '; '). Caveat: " + $encoder.meaning + "." } else { "NOT RECORDED. $($encoder.meaning)." + $(if ($encoder.rejected) { " A supplied receipt was rejected: $($encoder.rejected)." } else { '' }) }))
 Line "- Staging host: $($os.Caption) $($os.Version) $($os.OSArchitecture), .NET Framework release $release."
 Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDir``, writes ``receiving-host-evidence.json``: Chrome path, version and sha256, Media Foundation presence, OS and Framework release). Record the receiving host's encoder outcome as its own acceptance receipt; the stage cannot produce it."
 Line ""
@@ -508,7 +550,7 @@ Line "## 8. Closure, and what staging does not show"
 Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
-Line "- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), a real encoder outcome, the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements)."
+Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded receipt is the queue-join run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements).")
 Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; ``FinalizationIdentity`` is refused visibly (UnsupportedFinalization); non-empty ``meaningFingerprint`` and similar fields are refused before launch."
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
