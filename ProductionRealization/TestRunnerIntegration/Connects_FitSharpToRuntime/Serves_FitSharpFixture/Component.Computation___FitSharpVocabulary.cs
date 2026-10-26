@@ -21,10 +21,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   are positional: cell 0 is the command, exactly one current CommandIntent member's name (case-sensitive; no
     //   alias, no numeric form, no future member); cell 1 is Target, present in every row and empty where unused. The
     //   complete row shapes ("+" = one or more):
-    //   EstablishSession, EndSession, ResetOperationTimeout: Command, Target(empty allowed).
-    //   Navigate, ActivateTarget: Command, Target.
+    //   EstablishSession (Target is the start location), Navigate, ActivateTarget: Command, Target.
+    //   EndSession, ResetOperationTimeout: Command, Target(empty).
     //   SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
-    //   ConfigureViewport: Command, Target(empty allowed), Value.
+    //   ConfigureViewport: Command, Target(empty), Value.
     //   EnterText, SelectOption: Command, Target, Value.
     //   VerifyProperty: Command, Target, Property, Expected.
     //   VerifyCollection: Command, Target, RowKey, Expected+.
@@ -53,9 +53,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
-            if (Is(command, "EstablishSession") || Is(command, "EndSession") || Is(command, "ResetOperationTimeout"))
-                return Exactly(cells, 2, command);
-            if (Is(command, "Navigate") || Is(command, "ActivateTarget"))
+            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout"))
+                return Unused(target, command) ?? Exactly(cells, 2, command);
+            if (Is(command, "EstablishSession") || Is(command, "Navigate") || Is(command, "ActivateTarget"))
                 return Required(target, command) ?? Exactly(cells, 2, command);
             if (Is(command, "SetOperationTimeout"))
             {
@@ -63,7 +63,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (shape != null) return shape;
                 return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for SetOperationTimeout" : null;
             }
-            if (Is(command, "ConfigureViewport")) return Exactly(cells, 3, command);
+            if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "EnterText") || Is(command, "SelectOption"))
                 return Required(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "VerifyProperty")) return Required(target, command) ?? Exactly(cells, 4, command);

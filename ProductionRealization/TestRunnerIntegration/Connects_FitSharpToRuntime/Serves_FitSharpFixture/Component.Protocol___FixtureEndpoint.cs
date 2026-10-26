@@ -21,17 +21,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   read and encoded into the host's arguments) are kept as this fixture's launch facts; nothing else supplies them.
     // [Constraint] Protocol: Activate: NextTestGate.TryCloseForInvocation(invocation id, the host StartOwnedRuntime
     //   launched) before the first Activate frame (a gate already closed for an earlier execution stays as it is and is
-    //   named in this request). A runtime answer of Uncertain, Unavailable or Expired, or a reply lost on a live
-    //   channel, is retried with the same invocation id and request within this activation's budget; the runtime
-    //   resumes its held startup. An answer that names a binding refines the gate (CloseFor). Only Activated or
-    //   Existing lets setup or test activity begin; every other outcome fails the test visibly, and cleanup never turns
-    //   it into a successful activation.
+    //   named in this request). A runtime answer of Uncertain, Unavailable or Expired is re-asked with the same
+    //   invocation id and request within this activation's budget, each re-ask after one IRetryPause interval; the
+    //   runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or Disconnected, an
+    //   Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding refines the gate
+    //   (CloseFor). Only Activated or Existing lets setup or test activity begin; every other outcome fails the test
+    //   visibly, and cleanup never turns it into a successful activation.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
     //   never clamped (the runtime judges the range). Any other text answers Failed naming the field before the gate
-    //   changes or any frame is sent. An Undelivered reply keeps the activation unknown: it answers Failed, is never
-    //   retried and never acknowledged, and the gate stays closed by invocation id. A reply refused before dispatch
+    //   changes or any frame is sent. An Undelivered reply or a malformed answer keeps the activation unknown: it
+    //   answers Failed, is never retried and never acknowledged, and the gate stays closed (by invocation id unless an
+    //   earlier answer named the binding). A reply refused before dispatch
     //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed.
     // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
     //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
@@ -44,9 +46,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   sets it.
     // [Constraint] Protocol: Startup-failure delivery exit: after Failed, after Refused, or at the activation budget's
     //   end (Expired), when an answer named a binding, one bounded exit runs within ReleaseBudget over this fixture's
-    //   own channel (IChannelClient.Send): an End frame, repeated while it answers Owed, then, when End reported a
-    //   terminal or an abandonment (Refused), an AwaitRelease frame naming it. Released opens the gate for that exact
-    //   binding (OpenAfterRelease); the test still fails. Owed, Refused or the budget's end: a Retire frame
+    //   own channel (IChannelClient.Send): the same end course as EndExecution (End once, then AwaitRelease, asked
+    //   again only after a decoded Owed). Released opens the gate for that exact binding (OpenAfterRelease); the test
+    //   still fails. Any other exit, or the budget's end: a Retire frame
     //   (ChannelFrameKind.Retire) tells the runtime the runner will not ask for release (the runtime records the
     //   channel loss, so delivery becomes Undeliverable and its own ending proceeds), and the gate stays closed. With
     //   no answer that named a binding (the channel failed first, or the reply was Undelivered), only the Retire frame
@@ -61,16 +63,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   too large to encode or a reply refused before dispatch (OverBound) answers Refused with Stop; a Timeout reply
     //   answers Expired with Stop. Once any row answered Stop, every later Execute answers Refused with Stop and sends
     //   nothing, so no next line runs and no line's effect is ever sent again; the runner follows EndExecution.
-    // [Constraint] Protocol: EndExecution: End, repeated while Owed, then AwaitRelease, within ReleaseBudget. Released
-    //   opens the gate. Every other exit (ReleaseOwed, Expired, Cancelled, a refusal, the budget's end) first sends one
-    //   Retire frame, so a runner that lives on never leaves the host owing delivery: the runtime records the channel
-    //   loss and Undeliverable; the gate stays closed until ReadSettlement reads Settled. On such an exit the answer's
-    //   Message names the last End or AwaitRelease blockers (for example TerminalOwed or LineFactRefused), so a held
-    //   defect is visible to the runner; the blockers never change the exit. An End or AwaitRelease answered
+    // [Constraint] Protocol: EndExecution: End exactly once, then AwaitRelease naming End's reported terminal (none
+    //   when End answered Owed or Refused), within the one ReleaseBudget cut, never restamped. AwaitRelease, the
+    //   idempotent release read, is asked again only after a decoded Owed answer, each time after one IRetryPause
+    //   interval and only while the cut holds and the caller has not withdrawn (both read before every request), so
+    //   no request follows the budget's end. Released opens the gate. Every other exit (ReleaseOwed, Expired,
+    //   Cancelled, a refusal, the budget's end) first sends one Retire frame, so a runner that lives on never leaves
+    //   the host owing delivery: the runtime records the channel loss and Undeliverable; the gate stays closed until
+    //   ReadSettlement reads Settled. On such an exit the answer's Message names the last End or AwaitRelease blockers
+    //   (for example TerminalOwed or LineFactRefused), so a held defect is visible to the runner; the blockers never
+    //   change the exit. An End or AwaitRelease answered
     //   Undelivered, or with a malformed answer, keeps the release unknown: it is never asked again on that status,
-    //   the exit is ReleaseOwed, and nothing reports a terminal or a release. A reply refused before dispatch (Busy)
-    //   is asked again within the same budget, each attempt one full exchange; a Timeout reply re-asks the same
-    //   frame. A Disconnected channel answers RuntimeGone. OutcomeKnown is true only when End reported a terminal.
+    //   the exit is ReleaseOwed, and nothing reports a terminal or a release. No other answer is asked again: End is
+    //   never repeated, and a reply refused before dispatch (Busy), a Timeout reply, a refusal, a lost transport or
+    //   any answer that did not establish Owed ends the course with its exit. A Disconnected channel answers
+    //   RuntimeGone. OutcomeKnown is true only when End reported a terminal.
     // [Constraint] Protocol: a Retire frame is one-way (IChannelClient.Send): its answer is never read as a reply.
     //   When a lapsed cut prevents its write, the following Close ends the transport, which the host reports as the
     //   same channel loss.
@@ -94,6 +101,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private readonly IPayloadCodec _codec;
         private readonly NextTestGate _gate;
         private readonly TimeProvider _time;
+        private readonly IRetryPause _pause;
         private bool _startAttempted;
         private bool _connected;
         private ProcessRef _host;
@@ -106,10 +114,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private long _frames;
 
         // [Constraint] The gate is the runner scope's, shared by every fixture object of this runner process; the
-        //   channel, codec and launch are this fixture's own. It arrives as this unit's opaque IRunnerGate and is
-        //   recovered here as the NextTestGate UnitFactory.CreateGate made; any other IRunnerGate is refused at
+        //   channel, codec, launch and retry pause are this fixture's own. It arrives as this unit's opaque IRunnerGate
+        //   and is recovered here as the NextTestGate UnitFactory.CreateGate made; any other IRunnerGate is refused at
         //   construction.
-        internal FixtureEndpoint(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, TimeProvider time)
+        internal FixtureEndpoint(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, IRetryPause pause, TimeProvider time)
         {
             NextTestGate own = gate as NextTestGate;
             if (own == null) throw new ArgumentException("the runner gate was not made by this unit", nameof(gate));
@@ -118,6 +126,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             _codec = codec;
             _gate = own;
             _time = time;
+            _pause = pause;
         }
 
         public StartRuntimeAnswer StartOwnedRuntime(StartRuntimeRequest request, CancellationToken cancellation)
@@ -189,7 +198,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         break;
                     }
                     RunActivationAnswer answer = _codec.DecodeActivationAnswer(reply.Payload);
-                    if (answer == null) continue;
+                    if (answer == null)
+                    {
+                        outcome = ScriptActivateStatus.Failed;
+                        message = "malformed activation answer; the activation is unknown";
+                        break;
+                    }
                     if (answer.Binding != null)
                     {
                         named = answer.Binding;
@@ -207,7 +221,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         _gate.RecordActivationAcknowledged(named);
                         return new ScriptActivateAnswer(ScriptActivateStatus.Activated, named.ExecutionId, null);
                     }
-                    if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired) continue;
+                    if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
+                    {
+                        _pause.Pause(cut, cancellation);
+                        continue;
+                    }
                     if (answer.Status == RunActivationStatus.PredecessorUnsettled)
                         return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
@@ -286,41 +304,41 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             _launch.Retire(cut, cancellation);
         }
 
-        // [Constraint] End, repeated while Owed or refused before dispatch, then one AwaitRelease, within the cut;
-        //   Released opens the gate for exactly this binding. Every other course returns its exit without sending a
-        //   Retire frame (the caller sends it).
+        // [Constraint] End exactly once, then AwaitRelease for the same binding, all within the one cut (never
+        //   restamped). Only a decoded Owed release answer is asked again, each re-ask after one IRetryPause interval
+        //   and only while the cut holds and the caller has not withdrawn (both read before every request). Released
+        //   opens the gate for exactly this binding. Every other course returns its exit without sending a Retire
+        //   frame (the caller sends it).
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
-            TerminalSnapshot terminal = null;
-            bool reported = false;
-            while (!reported)
-            {
-                if (Lapsed(cut)) return Exit(ScriptEndStatus.Expired, null, blockers, "the release budget ended before End reported");
-                ImmutableArray<byte> payload = _codec.EncodeEnd(new EndRequest(binding, null, cut));
-                ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), payload), cut, cancellation);
-                if (reply.Status == ChannelReplyStatus.OverBound) continue;
-                if (reply.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(reply.Status), null, blockers, ReplyMessage(reply.Status));
-                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout && _codec.DecodeTimeout(reply.Payload) != null) continue;
-                EndAnswer answer = _codec.DecodeEndAnswer(reply.Payload);
-                if (answer == null) return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "malformed End answer; the release is unknown");
-                if (!answer.Blockers.IsDefault) blockers = answer.Blockers;
-                if (answer.Status == EndStatus.Owed) continue;
-                if (answer.Status == EndStatus.Expired) return Exit(ScriptEndStatus.Expired, null, blockers, "the runtime's End expired");
-                if (answer.Status == EndStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, null, blockers, "the runtime's End was cancelled");
-                terminal = answer.Status == EndStatus.TerminalReported ? answer.Terminal : null;
-                reported = true;
-            }
+            ScriptEndAnswer before = Before(cut, cancellation, null, blockers, "End");
+            if (before != null) return before;
+            ImmutableArray<byte> endPayload = _codec.EncodeEnd(new EndRequest(binding, null, cut));
+            ChannelReply ended = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), endPayload), cut, cancellation);
+            if (ended.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(ended.Status), null, blockers, ReplyMessage(ended.Status));
+            if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout)
+                return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "the execution deadline answered End; the release is unknown");
+            EndAnswer end = _codec.DecodeEndAnswer(ended.Payload);
+            if (end == null) return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "malformed End answer; the release is unknown");
+            if (!end.Blockers.IsDefault) blockers = end.Blockers;
+            if (end.Status == EndStatus.Expired) return Exit(ScriptEndStatus.Expired, null, blockers, "the runtime's End expired");
+            if (end.Status == EndStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, null, blockers, "the runtime's End was cancelled");
+            TerminalSnapshot terminal = end.Status == EndStatus.TerminalReported ? end.Terminal : null;
             string terminalIdentity = terminal == null ? null : terminal.Identity;
             if (terminal != null) _gate.RecordReportedTerminal(binding, terminalIdentity);
+            bool asked = false;
             while (true)
             {
-                if (Lapsed(cut)) return Exit(ScriptEndStatus.Expired, terminal, blockers, "the release budget ended before AwaitRelease answered");
+                if (asked) _pause.Pause(cut, cancellation);
+                before = Before(cut, cancellation, terminal, blockers, "AwaitRelease");
+                if (before != null) return before;
+                asked = true;
                 ImmutableArray<byte> payload = _codec.EncodeAwaitRelease(new AwaitReleaseRequest(binding, terminalIdentity, cut));
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.AwaitRelease, NextId(), payload), cut, cancellation);
-                if (reply.Status == ChannelReplyStatus.OverBound) continue;
                 if (reply.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(reply.Status), terminal, blockers, ReplyMessage(reply.Status));
-                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout && _codec.DecodeTimeout(reply.Payload) != null) continue;
+                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout)
+                    return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "the execution deadline answered AwaitRelease; the release is unknown");
                 ReleaseAnswer answer = _codec.DecodeReleaseAnswer(reply.Payload);
                 if (answer == null) return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "malformed AwaitRelease answer; the release is unknown");
                 if (!answer.Blockers.IsDefault && answer.Blockers.Length > 0) blockers = answer.Blockers;
@@ -330,10 +348,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     _released = true;
                     return Exit(ScriptEndStatus.Released, terminal, ImmutableArray<ReleaseBlocker>.Empty, null);
                 }
+                if (answer.Status == ReleaseStatus.Owed) continue;
                 if (answer.Status == ReleaseStatus.Expired) return Exit(ScriptEndStatus.Expired, terminal, blockers, "the runtime's AwaitRelease expired");
                 if (answer.Status == ReleaseStatus.Cancelled) return Exit(ScriptEndStatus.Cancelled, terminal, blockers, "the runtime's AwaitRelease was cancelled");
-                return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, answer.Status == ReleaseStatus.Refused ? "the runtime refused the release" : "the release is owed");
+                return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "the runtime refused the release");
             }
+        }
+
+        // [Constraint] null while the cut holds and the caller has not withdrawn; otherwise the exit for that, so no
+        //   request is sent after the budget's end.
+        private ScriptEndAnswer Before(MonotonicCut cut, CancellationToken cancellation, TerminalSnapshot terminal, ImmutableArray<ReleaseBlocker> blockers, string next)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return Exit(ScriptEndStatus.Expired, terminal, blockers, "the release budget ended before " + next);
+            if (end == CutEnd.Withdrawn) return Exit(ScriptEndStatus.Cancelled, terminal, blockers, "withdrawn before " + next);
+            return null;
         }
 
         private void SendRetireFrame(MonotonicCut cut, CancellationToken cancellation)

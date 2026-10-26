@@ -158,6 +158,59 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Send_WhoseReadMeetsAnOverBoundFrameAfterTheWrite_AnswersDisconnected_NeverBusy_AndEndsLaterSends()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.OverBound, null);
+            ChannelReply reply = client.Send(ExecuteR1(), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Disconnected, reply.Status);
+            Assert.Equal("r1", reply.RequestId);
+            Assert.True(reply.Payload.IsDefault);
+            Assert.Single(transport.Written);
+            Assert.Equal(ChannelReplyStatus.Disconnected, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Single(transport.Written);
+        }
+
+        // [Constraint] OverBound (2), id "r1", empty payload: the host's Busy refusal, written out by hand.
+        [Fact]
+        public void Send_InOneClient_APostWriteOverBoundReadEndsTheChannel_SoALaterRetireFrameWritesNothing()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.OverBound, null);
+            Assert.Equal(ChannelReplyStatus.Disconnected, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            ChannelReply retired = client.Send(RetireFrame(), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Disconnected, retired.Status);
+            Assert.Equal(new[] { ChannelVectors.ExecuteR1 }, transport.Written);
+            Assert.Equal(1, transport.ReadCalls);
+            var healthy = new ScriptedTransport();
+            RuntimeChannelClient other = Connected(healthy);
+            healthy.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, other.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(ChannelReplyStatus.Disconnected, other.Send(RetireFrame(), Cut, CancellationToken.None).Status);
+            Assert.Equal(new[] { ChannelVectors.ExecuteR1, RetireR9 }, healthy.Written);
+            Assert.Equal(1, healthy.ReadCalls);
+            Assert.Equal(ChannelReplyStatus.Disconnected, other.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(2, healthy.Written.Length);
+        }
+
+        [Fact]
+        public void Send_ReturnsADecodedHostBusyAsOverBound_AndLaterSendsStillWork()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.Done, new byte[] { 0x02, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00 });
+            ChannelReply busy = client.Send(ExecuteR1(), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.OverBound, busy.Status);
+            Assert.Equal("r1", busy.RequestId);
+            Assert.Empty(busy.Payload);
+            transport.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(2, transport.Written.Length);
+        }
+
+        [Fact]
         public void Send_AnswersOverBoundWithoutWriting_WhenTheEnvelopeExceedsTheFrameBound()
         {
             var transport = new ScriptedTransport();
@@ -188,7 +241,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.Expired, Connected(expired).Send(ExecuteR1(), Cut, CancellationToken.None).Status);
             var overBound = new ScriptedTransport();
             overBound.QueueRead(TransportStatus.OverBound, null);
-            Assert.Equal(ChannelReplyStatus.OverBound, Connected(overBound).Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(ChannelReplyStatus.Disconnected, Connected(overBound).Send(ExecuteR1(), Cut, CancellationToken.None).Status);
             var disconnected = new ScriptedTransport();
             disconnected.QueueRead(TransportStatus.Disconnected, null);
             Assert.Equal(ChannelReplyStatus.Disconnected, Connected(disconnected).Send(ExecuteR1(), Cut, CancellationToken.None).Status);

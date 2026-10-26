@@ -51,15 +51,21 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void TwoCellRows_CrossWithNoConsumedValue_AndTheirMissingAndExtraTwinsAreRefused()
         {
-            NoValues(Crosses("EstablishSession", ""), CommandIntent.EstablishSession);
             NoValues(Crosses("EstablishSession", "https://start.example/"), CommandIntent.EstablishSession);
             NoValues(Crosses("EndSession", ""), CommandIntent.EndSession);
             NoValues(Crosses("ResetOperationTimeout", ""), CommandIntent.ResetOperationTimeout);
             NoValues(Crosses("Navigate", "https://app.example/page"), CommandIntent.Navigate);
             NoValues(Crosses("ActivateTarget", "#save"), CommandIntent.ActivateTarget);
             Refused("EstablishSession");
+            Refused("EstablishSession", "");
+            Refused("EstablishSession", "https://start.example/", "extra");
+            Refused("EndSession");
             Refused("EndSession", "", "extra");
+            Refused("EndSession", "session-1");
+            Refused("ResetOperationTimeout");
             Refused("ResetOperationTimeout", "", "500");
+            Refused("ResetOperationTimeout", "#unused");
+            Refused("ActivateTarget", "#save", "extra");
             Refused("Navigate", "");
             Refused("Navigate", "https://app.example/page", "extra");
             Refused("ActivateTarget");
@@ -83,7 +89,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("EnterText", "", "Ada");
             Refused("EnterText", "#name", "Ada", "extra");
             Refused("SelectOption", "#kind");
+            Refused("SelectOption", "", "B");
+            Refused("SelectOption", "#kind", "B", "extra");
             Refused("ConfigureViewport", "");
+            Refused("ConfigureViewport", "#unused", "1280x720");
             Refused("ConfigureViewport", "", "1280x720", "extra");
         }
 
