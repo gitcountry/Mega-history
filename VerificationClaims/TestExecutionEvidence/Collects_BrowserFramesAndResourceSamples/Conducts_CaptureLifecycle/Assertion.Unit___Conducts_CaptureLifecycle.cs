@@ -1,4 +1,6 @@
-// ◆ Intent only: owed unit cases for Conducts_CaptureLifecycle; no Fact exists yet.
+// ◆ Intent only: owed unit cases for Conducts_CaptureLifecycle; no Fact exists yet. Retirement with and without an
+//   established terminal, an owed window and an unconfirmed still kept, and the join of an acting boundary run at the
+//   box level (Assertion.Box___CaptureControl) over the real units.
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {

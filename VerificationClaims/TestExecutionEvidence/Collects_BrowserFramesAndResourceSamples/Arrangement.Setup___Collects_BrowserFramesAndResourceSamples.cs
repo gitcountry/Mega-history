@@ -1,15 +1,66 @@
-// ◆ Owed setup arrangement for Collects_BrowserFramesAndResourceSamples: nothing is built yet; nameof subjects are
-//   compile-bound intent, not coverage.
+// ◆ Composes Collects_BrowserFramesAndResourceSamples through its public factory over controlled neighbours and one
+//   owned temporary frame root, and removes that root afterwards.
+using System;
+using System.IO;
+using System.Threading;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] Composes this box through its public factory (owed).
-    internal static class CollectsBrowserFramesAndResourceSamplesSetup
+    // [Constraint] one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
+    //   capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
+    //   host readers controlled. The temporary root is this arrangement's own directory under the process TEMP;
+    //   Dispose deletes only it.
+    internal sealed class CaptureRig : IDisposable
     {
-        internal static void Compose()
+        internal CaptureRig()
         {
-            _ = nameof(global::Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BrowserFramesAndResourceSamplesBox);
-            throw new global::System.NotImplementedException("owed");
+            Root = Path.Combine(Path.GetTempPath(), "mega-capture-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Root);
+            var authority = new LiveWriterAuthority();
+            var options = new BrowserFramesAndResourceSamplesOptions(Root, TimeProvider.System);
+            Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory, Inventory, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), Record, authority, authority);
+        }
+
+        internal string Root { get; }
+        internal ICaptureControl Control { get; }
+        internal ScriptedFrameStream Stream { get; } = new ScriptedFrameStream();
+        internal RecordingInventory Inventory { get; } = new RecordingInventory();
+        internal FrozenExecutionRecord Record { get; } = new FrozenExecutionRecord();
+
+        internal CaptureAnswer Start()
+        {
+            return Control.StartCapture(new StartCaptureRequest(CaptureValues.Grant, CaptureValues.Scope, CaptureValues.LapsedExecutionCut(), CaptureValues.Cut()), CancellationToken.None);
+        }
+
+        internal BoundaryAnswer Boundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, double seconds)
+        {
+            return Boundary(command, phase, triggerClass, seconds, false);
+        }
+
+        internal BoundaryAnswer Boundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, double seconds, bool verification)
+        {
+            var request = new BoundaryRequest(CaptureValues.Grant, command, phase, triggerClass, verification, TimeSpan.FromSeconds(30), CaptureValues.At(seconds), CaptureValues.Cut());
+            return Control.RecordCommandBoundary(request, CancellationToken.None);
+        }
+
+        internal RetireCaptureAnswer Retire(TerminalSnapshot terminal, TriggerClass? terminalClass, double cutoffSeconds)
+        {
+            return Control.RetireCapture(new RetireCaptureRequest(CaptureValues.Grant, CaptureValues.At(cutoffSeconds), terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
+        }
+
+        // [Constraint] whether any file or directory remains under the arrangement's temporary root.
+        internal bool TemporaryFilesRemain()
+        {
+            return Directory.Exists(Root) && Directory.GetFileSystemEntries(Root, "*", SearchOption.AllDirectories).Length > 0;
+        }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Root)) Directory.Delete(Root, true);
         }
     }
 }

@@ -1,5 +1,5 @@
-// ◆ One submission scope's owed records: pending samples, the formed batch, owed gap records, each producer's standing
-//   and final gaps, and the bounded disclosures of what will not be stored.
+// ◆ One submission scope's owed records: pending samples, the formed batch, owed gap and still records, each producer's
+//   standing and final gaps, and the bounded disclosures of what will not be stored.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,16 +11,17 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
     // [Constraint] Owns: one scope's owed records in process memory, under one lock: pending samples, the one formed
-    //   batch, owed gaps of both producers, each producer's registration and retirement standing, its fixed final gaps
-    //   and the coalesced disclosures. Every decision below is one atomic step; no collaborator is called here.
-    // [Constraint] Bound: pending samples, the formed batch's samples and owed gaps of both producers together never
-    //   exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch, and each owed
-    //   gap record once (a coalesced sampling fact is one record). To admit a record when full, the victim is the
-    //   oldest eligible record of the lowest class present, when that class is not above the new record's (Required
-    //   before Optional); otherwise the new record is the one dropped. Eligible are pending samples and never-attempted
-    //   owed gaps: a formed batch and a gap whose attempt began are never victims (either may be stored already). Every
-    //   drop is counted and disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation
-    //   and requirement.
+    //   batch, owed gaps of both producers, FrameProducer's owed stills, each producer's registration and retirement
+    //   standing, its fixed final gaps and the coalesced disclosures. Every decision below is one atomic step; no
+    //   collaborator is called here.
+    // [Constraint] Bound: pending samples, the formed batch's samples, owed gaps of both producers and owed stills
+    //   together never exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch,
+    //   each owed gap record once (a coalesced sampling fact is one record) and each owed still once. To admit a record
+    //   when full, the victim is the oldest eligible record of the lowest class present, when that class is not above
+    //   the new record's (Required before Optional); otherwise the new record is the one dropped. Eligible are pending
+    //   samples and never-attempted owed gaps and stills: a formed batch and a gap or still whose attempt began are
+    //   never victims (any may be stored already). Every drop is counted and disclosed at retirement: samples in the
+    //   producer's Degraded interval, gaps and stills per obligation and requirement.
     internal sealed class PendingSubmissions
     {
         private readonly object _sync = new object();
@@ -29,6 +30,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private readonly ProducerStanding _resource = new ProducerStanding();
         private readonly List<OwedSample> _samples = new List<OwedSample>();
         private readonly List<OwedGap> _gaps = new List<OwedGap>();
+        private readonly List<OwedStill> _stills = new List<OwedStill>();
         private readonly List<DroppedGroup> _droppedGaps = new List<DroppedGroup>();
         private readonly SpanBuilder _degraded = new SpanBuilder();
         private readonly SpanBuilder _unconfirmed = new SpanBuilder();
@@ -58,6 +60,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 _resource.Reset();
                 _samples.Clear();
                 _gaps.Clear();
+                _stills.Clear();
                 _droppedGaps.Clear();
                 _degraded.Reset();
                 _unconfirmed.Reset();
@@ -102,8 +105,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         internal void MarkRegistered(ScopeProducer which) { lock (_sync) Standing(which).Registered = true; }
         internal bool Retired(ScopeProducer which) { lock (_sync) return Standing(which).Retired; }
 
-        // [Constraint] the producer is fenced: its owed gaps travelled in its final gaps, so they leave the shared
-        //   bound.
+        // [Constraint] the producer is fenced: its owed gaps and stills travelled in its final gaps, so they leave the
+        //   shared bound.
         internal void MarkRetired(ScopeProducer which)
         {
             lock (_sync)
@@ -113,6 +116,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 {
                     if (_gaps[i].Which == which) _gaps.RemoveAt(i);
                 }
+                if (which == ScopeProducer.Frame) _stills.Clear();
             }
         }
 
@@ -350,9 +354,69 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
+        // [Constraint] admits one selected still of FrameProducer by its identity, before any send: an owed still of
+        //   the same identity answers AlreadyOwed and keeps the first admitted bytes (an exact retry precedes the
+        //   bound); otherwise it takes one record of the shared bound, priority its obligation's requirement. Once
+        //   FrameProducer is closed for retirement nothing new is admitted.
+        internal StillAdmission AdmitStill(PendingStill still)
+        {
+            lock (_sync)
+            {
+                if (FindStill(still) >= 0) return StillAdmission.AlreadyOwed;
+                if (_scope == null || _scope.FrameProducer == null || _frame.Closed || _frame.Retired) return StillAdmission.Ignored;
+                if (OwedCount() >= _scope.MaxOwedRecords && !MakeRoom(still.Still.Requirement))
+                {
+                    DropRecord(ScopeProducer.Frame, still.Still, still.Still.Requirement);
+                    return StillAdmission.Dropped;
+                }
+                _stills.Add(new OwedStill(still, ++_arrivals));
+                return StillAdmission.Admitted;
+            }
+        }
+
+        // [Constraint] an attempt for the owed still of `still`'s identity begins: it is never a victim from now on,
+        //   and its first admitted record is answered, the exact bytes this and every later attempt send; null when not
+        //   owed.
+        internal PendingStill ClaimStillAttempt(PendingStill still)
+        {
+            lock (_sync)
+            {
+                int at = FindStill(still);
+                if (at < 0) return null;
+                _stills[at].Attempted = true;
+                return _stills[at].Still;
+            }
+        }
+
+        // [Constraint] the owed still of `still`'s identity is settled (recorded, definitively refused or its authority
+        //   lost) and is not retained.
+        internal void StillEnded(PendingStill still)
+        {
+            lock (_sync)
+            {
+                int at = FindStill(still);
+                if (at >= 0) _stills.RemoveAt(at);
+            }
+        }
+
+        // [Constraint] the owed stills of `wanted` requirement, in admission order.
+        internal ImmutableArray<PendingStill> OwedStills(EvidenceRequirement wanted)
+        {
+            lock (_sync)
+            {
+                int count = 0;
+                for (int i = 0; i < _stills.Count; i++) if (_stills[i].Still.Still.Requirement == wanted) count++;
+                PendingStill[] owed = new PendingStill[count];
+                int at = 0;
+                for (int i = 0; i < _stills.Count; i++) if (_stills[i].Still.Still.Requirement == wanted) owed[at++] = _stills[i].Still;
+                return ImmutableArray.Create(owed);
+            }
+        }
+
         // [Constraint] closes `which` for retirement (idempotent): nothing new is admitted for it. For the resource
         //   producer the formed batch, sent and still unknown or in flight, becomes DeliveryUnconfirmed, and samples
-        //   that never formed a sent batch become Degraded. Answers its facts for the final gaps.
+        //   that never formed a sent batch become Degraded; for FrameProducer its owed stills are answered, Required
+        //   first, each with whether an attempt began. Answers its facts for the final gaps.
         internal RetirementFacts Close(ScopeProducer which)
         {
             lock (_sync)
@@ -368,6 +432,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                     degraded = _degraded.Snapshot();
                     unconfirmed = _unconfirmed.Snapshot();
                 }
+                UndeliveredStill[] stills = new UndeliveredStill[which == ScopeProducer.Frame ? _stills.Count : 0];
+                int next = 0;
+                for (int pass = 0; pass < 2 && stills.Length > 0; pass++)
+                {
+                    EvidenceRequirement wanted = pass == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
+                    for (int i = 0; i < _stills.Count; i++)
+                    {
+                        if (_stills[i].Still.Still.Requirement == wanted) stills[next++] = new UndeliveredStill(_stills[i].Still, _stills[i].Attempted);
+                    }
+                }
                 int groups = 0;
                 for (int i = 0; i < _droppedGaps.Count; i++)
                 {
@@ -380,7 +454,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                     DroppedGroup group = _droppedGaps[i];
                     if (group.Which == which) dropped[at++] = new DroppedRecords(group.Obligation, group.Requirement, group.Count);
                 }
-                return new RetirementFacts(OrderedGaps(which), degraded, unconfirmed, ImmutableArray.Create(dropped));
+                return new RetirementFacts(OrderedGaps(which), degraded, unconfirmed, ImmutableArray.Create(stills), ImmutableArray.Create(dropped));
             }
         }
 
@@ -398,7 +472,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] the fixed final gaps of `which`; default (missing) until fixed.
         internal ImmutableArray<EvidenceGap> Final(ScopeProducer which) { lock (_sync) return Standing(which).Final; }
 
-        // [Constraint] records owed now across both producers: pending samples, the formed batch's samples, owed gaps.
+        // [Constraint] records owed now across both producers: pending samples, the formed batch's samples, owed gaps
+        //   and owed stills.
         internal int Pending() { lock (_sync) return OwedCount(); }
 
         // [Constraint] records dropped for MaxOwedRecords since Begin, each disclosed at its producer's retirement.
@@ -411,7 +486,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         private int OwedCount()
         {
-            return _samples.Count + (_batch == null ? 0 : _batch.Samples.Length) + _gaps.Count;
+            return _samples.Count + (_batch == null ? 0 : _batch.Samples.Length) + _gaps.Count + _stills.Count;
         }
 
         private void EndBatch(SpanBuilder span)
@@ -424,7 +499,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private bool MakeRoom(EvidenceRequirement incoming)
         {
             int sampleRank = Rank(_scope.Samples);
-            int bestRank = int.MaxValue, bestGap = -1;
+            int bestRank = int.MaxValue, bestGap = -1, bestStill = -1;
             long bestArrival = long.MaxValue;
             bool bestIsSample = false;
             if (_samples.Count > 0)
@@ -443,6 +518,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                     bestRank = rank;
                     bestArrival = owed.Arrival;
                     bestGap = i;
+                    bestStill = -1;
+                    bestIsSample = false;
+                }
+            }
+            for (int i = 0; i < _stills.Count; i++)
+            {
+                OwedStill owed = _stills[i];
+                if (owed.Attempted) continue;
+                int rank = Rank(owed.Still.Still.Requirement);
+                if (rank < bestRank || (rank == bestRank && owed.Arrival < bestArrival))
+                {
+                    bestRank = rank;
+                    bestArrival = owed.Arrival;
+                    bestStill = i;
+                    bestGap = -1;
                     bestIsSample = false;
                 }
             }
@@ -455,6 +545,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 _dropped++;
                 return true;
             }
+            if (bestStill >= 0)
+            {
+                PendingStill still = _stills[bestStill].Still;
+                _stills.RemoveAt(bestStill);
+                DropRecord(ScopeProducer.Frame, still.Still, still.Still.Requirement);
+                return true;
+            }
             OwedGap victim = _gaps[bestGap];
             _gaps.RemoveAt(bestGap);
             DropGap(victim.Which, victim.Gap);
@@ -463,19 +560,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         private void DropGap(ScopeProducer which, EvidenceGap gap)
         {
+            DropRecord(which, gap.Obligation, gap.Requirement);
+        }
+
+        private void DropRecord(ScopeProducer which, EvidenceObligation o, EvidenceRequirement requirement)
+        {
             _dropped++;
-            EvidenceObligation o = gap.Obligation;
             for (int i = 0; i < _droppedGaps.Count; i++)
             {
                 DroppedGroup group = _droppedGaps[i];
-                if (group.Which == which && group.Requirement == gap.Requirement && group.Obligation.Source == o.Source
+                if (group.Which == which && group.Requirement == requirement && group.Obligation.Source == o.Source
                     && group.Obligation.Requirement == o.Requirement && SameClass(group.Obligation.TriggerClass, o.TriggerClass))
                 {
                     group.Count++;
                     return;
                 }
             }
-            _droppedGaps.Add(new DroppedGroup(which, o, gap.Requirement));
+            _droppedGaps.Add(new DroppedGroup(which, o, requirement));
+        }
+
+        // [Constraint] an owed still of the same identity: FrameId, command (execution ignoring ASCII letter case,
+        //   AdmissionId and Sequence), obligation source and trigger class.
+        private int FindStill(PendingStill still)
+        {
+            for (int i = 0; i < _stills.Count; i++)
+            {
+                PendingStill owed = _stills[i].Still;
+                if (string.Equals(owed.Frame.FrameId, still.Frame.FrameId)
+                    && string.Equals(owed.Command.ExecutionId, still.Command.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(owed.Command.AdmissionId, still.Command.AdmissionId) && owed.Command.Sequence == still.Command.Sequence
+                    && owed.Still.Source == still.Still.Source && SameClass(owed.Still.TriggerClass, still.Still.TriggerClass)) return i;
+            }
+            return -1;
         }
 
         private ImmutableArray<EvidenceGap> OrderedGaps(ScopeProducer which)
@@ -569,6 +685,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal readonly ScopeProducer Which;
             internal EvidenceGap Gap;
             internal ResourceSamplingGap Fact;
+            internal bool Attempted;
+        }
+
+        // [Constraint] one owed still; Attempted keeps it from being a victim once any delivery attempt began.
+        private sealed class OwedStill
+        {
+            internal OwedStill(PendingStill still, long arrival) { Still = still; Arrival = arrival; }
+            internal readonly long Arrival;
+            internal readonly PendingStill Still;
             internal bool Attempted;
         }
 

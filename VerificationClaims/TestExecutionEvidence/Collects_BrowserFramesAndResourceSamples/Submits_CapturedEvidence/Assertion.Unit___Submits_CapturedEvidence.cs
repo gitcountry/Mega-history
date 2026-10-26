@@ -1,6 +1,7 @@
 // ◆ Unit cases for the non-window submission members over a source-checking scripted intake and controlled time:
 //   producer routing, batch identity, sampling-gap conversion, the shared bound, grants and retirement disclosure.
-//   SubmitWindow/SubmitStill stay owed (Phase 2).
+//   SubmitWindow/SubmitStill take the buffer's BufferedFrame/FramesRead, which only the real buffer issues, so their
+//   cases run at the box level (Assertion.Box___CaptureControl) over the real buffer.
 using System;
 using System.Linq;
 using System.Threading;

@@ -21,16 +21,29 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return new EvidenceGap(id, Series(scope), scope.Samples, GapKind.Degraded, cause, gap.From, gap.Finding, diagnostics);
         }
 
-        // [Constraint] one producer's final gaps: its owed gaps unchanged (their own GapIds and content), then the
-        //   coalesced never-stored samples (Degraded, stage SamplesNotStored) and unconfirmed batches
-        //   (DeliveryUnconfirmed, stage BatchReplyUnknown) when present, then one Degraded OwedRecordsDropped gap per
-        //   dropped obligation and requirement, with no invented endpoints. Disclosure GapIds bind the whole
-        //   `producer`, so a retry and every recomputation give the same identity.
+        // [Constraint] one producer's final gaps: its owed gaps unchanged (their own GapIds and content), then one gap
+        //   per still still owed (DeliveryUnconfirmed, stage StillReplyUnknown, when an attempt began, since its record
+        //   may exist; otherwise Degraded, stage StillNotSubmitted), of its still obligation and requirement, From and
+        //   To its frame's Source time, then the coalesced never-stored samples (Degraded, stage SamplesNotStored) and
+        //   unconfirmed batches (DeliveryUnconfirmed, stage BatchReplyUnknown) when present, then one Degraded
+        //   OwedRecordsDropped gap per dropped obligation and requirement, with no invented endpoints. Disclosure
+        //   GapIds bind the whole `producer`, so a retry and every recomputation give the same identity; a still's
+        //   binds its command's AdmissionId and its obligation's class (or "run").
         internal static ImmutableArray<EvidenceGap> FinalGaps(SubmissionScope scope, ProducerRef producer, RetirementFacts facts)
         {
-            EvidenceGap[] gaps = new EvidenceGap[facts.Owed.Length + 2 + facts.Dropped.Length];
+            EvidenceGap[] gaps = new EvidenceGap[facts.Owed.Length + facts.Stills.Length + 2 + facts.Dropped.Length];
             int count = 0;
             for (int i = 0; i < facts.Owed.Length; i++) gaps[count++] = facts.Owed[i];
+            for (int i = 0; i < facts.Stills.Length; i++)
+            {
+                UndeliveredStill undelivered = facts.Stills[i];
+                PendingStill still = undelivered.Still;
+                EvidenceObligation o = still.Still;
+                string id = Identity(producer, "still-undelivered", still.Command.AdmissionId, o.TriggerClass.HasValue ? ClassName(o.TriggerClass.Value) : "run");
+                gaps[count++] = undelivered.Attempted
+                    ? new EvidenceGap(id, o, o.Requirement, GapKind.DeliveryUnconfirmed, "StillReplyUnknown", still.Frame.Source, still.Frame.Source, "")
+                    : new EvidenceGap(id, o, o.Requirement, GapKind.Degraded, "StillNotSubmitted", still.Frame.Source, still.Frame.Source, "");
+            }
             if (facts.Degraded != null)
                 gaps[count++] = Disclosure(scope, producer, GapKind.Degraded, "Degraded", "SamplesNotStored", facts.Degraded);
             if (facts.Unconfirmed != null)

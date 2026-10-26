@@ -22,7 +22,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     // [Constraint] Owns: Unit Submits_CapturedEvidence: its scope is exactly what capture submitted but
     //   Maintains_EvidenceInventory has not yet established.
     // [Constraint] Protocol: answers. A grant of another execution than the scope's producers, or a ProducerRef that
-    //   is not Begin-bound, is Refused before anything is sent. Each intake answer maps once: Accepted, Existing or
+    //   is not Begin-bound, is Refused before anything is sent (a window answers NotSubmitted, since its Refused means
+    //   the inventory's definitive refusal). Each intake answer maps once: Accepted, Existing or
     //   Registered/Retired is established (Done); a definitive Refused is Refused and its record is not retained;
     //   StaleAuthority is StaleAuthority and its record is not retained; Expired is Expired and Uncertain,
     //   Unavailable or Cancelled is Owed, both retaining the record with its same identity. A collaborator exception
@@ -30,12 +31,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     internal sealed class EvidenceSubmissionFromRegistrationToRetirement : IEvidenceSubmission
     {
         private readonly IEvidenceIntake _intake;
+        private readonly IVideoJobs _jobs;
+        private readonly IWindowFrames _frames;
         private readonly TimeProvider _time;
         private readonly PendingSubmissions _pending;
 
         internal EvidenceSubmissionFromRegistrationToRetirement(IEvidenceIntake intake, IVideoJobs jobs, IWindowFrames frames, TimeProvider time)
         {
             _intake = intake;
+            _jobs = jobs;
+            _frames = frames;
             _time = time;
             _pending = new PendingSubmissions();
         }
@@ -57,7 +62,57 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             if (!_pending.Begin(scope)) throw new ArgumentException("A scope of other producers begins only after every producer of the bound scope is retired.", nameof(scope));
         }
 
-        public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] Protocol: nothing is sent unless the scope has a FrameProducer and a frozen VideoSpecification,
+        //   the grant is the scope's execution, the inputs are well formed and FrameProducer is neither closed for
+        //   retirement nor retired (NotSubmitted). An owed registration is attempted first within the cut (Owed while
+        //   it stays unestablished). Then one Read of the window: Pending, Expired or Cancelled is Owed with nothing
+        //   sent, Unavailable is NotSubmitted. Each read frame is accepted in order, any answer other than
+        //   Accepted/Existing ending the attempt (a definitive refusal Refused, StaleAuthority, anything unknown Owed),
+        //   then the one job of exactly `decided` with the read's frozen Missing extents.
+        public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, EvidenceObligation video, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            if (scope == null || scope.FrameProducer == null || scope.Video == null || Foreign(grant, scope) || window == null || decided == null
+                || string.IsNullOrEmpty(decided.WindowId) || string.IsNullOrEmpty(triggerId) || video == null || video.Source != EvidenceSourceKind.FailureVideo
+                || !video.TriggerClass.HasValue || _pending.Closed(ScopeProducer.Frame) || _pending.Retired(ScopeProducer.Frame))
+                return Delivery(WindowDeliveryStatus.NotSubmitted, null, EvidenceRefusal.None, ImmutableArray<FrameWindow>.Empty);
+            SubmissionStatus registered = Registration(grant, cut, cancellation);
+            if (registered == SubmissionStatus.StaleAuthority) return Delivery(WindowDeliveryStatus.StaleAuthority, null, EvidenceRefusal.None, ImmutableArray<FrameWindow>.Empty);
+            if (registered != SubmissionStatus.Done) return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, ImmutableArray<FrameWindow>.Empty);
+            FramesRead read = _frames.Read(window, cut, cancellation);
+            FramesReadStatus readStatus = read == null ? FramesReadStatus.Unavailable : read.Status;
+            if (readStatus == FramesReadStatus.Unavailable) return Delivery(WindowDeliveryStatus.NotSubmitted, null, EvidenceRefusal.None, ImmutableArray<FrameWindow>.Empty);
+            if (readStatus != FramesReadStatus.Read && readStatus != FramesReadStatus.PartiallyMissing) return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, ImmutableArray<FrameWindow>.Empty);
+            ImmutableArray<FrameWindow> extents = read.Missing.IsDefault ? ImmutableArray<FrameWindow>.Empty : read.Missing;
+            ImmutableArray<BufferedFrame> members = read.Frames.IsDefault ? ImmutableArray<BufferedFrame>.Empty : read.Frames;
+            JobFrame[] frames = new JobFrame[members.Length];
+            for (int i = 0; i < frames.Length; i++)
+            {
+                if (Ended(cut, cancellation) != SubmissionStatus.Done) return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, extents);
+                BufferedFrame frame = members[i];
+                SourceOccurrence occurrence = Occurrence(frame);
+                ItemUse use = new ItemUse(ItemRole.VideoInput, video.Requirement, window.Command, decided.WindowId, video.TriggerClass);
+                AcceptAnswer accepted = _intake.AcceptCandidate(new CandidateRequest(grant, scope.FrameProducer, frame.Jpeg, CandidateKind.Jpeg, occurrence, use, cut), cancellation);
+                AcceptStatus status = accepted == null ? AcceptStatus.Uncertain : accepted.Status;
+                if (status == AcceptStatus.Refused) return Delivery(WindowDeliveryStatus.Refused, null, accepted.Refusal, extents);
+                if (status == AcceptStatus.StaleAuthority) return Delivery(WindowDeliveryStatus.StaleAuthority, null, EvidenceRefusal.None, extents);
+                if (status != AcceptStatus.Accepted && status != AcceptStatus.Existing) return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, extents);
+                frames[i] = new JobFrame(accepted.Item, occurrence);
+            }
+            if (Ended(cut, cancellation) != SubmissionStatus.Done) return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, extents);
+            string executionId = scope.FrameProducer.ExecutionId;
+            JobWindow job = new JobWindow(decided.WindowId, decided.From, decided.To, decided.Clamped, ImmutableArray.Create(frames), WindowJobRecords.Missing(executionId, decided.WindowId, extents, video));
+            JobRequest request = new JobRequest(grant, scope.FrameProducer, WindowJobRecords.JobId(executionId, triggerId, decided.WindowId), triggerId, video.TriggerClass.Value, ImmutableArray.Create(job), scope.Video, cut);
+            JobAnswer answer = _jobs.AcceptVideoWork(request, cancellation);
+            switch (answer == null ? AcceptStatus.Uncertain : answer.Status)
+            {
+                case AcceptStatus.Accepted:
+                case AcceptStatus.Existing: return Delivery(WindowDeliveryStatus.Established, answer.Job, EvidenceRefusal.None, extents);
+                case AcceptStatus.Refused: return Delivery(WindowDeliveryStatus.Refused, null, answer.Refusal, extents);
+                case AcceptStatus.StaleAuthority: return Delivery(WindowDeliveryStatus.StaleAuthority, null, EvidenceRefusal.None, extents);
+                default: return Delivery(WindowDeliveryStatus.Owed, null, EvidenceRefusal.None, extents);
+            }
+        }
 
         public SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -76,7 +131,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return Answer(SendGap(grant, _pending.RefOf(which), which, gap, cut, cancellation, false));
         }
 
-        public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] Protocol: a scope without FrameProducer, a grant of another execution or malformed input is
+        //   Refused with nothing admitted. Otherwise the still is first admitted to memory by its identity (an exact
+        //   retry keeps the first admitted record; a record dropped for the bound answers Owed, disclosed at
+        //   retirement), so from here submission owns its delivery whatever follows. Once FrameProducer is closed for
+        //   retirement an owed still answers Owed and is not sent (it travels in the final gaps). An owed registration
+        //   is attempted first within the cut; while unestablished the still stays owed. Then one AcceptCandidate of
+        //   the admitted record.
+        public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation)
+        {
+            SubmissionScope scope = _pending.Scope();
+            if (scope == null || scope.FrameProducer == null || Foreign(grant, scope) || frame == null || frame.Jpeg.IsDefaultOrEmpty || frame.Binding == null
+                || string.IsNullOrEmpty(frame.FrameId) || command == null || still == null || still.Source != EvidenceSourceKind.VerificationStills) return Answer(SubmissionStatus.Refused);
+            PendingStill record = new PendingStill(frame, command, still);
+            StillAdmission admitted = _pending.AdmitStill(record);
+            if (admitted == StillAdmission.Ignored) return Answer(SubmissionStatus.Refused);
+            if (admitted == StillAdmission.Dropped || _pending.Closed(ScopeProducer.Frame)) return Answer(SubmissionStatus.Owed);
+            SubmissionStatus registered = Registration(grant, cut, cancellation);
+            if (registered == SubmissionStatus.StaleAuthority)
+            {
+                _pending.StillEnded(record);
+                return Answer(SubmissionStatus.StaleAuthority);
+            }
+            if (registered != SubmissionStatus.Done) return Answer(registered == SubmissionStatus.Expired ? SubmissionStatus.Expired : SubmissionStatus.Owed);
+            return Answer(SendStill(grant, scope.FrameProducer, record, cut, cancellation));
+        }
 
         // [Constraint] Protocol: one attempt course per call on the sampling thread, under one cut stamped at entry and
         //   bounded by one cadence, each attempt only while that cut has not lapsed and the scope is still the one the
@@ -128,6 +207,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 foreach (ScopeProducer which in producers)
                 {
                     if (_pending.RefOf(which) == null || _pending.Retired(which) || !_pending.Registered(which)) continue;
+                    if (which == ScopeProducer.Frame && !_pending.Closed(which))
+                    {
+                        foreach (PendingStill still in _pending.OwedStills(wanted))
+                        {
+                            SubmissionStatus ended = Ended(cut, cancellation);
+                            if (ended != SubmissionStatus.Done) return Answer(ended);
+                            SubmissionStatus sent = SendStill(grant, _pending.RefOf(which), still, cut, cancellation);
+                            if (sent == SubmissionStatus.StaleAuthority) return Answer(sent);
+                            outcome = Worse(outcome, sent);
+                        }
+                    }
                     foreach (EvidenceGap gap in _pending.OwedGaps(which))
                     {
                         if (gap.Requirement != wanted) continue;
@@ -241,6 +331,59 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             {
                 if (!answered && claimed == null) _pending.AdmitGap(which, gap);
             }
+        }
+
+        // [Constraint] FrameProducer's registration before a window or still is sent: Done once established; a
+        //   definitively refused or closed one stays Owed (its records travel in the final gaps); otherwise one
+        //   same-identity attempt within the cut.
+        private SubmissionStatus Registration(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (_pending.Registered(ScopeProducer.Frame)) return SubmissionStatus.Done;
+            if (!_pending.RegistrationOwed(_pending.Scope(), ScopeProducer.Frame)) return SubmissionStatus.Owed;
+            SubmissionStatus ended = Ended(cut, cancellation);
+            if (ended != SubmissionStatus.Done) return ended;
+            return RegisterOwed(grant, ScopeProducer.Frame, cut, cancellation);
+        }
+
+        // [Constraint] one attempt for an owed still: the record is claimed (never a victim from then on) and exactly
+        //   its first admitted bytes and identity are sent with an AdmittedStill use of its obligation's requirement
+        //   and class; a still no longer owed is not sent and counts as Done for this caller (its outcome belongs to
+        //   the attempt that settled it). Accepted or Existing settles it (Done); a definitive refusal or
+        //   StaleAuthority ends it without retention; any unknown outcome or an exception leaves it owed with its
+        //   identity.
+        private SubmissionStatus SendStill(WriterGrant grant, ProducerRef producer, PendingStill offered, MonotonicCut cut, CancellationToken cancellation)
+        {
+            PendingStill claimed = _pending.ClaimStillAttempt(offered);
+            if (claimed == null) return SubmissionStatus.Done;
+            ItemUse use = new ItemUse(ItemRole.AdmittedStill, claimed.Still.Requirement, claimed.Command, "", claimed.Still.TriggerClass);
+            AcceptAnswer answer = _intake.AcceptCandidate(new CandidateRequest(grant, producer, claimed.Frame.Jpeg, CandidateKind.Jpeg, Occurrence(claimed.Frame), use, cut), cancellation);
+            switch (answer == null ? AcceptStatus.Uncertain : answer.Status)
+            {
+                case AcceptStatus.Accepted:
+                case AcceptStatus.Existing:
+                    _pending.StillEnded(claimed);
+                    return SubmissionStatus.Done;
+                case AcceptStatus.Refused:
+                    _pending.StillEnded(claimed);
+                    return SubmissionStatus.Refused;
+                case AcceptStatus.StaleAuthority:
+                    _pending.StillEnded(claimed);
+                    return SubmissionStatus.StaleAuthority;
+                case AcceptStatus.Expired: return SubmissionStatus.Expired;
+                default: return SubmissionStatus.Owed;
+            }
+        }
+
+        // [Constraint] the canonical occurrence of a buffered frame: OccurrenceId its FrameId, its session, its
+        //   unchanged Source time, held flag and binding.
+        private static SourceOccurrence Occurrence(BufferedFrame frame)
+        {
+            return new SourceOccurrence(frame.FrameId, frame.Session, frame.Source, frame.Held, frame.Binding);
+        }
+
+        private static WindowDelivery Delivery(WindowDeliveryStatus status, JobRef job, EvidenceRefusal refusal, ImmutableArray<FrameWindow> missing)
+        {
+            return new WindowDelivery(status, job, refusal, missing);
         }
 
         // [Constraint] one attempt for the claimed batch, its same BatchSequence and frozen samples, under
