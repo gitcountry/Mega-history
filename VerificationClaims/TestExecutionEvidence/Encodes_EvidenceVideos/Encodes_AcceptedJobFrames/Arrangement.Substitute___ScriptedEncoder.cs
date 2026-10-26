@@ -118,6 +118,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return RemoveAnswers.Count > 0 ? RemoveAnswers.Dequeue() : CleanupOutcome.AlreadyAbsent;
         }
 
+        // [Constraint] Not logged in Calls and touches nothing: these parts' scratch root is a name only and their
+        //   machine is scripted, so no case here observes it; the real encoder's cases do.
+        public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
+        {
+        }
+
         public EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Log("Retire");
