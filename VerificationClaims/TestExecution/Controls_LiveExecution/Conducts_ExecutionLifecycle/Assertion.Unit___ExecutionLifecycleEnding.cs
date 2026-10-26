@@ -54,9 +54,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(OwnClosureScope.Execution, normalEnd.ClosureScope);
                 Assert.Same(normalEnd.Observed, rig.Capture.StopRequests[0].Cutoff);
                 RetireCaptureRequest retired = Assert.Single(rig.Capture.RetireRequests);
-                Assert.Null(retired.TerminalBasis);
+                Assert.Equal(TerminalOutcome.Succeeded, retired.Terminal.Outcome);
                 Assert.Null(retired.TerminalClass);
-                Assert.Same(normalEnd.Observed, retired.TerminalBoundary);
+                Assert.Same(normalEnd.Observed, retired.SourceCutoff);
                 Assert.Equal(1, rig.Clock.Timer(0).Disposals);
                 Assert.Equal(EndStatus.TerminalReported, again.Status);
                 Assert.Equal(1, rig.Journal.Count("RecordLifecycle:normal-end"));
@@ -275,9 +275,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, settlesWhileRunning);
                 AssertOrder(rig.Journal.Calls(), "RunReturned", "SettleOwed", "RetireCapture");
                 RetireCaptureRequest retired = Assert.Single(rig.Capture.RetireRequests);
-                Assert.Equal(LifecycleTranslation.DeadlineIdentity, retired.TerminalBasis.FactId);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, retired.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.ExecutionTimeout, retired.TerminalClass);
-                Assert.Same(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.TerminalBoundary);
+                Assert.Same(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.SourceCutoff);
                 Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(2)).Effect);
                 Assert.Single(idle.Capture.RetireRequests);
                 Assert.Equal(ObservedEffect.Observed, idle.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
@@ -502,6 +502,44 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] Root's no-terminal capture course: after a real End whose result is refused for good (no line in
+        //   progress, SettleOwed attempted), capture is physically retired with Terminal null (not established, never
+        //   success), no TerminalClass and End's frozen receipt as the source cutoff, while TerminalOwed and
+        //   LineFactRefused still hold recording close, handoff and release. Twin: a transient Owed retires nothing.
+        [Fact]
+        public void RefusedResult_WithNoTerminal_RetiresCapturePhysically_AndReleaseStaysHeld()
+        {
+            using (var refused = new LifecycleRig())
+            using (var owed = new LifecycleRig())
+            {
+                refused.Admit();
+                owed.Admit();
+                refused.Run.Execute(refused.Line("line-1"), CancellationToken.None);
+                owed.Run.Execute(owed.Line("line-1"), CancellationToken.None);
+                refused.Lines.SettleDefault = OwedLineFacts.Refused;
+                owed.Lines.SettleDefault = OwedLineFacts.Owed;
+                long receipt = refused.Clock.GetTimestamp();
+
+                EndAnswer end = refused.End();
+                ReleaseAnswer held = refused.AwaitRelease("terminal-1");
+                owed.End();
+                owed.Wake();
+
+                RetireCaptureRequest retired = Assert.Single(refused.Capture.RetireRequests);
+                Assert.Null(retired.Terminal);
+                Assert.Null(retired.TerminalClass);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(receipt, refused.Clock.TimestampFrequency), retired.SourceCutoff.ReceiptTick);
+                Assert.Same(refused.Capture.StopRequests[0].Cutoff, retired.SourceCutoff);
+                Assert.Null(refused.Record.Terminal);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused }, end.Blockers);
+                Assert.Equal(ReleaseStatus.Owed, held.Status);
+                Assert.Empty(refused.Record.CloseRequests);
+                Assert.Empty(refused.Obligations.HandoffRequests);
+                Assert.Empty(refused.Authority.ReleaseRequests);
+                Assert.Empty(owed.Capture.RetireRequests);
+            }
+        }
+
         // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
         //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
         //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
@@ -709,9 +747,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ReleaseAnswer held = refused.AwaitRelease("terminal-1");
 
                 RetireCaptureRequest retired = Assert.Single(refused.Capture.RetireRequests);
-                Assert.Equal(LifecycleTranslation.DeadlineIdentity, retired.TerminalBasis.FactId);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, retired.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.ExecutionTimeout, retired.TerminalClass);
-                Assert.Same(refused.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.TerminalBoundary);
+                Assert.Same(refused.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.SourceCutoff);
                 Assert.Equal(ObservedEffect.Observed, refused.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
                 Assert.Equal(TerminalDeliveryStanding.Delivered, refused.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
                 Assert.Empty(refused.Record.CloseRequests);

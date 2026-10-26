@@ -239,10 +239,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   edge:
     //   1 terminal durable (normal end: as Normal end above; deadline: D4; loss: its election) 2 late facts: SettleOwed
     //   again, then the losses received after the receipt or the lapse (append) 3 RetireCapture, once no authored line
-    //   is in progress, so that line's frozen closing boundary is admitted first (terminal boundary = the frozen
-    //   cutoff, which never moves; TerminalBasis = the terminal's Basis, null for Succeeded, and the TerminalClass
-    //   step 3 translates from that terminal's selected basis; capture maps the basis to its trigger source),
-    //   re-driving RetireBrowser (closes
+    //   is in progress, so that line's frozen closing boundary is admitted first (source cutoff = the frozen cutoff,
+    //   which never moves; Terminal = the actual TerminalSnapshot, Succeeded included, and the TerminalClass step 3
+    //   translates from its selected basis; capture maps that basis to its trigger source; with no terminal see
+    //   Normal end's no-terminal retirement), re-driving RetireBrowser (closes
     //   every page and owned Chrome process and joins outstanding operation/cancellation tails; its Owed, also with
     //   zero page uses/processes, is reported, never a gate (step 4); no authored EndSession after the terminal) and
     //   Controls_OwnedProcesses Retire until Retired
@@ -1028,7 +1028,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] durable facts and physical cleanup stay separate (Root's window ruling 3): once the terminal is
         //   durable and step 2 has run SettleOwed with no line in progress, a definitive refusal (Refused or
-        //   RefusedParticipantOnly) no longer gates step 3's RetireCapture with the actual basis, class and cutoff,
+        //   RefusedParticipantOnly) no longer gates step 3's RetireCapture with the actual terminal, class and cutoff,
         //   step 4 or step 5's TerminalDelivery fact (which does not depend on line facts); step 6's own settlement
         //   check then holds recording close, and so handoff and release, on LineFactRefused. A transient Owed holds
         //   before step 3, keeping the frozen endpoints and the admitted-call joins unraced; losses still owed after
@@ -1073,8 +1073,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] the normal end's terminal step: the returned line, SettleOwed None, the losses received before
         //   the receipt, then the frozen NormalEnd; any owed input keeps NormalEnd unrecorded (never an assumed
-        //   no-loss), and a refused result or uncertainty holds it for good (LineFactRefused); a Participant-only
-        //   refusal does not hold it (the later steps hold release). No deadline workaround follows a real pre-lapse
+        //   no-loss), and a refused result or uncertainty holds it for good (LineFactRefused) while capture is still
+        //   physically retired with no terminal (Root's no-terminal course, below); a Participant-only refusal does
+        //   not hold it (the later steps hold release). No deadline workaround follows a real pre-lapse
         //   End (Root's ending ruling): that End froze the winning receipt and retired the timer, and D1 latches only
         //   from Starting or Admitting, so a permanently refused result keeps the original cutoff and refused facts,
         //   TerminalOwed with LineFactRefused, and the recording-close, handoff and release hold; it never becomes an
@@ -1095,7 +1096,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (facts == LineFacts.Refused)
             {
-                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused);
+                bool retired = RetireCaptureWithoutTerminal(held, attempt);
+                attempt.Blockers = retired ? ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused) : ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused, ReleaseBlocker.CaptureOwed);
                 return false;
             }
             ObservationTime receipt = Cutoff(held);
@@ -1219,11 +1221,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] step 3: RetireCapture once no line is in progress, with the frozen cutoff, the terminal's
-        //   basis (null for Succeeded) and its TerminalClass, plus the browser and owned-process retirements re-driven
-        //   at the attempt's start; true once all three are Retired. The class is a translation this contract owns of
-        //   the elected terminal's selected committed basis, read once from the record's own revision, never a fresh
-        //   classification or election (Root's TerminalClass ruling): a command classified ContinuationPermitted gives
+        // [Constraint] step 3: RetireCapture once no line is in progress, with the frozen source cutoff, the actual
+        //   TerminalSnapshot (Succeeded included) and its TerminalClass, plus the browser and owned-process retirements
+        //   re-driven at the attempt's start; true once all three are Retired. The class is a translation this contract
+        //   owns of the elected terminal's selected committed basis, read once from the record's own revision, never a
+        //   fresh classification or election (Root's TerminalClass ruling): a command classified ContinuationPermitted
+        //   gives
         //   ContinuationThreshold and any other electing command BlockingFailure; a Deadline gives ExecutionTimeout; an
         //   electing required-boundary or loss observation gives InterruptionOrBoundaryLoss; NormalEnd and Succeeded
         //   give none. While the selected basis cannot be read back no class is asserted, and RetireCapture waits.
@@ -1232,20 +1235,38 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!_standing.Has(EndingStep.CaptureRetired) && !_standing.LineInProgress)
             {
                 if (!_standing.Has(EndingStep.ClassResolved)) ResolveClass(held, attempt);
-                if (_standing.Has(EndingStep.ClassResolved))
-                {
-                    TerminalSnapshot terminal = _standing.Terminal;
-                    TerminalBasis basis = terminal.Outcome == TerminalOutcome.Succeeded ? null : terminal.Basis;
-                    RetireCaptureAnswer retired = _capture.RetireCapture(new RetireCaptureRequest(held.Grant, Cutoff(held), basis, _standing.EndingClass, attempt.Cut), attempt.Cancellation);
-                    if (retired != null && retired.Status == RetireCaptureStatus.Retired)
-                    {
-                        _standing.CaptureRetired(retired.TemporaryFilesDeferred == 0 && retired.TemporaryOperationsActing == 0);
-                        attempt.Established = true;
-                    }
-                    else if (retired != null && retired.Status == RetireCaptureStatus.StaleAuthority) _standing.MarkFenced();
-                }
+                if (_standing.Has(EndingStep.ClassResolved)) RetireCapture(held, attempt, _standing.Terminal, _standing.EndingClass);
             }
             return _standing.Has(EndingStep.CaptureRetired) && _standing.Has(EndingStep.BrowserRetired) && _standing.Has(EndingStep.ProcessesRetired);
+        }
+
+        // [Constraint] the one physical RetireCapture request, as the capture owner declares it: the actual source
+        //   cutoff kept on its own, the actual TerminalSnapshot (non-null exactly when the record established it,
+        //   Succeeded included; null when it is not established, never success) and the TerminalClass translated from
+        //   that terminal's selected basis, always null without one. Its Retired answer, or a stale grant, is kept.
+        private bool RetireCapture(StartupStanding held, Attempt attempt, TerminalSnapshot terminal, TriggerClass? terminalClass)
+        {
+            RetireCaptureAnswer retired = _capture.RetireCapture(new RetireCaptureRequest(held.Grant, Cutoff(held), terminal, terminalClass, attempt.Cut), attempt.Cancellation);
+            if (retired != null && retired.Status == RetireCaptureStatus.Retired)
+            {
+                _standing.CaptureRetired(retired.TemporaryFilesDeferred == 0 && retired.TemporaryOperationsActing == 0);
+                attempt.Established = true;
+                return true;
+            }
+            if (retired != null && retired.Status == RetireCaptureStatus.StaleAuthority) _standing.MarkFenced();
+            return false;
+        }
+
+        // [Constraint] Root's no-terminal capture course: with no authored line in progress and SettleOwed attempted,
+        //   a definitive Refused that keeps NormalEnd from being recorded still has capture physically retired, with
+        //   Terminal null, no TerminalClass and End's frozen receipt as the source cutoff (the stop the lifecycle
+        //   actually latched). Capture joins its admitted boundary calls and keeps every settled endpoint; a transient
+        //   Owed never reaches here. It releases nothing: TerminalOwed and LineFactRefused still hold recording close,
+        //   handoff and release, and an Owed retirement adds CaptureOwed.
+        private bool RetireCaptureWithoutTerminal(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Has(EndingStep.CaptureRetired)) return true;
+            return RetireCapture(held, attempt, null, null);
         }
 
         private void ResolveClass(StartupStanding held, Attempt attempt)

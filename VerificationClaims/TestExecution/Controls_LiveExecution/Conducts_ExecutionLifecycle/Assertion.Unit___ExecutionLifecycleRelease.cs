@@ -272,7 +272,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("admission-1", blocked.Terminal.Basis.FactId);
                 Assert.Equal(BasisKind.Command, blocked.Terminal.Basis.Kind);
                 RetireCaptureRequest first = Assert.Single(blocking.Capture.RetireRequests);
-                Assert.Equal("admission-1", first.TerminalBasis.FactId);
+                Assert.Equal("admission-1", first.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.BlockingFailure, first.TerminalClass);
                 Assert.Equal(TriggerClass.ContinuationThreshold, Assert.Single(threshold.Capture.RetireRequests).TerminalClass);
                 Assert.Equal(blocked.Terminal.Identity, Assert.Single(blocking.Record.ReadRequests).ExpectedTerminalIdentity);
@@ -307,10 +307,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 RetireCaptureRequest byNormalEnd = Assert.Single(failed.Capture.RetireRequests);
                 Assert.Equal(LifecycleTranslation.NormalEndIdentity, normal.Terminal.Basis.FactId);
-                Assert.Equal(LifecycleTranslation.NormalEndIdentity, byNormalEnd.TerminalBasis.FactId);
+                Assert.Equal(LifecycleTranslation.NormalEndIdentity, byNormalEnd.Terminal.Basis.FactId);
                 Assert.Null(byNormalEnd.TerminalClass);
                 RetireCaptureRequest bySuccess = Assert.Single(succeeded.Capture.RetireRequests);
-                Assert.Null(bySuccess.TerminalBasis);
+                Assert.Equal(TerminalOutcome.Succeeded, bySuccess.Terminal.Outcome);
                 Assert.Null(bySuccess.TerminalClass);
                 Assert.Equal(BasisKind.Command, elected.Terminal.Basis.Kind);
                 Assert.Empty(unread.Capture.RetireRequests);

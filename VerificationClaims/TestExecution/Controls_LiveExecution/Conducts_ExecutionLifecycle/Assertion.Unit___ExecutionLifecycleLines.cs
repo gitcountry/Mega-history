@@ -195,9 +195,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(loss.Received, rig.Capture.StopRequests[0].Cutoff);
                 Assert.Equal(1, rig.Clock.Timer(0).Disposals);
                 RetireCaptureRequest retired = Assert.Single(rig.Capture.RetireRequests);
-                Assert.Equal("loss:1", retired.TerminalBasis.FactId);
+                Assert.Equal("loss:1", retired.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, retired.TerminalClass);
-                Assert.Same(loss.Received, retired.TerminalBoundary);
+                Assert.Same(loss.Received, retired.SourceCutoff);
                 Assert.Equal(EndStatus.TerminalReported, end.Status);
                 Assert.Equal("loss:1", end.Terminal.Basis.FactId);
                 Assert.Null(rig.Record.Fact(LifecycleTranslation.NormalEndIdentity));
