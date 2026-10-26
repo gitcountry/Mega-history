@@ -31,6 +31,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   keep it protected until its delivery is established or definitively refused; waits for evidence only within
         //   the boundary call's cut, except that a store call already inside native work can return late (A32), never
         //   abandoned.
+        // [Constraint] Precondition: Every Start call issued for a command must have completed, normally or by
+        //   exception, before an ending is issued for that command; no further Start may be issued for that same
+        //   CommandReference after its first ending.
         BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation);
 
         // [Constraint] StopCaptureSources [REQ-016, REQ-027, REQ-047]: The early source stop, a nonblocking request and

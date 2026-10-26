@@ -235,11 +235,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.OpenProtections());
         }
 
-        // [Constraint] only a displaced (already ended) handle is consumed for a still-publishing Start: an ending that
-        //   finds and removes an OverBound standing (Locate, then the real RemoveUnprotected) leaves an unmarked Start
-        //   free to open the live protection it was issued afterwards.
+        // [Constraint] A1 answered OverBound and returned; a duplicate A2 obtained a live handle and is still
+        //   publishing when the command's ending finds and removes the OverBound standing (Locate, then the real
+        //   RemoveUnprotected), which settled every use. A2 publishing afterwards neither opens the live protection for
+        //   retirement to decide nor drops it: it is held as a settled course whose only step is its End, Released,
+        //   which the publishing call drives; once ended nothing of the command remains.
         [Fact]
-        public void RemoveUnprotected_OfAnOverBoundStanding_LeavesAStillPublishingStartFreeToOpenItsProtection()
+        public void Opened_HoldsALiveProtectionForItsReleasedEnd_WhenTheCommandEndedWhileItsStartWasPublishing()
         {
             var standing = new CaptureStanding();
             FrameProtection protection = PlainProtection();
@@ -252,11 +254,133 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.NotNull(ending);
             Assert.False(ending.Displaced);
             standing.RemoveUnprotected(Plain);
+            Assert.True(standing.Opened(start, protection));
+            standing.Published(start);
+
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.UnprotectedCommands());
+            AssertSettledCourse(standing, protection);
+            standing.Ended(protection, ProtectionEnd.Released, false);
+            Assert.Empty(standing.Pending());
+            Assert.Equal(0, standing.WindowsUnresolved);
+            Assert.Equal(0, standing.WindowsAbandoned);
+        }
+
+        // [Constraint] the same order with P displaced after the ending: A2's later publication creates no displaced
+        //   standing for the ended command (nothing a later terminal could attribute to it).
+        [Fact]
+        public void Opened_PublishesNothing_WhenItsProtectionWasDisplacedAfterTheCommandEndedWhileItsStartWasPublishing()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            object start = standing.Publishing(Plain);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            standing.RemoveUnprotected(Plain);
+            Assert.True(standing.Displace(protection));
             standing.Opened(start, protection);
             standing.Published(start);
 
-            Assert.Same(protection, Assert.Single(standing.OpenProtections()));
             Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.Pending());
+        }
+
+        // [Constraint] a duplicate Start still publishing when the ending settled the command answers OverBound (or a
+        //   refused protection) afterwards: no unprotected standing is created for the ended command.
+        [Fact]
+        public void Unprotected_CreatesNoStanding_WhenTheCommandEndedWhileADuplicateStartWasPublishing()
+        {
+            var standing = new CaptureStanding();
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            object start = standing.Publishing(Plain);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            standing.RemoveUnprotected(Plain);
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            standing.Published(start);
+
+            Assert.Empty(standing.UnprotectedCommands());
+        }
+
+        // [Constraint] A1 answered OverBound; a duplicate A2 published a live P before the ending. The ending finds the
+        //   OverBound standing and, in the same step, settles P (answered as held beside it) instead of leaving it open
+        //   for retirement to decide for an ended command.
+        [Fact]
+        public void Locate_SettlesALiveOpenProtection_WhenTheEndingFindsAnUnprotectedStandingBesideIt()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            object start = standing.Publishing(Plain);
+            standing.Opened(start, protection);
+            standing.Published(start);
+            Assert.Same(protection, Assert.Single(standing.OpenProtections()));
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+
+            Assert.Equal("over-bound", ending.Stage);
+            Assert.Null(open);
+            Assert.Same(protection, held);
+            Assert.Empty(standing.OpenProtections());
+            AssertSettledCourse(standing, protection);
+        }
+
+        // [Constraint] the healthy neighbours: the ending's own open protection stays the ending's when a duplicate
+        //   Start publishes the same handle after the ending's Locate (it is not settled away from the ending's
+        //   Hold), and another command's Starts publishing meanwhile still open their protection and record their
+        //   own OverBound.
+        [Fact]
+        public void Opened_LeavesTheEndingsOwnProtection_AndOtherCommands_WhenADuplicatePublishesAfterTheEndingsLocate()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            CommandReference other = Command("cmd-q", 9), third = Command("cmd-r", 10);
+            var owned = new FrameProtection(2, other, At(3), TimeSpan.FromSeconds(90));
+            object first = standing.Publishing(Plain), duplicate = standing.Publishing(Plain);
+            object unrelated = standing.Publishing(other), refused = standing.Publishing(third);
+            standing.Opened(first, protection);
+            standing.Published(first);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.Same(protection, open);
+            standing.Opened(duplicate, protection);
+            standing.Published(duplicate);
+            standing.Opened(unrelated, owned);
+            standing.Published(unrelated);
+            standing.Unprotected(third, GapKind.CaptureMissing, "over-bound");
+            standing.Published(refused);
+
+            Assert.Equal(2, standing.OpenProtections().Length);
+            Assert.Empty(standing.Pending());
+            Assert.Equal("over-bound", Assert.Single(standing.UnprotectedCommands()).Stage);
+            standing.Hold(new PendingBoundary(protection, Plain, At(5), 0, null, null, null, null, BoundaryDeliveryStage.End, ProtectionEnd.Released));
+            Assert.Same(owned, Assert.Single(standing.OpenProtections()));
+            Assert.Same(protection, Assert.Single(standing.Pending()));
+        }
+
+        private static void AssertSettledCourse(CaptureStanding standing, FrameProtection protection)
+        {
+            Assert.Same(protection, Assert.Single(standing.Pending()));
+            PendingBoundary course;
+            Assert.True(standing.TryClaim(protection, out course));
+            Assert.Equal(BoundaryDeliveryStage.End, course.Stage);
+            Assert.Equal(ProtectionEnd.Released, course.End);
+            Assert.Null(course.Still);
+            Assert.Null(course.Window);
+            Assert.Null(course.Video);
+            standing.Release(protection, course);
         }
 
         // [Constraint] the AlreadyEnded order carried through the ending: the delayed Start obtained the handle and

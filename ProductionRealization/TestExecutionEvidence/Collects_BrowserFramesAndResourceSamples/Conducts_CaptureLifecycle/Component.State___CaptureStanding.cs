@@ -166,33 +166,49 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   the entry with it), it is never opened: its command takes the unprotected CaptureMissing standing (stage
         //   displaced), unless the command already has an unprotected standing, which holds. A protection an ending
         //   already consumed while this call was in flight (the ending's Locate of a marked handle, or Ended of its
-        //   course) is published as nothing, so a delayed duplicate never recreates or reopens it.
-        internal void Opened(object entry, FrameProtection protection)
+        //   course) is published as nothing, so a delayed duplicate never recreates or reopens it. When the command's
+        //   ending already ran while a Start of it was publishing (Locate found and settled a standing), a live
+        //   protection published now is never opened for retirement to decide: it is held as a settled course
+        //   (Settled: Stage End, Released) and true is answered, so this call drives that End itself; a displaced one
+        //   publishes nothing, and one the ending's own open standing holds stays the ending's.
+        internal bool Opened(object entry, FrameProtection protection)
         {
             lock (_gate)
             {
                 var publication = (Publication)entry;
                 CommandReference command = publication.Command;
-                if (protection == null || OpenIndex(command) >= 0 || CourseOf(protection) >= 0) return;
-                for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) return;
-                if (ReferenceEquals(publication.Consumed, protection)) return;
+                if (protection == null || CourseOf(protection) >= 0) return false;
+                for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) return false;
+                if (ReferenceEquals(publication.Consumed, protection)) return false;
+                if (EndingRan(command))
+                {
+                    if (ReferenceEquals(protection, publication.Displaced) || OpenIndex(command) >= 0) return false;
+                    _courses.Add(new Course(Settled(protection, command)));
+                    return true;
+                }
+                if (OpenIndex(command) >= 0) return false;
                 if (ReferenceEquals(publication.Displaced, protection))
                 {
                     if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, GapKind.CaptureMissing, "displaced", true));
-                    return;
+                    return false;
                 }
                 _open.Add(protection);
+                return false;
             }
         }
 
         // [Constraint] one gate step reading where `command` stands: its unprotected standing, its open protection or
-        //   its pending course's protection (at most one is non-null), so a displacement between separate lookups can
-        //   never hide all three. Nothing is removed: the open protection stays owned until Hold replaces it or
-        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection. Locate is the
-        //   command's ending step: in the same gate step, every Start of the command still publishing a handle the
-        //   buffer displaced (its mark, an already ended protection) has that handle consumed, whatever the ending
-        //   finds (nothing, an OverBound or displaced standing, an open or held protection), so that call's later
-        //   Opened never creates a displaced standing after the ending. An unmarked Start keeps its own protection.
+        //   its pending course's protection, so a displacement between separate lookups can never hide all three.
+        //   Nothing is removed: the open protection stays owned until Hold replaces it or EndedOpen records its actual
+        //   End, so a throw between them never leaves an unowned protection. Locate is the command's ending step, and
+        //   in the same gate step:
+        //   - every Start of the command still publishing a handle the buffer displaced (its mark, an already ended
+        //     protection) has that handle consumed, whatever the ending finds, so that call's later Opened never
+        //     creates a displaced standing after the ending;
+        //   - when it finds a standing or protection, the ending settles the command: every Start of it still
+        //     publishing is marked so its later publication creates no standing (Opened, Unprotected), and an open
+        //     protection beside an unprotected standing (a duplicate Start's live handle after an OverBound one) is
+        //     replaced by a settled course answered as `held` beside `unprotected`, for the ending to drive.
         internal void Locate(CommandReference command, out UnprotectedCommand unprotected, out FrameProtection open, out FrameProtection held)
         {
             lock (_gate)
@@ -204,8 +220,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 at = OpenIndex(command);
                 open = unprotected == null && at >= 0 ? _open[at] : null;
                 held = null;
-                if (unprotected != null || open != null) return;
-                for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) held = _courses[i].Boundary.Protection;
+                if (unprotected != null && at >= 0)
+                {
+                    held = _open[at];
+                    _open.RemoveAt(at);
+                    _courses.Add(new Course(Settled(held, command)));
+                }
+                else if (unprotected == null && open == null)
+                {
+                    for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) held = _courses[i].Boundary.Protection;
+                }
+                if (unprotected == null && open == null && held == null) return;
+                for (int i = 0; i < _publishing.Count; i++) if (SameCommand(_publishing[i].Command, command)) _publishing[i].Ending = true;
             }
         }
 
@@ -233,12 +259,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         }
 
         // [Constraint] an admitted Start left without protection (UnprotectedCommand); the first standing for a command
-        //   holds.
+        //   holds. None is created once the command's ending settled it while a Start of it was publishing (Locate).
         internal void Unprotected(CommandReference command, GapKind kind, string stage)
         {
             lock (_gate)
             {
-                if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, kind, stage, false));
+                if (UnprotectedIndex(command) < 0 && !EndingRan(command)) _unprotected.Add(new UnprotectedCommand(command, kind, stage, false));
             }
         }
 
@@ -464,15 +490,32 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
+        // [Constraint] the command's ending (Locate) found and settled it while a Start of it, still publishing now,
+        //   was in flight. Known only while such a Start acts.
+        private bool EndingRan(CommandReference command)
+        {
+            for (int i = 0; i < _publishing.Count; i++) if (_publishing[i].Ending && SameCommand(_publishing[i].Command, command)) return true;
+            return false;
+        }
+
+        // [Constraint] a live protection of a command whose ending already settled its uses: its only remaining step is
+        //   the End, Released, with no still, window or use left to record.
+        private static PendingBoundary Settled(FrameProtection protection, CommandReference command)
+        {
+            return new PendingBoundary(protection, command, protection.From, 0, null, null, null, null, BoundaryDeliveryStage.End, ProtectionEnd.Released);
+        }
+
         // [Constraint] one Start call's publication in flight: its command, the handle the buffer displaced before the
-        //   call published it, and the handle whose standing an ending consumed while it was in flight (each null
-        //   while none), read and changed only under the gate.
+        //   call published it, the handle whose standing an ending consumed while it was in flight (each null while
+        //   none), and whether the command's ending settled it meanwhile (Ending), read and changed only under the
+        //   gate.
         private sealed class Publication
         {
             internal Publication(CommandReference command) { Command = command; }
             internal CommandReference Command { get; }
             internal FrameProtection Displaced;
             internal FrameProtection Consumed;
+            internal bool Ending;
         }
 
         // [Constraint] one pending course: its current boundary snapshot, whether a driver holds its claim, and whether
