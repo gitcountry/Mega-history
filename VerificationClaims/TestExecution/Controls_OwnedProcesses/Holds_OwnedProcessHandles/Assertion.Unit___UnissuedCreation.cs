@@ -215,7 +215,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => o.LaunchContainedNow());
 
             Assert.Same(fault, thrown);
+            Assert.Equal(RetireOwnedStatus.Owed, o.Composed.Registry.ReadRetirement(o.Scope).Status);
             Assert.Equal(ContainedMembersStatus.Unknown, o.Observe().Status);
+            o.Host.OnCreateContained = null;
             LaunchResult second = o.LaunchContainedNow();
             Assert.Equal(LaunchStatus.Refused, second.Status);
             Assert.Equal(OwnedRefusal.Invalid, second.Refusal);
@@ -226,6 +228,101 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
+        }
+
+        // [Constraint] The keeper is registered before the creation effect: a Create held at its last check before
+        //   CreateProcess (here, the caller withdrawing at that reading) already has an in-flight keeper, and a
+        //   settlement then answers Owed with it counted and claims nothing; once the call ends with nothing created,
+        //   the keeper is vacated and the host reads Settled. The same for CreateContained, held at its check after
+        //   its Job was created.
+        [Fact]
+        public void SettleUnissued_ACreationInFlight_IsOwedUntilItsKeeperIsVacated_ForCreateAndCreateContained()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            var spec = new NativeLaunchSpec(LaunchedChild.Executable, System.Collections.Immutable.ImmutableArray.Create("worker", "never-started"), System.Collections.Immutable.ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            UnissuedSettlement createInFlight = null, containedInFlight = null;
+            NativeLaunchOutcome created;
+            NativeContainedLaunch contained;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromMinutes(1));
+                withdrawal.Token.Register(() => createInFlight = host.SettleUnissued(UnissuedCourse.Continue, cut, CancellationToken.None));
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+
+                created = host.Create(spec, cut, withdrawal.Token);
+            }
+            UnissuedSettlement afterCreate = host.SettleUnissued(UnissuedCourse.Continue, Cut(), CancellationToken.None);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromMinutes(1));
+                withdrawal.Token.Register(() => containedInFlight = host.SettleUnissued(UnissuedCourse.Stop, cut, CancellationToken.None));
+                clock.WithdrawAt(clock.Reads + 3, withdrawal);
+
+                contained = host.CreateContained(spec, cut, withdrawal.Token);
+            }
+            UnissuedSettlement afterContained = host.SettleUnissued(UnissuedCourse.Continue, Cut(), CancellationToken.None);
+
+            Assert.Equal(NativeLaunchStatus.Cancelled, created.Status);
+            Assert.NotNull(createInFlight);
+            Assert.Equal(UnissuedStatus.Owed, createInFlight.Status);
+            Assert.Equal(1, createInFlight.Kept);
+            Assert.Equal(UnissuedStatus.Settled, afterCreate.Status);
+            Assert.Equal(NativeLaunchStatus.Cancelled, contained.Status);
+            Assert.NotNull(containedInFlight);
+            Assert.Equal(UnissuedStatus.Owed, containedInFlight.Status);
+            Assert.Equal(1, containedInFlight.Kept);
+            Assert.Equal(UnissuedStatus.Settled, afterContained.Status);
+            Assert.Equal(0, afterContained.Kept);
+        }
+
+        // [Constraint] A healthy issue vacates its keeper: after a real Create answered Created, the host keeps nothing
+        //   (Settled with no native call), and the issued pin alone owns the process.
+        [Fact]
+        public void SettleUnissued_AfterAHealthyCreate_KeepsNothing()
+        {
+            ChildRoot worker = Tree();
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeLaunchOutcome created = host.Create(LaunchedChild.WorkerSpec(worker.Path), Cut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, created.Status);
+            SafeWaitHandle watched = Watch(created.Process.Pid);
+
+            UnissuedSettlement settled = host.SettleUnissued(UnissuedCourse.Continue, Cut(), CancellationToken.None);
+
+            Assert.Equal(UnissuedStatus.Settled, settled.Status);
+            Assert.Equal(0, settled.Kept);
+            Assert.False(created.Process.Handle.IsClosed);
+            worker.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, LaunchedChild.ExitCodeWithin(watched, Generous));
+            host.Release(created.Process);
+        }
+
+        // [Constraint] Paced progress for a faulted creation whose Stop did not settle: the idle slot activity retries
+        //   the host's kept creations (Continue) after its pause on the received clock, and once that retry is Settled
+        //   it ends the reservation itself, so the scope retires before any root retirement.
+        [Fact]
+        public void Launch_FaultAfterCreation_TheIdleSlotRetriesTheKeptCreation_AndEndsTheReservationOnceSettled()
+        {
+            var o = new ControlledOwnedProcesses();
+            var fault = new InvalidOperationException("allocation failed after creation");
+            o.Host.OnCreate = (spec, cut, token) => { throw fault; };
+            UnissuedStatus continued = UnissuedStatus.Owed;
+            o.Host.OnSettleUnissued = (course, cut, token) => new UnissuedSettlement(course == UnissuedCourse.Continue ? continued : UnissuedStatus.Owed, continued == UnissuedStatus.Settled && course == UnissuedCourse.Continue ? 0 : 1);
+
+            Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
+            Assert.True(Until(() => o.Clock.PendingTimers == 1), "the idle slot never armed its retry");
+            o.Clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(1, o.Clock.Deliver());
+            Assert.True(Until(() => Courses(o).Length == 2 && o.Clock.PendingTimers == 1), "the armed retry never ran and re-armed");
+            Assert.Equal(RetireOwnedStatus.Owed, o.Composed.Registry.ReadRetirement(o.Scope).Status);
+            continued = UnissuedStatus.Settled;
+            o.Clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(1, o.Clock.Deliver());
+
+            Assert.True(Until(() => o.Composed.Registry.ReadRetirement(o.Scope).Status == RetireOwnedStatus.Retired), "the settled retry never ended the reservation");
+            Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
         public void Dispose()
@@ -260,6 +357,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var child = new OwnedChildSetup();
             _children.Add(child);
             return child;
+        }
+
+        // [Constraint] Polls a condition the slot's activity establishes, under this test's real-time watchdog.
+        private static bool Until(Func<bool> condition)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!condition() && waited.Elapsed < TimeSpan.FromSeconds(15)) Thread.Sleep(5);
+            return condition();
         }
 
         private ChildRoot Tree()
