@@ -802,14 +802,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer answer = arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
 
+            Assert.Equal(LineStatus.FailedContinue, answer.Status);
+            Assert.Equal(ContinuationKind.Continue, answer.Continuation);
             PerformRequest perform = Assert.Single(arrangement.Browser.Performs);
             Assert.True(perform.Cut.Lapsed(arrangement.Time.GetElapsedTime(perform.Cut.EntryTimestamp)));
             ResultRequest result = Assert.Single(arrangement.Record.Results);
             Assert.Equal(ObjectiveResultKind.Failed, result.Result.Kind);
             Assert.Equal(TimeSpan.FromSeconds(10), result.Cut.Bound);
             Assert.Equal(arrangement.Time.GetTimestamp(), result.Cut.EntryTimestamp);
-            Assert.Equal(LineStatus.FailedContinue, answer.Status);
-            Assert.Equal(ContinuationKind.Continue, answer.Continuation);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
             Assert.Equal(perform.Cut, arrangement.Capture.Boundaries[0].Cut);
             Assert.Equal(result.Cut, arrangement.Capture.Boundaries[1].Cut);
