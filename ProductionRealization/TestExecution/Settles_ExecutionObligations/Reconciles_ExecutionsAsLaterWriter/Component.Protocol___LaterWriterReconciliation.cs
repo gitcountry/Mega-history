@@ -15,13 +15,15 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] Owns: the order of one reconciliation attempt and its own grant from acquisition to release.
+    // [Constraint] Owns: the order of one reconciliation attempt, its own grant from acquisition to release, and per
+    //   binding the job its last unfinished job pass stopped at (JobContinuation).
     // [Constraint] Excludes: encode (Encodes_EvidenceVideos), decide retention, completeness or terminal election
-    //   (Maintains_EvidenceInventory and Maintains_ExecutionRecord rules), or store anything itself; it never replays a
-    //   browser effect.
+    //   (Maintains_EvidenceInventory and Maintains_ExecutionRecord rules), store anything itself, or count, limit or
+    //   dead-letter a job's attempts; it never replays a browser effect.
     // [Constraint] Protocol: state-aware; each step re-reads current durable facts; an Owed or unknown outcome stops
-    //   the attempt and is reported: Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait) -> settle
-    //   the record's uncertain commits -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed
+    //   the attempt and is reported (a job-local answer stops only its own job: ProcessJobs):
+    //   Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait) -> settle the record's uncertain
+    //   commits -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed
     //   now): the record verifies the grant and the frozen LiveEpoch itself and elects Failed or Interrupted with cause
     //   Unknown; this coordinator passes no loss sources and asserts no death; a refusal is reported -> close command
     //   recording -> when no Cleanup is recorded Observed: adopt each recorded Participant still alive into this
@@ -32,11 +34,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   earlier holder's producer can no longer write) -> remove this execution's temporary frames under this Recovery
     //   grant (RemoveExecutionFrames; Incomplete or Unfinished never blocks) -> BindHandoff when unbound (it requires
     //   every producer retired; TemporaryFramesRemoved is true only on Removed or AlreadyAbsent, otherwise the binding
-    //   records a TemporaryFrames duty) -> process owed jobs (Encodes_EvidenceVideos) and record each answer's Scratch
-    //   outcome with RecordCleanup -> RetireInputs for every Completed job whose eligible inputs are unretired or still
-    //   marked (not only jobs processed in this attempt) -> seal when ready -> publish (a publication that reads Found
-    //   or Failed is discharged: Failed is the durable finalization outcome, never retried) -> auxiliary cleanup ->
-    //   Release.
+    //   records a TemporaryFrames duty) -> the job pass (ProcessJobs: each owed job through Encodes_EvidenceVideos,
+    //   then each returned Scratch outcome recorded with RecordCleanup) -> RetireInputs for every Completed job whose
+    //   eligible inputs are unretired or still marked (not only jobs processed in this attempt, and also when the pass
+    //   left another job unresolved, which then stops the attempt here) -> seal when ready -> publish (a publication
+    //   that reads Found or Failed is discharged: Failed is the durable finalization outcome, never retried) ->
+    //   auxiliary cleanup -> Release.
     // [Constraint] Protocol: auxiliary cleanup, for every open duty in EvidenceSnapshot.OpenCleanup, also after seal
     //   and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
     //   grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the
@@ -45,10 +48,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   a shared worker from its idle exit, and the next census selects it again. Accepted payloads are never named by
     //   a duty, so none is touched.
     // [Constraint] Protocol: mapping of the steps' answers. The first step that does not establish its fact stops the
-    //   attempt: a lost reply (Uncertain) is Pending(UncertainCommit); a stale grant is Busy (a later writer holds a
-    //   newer epoch); Refused, Unavailable, Expired and Cancelled are answered as such. An unbound handoff the
-    //   inventory answers Owed, or a recovered Cleanup that is not Observed, is Pending(ReleaseOwed); a job still
-    //   Pending or Busy is Pending(JobsPending) and stops before the seal; a seal NotReady is JobsPending for
+    //   attempt, except a job-local answer inside the job pass (ProcessJobs): a lost reply (Uncertain) is
+    //   Pending(UncertainCommit); a stale grant is Busy (a later writer holds a newer epoch); Refused, Unavailable,
+    //   Expired and Cancelled are answered as such. An unbound handoff the inventory answers Owed, or a recovered
+    //   Cleanup that is not Observed, is Pending(ReleaseOwed); a job pass left unresolved answers its aggregate
+    //   (ProcessJobs) after the RetireInputs step and before the seal; a seal NotReady is JobsPending for
     //   JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete; a Failed publication
     //   discharges only with its durable failure record set (Settled then carries no failure detail: the publication
     //   owner holds it), otherwise it is Unavailable. Settled only when nothing is pending.
@@ -84,6 +88,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private static readonly TimeSpan ReleaseBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan ScopeCleanupBudget = TimeSpan.FromSeconds(5);
         private readonly RetainedOwnership _ownership = new RetainedOwnership();
+        private readonly JobContinuation _continuation = new JobContinuation();
 
         private readonly IExecutionAuthority _authority;
         private readonly IExecutionRecoveryRecord _recovery;
@@ -273,9 +278,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
 
-            ReconcileStatus? jobs = ProcessJobs(grant, cut, ref pending, cancellation);
+            ReconcileStatus? unresolved;
+            ReconcileStatus? jobs = ProcessJobs(key, grant, cut, ref pending, out unresolved, cancellation);
             if (jobs.HasValue) return jobs;
-            ReconcileStatus? finished = SealAndPublish(grant, cut, ref pending, ref publication, cancellation);
+            ReconcileStatus? finished = SealAndPublish(grant, cut, unresolved, ref pending, ref publication, cancellation);
             if (finished.HasValue) return finished;
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
         }
@@ -360,22 +366,40 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
+        // [Constraint] Protocol: the job pass. Every listed job neither Completed nor Irrecoverable gets one
+        //   ProcessVideo under the attempt's one cut, in list order from this binding's held continuation job
+        //   (JobContinuation), wrapping once; the cut and token are checked before each call. Answers are either:
+        //   - job-local, which never stop the pass: Pending, Busy and Uncertain (the job stays JobsPending; an unknown
+        //     verification is not by itself an uncertain commit), Refused and Unavailable;
+        //   - global, which stop it at once with no further effect: StaleAuthority (Busy), Expired, Cancelled, the cut
+        //     or token already ended before a call, or an unread or unusable census. An exception propagates unchanged:
+        //     the call may still be acting, so it is never a finished job-local answer.
+        //   After a whole pass, every Completed or Irrecoverable answer's Scratch outcome is recorded against its duty,
+        //   whatever another job answered. unresolved is then Refused when any job was refused, else Unavailable when
+        //   any was, else Pending while any job waits (JobsPending is owed whenever a job waits); null when none.
         // [Constraint] a job's EncoderScratch duty is committed by its first processing, so the duty a Scratch outcome
         //   closes is found by a read after processing, never in the read that listed the job.
-        private ReconcileStatus? ProcessJobs(WriterGrant grant, MonotonicCut cut, ref int pending, CancellationToken cancellation)
+        // [Constraint] Bound: the job whose call is current stays held until a pass visits every job, so a pass that a
+        //   global stop or a budget-long job ends resumes at that job, never again from the first job ahead of it.
+        private ReconcileStatus? ProcessJobs(string key, WriterGrant grant, MonotonicCut cut, ref int pending, out ReconcileStatus? unresolved, CancellationToken cancellation)
         {
+            unresolved = null;
             EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
             ReconcileStatus? unread = UnreadFound(inventory);
             if (unread.HasValue) return unread;
             ImmutableArray<JobSummary> jobs = inventory.Snapshot.Jobs;
-            bool waiting = false;
+            bool waiting = false, refused = false, unavailable = false;
             var finishedJobs = new JobRef[jobs.Length];
             var outcomes = new CleanupOutcome[jobs.Length];
             int finished = 0;
-            for (int i = 0; i < jobs.Length; i++)
+            int start = HeldIndex(jobs, _continuation.Held(key));
+            for (int n = 0; n < jobs.Length; n++)
             {
-                JobSummary job = jobs[i];
+                JobSummary job = jobs[(start + n) % jobs.Length];
                 if (job == null || job.Job == null || job.Disposition == JobDisposition.Completed || job.Disposition == JobDisposition.Irrecoverable) continue;
+                _continuation.Hold(key, job.Job);
+                ReconcileStatus? ended = Ended(cut, cancellation);
+                if (ended.HasValue) return ended;
                 VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, job.Job, cut), cancellation);
                 switch (processed.Status)
                 {
@@ -389,16 +413,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         break;
                     case VideoProcessingStatus.Pending:
                     case VideoProcessingStatus.Busy:
+                    case VideoProcessingStatus.Uncertain:
                         waiting = true;
                         break;
-                    case VideoProcessingStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
+                    case VideoProcessingStatus.Refused:
+                        refused = true;
+                        break;
                     case VideoProcessingStatus.StaleAuthority: return ReconcileStatus.Busy;
-                    case VideoProcessingStatus.Refused: return ReconcileStatus.Refused;
                     case VideoProcessingStatus.Expired: return ReconcileStatus.Expired;
                     case VideoProcessingStatus.Cancelled: return ReconcileStatus.Cancelled;
-                    default: return ReconcileStatus.Unavailable;
+                    default:
+                        unavailable = true;
+                        break;
                 }
             }
+            _continuation.Clear(key);
             if (finished > 0)
             {
                 EvidenceAnswer after = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
@@ -410,11 +439,29 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (scratch.HasValue) return scratch;
                 }
             }
-            if (waiting) return Owe(ref pending, ReconcilePending.JobsPending);
+            if (waiting) unresolved = Owe(ref pending, ReconcilePending.JobsPending);
+            if (unavailable) unresolved = ReconcileStatus.Unavailable;
+            if (refused) unresolved = ReconcileStatus.Refused;
             return null;
         }
 
-        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
+        // [Constraint] the held job's index in this listing (by ExecutionId and JobId); 0 when none is held or it is no
+        //   longer listed.
+        private static int HeldIndex(ImmutableArray<JobSummary> jobs, JobRef held)
+        {
+            if (held == null) return 0;
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                JobRef job = jobs[i] == null ? null : jobs[i].Job;
+                if (job != null && string.Equals(job.ExecutionId, held.ExecutionId) && string.Equals(job.JobId, held.JobId)) return i;
+            }
+            return 0;
+        }
+
+        // [Constraint] RetireInputs runs for every Completed job also while the job pass left another job unresolved
+        //   (a sibling never holds a finished job's retirement back); which inputs may go is the inventory's retention
+        //   decision, so every unretired input is sent unfiltered. An unresolved pass then stops before the seal.
+        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, ReconcileStatus? unresolved, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
         {
             EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
             ReconcileStatus? unread = UnreadFound(inventory);
@@ -441,6 +488,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     default: return ReconcileStatus.Unavailable;
                 }
             }
+            if (unresolved.HasValue) return unresolved;
 
             string digest = current.SealedManifestDigest;
             if (string.IsNullOrEmpty(digest))
@@ -633,6 +681,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (status == EvidenceReadStatus.Expired) return ReconcileStatus.Expired;
             if (status == EvidenceReadStatus.Cancelled) return ReconcileStatus.Cancelled;
             return ReconcileStatus.Unavailable;
+        }
+
+        private ReconcileStatus? Ended(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return ReconcileStatus.Expired;
+            if (end == CutEnd.Withdrawn) return ReconcileStatus.Cancelled;
+            return null;
         }
 
         private static ReconcileStatus? UnreadFound(EvidenceAnswer answer)
