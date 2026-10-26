@@ -1,7 +1,7 @@
 // ◆ Unit cases for Conducts_CaptureLifecycle's memory and pure rules: the latch and admission gate, start-step
-//   reservations, the held cut, unprotected commands, ended-window counts, the frozen frame uses and the identities and
-//   frame-loss summaries capture derives. Course and protocol cases over real units are box cases
-//   (Assertion.Box___CaptureControl).
+//   reservations, the held cut, unprotected commands, a Start's publication against a displacement in either order,
+//   ended-window counts, the frozen frame uses and the identities and frame-loss summaries capture derives. Course
+//   and protocol cases over real units are box cases (Assertion.Box___CaptureControl).
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -19,13 +19,171 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] Owed here, not constructible at unit level: cases that hold a FrameProtection, a FramesRead or a
+    // [Constraint] Owed here, not constructible at unit level: cases that need a buffer answer, a FramesRead or a
     //   BufferedFrame (internal to the buffer unit, issued only by the real buffer): claims never double-ending a
-    //   protection, displaced Open/Pending standing, a slow still barrier, Optional displacement and Required
-    //   priority, pre-selection Expired/Cancelled and final Unavailable still reads, the four groups from a real
-    //   stream. Their behaviour over the real buffer is covered or owed at the box level.
+    //   protection, a displaced Pending course, a slow still barrier, Optional displacement and Required priority,
+    //   pre-selection Expired/Cancelled and final Unavailable still reads, the four groups from a real stream. Their
+    //   behaviour over the real buffer is covered or owed at the box level. A FrameProtection built here with its
+    //   public data constructor is a value the buffer never issued: these cases prove this standing's own custody
+    //   steps in a chosen order, not buffer issuance, CaptureLifecycle's placement of those steps or a native race.
     public sealed class Conducts_CaptureLifecycleUnitTest
     {
+        private static readonly CommandReference Plain = Command("cmd-p", 8);
+
+        // [Constraint] the handle a plain line's Start obtained (its fields as the buffer would issue them).
+        private static FrameProtection PlainProtection() { return new FrameProtection(1, Plain, At(2), TimeSpan.FromSeconds(90)); }
+
+        // [Constraint] the order the buffer's single hand-back can take while another Start is between its Protect
+        //   and its publication: the displacement reaches the standing first. The handle is published as displaced
+        //   (CaptureMissing, stage displaced), never as an open protection retirement would decide or count.
+        [Fact]
+        public void Opened_PublishesTheProtectionAsDisplaced_WhenItWasDisplacedBeforePublication()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+
+            object start = standing.Publishing(Plain);
+            Assert.True(standing.Displace(protection));
+            standing.Opened(start, protection);
+            standing.Published(start);
+
+            AssertDisplacedOnly(standing);
+        }
+
+        // [Constraint] the other order: published first, then displaced, reaches the same single standing.
+        [Fact]
+        public void Opened_ThenDisplace_LeavesTheSameDisplacedStanding()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+
+            object start = standing.Publishing(Plain);
+            standing.Opened(start, protection);
+            Assert.Same(protection, Assert.Single(standing.OpenProtections()));
+            Assert.True(standing.Displace(protection));
+            standing.Published(start);
+
+            AssertDisplacedOnly(standing);
+        }
+
+        // [Constraint] a call's entry lives only while it publishes: Published removes exactly that call's entry, on
+        //   an exit that never opened anything (OverBound, Refused, Windowed, AlreadyEnded or a throw all leave without
+        //   Opened) as on an Open one. While another call of the command is still in flight a displacement is
+        //   retained for it; once every entry has left, a displacement is not retained and creates no standing. A
+        //   repeated or null removal removes nothing else.
+        [Fact]
+        public void Published_RemovesExactlyItsCallsEntry_SoNoDisplacementIsRetainedAfterEveryExit()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            object first = standing.Publishing(Plain);
+            object second = standing.Publishing(Plain);
+            object other = standing.Publishing(Command("cmd-q", 9));
+
+            standing.Published(first);
+            standing.Published(first);
+            standing.Published(null);
+            standing.Published(other);
+            Assert.True(standing.Displace(protection));
+            standing.Published(second);
+
+            Assert.False(standing.Displace(protection));
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.Pending());
+        }
+
+        // [Constraint] a displacement taken after the command's course already ended (the buffer hands it back at a
+        //   later drain) finds no open protection, course or publication: it is ignored and never revives the
+        //   command as an unprotected standing.
+        [Fact]
+        public void Displace_IgnoresALateDisplacement_WhenTheCourseAlreadyEnded()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            object start = standing.Publishing(Plain);
+            standing.Opened(start, protection);
+            standing.Published(start);
+            standing.Hold(new PendingBoundary(protection, Plain, At(5), 0, null, null, null, null, BoundaryDeliveryStage.End, ProtectionEnd.Released));
+            standing.Ended(protection, ProtectionEnd.Released, false);
+
+            Assert.False(standing.Displace(protection));
+
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.Pending());
+        }
+
+        // [Constraint] two admitted Starts of one command, both holding the command's one issued handle, overlap its
+        //   displacement in each order: the displaced standing, once established, is never reopened by the other
+        //   call's publication, and the command holds exactly one standing.
+        [Fact]
+        public void Opened_NeverReopensADisplacedProtection_WhenDuplicateStartsOverlapItsDisplacement()
+        {
+            FrameProtection protection = PlainProtection();
+
+            var between = new CaptureStanding();
+            object a = between.Publishing(Plain), b = between.Publishing(Plain);
+            between.Opened(a, protection);
+            Assert.True(between.Displace(protection));
+            between.Opened(b, protection);
+            between.Published(a);
+            between.Published(b);
+            AssertDisplacedOnly(between);
+
+            var before = new CaptureStanding();
+            a = before.Publishing(Plain);
+            b = before.Publishing(Plain);
+            Assert.True(before.Displace(protection));
+            before.Opened(b, protection);
+            before.Opened(a, protection);
+            before.Published(b);
+            before.Published(a);
+            AssertDisplacedOnly(before);
+
+            var after = new CaptureStanding();
+            a = after.Publishing(Plain);
+            b = after.Publishing(Plain);
+            after.Opened(a, protection);
+            after.Opened(b, protection);
+            Assert.Same(protection, Assert.Single(after.OpenProtections()));
+            Assert.True(after.Displace(protection));
+            after.Published(a);
+            after.Published(b);
+            AssertDisplacedOnly(after);
+        }
+
+        // [Constraint] A1 obtained the handle and stalls before publishing it; B's displacement reaches the standing;
+        //   a later duplicate A2 reserves its own entry, the buffer answers AlreadyEnded and A2 leaves through its
+        //   finally first. A2's exit removes A2's entry, not A1's same-command entry, so A1 still publishes the
+        //   handle as displaced. A removal by command alone would take A1's marked entry and let A1 open the ended
+        //   handle.
+        [Fact]
+        public void Published_LeavesAStalledCallsDisplacement_WhenALaterSameCommandCallEndsFirst()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+
+            object a1 = standing.Publishing(Plain);
+            Assert.True(standing.Displace(protection));
+            object a2 = standing.Publishing(Plain);
+            standing.Published(a2);
+            standing.Opened(a1, protection);
+            standing.Published(a1);
+
+            AssertDisplacedOnly(standing);
+            Assert.False(standing.Displace(protection));
+        }
+
+        private static void AssertDisplacedOnly(CaptureStanding standing)
+        {
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.Pending());
+            UnprotectedCommand displaced = Assert.Single(standing.UnprotectedCommands());
+            Assert.Equal(GapKind.CaptureMissing, displaced.Kind);
+            Assert.Equal("displaced", displaced.Stage);
+            Assert.True(displaced.Displaced);
+        }
         // [Constraint] the first latched cutoff holds: a later latch (a retry, the early stop then RetireCapture) is
         //   refused and the cutoff is unchanged.
         [Fact]

@@ -58,10 +58,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
     //   protection already opened stays admitted until RetireCapture closes ending admission; its window and still use
     //   its own frozen Observed, clamped to the cutoff, so a late completion of admitted work keeps its endpoint and no
-    //   frame after the cutoff enters it. On every exit after admission, a finally returns any protection claim before
-    //   ExitBoundary, after the call's actual work returns, including an A32 store tail. The cut remains the original
-    //   cut; a timer answer alone never drops ownership. Owed start steps retried inside this call are covered by the
-    //   same reservation. No external call is under the gate.
+    //   frame after the cutoff enters it. On every exit after admission, a finally returns any protection claim and
+    //   removes the call's own Start publication entry before ExitBoundary, after the call's actual work returns,
+    //   including an A32 store tail. The cut remains the original cut; a timer answer alone never drops ownership.
+    //   Owed start steps retried inside this call are covered by the same reservation. No external call is under the
+    //   gate.
     // [Constraint] Protocol: per admitted CommandRef: Start protects any still/video use that can apply, at their
     //   strongest frozen buffering priority. No use => no protection. OverBound records that use's CaptureMissing gap;
     //   Required may displace Optional protections, which are already Abandoned and owe gaps, never Required ones.
@@ -81,7 +82,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   TakeDisplaced then Protect is not atomic: an arrival may refill the set in between, and the resulting OverBound
     //   is truthful, never hidden and never a reason to retry without bound (a later bounded attempt may drain again).
     //   Protect's own Displaced list is a separate immediate hand-back, owned the same way, and never reappears in
-    //   TakeDisplaced.
+    //   TakeDisplaced. Either hand-back can reach a handle another boundary obtained but has not yet published: a
+    //   handle displaced before its publication is published as displaced (the unprotected standing above), never
+    //   as an open protection.
     // [Constraint] Precondition (ProtectionStatus): a Protect or Narrow answered Refused was not admitted (before
     //   Begin, after Finish, malformed or foreign input, an unsupported requirement, or a protection that buffer never
     //   issued): it is never recorded as a CaptureMissing or capacity gap and never treated as an ended protection.
@@ -223,6 +226,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (!_standing.TryEnterBoundary(request.Phase)) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
+            object publication = null;
             try
             {
                 CaptureFacts facts = _standing.Facts;
@@ -234,13 +238,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 Continue(facts, request.Cut, cancellation, out stale);
                 if (stale) return new BoundaryAnswer(BoundaryStatus.Degraded, null, "authority");
                 if (facts.FrameProducer == null) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
-                if (request.Phase == BoundaryPhase.Start) return Protect(facts, request, cancellation);
+                if (request.Phase == BoundaryPhase.Start) return Protect(facts, request, ref publication, cancellation);
                 BoundaryAnswer answer = Close(facts, request, cancellation);
                 Redrive(facts, request.Command, request.Cut, cancellation);
                 return answer;
             }
             finally
             {
+                _standing.Published(publication);
                 _standing.ExitBoundary();
             }
         }
@@ -453,20 +458,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         }
 
         // [Constraint] a Start: protect the line at its strongest applicable priority, after taking every displaced
-        //   handle; Protect's own Displaced are owned the same way.
-        private BoundaryAnswer Protect(CaptureFacts facts, BoundaryRequest request, CancellationToken cancellation)
+        //   handle; Protect's own Displaced are owned the same way. This call's publication is reserved immediately
+        //   before the buffer's Protect and handed back in `publication`, so a displacement of the issued handle that
+        //   another boundary takes before Opened is retained for this call and Opened publishes it as displaced, never
+        //   open. The caller's boundary finally removes that exact entry on every exit (any answer or a throw).
+        private BoundaryAnswer Protect(CaptureFacts facts, BoundaryRequest request, ref object publication, CancellationToken cancellation)
         {
             EvidenceRequirement? priority = FrameUses.Priority(facts.Terms, request.Verification);
             if (!priority.HasValue) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
             ProtectionSpec spec = _windows.OnStart(facts.Terms.Capture, request.LineTimeout, request.Observed);
             Drain();
+            publication = _standing.Publishing(request.Command);
             ProtectionAnswer answer = _protection.Protect(new FrameProtectionRequest(request.Command, spec.From, spec.Cap, priority.Value));
             if (answer != null && !answer.Displaced.IsDefault) foreach (FrameProtection displaced in answer.Displaced) _standing.Displace(displaced);
             ProtectionStatus status = answer == null ? ProtectionStatus.Refused : answer.Status;
             switch (status)
             {
                 case ProtectionStatus.Open:
-                    _standing.Opened(request.Command, answer.Protection);
+                    _standing.Opened(publication, answer.Protection);
                     return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
                 case ProtectionStatus.Windowed: return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
                 case ProtectionStatus.AlreadyEnded: return new BoundaryAnswer(BoundaryStatus.Released, null, null);

@@ -20,21 +20,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var pair = new CaptureInventoryPair(CaptureValues.Terms(), actual => held = new HeldQualificationRetirement(actual, answer));
                 string retained = Path.Combine(pair.RootPath, "retained.txt");
                 File.WriteAllText(retained, "the native owner may still need this root");
-                try
+                pair.Run(_ =>
                 {
-                    Exception observed = Record.Exception(() => pair.Dispose());
-                    Assert.Equal(1, held.Calls);
-                    Assert.True(File.Exists(retained));
-                    Assert.True(Directory.Exists(pair.RootPath));
-                    InvalidOperationException failure = Assert.IsType<InvalidOperationException>(observed);
-                    Assert.Contains(answer.ToString(), failure.Message);
-                    Assert.Contains(pair.RootPath, failure.Message);
-                }
-                finally
-                {
-                    held.Release = true;
-                    pair.Dispose();
-                }
+                    try
+                    {
+                        Exception observed = Record.Exception(() => pair.Dispose());
+                        Assert.Equal(1, held.Calls);
+                        Assert.True(File.Exists(retained));
+                        Assert.True(Directory.Exists(pair.RootPath));
+                        InvalidOperationException failure = Assert.IsType<InvalidOperationException>(observed);
+                        Assert.Contains(answer.ToString(), failure.Message);
+                        Assert.Contains(pair.RootPath, failure.Message);
+                    }
+                    finally
+                    {
+                        held.Release = true;
+                    }
+                });
                 Assert.False(Directory.Exists(pair.RootPath));
                 Assert.True(held.ActuallyRetired);
             }
@@ -56,21 +58,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             HeldQualificationRetirement held = null;
             var pair = new CaptureInventoryPair(CaptureValues.Terms(), actual => held = new HeldQualificationRetirement(actual, QualificationRetirement.Owed));
             var primary = new InvalidOperationException("primary Pair assertion failed");
-            try
+            pair.Run(_ =>
             {
-                AggregateException failure = Assert.Throws<AggregateException>(() => pair.Run(_ => { throw primary; }));
-                Assert.Same(primary, failure.InnerExceptions[0]);
-                Exception cleanup = failure.InnerExceptions[1];
-                Assert.Contains("Owed", cleanup.Message);
-                Assert.Contains(pair.RootPath, cleanup.Message);
-                Assert.True(Directory.Exists(pair.RootPath));
-                Assert.Equal(1, held.Calls);
-            }
-            finally
-            {
-                held.Release = true;
-                pair.Dispose();
-            }
+                try
+                {
+                    AggregateException failure = Assert.Throws<AggregateException>(() => pair.Run(__ => { throw primary; }));
+                    Assert.Same(primary, failure.InnerExceptions[0]);
+                    Exception cleanup = failure.InnerExceptions[1];
+                    Assert.Contains("Owed", cleanup.Message);
+                    Assert.Contains(pair.RootPath, cleanup.Message);
+                    Assert.True(Directory.Exists(pair.RootPath));
+                    Assert.Equal(1, held.Calls);
+                }
+                finally
+                {
+                    held.Release = true;
+                }
+            });
             Assert.False(Directory.Exists(pair.RootPath));
         }
 

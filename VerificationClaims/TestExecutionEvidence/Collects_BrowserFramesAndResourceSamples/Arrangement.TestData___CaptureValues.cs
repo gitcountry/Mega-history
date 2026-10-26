@@ -44,7 +44,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         // [Constraint] the same, with the frozen bound on this execution's video jobs.
         internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, int maxVideoJobs, params EvidenceObligation[] obligations)
         {
-            var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, 4, 100, evidenceByteBound, 0, TimeSpan.FromSeconds(1), maxOwedRecords);
+            return Terms(evidenceByteBound, maxOwedRecords, maxVideoJobs, 4, obligations);
+        }
+
+        // [Constraint] the same, with this many protection windows (MaxWindows).
+        internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, int maxVideoJobs, int maxWindows, params EvidenceObligation[] obligations)
+        {
+            var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, maxWindows, 100, evidenceByteBound, 0, TimeSpan.FromSeconds(1), maxOwedRecords);
             var video = new VideoSpecification(64, 48, 1, 100000, 1000000, 10, 1000000, maxVideoJobs);
             var admission = new AdmissionTerms(80, 95, "machine", TimeSpan.Zero);
             return new PolicyTerms("1", ImmutableArray.Create(obligations), capture, video, admission);

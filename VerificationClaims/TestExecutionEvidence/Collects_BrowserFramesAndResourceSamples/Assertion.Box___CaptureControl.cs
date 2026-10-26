@@ -156,6 +156,74 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        // [Constraint] one protection window (MaxWindows 1) and the same Optional footage and Required still uses.
+        private static PolicyTerms OneWindowTerms()
+        {
+            var optionalVideo = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+            var requiredStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, null);
+            return Terms(1000000, 16, 4, 1, optionalVideo, requiredStill, Series);
+        }
+
+        // [Constraint] the plain line's Optional protection opens and holds the only window; the verification line's
+        //   Required Start is admitted only by the buffer displacing it, handed back in that Protect's own answer
+        //   (never repeated by TakeDisplaced). Both Starts run in sequence, so the plain protection was published
+        //   before its displacement; a displacement before publication is the unit case.
+        private static void DisplaceAtProtect(CaptureRig rig, CommandReference plain, CommandReference verified)
+        {
+            Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+            Assert.Equal(BoundaryStatus.Protected, rig.Boundary(plain, BoundaryPhase.Start, null, 12).Status);
+            Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 18, true).Status);
+        }
+
+        // [Constraint] with no terminal only the Required protection still open ends Unresolved; the plain protection
+        //   the Required Start displaced is neither decided, counted nor given a gap.
+        [Fact]
+        public void RetireCapture_CountsOnlyTheRequiredProtectionUnresolved_WhenItsStartDisplacedTheOnlyWindow()
+        {
+            using (var rig = new CaptureRig(OneWindowTerms()))
+            {
+                DisplaceAtProtect(rig, Command("cmd-p", 8), Command("cmd-v", 9));
+
+                RetireCaptureAnswer answer = rig.Retire(null, null, 22);
+
+                Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
+                Assert.Equal(1, answer.WindowsUnresolved);
+                Assert.Equal(0, answer.WindowsAbandoned);
+                Assert.Equal(0, answer.WindowsTransferred);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+                Assert.False(rig.TemporaryFilesRemain());
+            }
+        }
+
+        // [Constraint] the plain line's failed ending records its footage use as CaptureMissing (stage displaced) and
+        //   answers Degraded, with no window, job or abandoned-window count; retirement then counts only the Required
+        //   protection Unresolved.
+        [Fact]
+        public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenARequiredStartDisplacedItsOnlyWindow()
+        {
+            using (var rig = new CaptureRig(OneWindowTerms()))
+            {
+                CommandReference plain = Command("cmd-p", 8);
+                DisplaceAtProtect(rig, plain, Command("cmd-v", 9));
+
+                BoundaryAnswer ended = rig.Boundary(plain, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 21);
+
+                Assert.Equal(BoundaryStatus.Degraded, ended.Status);
+                Assert.Equal("displaced", ended.DegradedStage);
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.CaptureMissing, gap.Kind);
+                Assert.Equal("displaced", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+                RetireCaptureAnswer retired = rig.Retire(null, null, 22);
+                Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
+                Assert.Equal(0, retired.WindowsAbandoned);
+                Assert.Equal(1, retired.WindowsUnresolved);
+                Assert.False(rig.TemporaryFilesRemain());
+            }
+        }
+
         // [Constraint] owed stills share MaxOwedRecords (2 here) while FrameProducer's registration stays unknown: the
         //   Required still of the third line evicts the oldest Optional one (never-attempted), and retirement carries
         //   the two kept stills as their final StillNotSubmitted gaps (Required first) and the drop as one Optional
