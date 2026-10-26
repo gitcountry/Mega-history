@@ -30,7 +30,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         // [Constraint] Non-blocking: the first control-connection loss of the browser this provider launched or
         //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
-        //   before or without a page is kept. The page shares that one connection.
+        //   before or without a page is kept. The page shares that one connection. Only a disconnect the provider
+        //   positively attributes to its own disconnect request is not a loss; any other or unattributable disconnect
+        //   is kept, including one arriving while Retire acts.
         ProviderDisconnect ReadDisconnect();
 
         // [Constraint] Non-blocking: whether the exact members its Opens returned are every process this provider

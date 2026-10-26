@@ -89,6 +89,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ImmutableArray<ProcessRef> Members { get; set; }
         internal Func<MonotonicCut, CancellationToken, ProviderStatus> OnOpen { get; set; }
         internal ProviderCloseOutcome RetireOutcome { get; set; }
+
+        // [Constraint] when set, Retire answers through it (for example after waiting out its cut) instead of
+        //   RetireOutcome.
+        internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
         internal ProcessMembership Membership { get; set; }
 
         internal void Prepare(ScriptedPage page)
@@ -126,7 +130,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add("Retire");
-            return RetireOutcome;
+            return OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
         }
 
         public ProviderDisconnect ReadDisconnect()

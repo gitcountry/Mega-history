@@ -1,5 +1,6 @@
 // ◆ PuppeteerSharp CDP mechanics over a B1-launched Chrome; the SDK browser, transport and pages stay in this file's
-//   private classes behind IChromeProvider and IProviderPage. The launch route is proven by a real-child test.
+//   private classes behind IChromeProvider and IProviderPage. Its real-child tests launch through a test-owned Job
+//   launcher, not B1; the B1 launch route is owed to the Pair.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -26,16 +27,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   loopback port 0, about:blank, headless) and reads the endpoint only from that profile's DevToolsActivePort;
     //   then ConnectAsync over this file's own transport. Each Open gets its own browser context and page. Never
     //   LaunchAsync, BrowserFetcher, Node, BrowserURL discovery, reflection or a second CDP engine.
+    // [Constraint] One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
+    //   expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
+    //   (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
     // [Constraint] Lifetime: every SDK task this provider starts (connect, sends, page calls, closes, acks) is held in
     //   one ledger until it actually completes, however late; a result arriving after its call answered is never
     //   published. The transport's receive task is the scheduler's own task, held and joined; the socket is the one
     //   this file created and disposed. Every SDK callback enters and leaves a counted section; Retire answers Done
     //   only when the ledger is empty, no callback runs, the receive task ended, the transport was disposed and every
     //   subscription ended. Disconnect, StopReading or Dispose returning is never taken as that join.
+    // [Constraint] Owed (not proved): that no SDK event reaches a handler after the receive task ended. PuppeteerSharp
+    //   20.2.5 dispatches received messages through its own queue, and the handlers are never detached, so an event
+    //   queued before the disconnect may still enter a handler after Retire counted zero. Such a late callback only
+    //   records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving the
+    //   join is left to the Pair.
     // [Constraint] Members are only the B1-launched root; its children are never pinned or invented, so a submitted
     //   launch makes ReadMembership Partial for good (containment course (c)).
     // [Constraint] Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
     //   a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
+    // [Constraint] Admission: every SDK or launch submission, the first of a call and each one after an internal
+    //   wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
+    //   further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
+    //   or session this call created, ending the connection) still runs after the cut.
     internal sealed class ChromeProvider : IChromeProvider
     {
         private const int DiagnosticCharacters = 2048;
@@ -50,7 +63,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly List<SdkPage> _pages = new List<SdkPage>();
         private bool _retired;
         private bool _launched;
-        private bool _disconnectRequested;
+        private int _disconnectingThread;
         private IBrowser _browser;
         private Task<IBrowser> _connecting;
         private ClientWebSocket _socket;
@@ -108,24 +121,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
         }
 
+        // [Constraint] requests every page's stop first (screencast stop, context close). Only the first Retire, and
+        //   only within its own cut, lets those requested closes complete before the connection is cut; a zero or
+        //   lapsed cut cuts it at once. It never asks the browser to close itself (Browser.close): the process exit is
+        //   B1's, and a browser-side close would end the connection in a way this file cannot tell from a crash.
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
         {
-            IBrowser browser;
             SdkPage[] pages;
             bool first;
             lock (_gate)
             {
                 first = !_retired;
                 _retired = true;
-                _disconnectRequested = true;
-                browser = _browser;
                 pages = _pages.ToArray();
             }
             foreach (SdkPage owned in pages) owned.RequestClose();
-            if (first && browser != null)
+            if (first)
             {
-                Task close = Run(() => browser.CloseAsync());
-                Await(close, cut, cancellation);
+                foreach (SdkPage owned in pages)
+                {
+                    Task close = owned.Closing();
+                    if (close != null) Await(close, cut, cancellation);
+                }
             }
             DisconnectOwned();
             Ended ended = AwaitQuiet(cut, cancellation);
@@ -148,10 +165,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         // [Constraint] the first Open's launch, endpoint and connection under one cut. A root created but not
         //   published by B1, or an unidentified creation, is never a member; the launch is still submitted, so
         //   membership is Partial. A root that exits before the connection is a Closed Open with its disconnect kept.
+        // [Constraint] Owed: the profile directory created here is never removed by this file, on any path. Its
+        //   removal, after the exact root's exit is observed, is an open obligation; until then every launch leaves
+        //   its profile under ProfileRoot.
         private ProviderStatus Start(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, ref ImmutableArray<ProcessRef> members, out IBrowser browser, out string providerCode)
         {
             browser = null;
             providerCode = null;
+            Ended admitted = Admitted(cut, cancellation);
+            if (admitted != Ended.Completed) return Unsettled(admitted, "launch-not-admitted", ref providerCode);
             string profile;
             try
             {
@@ -271,9 +293,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         // [Constraint] a connection that completes after its Open answered is never published: Retire disconnects it.
+        //   A connection already lost when its handler attaches is recorded as a loss, never missed.
         private ProviderStatus Connect(string endpoint, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
         {
             browser = null;
+            providerCode = null;
+            Ended admitted = Admitted(cut, cancellation);
+            if (admitted != Ended.Completed) return Unsettled(admitted, "connect-not-admitted", ref providerCode);
             var options = new ConnectOptions { BrowserWSEndpoint = endpoint, TransportFactory = CreateTransport, DefaultViewport = null };
             Task<IBrowser> connect = Run(() => Puppeteer.ConnectAsync(options, null));
             lock (_gate) _connecting = connect;
@@ -298,50 +324,95 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _browser = browser;
                 _connecting = null;
             }
+            if (!browser.IsConnected) RecordDisconnect();
             providerCode = "connected";
             return ProviderStatus.Done;
         }
 
+        // [Constraint] an Open that does not answer Done leaves nothing open behind it: a context it created is closed
+        //   (at once, or when its late creation completes), and a page it already holds is listed and closed through
+        //   its own close request, so Retire joins it.
         private ProviderStatus OpenPage(IBrowser browser, BrowserLaunchTerms launch, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, ref string providerCode)
         {
             page = null;
+            Ended ended = Admitted(cut, cancellation);
+            if (ended != Ended.Completed) return Unsettled(ended, "context-not-admitted", ref providerCode);
             Task<IBrowserContext> context = Run(() => browser.CreateBrowserContextAsync(null));
-            Ended ended = Await(context, cut, cancellation);
-            if (ended != Ended.Completed) return Unsettled(ended, "context", ref providerCode);
-            if (context.Status != TaskStatus.RanToCompletion)
+            ended = Await(context, cut, cancellation);
+            if (ended != Ended.Completed)
+            {
+                Abandon(context);
+                return Unsettled(ended, "context", ref providerCode);
+            }
+            if (context.Status != TaskStatus.RanToCompletion || context.Result == null)
             {
                 providerCode = "context:" + Describe(context.Exception);
                 return Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed;
             }
+            ended = Admitted(cut, cancellation);
+            if (ended != Ended.Completed)
+            {
+                Abandon(context);
+                return Unsettled(ended, "page-not-admitted", ref providerCode);
+            }
             Task<IPage> created = Run(() => context.Result.NewPageAsync());
             ended = Await(created, cut, cancellation);
-            if (ended != Ended.Completed) return Unsettled(ended, "page", ref providerCode);
-            if (created.Status != TaskStatus.RanToCompletion)
+            if (ended != Ended.Completed)
             {
+                Abandon(context);
+                return Unsettled(ended, "page", ref providerCode);
+            }
+            if (created.Status != TaskStatus.RanToCompletion || created.Result == null)
+            {
+                Abandon(context);
                 providerCode = "page:" + Describe(created.Exception);
                 return Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed;
             }
             var opened = new SdkPage(this, context.Result, created.Result);
-            Task viewport = Run(() => created.Result.SetViewportAsync(new ViewPortOptions { Width = launch.ViewportWidth, Height = launch.ViewportHeight }));
-            ended = Await(viewport, cut, cancellation);
+            bool retired;
             lock (_gate)
             {
                 _pages.Add(opened);
-                if (_retired)
-                {
-                    providerCode = "provider-retired";
-                    return ProviderStatus.Failed;
-                }
+                retired = _retired;
             }
-            if (ended != Ended.Completed) return Unsettled(ended, "viewport", ref providerCode);
-            if (viewport.Status != TaskStatus.RanToCompletion)
-            {
-                providerCode = "viewport:" + Describe(viewport.Exception);
-                return Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed;
-            }
+            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode);
+            ended = Admitted(cut, cancellation);
+            if (ended != Ended.Completed) return Withdrawn(opened, "viewport-not-admitted:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode);
+            Task viewport = Run(() => created.Result.SetViewportAsync(new ViewPortOptions { Width = launch.ViewportWidth, Height = launch.ViewportHeight }));
+            ended = Await(viewport, cut, cancellation);
+            lock (_gate) retired = _retired;
+            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode);
+            if (ended != Ended.Completed) return Withdrawn(opened, "viewport:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode);
+            if (viewport.Status != TaskStatus.RanToCompletion) return Withdrawn(opened, "viewport:" + Describe(viewport.Exception), Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, ref providerCode);
             page = opened;
             providerCode = "opened";
             return ProviderStatus.Done;
+        }
+
+        // [Constraint] owned cleanup of a context created for an Open that did not answer Done; the wait for its
+        //   creation and the close request are both held in the ledger.
+        private void Abandon(Task<IBrowserContext> context)
+        {
+            Own(context.ContinueWith(created =>
+            {
+                if (created.Status == TaskStatus.RanToCompletion && created.Result != null) Run(() => created.Result.CloseAsync());
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
+        }
+
+        private static ProviderStatus Withdrawn(SdkPage opened, string code, ProviderStatus status, ref string providerCode)
+        {
+            opened.RequestClose();
+            providerCode = code;
+            return status;
+        }
+
+        // [Constraint] elapsed first, then the token: Completed only while the cut is open and the caller still waits.
+        private Ended Admitted(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return Ended.Expired;
+            if (end == CutEnd.Withdrawn) return Ended.Cancelled;
+            return Ended.Completed;
         }
 
         private static ProviderStatus Unsettled(Ended ended, string stage, ref string providerCode)
@@ -385,7 +456,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ClientWebSocket socket;
             lock (_gate)
             {
-                _disconnectRequested = true;
                 browser = _browser;
                 connecting = _connecting;
                 transport = _transport;
@@ -415,14 +485,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private static void Quietly(IBrowser browser)
+        // [Constraint] this provider's own disconnect request. PuppeteerSharp 20.2.5 raises the browser's Disconnected
+        //   synchronously inside Disconnect when that call is the one that closes the connection (and no Browser.close
+        //   is pending), so only an event raised on this thread while this call runs is this file's own.
+        private void Quietly(IBrowser browser)
         {
+            int thread = Environment.CurrentManagedThreadId;
+            lock (_gate) _disconnectingThread = thread;
             try
             {
                 browser.Disconnect();
             }
             catch (Exception)
             {
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (_disconnectingThread == thread) _disconnectingThread = 0;
+                }
             }
         }
 
@@ -565,14 +647,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _disconnect.Disconnected;
         }
 
+        // [Constraint] Only the disconnect this provider's own Disconnect call actually raised (on its thread, inside
+        //   that call) is known as its own and is not a loss. Every other disconnect is recorded, whenever it arrives,
+        //   Retire included: a crash, a kill or a broken socket after retirement began, an event raised on another
+        //   thread, or one whose cause cannot be told; never "no loss" because Retire was acting.
         private void OnDisconnected(object sender, EventArgs args)
         {
             if (!EnterCallback()) return;
             try
             {
-                bool requested;
-                lock (_gate) requested = _disconnectRequested;
-                if (!requested) RecordDisconnect();
+                bool own;
+                lock (_gate) own = _disconnectingThread != 0 && _disconnectingThread == Environment.CurrentManagedThreadId;
+                if (!own) RecordDisconnect();
             }
             finally
             {
@@ -709,18 +795,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Holds the SDK browser, context and page objects for one session; screencast, disconnect and
-        //   page-closed callbacks only enqueue into ingress or record their receipt time, never call back into the
-        //   Protocol.
+        // [Constraint] Holds the SDK context and page objects for one session. Its callbacks only record (console and
+        //   page-error entries, the page's closure, each with its receipt reading) or enqueue into ingress; the
+        //   screencast callback also submits that frame's ack, held in the ledger. None calls back into the Protocol.
         // [Constraint] a call that returned unsettled (Expired or withdrawn) keeps its SDK task held; the next Execute
         //   or Observe on this page waits for it within its own cut and dispatches nothing while it acts (answering
-        //   Expired or CompletionUnknown). Close never waits for it: closing the context is how it is stopped. No call
-        //   registers on an operation token beyond its own return.
+        //   Expired or CompletionUnknown), then is re-admitted on its own cut and token before it dispatches. Close
+        //   never waits for it: closing the context is how it is stopped. No call registers on an operation token
+        //   beyond its own return.
         // [Constraint] diagnostics: console and page-error entries since the operation's BeginOperationSpan, each call
         //   returning those received since the previous call; Collection is Observed when the page and connection
         //   stayed attached through the call's span, Interrupted when a loss or closure fell inside it, NotCollected
-        //   when nothing was attached. A closure while Mega's own Close acts is left out only once that Close answered
-        //   Done.
+        //   when nothing was attached.
+        // [Constraint] closure: the page's first Close or crash (Error) event is kept with its receipt reading. It is
+        //   left out only when it is a Close event that arrived while Mega's own Close acted and that Close then
+        //   answered Done (the completion of Mega's own close). A crash is never left out, whenever it arrives.
         private sealed class SdkPage : IProviderPage
         {
             private readonly ChromeProvider _owner;
@@ -733,6 +822,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ProviderPageClosure _closure = new ProviderPageClosure(false, null);
             private bool _closing;
             private bool _closureDuringOwnClose;
+            private bool _crashed;
             private Task _close;
             private SessionRef _session;
             private FrameBounds _bounds;
@@ -741,6 +831,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _castClosed;
             private bool _ended;
             private bool _subscribing;
+            private bool _starting;
             private int _castCallbacks;
             private Task _castStop;
             private Task _castDetach;
@@ -764,6 +855,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (lost != ProviderOperationStatus.Completed) return Outcome(lost, false, "lost-before-call");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Outcome(previous, false, "previous-call-acting");
+                ProviderOperationStatus admitted = Admitted(cut, cancellation);
+                if (admitted != ProviderOperationStatus.Completed) return Outcome(admitted, false, "not-admitted");
                 Task call;
                 switch (intent)
                 {
@@ -804,6 +897,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (intent != CommandIntent.VerifyProperty && intent != CommandIntent.VerifyCollection && intent != CommandIntent.WaitCondition) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
+                ProviderOperationStatus admitted = Admitted(cut, cancellation);
+                if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
                 const string script = "target => Array.from(document.querySelectorAll(target)).map(e => (e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'TEXTAREA') ? String(e.value) : (e.textContent || '').trim())";
                 Task<string[]> read = _owner.Run(() => _page.EvaluateFunctionAsync<string[]>(script, authoredTarget));
                 Ended ended = _owner.Await(read, cut, cancellation);
@@ -824,18 +919,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (bounds == null || session == null) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:invalid");
                 lock (_owner._gate)
                 {
-                    if (_reserved || _closing) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
-                }
-                if (!_owner._ingress.BeginSubscription()) return new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed");
-                lock (_owner._gate)
-                {
-                    _reserved = true;
+                    if (_reserved || _subscribing || _closing || _owner._retired) return new ScreencastOutcome(ProviderStatus.Failed, "subscribe:not-admitted");
                     _subscribing = true;
-                    _session = session;
-                    _bounds = bounds;
                 }
                 try
                 {
+                    Ended admitted = _owner.Admitted(cut, cancellation);
+                    if (admitted != Ended.Completed) return new ScreencastOutcome(admitted == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "subscribe-not-admitted:" + admitted.ToString());
+                    if (!_owner._ingress.BeginSubscription()) return new ScreencastOutcome(ProviderStatus.Failed, "ingress:closed");
+                    bool closing;
+                    lock (_owner._gate)
+                    {
+                        _reserved = true;
+                        _session = session;
+                        _bounds = bounds;
+                        closing = _closing || _castClosed || _owner._retired;
+                        if (closing) _castClosed = true;
+                    }
+                    if (closing) return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
                     return Subscribing(bounds, cut, cancellation);
                 }
                 finally
@@ -844,8 +945,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] the reserved subscription's registration: a stop requested meanwhile makes it detach the
-            //   new session and attach nothing.
+            // [Constraint] the reserved subscription's registration; the subscribing flag is raised under the gate
+            //   before the ingress reservation, so Retire never counts this page quiet while it is being reserved. A
+            //   stop requested before the session is published makes it detach that session and attach nothing; a stop
+            //   requested after it is published but before the start is submitted withholds the start; a stop
+            //   requested while the start is being submitted is sent after it (by this call), so no start follows a
+            //   stop. Each later submission is re-admitted on the call's cut and token.
             private ScreencastOutcome Subscribing(FrameBounds bounds, MonotonicCut cut, CancellationToken cancellation)
             {
                 Task<ICDPSession> create = _owner.Run(() => _page.CreateCDPSessionAsync());
@@ -853,11 +958,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended != Ended.Completed) return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-session:" + ended.ToString());
                 if (create.Status != TaskStatus.RanToCompletion || create.Result == null) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-session:" + Describe(create.Exception));
                 ICDPSession cast = create.Result;
+                ended = _owner.Admitted(cut, cancellation);
+                if (ended != Ended.Completed)
+                {
+                    _owner.Run(() => cast.DetachAsync());
+                    return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start-not-admitted:" + ended.ToString());
+                }
                 bool closing;
                 lock (_owner._gate)
                 {
                     closing = _closing || _castClosed;
-                    if (!closing) _cast = cast;
+                    if (!closing)
+                    {
+                        _cast = cast;
+                        _starting = true;
+                    }
                 }
                 if (closing)
                 {
@@ -865,8 +980,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
                 }
                 cast.MessageReceived += OnCastMessage;
-                var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", 60 }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
-                Task started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start, true, null));
+                bool stopped;
+                lock (_owner._gate) stopped = _castClosed;
+                Task started = null;
+                if (!stopped)
+                {
+                    var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", 60 }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
+                    started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start, true, null));
+                }
+                lock (_owner._gate)
+                {
+                    _starting = false;
+                    stopped = _castClosed;
+                }
+                if (stopped)
+                {
+                    EndCast(cast);
+                    return new ScreencastOutcome(ProviderStatus.Unknown, "cast:closed-during-setup");
+                }
                 ended = _owner.Await(started, cut, cancellation);
                 if (ended != Ended.Completed) return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start:" + ended.ToString());
                 if (started.Status != TaskStatus.RanToCompletion) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-start:" + Describe(started.Exception));
@@ -903,7 +1034,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && (close == null || close.Status == TaskStatus.RanToCompletion || _context.IsClosed);
                 lock (_owner._gate)
                 {
-                    if (done && _closureDuringOwnClose) _closure = new ProviderPageClosure(false, null);
+                    if (done && _closureDuringOwnClose && !_crashed) _closure = new ProviderPageClosure(false, null);
                 }
                 if (done) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
                 if (ended == Ended.Completed && cast == Ended.Completed && close != null && close.Status != TaskStatus.RanToCompletion) return new ProviderCloseOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, running);
@@ -930,6 +1061,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return true;
             }
 
+            // [Constraint] the context close this page requested, or null when none was requested.
+            internal Task Closing()
+            {
+                lock (_owner._gate) return _close;
+            }
+
             // [Constraint] under the owner's gate: this page's screencast work still acting (a held callback, an
             //   unfinished stop or detach, or a reservation not yet ended).
             internal int ActingLocked()
@@ -942,27 +1079,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return acting;
             }
 
+            // [Constraint] requests the screencast's end once: while Subscribing is submitting the start, that call
+            //   sends the stop after it; otherwise this call does.
             private void RequestUnsubscribe()
             {
                 ICDPSession cast;
                 bool first;
+                bool starting;
                 lock (_owner._gate)
                 {
                     first = _reserved && !_castClosed;
                     _castClosed = true;
                     cast = _cast;
+                    starting = _starting;
                 }
-                if (!first) return;
-                if (cast != null)
+                if (!first || starting) return;
+                if (cast != null) EndCast(cast);
+            }
+
+            private void EndCast(ICDPSession cast)
+            {
+                cast.MessageReceived -= OnCastMessage;
+                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null, true, null));
+                Task detach = _owner.Run(() => cast.DetachAsync());
+                lock (_owner._gate)
                 {
-                    cast.MessageReceived -= OnCastMessage;
-                    Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null, true, null));
-                    Task detach = _owner.Run(() => cast.DetachAsync());
-                    lock (_owner._gate)
-                    {
-                        _castStop = stop;
-                        _castDetach = detach;
-                    }
+                    _castStop = stop;
+                    _castDetach = detach;
                 }
             }
 
@@ -1119,15 +1262,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private void OnClose(object sender, EventArgs args)
             {
-                Closed();
+                Closed(false);
             }
 
             private void OnCrash(object sender, PuppeteerSharp.ErrorEventArgs args)
             {
-                Closed();
+                Closed(true);
             }
 
-            private void Closed()
+            // [Constraint] a crash marks the closure as never Mega's own, even when a Close event came first.
+            private void Closed(bool crash)
             {
                 _owner.EnterCallback();
                 try
@@ -1137,9 +1281,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         _owner._losses++;
                         _attached = false;
+                        if (crash) _crashed = true;
                         if (_closure.Closed) return;
                         _closure = new ProviderPageClosure(true, reading == null ? null : reading.Observed);
-                        _closureDuringOwnClose = _closing;
+                        _closureDuringOwnClose = _closing && !crash;
                     }
                 }
                 finally
@@ -1158,6 +1303,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
+            // [Constraint] Failed only for the SDK's settled negatives (no node for the selector, the page's own
+            //   evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow input
+            //   already dispatched, and every other failure is CompletionUnknown.
             private ProviderOperationStatus Classify(Exception failure, MonotonicCut cut)
             {
                 Exception inner = Unwrap(failure);
@@ -1165,8 +1313,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (lost != ProviderOperationStatus.Completed) return lost;
                 if (inner is TargetClosedException) return _owner.Disconnected() ? ProviderOperationStatus.ConnectionLost : ProviderOperationStatus.CompletionUnknown;
                 if (cut.Lapsed(_owner._time.GetElapsedTime(cut.EntryTimestamp))) return ProviderOperationStatus.Expired;
-                if (inner is NavigationException || inner is SelectorException || inner is EvaluationFailedException || inner is PuppeteerException) return ProviderOperationStatus.Failed;
+                if (inner is SelectorException || inner is EvaluationFailedException || inner is NavigationException) return ProviderOperationStatus.Failed;
                 return ProviderOperationStatus.CompletionUnknown;
+            }
+
+            private ProviderOperationStatus Admitted(MonotonicCut cut, CancellationToken cancellation)
+            {
+                Ended admitted = _owner.Admitted(cut, cancellation);
+                if (admitted == Ended.Completed) return ProviderOperationStatus.Completed;
+                return admitted == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
             }
 
             private ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered, string code)

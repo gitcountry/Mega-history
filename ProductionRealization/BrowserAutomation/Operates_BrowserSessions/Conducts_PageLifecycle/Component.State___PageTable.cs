@@ -215,20 +215,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] pages whose close has not yet joined, those being closed included.
-        internal int PagesUnjoined()
-        {
-            lock (_gate)
-            {
-                int pages = 0;
-                foreach (Entry entry in _entries)
-                {
-                    if (entry.Page != null && !entry.Joined) pages++;
-                }
-                return pages;
-            }
-        }
-
         // [Constraint] the index-th recorded page (establishment order) and its session, for non-blocking loss reads.
         internal bool TryPageAt(int index, out SessionRef session, out IProviderPage page)
         {

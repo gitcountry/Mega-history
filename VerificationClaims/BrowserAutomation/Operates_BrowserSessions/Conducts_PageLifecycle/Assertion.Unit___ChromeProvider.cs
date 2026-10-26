@@ -28,6 +28,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
         }
 
+        private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200));
+
         private static BrowserLaunchTerms Terms()
         {
             return new BrowserLaunchTerms(PinnedChrome.Image, PinnedChrome.ProfileRoot(), 800, 600);
@@ -51,9 +53,46 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return page;
         }
 
+        // [Constraint] a page that repaints continuously, so the screencast keeps producing frames.
+        private static string AnimatedPage()
+        {
+            const string html = "<div id='tick'>0</div><script>setInterval(function () { document.getElementById('tick').textContent = String(Date.now()); }, 30)</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        // [Constraint] a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
+        private static string BusyPage()
+        {
+            const string html = "<button id='act' onclick=\"document.getElementById('result').textContent='clicked'\">act</button><div id='result'>none</div><script>var end = Date.now() + 2500; while (Date.now() < end) {}</script>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        private static string HiddenTargetPage()
+        {
+            const string html = "<div id='hidden' style='display:none'>hidden</div>";
+            return "data:text/html," + Uri.EscapeDataString(html);
+        }
+
+        // [Constraint] waits (bounded by the real-time watchdog, never throwing) until the condition holds.
+        private static bool Within(Func<bool> condition)
+        {
+            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
+            while (!condition())
+            {
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
         private static void RetiredWithNothingLeft(ChromeProvider provider, JobLaunchedChrome launcher)
         {
-            ProviderCloseOutcome retired = provider.Retire(Cut(Budget), CancellationToken.None);
+            RetiredWithNothingLeft(provider, launcher, Cut(Budget));
+        }
+
+        private static void RetiredWithNothingLeft(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
+        {
+            ProviderCloseOutcome retired = provider.Retire(cut, CancellationToken.None);
             Assert.Equal(ProviderStatus.Done, retired.Status);
             Assert.Equal(0, retired.CallbacksStillRunning);
             Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
@@ -74,6 +113,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
         //   navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
+        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2).
         [Fact]
         public void ChromeProvider_OpensABlankPageCapturesActsAndReads_AndJoinsEveryTailOnRetire()
         {
@@ -189,6 +229,112 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(launcher.RootExited);
                 Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
                 page.Close(Cut(Budget), CancellationToken.None);
+                RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] M2: a control loss the provider's own disconnect did not raise is kept even while Retire acts.
+        //   The root is killed inside Retire's wait for the page close it requested, before the provider cuts the
+        //   connection; the loss is recorded with its receipt and Retire still joins everything.
+        [Fact]
+        public void ChromeProvider_KeepsTheControlLoss_WhenTheRootIsKilledWhileRetireActs()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.False(provider.ReadDisconnect().Disconnected);
+                bool killedInside = false;
+                clock.AtNextTimer(() =>
+                {
+                    launcher.KillRoot();
+                    killedInside = true;
+                    Within(() => provider.ReadDisconnect().Disconnected);
+                });
+                ProviderCloseOutcome retired = provider.Retire(Cut(Budget), CancellationToken.None);
+                Assert.True(killedInside);
+                Assert.True(launcher.RootExited);
+                Assert.True(provider.ReadDisconnect().Disconnected);
+                Assert.NotNull(provider.ReadDisconnect().Received);
+                Assert.Equal(ProviderStatus.Done, retired.Status);
+                RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] M3: a renderer crash that arrives while Mega's own Close acts stays the page's closure after
+        //   that Close answers Done. Message handling is held behind a screencast callback while the crash is caused;
+        //   the hold is released inside Close's own wait, so the crash is handled while that Close acts.
+        [Fact]
+        public void ChromeProvider_KeepsACrashAsTheClosure_WhenItArrivesWhileItsOwnCloseActs()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var held = new Hold();
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, clock);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                ingress.HoldNext(held);
+                held.AwaitEntered();
+                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
+                Assert.False(page.ReadPageClosed().Closed);
+                clock.AtNextTimer(held.Release);
+                ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
+                Assert.True(held.Entered);
+                Assert.Equal(ProviderStatus.Done, closed.Status);
+                Assert.True(page.ReadPageClosed().Closed);
+                Assert.NotNull(page.ReadPageClosed().Received);
+                Assert.False(provider.ReadDisconnect().Disconnected);
+                RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] M1: a call whose cut lapses while it waits for this page's earlier unsettled call dispatches
+        //   nothing once that call completes. The cut is lapsed (by the clock's offset) inside that wait, and the
+        //   earlier navigation completes before any timer fires; the click it would have sent never reaches the page.
+        [Fact]
+        public void ChromeProvider_DispatchesNothing_WhenItsCutLapsedWhileAnEarlierCallWasAwaited()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                IProviderPage page = Opened(provider, launcher);
+                using (var withdraw = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+                {
+                    ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, BusyPage(), null, clock.Cut(TimeSpan.FromSeconds(30)), withdraw.Token);
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, loading.Status);
+                }
+                clock.AtNextTimer(() => clock.Jump(TimeSpan.FromHours(1)));
+                ProviderOperationOutcome click = page.Execute(CommandIntent.ActivateTarget, "#act", null, clock.Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Expired, click.Status);
+                Assert.False(click.DeliveryObserved);
+                ProviderObservation after = page.Observe(CommandIntent.VerifyProperty, "#result", clock.Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, after.Status);
+                Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
+                RetiredWithNothingLeft(provider, launcher, clock.Cut(Budget));
+            }
+        }
+
+        // [Constraint] M6: only the SDK's settled negatives answer Failed. A selector that matches nothing is Failed;
+        //   a click the SDK gives up on for an element it cannot click (a plain PuppeteerException) is
+        //   CompletionUnknown, never a concluded negative.
+        [Fact]
+        public void ChromeProvider_AnswersFailedOnlyForASettledNegative_AndCompletionUnknownOtherwise()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
+                ProviderOperationOutcome missing = page.Execute(CommandIntent.ActivateTarget, "#absent", null, Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Failed, missing.Status);
+                ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, hidden.Status);
+                Assert.False(hidden.DeliveryObserved);
                 RetiredWithNothingLeft(provider, launcher);
             }
         }

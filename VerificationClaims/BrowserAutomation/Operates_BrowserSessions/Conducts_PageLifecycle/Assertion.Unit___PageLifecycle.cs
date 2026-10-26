@@ -544,6 +544,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
         }
 
+        // [Constraint] F2 regression, provider side: a provider Retire that waits out its whole cut must not leave the
+        //   owned-process stop to be requested under a lapsed cut; the request pass gives it no budget of its own.
+        [Fact]
+        public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
+        {
+            var world = new PageLifecycleWorld();
+            world.Chrome.OnRetire = (cut, token) =>
+            {
+                world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
+                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            };
+            world.Established();
+            world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.True(Assert.Single(world.Processes.LiveAtRetire()));
+            Assert.Equal(2, world.Log.Count("Retire"));
+        }
+
         // [Constraint] F4 regression: a page whose close does not join never keeps a later page from having its own
         //   Unsubscribe and Close requested in the same retirement pass.
         [Fact]

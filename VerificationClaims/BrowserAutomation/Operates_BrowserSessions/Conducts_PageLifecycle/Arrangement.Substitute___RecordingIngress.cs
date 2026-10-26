@@ -17,8 +17,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _ends;
         private int _lateEnqueues;
 
+        private Hold _holdNext;
+
         // [Constraint] when set, the first Enqueue enters this hold and returns only when it is released.
         internal Hold HoldFirst { get; set; }
+
+        // [Constraint] the next Enqueue after this call enters the hold (once), whatever arrived before.
+        internal void HoldNext(Hold hold)
+        {
+            lock (_gate) _holdNext = hold;
+        }
 
         internal int Begins { get { lock (_gate) return _begins; } }
         internal int Ends { get { lock (_gate) return _ends; } }
@@ -62,6 +70,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 _events.Add(frame);
                 _order.Add("enqueue");
                 hold = _events.Count == 1 ? HoldFirst : null;
+                if (hold == null && _holdNext != null)
+                {
+                    hold = _holdNext;
+                    _holdNext = null;
+                }
             }
             if (hold != null) hold.Enter(CancellationToken.None, false);
             lock (_gate) _order.Add("enqueued");
