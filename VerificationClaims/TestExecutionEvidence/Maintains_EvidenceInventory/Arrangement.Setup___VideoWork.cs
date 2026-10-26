@@ -79,6 +79,12 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return new ProgressRequest(_box.Grant, job, ProgressKind.Processing, PendingReason.None, null, null, Locator(job.JobId), opening, _box.Cut());
         }
 
+        // [Constraint] a Pending that ends the attempt `opened` (its exact Processing opening, resent).
+        internal ProgressRequest Deferral(ProgressRequest opened, PendingReason reason = PendingReason.Paused)
+        {
+            return new ProgressRequest(_box.Grant, opened.Job, ProgressKind.Pending, reason, null, null, null, opened.Opening, _box.Cut());
+        }
+
         // [Constraint] the encoder's finished MP4 left in the job's scratch; its binding is computed here from the
         //   bytes, as the encoder's decode-back would.
         internal string WriteScratch(JobRef job, byte[] bytes)

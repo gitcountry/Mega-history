@@ -60,7 +60,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public bool DeletionEstablished { get; }
     }
 
-    public enum AttemptState { Open, Completed, Irrecoverable, FoundUnclosed }
+    // [Constraint] Deferred (appended; the earlier ordinals keep their meaning): the attempt's own holder ended it
+    //   with a recorded Pending carrying that attempt's exact original AttemptOpening, after its native work joined
+    //   or positively never started. A planned stop, never FoundUnclosed; the reason is the job's Pending at that
+    //   commit and no stop time is recorded (Opened and FoundAt never stand for one). Not an open attempt.
+    public enum AttemptState { Open, Completed, Irrecoverable, FoundUnclosed, Deferred }
 
     public sealed class AttemptFact
     {
