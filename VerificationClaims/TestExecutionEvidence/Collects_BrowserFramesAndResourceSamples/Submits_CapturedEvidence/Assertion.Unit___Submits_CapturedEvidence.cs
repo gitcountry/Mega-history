@@ -678,6 +678,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, _intake.GapRequests.Count);
         }
 
+        // [Constraint] an owed record settled by another attempt after Flush took its snapshot is not sent again: Flush
+        //   sends only what its atomic claim returns, never its stale snapshot.
+        [Fact]
+        public void OwedRecordSettledElsewhere_IsNotSentAgainFromAStaleSnapshot()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            EvidenceGap first = Gap("still-1", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            EvidenceGap second = Gap("still-2", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), first).Status);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), second).Status);
+            Register(Frames(3));
+            _intake.ActOnNextGap(() => RecordGap(Frames(3), second));
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+
+            Assert.Equal(new[] { "still-2", "still-1" }, _intake.GapRequests.Select(r => r.Gap.GapId).ToArray());
+        }
+
         // [Constraint] a definitively refused batch becomes the Degraded interval of its samples; a batch still
         //   unknown after Flush's one last same-identity attempt becomes DeliveryUnconfirmed (its samples may exist);
         //   both travel as ResourceProducer's final gaps.
