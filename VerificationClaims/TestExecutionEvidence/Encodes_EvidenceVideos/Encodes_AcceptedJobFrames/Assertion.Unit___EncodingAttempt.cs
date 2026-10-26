@@ -803,5 +803,44 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Contains(scratch.Evidence.Requests(), r => r.Item.ItemId == "blue");
             }
         }
+
+        // [Constraint] Native: the real Media Foundation encoder under EncodingAttempt on a product-shaped window
+        //   (SinkObservationsTestData.ShapedLag: a lead-in gap, then 44 real JPEG frames 250-283 ms apart, the last
+        //   one shown until the window's end) whose last sample the sink leaves 1.27 units behind the exact total.
+        //   The decoded output is verified, so the attempt completes, hands over the decoded binding and removes the
+        //   scratch; it never records Irrecoverable for that last sample.
+        [Fact]
+        public void RealEncoder_AProductShapedWindow_WhoseLastSampleTheSinkLeavesUncorrected_Completes()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"));
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "shaped-job", "trigger-shaped", 7);
+                EvidenceReference[] images = { scratch.Image("red", 320, 200, Color.Red), scratch.Image("blue", 320, 200, Color.Blue) };
+                long[] durations = SinkObservationsTestData.ShapedLag;
+                var frames = new JobFrame[durations.Length - 1];
+                long at = 1000000 + durations[0];
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    frames[i] = EncoderScratchSetup.Frame(images[i % 2], at, false);
+                    at += durations[i + 1];
+                }
+                var windows = ImmutableArray.Create(EncoderScratchSetup.Window("w1", 1000000, at, frames));
+                Assert.Equal(durations.Length, EncodeTimeline.Represented(windows).Length);
+                parts.Accept(job, windows: windows);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                ProgressRequest handed = parts.Jobs.Requests().Last();
+                Assert.True(VideoProcessingStatus.Completed == done.Status, "answered " + done.Status + ": " + done.IrrecoverableReason);
+                Assert.Equal(ProgressKind.Completed, handed.Kind);
+                Assert.DoesNotContain(parts.Jobs.Requests(), r => r.Kind == ProgressKind.Irrecoverable);
+                Assert.Equal(parts.Locator(job), handed.Candidate.ScratchLocator);
+                Assert.True(handed.Candidate.Binding.Length > 0);
+                Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+                Assert.False(File.Exists(parts.Locator(job)));
+            }
+        }
     }
 }
