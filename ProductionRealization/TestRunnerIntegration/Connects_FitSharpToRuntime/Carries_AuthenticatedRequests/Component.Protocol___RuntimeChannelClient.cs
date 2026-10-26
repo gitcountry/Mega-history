@@ -15,10 +15,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Protocol: Connect is attempted once; a later Connect only reports it (Connected, else Unavailable).
     //   Send writes one ChannelEnvelope request (OverBound before any write when it exceeds the frame bound) and reads
     //   until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
-    //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them. A transport
-    //   Expired answers Expired, OverBound OverBound, and any other end Cancelled when the caller's token was
-    //   cancelled, otherwise Disconnected; an undecodable reply (a host-forbidden tag included) answers Disconnected
-    //   and ends later Sends.
+    //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them (Answered,
+    //   OverBound for a host Busy, or Undelivered, each unchanged, never remapped). A transport Expired answers
+    //   Expired, OverBound OverBound, and any other end Cancelled when the caller's token was cancelled, otherwise
+    //   Disconnected; an undecodable reply (a host-forbidden or undeclared tag included) answers Disconnected and ends
+    //   later Sends.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;

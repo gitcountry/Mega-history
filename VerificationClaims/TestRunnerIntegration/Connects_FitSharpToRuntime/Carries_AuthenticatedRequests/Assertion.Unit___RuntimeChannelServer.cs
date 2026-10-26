@@ -248,7 +248,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void AnAnswerOverTheCeiling_IsQueuedOverBoundWithAMissingPayload_DistinctFromABusyRefusal()
+        public void AnAnswerOverTheCeiling_IsQueuedUndelivered_NeverOverBound_WithNoPayload()
         {
             var h = new Harness(64);
             h.Serve();
@@ -256,7 +256,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, oversized, null, RefusalExplanation.None);
             QueuedReply reply = h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
             Assert.Single(h.Run.Activations);
-            Assert.Equal(ChannelReplyStatus.OverBound, reply.Reply.Status);
+            Assert.Equal(ChannelReplyStatus.Undelivered, reply.Reply.Status);
             Assert.True(reply.Reply.Payload.IsDefault);
             Assert.Equal(1, h.Connection.Notified);
         }
@@ -371,7 +371,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             beyond.Run.LineAnswer = over;
             QueuedReply undelivered = beyond.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
             Assert.Single(beyond.Run.Lines);
-            Assert.Equal(ChannelReplyStatus.OverBound, undelivered.Reply.Status);
+            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Reply.Status);
             Assert.True(undelivered.Reply.Payload.IsDefault);
             Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= 100);
             Assert.Equal(1, beyond.Connection.Notified);
@@ -439,7 +439,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Serve();
             h.Run.ActivateAnswer = null;
             QueuedReply reply = h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
-            Assert.Equal(ChannelReplyStatus.OverBound, reply.Reply.Status);
+            Assert.Equal(ChannelReplyStatus.Undelivered, reply.Reply.Status);
             Assert.True(reply.Reply.Payload.IsDefault);
         }
 
@@ -457,6 +457,47 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.Connection.Lose();
                 Assert.Equal(clockThrows ? 0 : 1, h.Run.Boundaries.Count);
                 Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+            }
+        }
+
+        // [Constraint] Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
+        private static readonly byte[] UndeliveredR2 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
+
+        [Fact]
+        public void OverTheRealConnectionAndClient_ADispatchedOversizeAnswerArrivesUndelivered_BesideABoundedAnsweredTwin()
+        {
+            var clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 4, 0, 0, TimeSpan.Zero));
+            var host = new ScriptedTransport();
+            var requests = new OutstandingRequests();
+            var run = new ScriptedRunControl();
+            var server = new RuntimeChannelServer(run, new ScriptedObservation(), host, requests, new RunnerConnection(host, requests, 100, clock), new PayloadCodec(100), 100, "endpoint-1", ExchangeBudget, clock);
+            Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteTimeout)).ToArray());
+            Assert.True(host.AwaitWrites(1));
+            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout)).ToArray());
+            Assert.True(host.AwaitWrites(2));
+            Assert.Equal(2, run.Lines.Count);
+            Assert.Equal(100, host.Written[0].Length);
+            Assert.Equal(UndeliveredR2, host.Written[1]);
+            var fixture = new ScriptedTransport();
+            var client = new RuntimeChannelClient(fixture, 100);
+            Assert.Equal(ChannelConnectAnswer.Connected, client.Connect(new ChannelBinding(new LaunchBootstrap("endpoint-1", "credential-1", "digest-1"), Peer), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None));
+            fixture.QueueRead(TransportStatus.Done, host.Written[0]);
+            fixture.QueueRead(TransportStatus.Done, host.Written[1]);
+            ChannelReply answered = client.Send(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Answered, answered.Status);
+            Assert.Equal(LineStatus.Unestablished, new PayloadCodec(100).DecodeLineAnswer(answered.Payload).Status);
+            ChannelReply undelivered = client.Send(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Status);
+            Assert.Equal("r2", undelivered.RequestId);
+            Assert.True(undelivered.Payload.IsDefault);
+            host.QueueRead(TransportStatus.Disconnected, null);
+            Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
+            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+            {
+                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
             }
         }
 

@@ -29,10 +29,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Protocol: one course (Undelivered) for a reply that cannot be delivered as Answered: the codec
     //   answered no payload (over the ceiling, an undeclared enum value, or a null answer or notice), or the whole
     //   reply envelope (ChannelEnvelope.Length: 9 bytes, 2 per request id unit, the payload) exceeds maxFrameBytes, so
-    //   the peer's read would refuse it and end its channel. Such a frame is never written; the reply is OverBound with
-    //   a missing payload, distinct from a Busy refusal's empty one. For a dispatched request the answer is not
-    //   delivered and its outcome is unknown to the peer; nothing is truncated or made up in its place. Root's ruling
-    //   on a distinct status for this course is pending (OverBound is kept until then).
+    //   the peer's read would refuse it and end its channel. Such a frame is never written; the reply is
+    //   ChannelReplyStatus.Undelivered with the request's own id and no payload, never OverBound (OverBound stays the
+    //   host's Busy refusal). Nothing is truncated or made up in the answer's place. The course is the same whether
+    //   the request was dispatched (run control's answer, or a timeout notice, could not be delivered) or refused
+    //   undispatched (a malformed frame's refusal could not be delivered): the server sends Undelivered for both and
+    //   the status says neither, so a malformed request is never described as dispatched. The request's admission
+    //   and retirement course are unchanged: it is answered once, through TryAnswerFirst, like any other reply.
     // [Constraint] Protocol: decoding, through IPayloadCodec. An Activate payload decodes into RunActivationRequest
     //   with its Predecessor field for field, ActivationAcknowledged unchanged (true stays true, false stays false). A
     //   payload missing a required field, that one included, or truncated before it is malformed: it is answered
@@ -164,7 +167,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         // [Constraint] the one place the Undelivered course's reply is made.
         private static ChannelReply Undelivered(string requestId)
         {
-            return new ChannelReply(ChannelReplyStatus.OverBound, requestId, default(ImmutableArray<byte>));
+            return new ChannelReply(ChannelReplyStatus.Undelivered, requestId, default(ImmutableArray<byte>));
         }
 
         private ImmutableArray<byte> Answer(ChannelFrame frame, MonotonicCut cut)
