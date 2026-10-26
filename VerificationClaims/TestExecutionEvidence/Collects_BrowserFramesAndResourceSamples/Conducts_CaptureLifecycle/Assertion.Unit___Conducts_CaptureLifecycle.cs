@@ -1,7 +1,8 @@
 // ◆ Unit cases for Conducts_CaptureLifecycle's memory and pure rules: the latch and admission gate, start-step
-//   reservations, the held cut, unprotected commands, a Start's publication against a displacement in either order,
-//   ended-window counts, the frozen frame uses and the identities and frame-loss summaries capture derives. Course
-//   and protocol cases over real units are box cases (Assertion.Box___CaptureControl).
+//   reservations, the held cut, unprotected commands, a Start's publication against a displacement in either order
+//   and against an ending that already consumed its standing, ended-window counts, the frozen frame uses and the
+//   identities and frame-loss summaries capture derives. Course and protocol cases over real units are box cases
+//   (Assertion.Box___CaptureControl).
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -173,6 +174,165 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             AssertDisplacedOnly(standing);
             Assert.False(standing.Displace(protection));
+        }
+
+        // [Constraint] two Starts of the plain command hold its one handle; B displaces it while the second is still
+        //   publishing. The first publishes it displaced; the command then succeeds and its ending consumes that
+        //   standing (Locate, then the real RemoveUnprotected step, with no use to record). The delayed second Start
+        //   publishes afterwards and must not recreate the consumed standing, while another command's Start still
+        //   opens its own protection.
+        [Fact]
+        public void Opened_DoesNotRecreateAConsumedDisplacedStanding_WhenADuplicateStartPublishesAfterTheEnding()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            CommandReference other = Command("cmd-q", 9);
+            var owned = new FrameProtection(2, other, At(3), TimeSpan.FromSeconds(90));
+            object first = standing.Publishing(Plain), delayed = standing.Publishing(Plain), unrelated = standing.Publishing(other);
+            Assert.True(standing.Displace(protection));
+            standing.Opened(first, protection);
+            standing.Published(first);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            Assert.True(ending.Displaced);
+            standing.RemoveUnprotected(Plain);
+            standing.Opened(delayed, protection);
+            standing.Published(delayed);
+            standing.Opened(unrelated, owned);
+            standing.Published(unrelated);
+
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Same(owned, Assert.Single(standing.OpenProtections()));
+            Assert.Empty(standing.Pending());
+            Assert.False(standing.Displace(protection));
+        }
+
+        // [Constraint] the healthy neighbour: the delayed Start publishes before the ending, so the command keeps its
+        //   one displaced standing for that ending to find and consume once; nothing is left after it.
+        [Fact]
+        public void Opened_KeepsTheOneDisplacedStandingForTheEnding_WhenTheDuplicatePublishesBeforeIt()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            object first = standing.Publishing(Plain), delayed = standing.Publishing(Plain);
+            Assert.True(standing.Displace(protection));
+            standing.Opened(first, protection);
+            standing.Published(first);
+            standing.Opened(delayed, protection);
+            standing.Published(delayed);
+
+            AssertDisplacedOnly(standing);
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            Assert.True(ending.Displaced);
+            standing.RemoveUnprotected(Plain);
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.OpenProtections());
+        }
+
+        // [Constraint] only a displaced (already ended) handle is consumed for a still-publishing Start: an ending that
+        //   finds and removes an OverBound standing (Locate, then the real RemoveUnprotected) leaves an unmarked Start
+        //   free to open the live protection it was issued afterwards.
+        [Fact]
+        public void RemoveUnprotected_OfAnOverBoundStanding_LeavesAStillPublishingStartFreeToOpenItsProtection()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            object start = standing.Publishing(Plain);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            Assert.False(ending.Displaced);
+            standing.RemoveUnprotected(Plain);
+            standing.Opened(start, protection);
+            standing.Published(start);
+
+            Assert.Same(protection, Assert.Single(standing.OpenProtections()));
+            Assert.Empty(standing.UnprotectedCommands());
+        }
+
+        // [Constraint] the AlreadyEnded order carried through the ending: the delayed Start obtained the handle and
+        //   stalls; B displaces it; a duplicate Start answers AlreadyEnded and returns; the command's ending finds no
+        //   standing at all. The delayed Start publishing afterwards creates no displaced standing.
+        [Fact]
+        public void Opened_DoesNotCreateADisplacedStanding_WhenTheEndingFoundNoStandingBeforeADelayedStartPublished()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            object delayed = standing.Publishing(Plain);
+            Assert.True(standing.Displace(protection));
+            object alreadyEnded = standing.Publishing(Plain);
+            standing.Published(alreadyEnded);
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.Null(ending);
+            Assert.Null(open);
+            Assert.Null(held);
+            standing.Opened(delayed, protection);
+            standing.Published(delayed);
+
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.Pending());
+        }
+
+        // [Constraint] the OverBound order carried through the ending: a first Start answered OverBound; a later Start
+        //   obtained the handle and stalls; B displaces it; the command's ending finds and removes the OverBound
+        //   standing (Locate, then the real RemoveUnprotected). The delayed marked Start publishing afterwards creates
+        //   no displaced standing.
+        [Fact]
+        public void Opened_DoesNotCreateADisplacedStanding_WhenTheEndingRemovedAnOverBoundStandingBeforeADelayedStartPublished()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            standing.Unprotected(Plain, GapKind.CaptureMissing, "over-bound");
+            object delayed = standing.Publishing(Plain);
+            Assert.True(standing.Displace(protection));
+
+            UnprotectedCommand ending;
+            FrameProtection open, held;
+            standing.Locate(Plain, out ending, out open, out held);
+            Assert.NotNull(ending);
+            Assert.False(ending.Displaced);
+            standing.RemoveUnprotected(Plain);
+            standing.Opened(delayed, protection);
+            standing.Published(delayed);
+
+            Assert.Empty(standing.UnprotectedCommands());
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.Pending());
+        }
+
+        // [Constraint] two Starts of the plain command hold its one handle; the first publishes it, and the command's
+        //   ending holds and ends it (Released) while the second is still publishing. The delayed second Start must not
+        //   reopen the ended protection, which retirement would otherwise decide and count again.
+        [Fact]
+        public void Opened_DoesNotReopenAnEndedProtection_WhenADuplicateStartPublishesAfterItsCourseEnded()
+        {
+            var standing = new CaptureStanding();
+            FrameProtection protection = PlainProtection();
+            object first = standing.Publishing(Plain), delayed = standing.Publishing(Plain);
+            standing.Opened(first, protection);
+            standing.Published(first);
+            standing.Hold(new PendingBoundary(protection, Plain, At(5), 0, null, null, null, null, BoundaryDeliveryStage.End, ProtectionEnd.Released));
+            standing.Ended(protection, ProtectionEnd.Released, false);
+
+            standing.Opened(delayed, protection);
+            standing.Published(delayed);
+
+            Assert.Empty(standing.OpenProtections());
+            Assert.Empty(standing.Pending());
+            Assert.Empty(standing.UnprotectedCommands());
         }
 
         private static void AssertDisplacedOnly(CaptureStanding standing)

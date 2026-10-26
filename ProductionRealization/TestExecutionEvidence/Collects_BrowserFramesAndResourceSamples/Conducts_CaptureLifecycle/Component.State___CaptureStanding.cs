@@ -164,7 +164,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   ignored when that protection or command is already open or held by a course (a repeated Start never
         //   duplicates it). When the buffer displaced this very protection before it was published (Displace marked
         //   the entry with it), it is never opened: its command takes the unprotected CaptureMissing standing (stage
-        //   displaced), unless the command already has an unprotected standing, which holds.
+        //   displaced), unless the command already has an unprotected standing, which holds. A protection an ending
+        //   already consumed while this call was in flight (the ending's Locate of a marked handle, or Ended of its
+        //   course) is published as nothing, so a delayed duplicate never recreates or reopens it.
         internal void Opened(object entry, FrameProtection protection)
         {
             lock (_gate)
@@ -173,6 +175,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 CommandReference command = publication.Command;
                 if (protection == null || OpenIndex(command) >= 0 || CourseOf(protection) >= 0) return;
                 for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) return;
+                if (ReferenceEquals(publication.Consumed, protection)) return;
                 if (ReferenceEquals(publication.Displaced, protection))
                 {
                     if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, GapKind.CaptureMissing, "displaced", true));
@@ -185,11 +188,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         // [Constraint] one gate step reading where `command` stands: its unprotected standing, its open protection or
         //   its pending course's protection (at most one is non-null), so a displacement between separate lookups can
         //   never hide all three. Nothing is removed: the open protection stays owned until Hold replaces it or
-        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection.
+        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection. Locate is the
+        //   command's ending step: in the same gate step, every Start of the command still publishing a handle the
+        //   buffer displaced (its mark, an already ended protection) has that handle consumed, whatever the ending
+        //   finds (nothing, an OverBound or displaced standing, an open or held protection), so that call's later
+        //   Opened never creates a displaced standing after the ending. An unmarked Start keeps its own protection.
         internal void Locate(CommandReference command, out UnprotectedCommand unprotected, out FrameProtection open, out FrameProtection held)
         {
             lock (_gate)
             {
+                for (int i = 0; i < _publishing.Count; i++)
+                    if (SameCommand(_publishing[i].Command, command) && _publishing[i].Displaced != null) _publishing[i].Consumed = _publishing[i].Displaced;
                 int at = UnprotectedIndex(command);
                 unprotected = at < 0 ? null : _unprotected[at];
                 at = OpenIndex(command);
@@ -368,13 +377,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] the claim holder's actual End: the course leaves and the end is counted (Counted).
+        // [Constraint] the claim holder's actual End: the course leaves and the end is counted (Counted). A Start of
+        //   its command still publishing this same protection has it consumed, so that call's later Opened does not
+        //   reopen the ended protection.
         internal void Ended(FrameProtection protection, ProtectionEnd end, bool windowed)
         {
             lock (_gate)
             {
                 int at = CourseOf(protection);
-                if (at >= 0) _courses.RemoveAt(at);
+                if (at >= 0)
+                {
+                    for (int i = 0; i < _publishing.Count; i++)
+                        if (SameCommand(_publishing[i].Command, _courses[at].Boundary.Command)) _publishing[i].Consumed = protection;
+                    _courses.RemoveAt(at);
+                }
                 Count(end, windowed);
             }
         }
@@ -448,13 +464,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
-        // [Constraint] one Start call's publication in flight: its command and the handle the buffer displaced before
-        //   the call published it (null while none), read and changed only under the gate.
+        // [Constraint] one Start call's publication in flight: its command, the handle the buffer displaced before the
+        //   call published it, and the handle whose standing an ending consumed while it was in flight (each null
+        //   while none), read and changed only under the gate.
         private sealed class Publication
         {
             internal Publication(CommandReference command) { Command = command; }
             internal CommandReference Command { get; }
             internal FrameProtection Displaced;
+            internal FrameProtection Consumed;
         }
 
         // [Constraint] one pending course: its current boundary snapshot, whether a driver holds its claim, and whether
