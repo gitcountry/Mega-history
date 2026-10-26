@@ -451,6 +451,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Activate_PredecessorUnsettledNamingAnEarlierBegunAcquisitionsBinding_KeepsThatGateRefinement_AndRunsOnlyTheRetireCourse()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, E1, null, RefusalExplanation.None));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, E1, null, RefusalExplanation.None));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+            ScriptActivateAnswer answer = c.Activate();
+            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
+            Assert.Null(answer.ExecutionId);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Equal(1, c.Channel.PendingReplies);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("inv-1", held.InvocationId);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
+        }
+
+        [Fact]
         public void Activate_AnsweredUndelivered_StaysUnknown_NeverRetriedOrAcknowledged_AndOnlyTheRetireFrameFollows()
         {
             var c = new Case();
