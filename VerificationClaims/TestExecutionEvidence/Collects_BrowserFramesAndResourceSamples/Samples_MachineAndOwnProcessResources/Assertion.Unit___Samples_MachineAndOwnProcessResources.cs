@@ -16,6 +16,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private static readonly TimeSpan Cadence = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
+        // [Constraint] a joined loop returns from Dispose at once here (no held read); the bound only turns a loop that
+        //   never joins into a failed case instead of a hung host.
+        private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         private const string Root = @"C:\mega temp\frames";
         private readonly ArmCountingClock _clock = new ArmCountingClock(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
         private readonly ScriptedHostReadings _host = new ScriptedHostReadings();
@@ -37,9 +40,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var joined = new ManualResetEventSlim(false);
             var joiner = new Thread(() => { _loop.Dispose(); joined.Set(); }) { IsBackground = true };
             joiner.Start();
-            bool quiescent = joined.Wait(Watchdog);
+            bool quiescent = joined.Wait(JoinBound);
             if (quiescent) _host.Dispose();
             Assert.True(quiescent, "the sampling loop did not join at cleanup");
+        }
+
+        // [Constraint] the loop's Dispose, bounded: it must have joined, or the case fails.
+        private void Join()
+        {
+            var joined = new ManualResetEventSlim(false);
+            var joiner = new Thread(() => { _loop.Dispose(); joined.Set(); }) { IsBackground = true };
+            joiner.Start();
+            Assert.True(joined.Wait(JoinBound), "the sampling loop did not join");
         }
 
         private MonotonicCut ExecutionCut(TimeSpan bound) { return new MonotonicCut(_clock.GetTimestamp(), bound); }
@@ -66,7 +78,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             Tick(2);
             Tick(3);
-            _loop.Dispose();
+            Join();
 
             var requests = _host.Requests;
             var answered = _host.Answered;
@@ -92,7 +104,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
             AwaitWaiting(2);
-            _loop.Dispose();
+            Join();
 
             ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
             Assert.True(gap.Cause == SamplingGapCause.MissedScheduledInterval && gap.FirstDue == 1 && gap.DueCount == 2, gap.Cause + " " + gap.FirstDue + "+" + gap.DueCount);
@@ -110,7 +122,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(2));
             AwaitWaiting(2);
             Tick(3);
-            _loop.Dispose();
+            Join();
 
             Assert.Equal(new[] { "sample", "MissedScheduledInterval", "SampleReadUnestablished", "sample" }, _submission.Order.ToArray());
             ResourceSamplingGap missed = _submission.Gaps[0], unread = _submission.Gaps[1];
@@ -148,7 +160,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
             _clock.Advance(TimeSpan.FromSeconds(4));
             _host.Release();
-            _loop.Dispose();
+            Join();
 
             var answered = _host.Answered;
             Assert.Equal(2, _host.Requests.Count);
@@ -172,7 +184,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_clock.AwaitNoTimers(), "the faulted loop did not end");
             Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
-            _loop.Dispose();
+            Join();
 
             Assert.Equal(2, _host.Requests.Count);
             Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
@@ -190,7 +202,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             _clock.AdvanceAndDeliver(Cadence + Cadence);
             AwaitWaiting(2);
-            _loop.Dispose();
+            Join();
 
             var answered = _host.Answered;
             Assert.Equal(2, _host.Requests.Count);
@@ -217,7 +229,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(2);
             _clock.AdvanceAndDeliver(TimeSpan.FromMilliseconds(500));
             AwaitWaiting(3);
-            _loop.Dispose();
+            Join();
 
             var answered = _host.Answered;
             Assert.Equal(3, _host.Requests.Count);
@@ -238,7 +250,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             Tick(2);
             Tick(3);
-            _loop.Dispose();
+            Join();
 
             var answered = _host.Answered;
             Assert.Null(answered[1]);
@@ -259,7 +271,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Start(ExecutionCut(TimeSpan.FromMinutes(1)));
             AwaitWaiting(1);
             Tick(2);
-            _loop.Dispose();
+            Join();
 
             var answered = _host.Answered;
             Assert.Equal(new[] { ScriptedOwnedMembers.Member }, _host.Requests[1].OwnProcesses.ToArray());
