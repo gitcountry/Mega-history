@@ -30,9 +30,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 
     public sealed class CaptureAnswer
     {
-        public CaptureAnswer(CaptureStatus status, ProducerRef producer, string degradedStage) { Status = status; Producer = producer; DegradedStage = degradedStage; }
+        public CaptureAnswer(CaptureStatus status, ProducerRef frameProducer, string degradedStage) { Status = status; FrameProducer = frameProducer; DegradedStage = degradedStage; }
         public CaptureStatus Status { get; }
-        public ProducerRef Producer { get; }
+        // [Constraint] the BrowserFrames producer identity this run's media is associated with; null when the policy
+        //   requests no media. It is neither the sole producer nor evidence that any registration was established.
+        public ProducerRef FrameProducer { get; }
         public string DegradedStage { get; }
     }
 

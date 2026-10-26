@@ -17,8 +17,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   admission, at once, also while a tick or its sample read or hand-off is still acting; it then returns
         //   current standing and never waits, and no cut or token can skip or cancel the stop. The loop's own lifetime
         //   lets the acting tick finish (its late sample kept) and hands its queued samples to
-        //   Submits_CapturedEvidence. Stopped once the loop is joined and that hand-off is done; otherwise Owed.
-        //   Closing admission never counts as that join.
+        //   Submits_CapturedEvidence. Stopped once the loop is joined and that hand-off is done, or when no series
+        //   ever started (nothing to join, nothing owed); Faulted once it is joined after its activity faulted (ticking
+        //   ended at the fault and the loop handed over the missed interval to the close itself, SeriesStopAnswer;
+        //   never a process crash); otherwise Owed. Closing admission never counts as that join.
         SeriesStopAnswer Stop();
     }
 
