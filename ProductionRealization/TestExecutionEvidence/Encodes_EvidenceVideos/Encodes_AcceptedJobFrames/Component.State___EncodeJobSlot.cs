@@ -62,16 +62,29 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     owed = entry.Owed;
                     return SlotClaim.Settle;
                 }
-                return Claim(job);
+                return ClaimLocked(job);
+            }
+        }
+
+        // [Constraint] The slot's own answer, and itself never Free for a job whose settlement is owed in custody (that
+        //   job is InCall): a caller that looked at the custody before a hand-off and claims after it cannot find the
+        //   job unclaimed, even outside Enter's one critical section.
+        internal SlotClaim Claim(JobRef job)
+        {
+            lock (_gate)
+            {
+                return ClaimLocked(job);
             }
         }
 
         // Precondition: _gate is held.
-        private SlotClaim Claim(JobRef job)
+        private SlotClaim ClaimLocked(JobRef job)
         {
             if (_retiring) return SlotClaim.Retiring;
             if (_job == null)
             {
+                for (int i = 0; i < _owed.Count; i++)
+                    if (Same(_owed[i].Owed.Encode.Job, job)) return SlotClaim.InCall;
                 _job = job;
                 _acting = true;
                 _encode = null;

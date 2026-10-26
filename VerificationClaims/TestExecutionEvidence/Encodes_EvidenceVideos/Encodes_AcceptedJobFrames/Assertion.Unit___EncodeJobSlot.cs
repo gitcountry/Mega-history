@@ -136,6 +136,29 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Retiring, slot.Enter(a, out owed));
         }
 
+        // [Constraint] The split hand-off, driven in the bad order directly: a caller that looked while the slot held the
+        //   job (nothing in custody), and claims only after the job was handed to custody (Hand), is answered InCall
+        //   and never Free, whether the settlement is still being settled by the handing call or is owed and
+        //   unclaimed; it is Free only once nothing is owed any more (Settled).
+        [Fact]
+        public void Claim_AfterTheJobWasHandedToCustody_IsInCallNotFree_UntilTheSettlementIsSettled()
+        {
+            var slot = new EncodeJobSlot();
+            JobRef a = Job("exec-a", "job-1", 7);
+            OwedSettlement owed;
+            Assert.Equal(SlotClaim.Free, slot.Enter(a, out owed));
+            slot.Hold(a, new ExclusionAnswer(ExclusionStatus.Held, "scope"), Encode(a), null);
+            OwedSettlement settlement = Settlement(a);
+            slot.Hand(a, settlement);
+            Assert.Equal(SlotClaim.InCall, slot.Claim(a));
+            slot.Owe(settlement);
+            Assert.Equal(SlotClaim.InCall, slot.Claim(a));
+            Assert.Equal(SlotClaim.Free, slot.Claim(Job("exec-b", "job-1", 7)));
+            slot.Release(Job("exec-b", "job-1", 7));
+            slot.Settled(a);
+            Assert.Equal(SlotClaim.Free, slot.Claim(a));
+        }
+
         // [Constraint] The hand-off is never seen half done: while one thread moves a job back and forth between the
         //   slot and the custody (Hand, Reclaim), others asking about that job in a tight loop never get Free (the
         //   job neither held nor owed), SameJob or Settle, only InCall.
