@@ -67,29 +67,33 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   Stage and Diagnostics are never read for it). Any other producer or pairing (another or unsupported
         //   obligation source, or another BrowserFrames gap, included) is Refused with nothing sent or retained; an
         //   obligation source is never read as a producer kind. The record's producer is fixed with its
-        //   immutable gap when first admitted and never changes on retry. An unknown reply is retried with the same
-        //   GapId (Existing if it had landed); still unknown at that producer's retirement, it travels as one of its
-        //   final gaps with that GapId and is recorded at most once. Once that producer's retirement has fixed its
-        //   final gaps (its first RetireProducer, whatever that answered), a new RecordGap for it is Refused with
-        //   nothing sent or retained.
+        //   immutable gap when first admitted and never changes on retry. An unknown reply leaves it owed and frozen:
+        //   it is retried with the same GapId and bytes by the next QueueSamples course and at Flush (Existing if it
+        //   had landed); still unknown at that producer's retirement, it travels as one of its final gaps with that
+        //   GapId and is recorded at most once. Once that producer's retirement has fixed its final gaps (its first
+        //   RetireProducer, whatever that answered), a new admission for it is Refused with nothing sent or retained,
+        //   while an identity it already owes answers Owed (it travels in those final gaps); once the retirement is
+        //   established, a RecordGap is only checked against the inventory, never retained: an identity recorded there
+        //   converges as Done, any other is refused.
         SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer: one
         //   attempt course on that thread under one cut stamped once from this owner's process TimeProvider at entry
         //   and bounded by one sample cadence, every attempt under the scope's live grant and only while that cut has
-        //   not lapsed. Once ResourceProducer's registration is established, it first makes one attempt for each of its
-        //   owed gaps (Required first; QueueSamplingGap's facts and its RecordGap gaps), then admits the sample and
-        //   sends the pending samples as one RecordSamples batch, at most one batch in flight; so the series and its
-        //   gaps are stored as the run goes, never held to retirement, and ResourceProducer's owed gaps cannot starve
-        //   the series while storage accepts them. Owed FrameProducer gaps and a ResourceProducer registration still
-        //   owed are attempted again only at Flush (or by the caller's own retry), so until then they keep their
-        //   records in the shared bound and later samples may be dropped and disclosed. Before registration, or while a
-        //   batch is in flight, samples stay pending within MaxOwedRecords (the oldest dropped and counted as a
-        //   Degraded interval). A batch is formed once (PendingSubmissions.AdmitBatch): its samples are frozen and it
-        //   takes the next BatchSequence of the scope's ResourceProducer. Every delivery attempt of that batch sends
-        //   the same BatchSequence and the same samples, so an attempt whose earlier reply was lost answers Existing
-        //   when it had landed; samples queued later never join it. A definitive refusal makes the batch's interval
-        //   Degraded; a failed or unknown attempt (batch or gap) stays bounded owed work and explicit degradation,
+        //   not lapsed. In order: one same-identity registration attempt for each applicable producer whose
+        //   registration is still owed (a definitively refused one is not retried here); one attempt for each owed gap
+        //   under its own registered producer, Required before Optional (QueueSamplingGap's facts, RecordGap's gaps of
+        //   either producer); then the sample's admission and one RecordSamples batch of the pending samples, at most
+        //   one batch in flight. One producer's failure never holds the other's progress. So the series and its gaps
+        //   are stored as the run goes, never held to retirement, and once storage accepts again (one lost reply on a
+        //   registration or gap included) the slots those records held are freed for the samples, even at a bound of
+        //   one. While storage is unestablished, or a batch is in flight, samples stay pending within MaxOwedRecords
+        //   (oldest eligible first dropped and counted as a Degraded interval); a sample for every due time is not
+        //   promised. A batch is formed once (PendingSubmissions.AdmitBatch): its samples are frozen and it takes the
+        //   next BatchSequence of the scope's ResourceProducer. Every delivery attempt of that batch sends the same
+        //   BatchSequence and the same samples, so an attempt whose earlier reply was lost answers Existing when it had
+        //   landed; samples queued later never join it. A definitive refusal makes the batch's interval Degraded; a
+        //   failed or unknown attempt (registration, batch or gap) stays bounded owed work and explicit degradation,
         //   never durable acceptance. Each sample keeps its own CPU interval, which runs from the loop's previous
         //   sample whether or not that one was stored; the gaps say which intervals are stored. Missed ticks are gaps
         //   of the sampling loop, never a property of the BatchSequence.

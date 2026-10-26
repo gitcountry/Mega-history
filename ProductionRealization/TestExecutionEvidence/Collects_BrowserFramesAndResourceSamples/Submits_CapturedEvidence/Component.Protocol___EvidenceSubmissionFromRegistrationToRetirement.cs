@@ -66,7 +66,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             if (scope == null || which == ScopeProducer.None || Foreign(grant, scope) || gap == null || string.IsNullOrEmpty(gap.GapId)
                 || gap.Obligation == null || !Paired(which, scope, gap)) return Answer(SubmissionStatus.Refused);
             ScopeProducer owner = _pending.OwnerOf(gap.GapId);
-            if (_pending.Retired(which) || _pending.Closed(which) || (owner != ScopeProducer.None && owner != which)) return Answer(SubmissionStatus.Refused);
+            if (owner != ScopeProducer.None && owner != which) return Answer(SubmissionStatus.Refused);
+            if (_pending.Retired(which)) return Answer(SendGap(grant, _pending.RefOf(which), which, gap, cut, cancellation, false));
+            if (_pending.Closed(which)) return Answer(owner == which ? SubmissionStatus.Owed : SubmissionStatus.Refused);
             if (!_pending.Registered(which))
             {
                 return Answer(_pending.AdmitGap(which, gap) == GapAdmission.Ignored ? SubmissionStatus.Refused : SubmissionStatus.Owed);
@@ -77,23 +79,25 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
 
         // [Constraint] Protocol: one attempt course per call on the sampling thread, under one cut stamped at entry and
-        //   bounded by one cadence: first one attempt for each owed ResourceProducer gap (Required first), so a slot
-        //   they free is there for this tick's sample, then the sample's admission and one batch attempt, each attempt
-        //   only while the cut has not lapsed. The sample is admitted even when a gap attempt throws (the exception
+        //   bounded by one cadence, each attempt only while that cut has not lapsed and the scope is still the one the
+        //   course began under: first one same-identity registration attempt for each applicable producer whose
+        //   registration is owed, then one attempt for each owed gap under its own registered producer (Required
+        //   before Optional, ResourceProducer before FrameProducer within a class), so slots they free are there for
+        //   this tick's sample, then the sample's admission and one batch attempt. One producer's failed registration
+        //   or gap never holds the other's progress. The sample is admitted even when an attempt throws (the exception
         //   then propagates, the sample stays owed). No State lock is held across a collaborator call.
         public void QueueSamples(ImmutableArray<MachineSample> samples)
         {
             if (samples.IsDefault || samples.Length == 0) return;
-            SubmissionScope scope;
-            ImmutableArray<EvidenceGap> owed = _pending.SeriesCourse(out scope);
+            SubmissionScope scope = _pending.Scope();
             if (scope == null) return;
             MonotonicCut cut = new MonotonicCut(_time.GetTimestamp(), scope.SampleCadence);
-            try { DeliverSeriesGaps(scope, owed, cut); }
+            try { Course(scope, cut); }
             finally { _pending.QueueSamples(samples); }
             if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
             SubmissionScope claimed;
             PendingBatch batch = _pending.ClaimBatch(out claimed);
-            if (batch == null) return;
+            if (batch == null || claimed != scope) return;
             SendBatch(claimed.Grant, batch, cut, CancellationToken.None, false);
         }
 
@@ -185,7 +189,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                     _pending.MarkRegistered(which);
                     return SubmissionStatus.Done;
                 case ProducerStatus.Refused:
-                case ProducerStatus.Retired: return SubmissionStatus.Refused;
+                case ProducerStatus.Retired:
+                    _pending.MarkRegistrationRefused(which);
+                    return SubmissionStatus.Refused;
                 case ProducerStatus.StaleAuthority: return SubmissionStatus.StaleAuthority;
                 case ProducerStatus.Expired: return SubmissionStatus.Expired;
                 default: return SubmissionStatus.Owed;
@@ -260,16 +266,32 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the in-run gap progress of QueueSamples: one attempt for each of `owed` (taken in one State step
-        //   with `scope`, so the grant, producer and records are one scope's), only while the call's one cut has not
-        //   lapsed; an authority loss ends it. Failed or unknown outcomes stay bounded owed records for the next call
-        //   and for Flush.
-        private void DeliverSeriesGaps(SubmissionScope scope, ImmutableArray<EvidenceGap> owed, MonotonicCut cut)
+        // [Constraint] the in-run registration and gap progress of QueueSamples (its Protocol Constraint): under the
+        //   scope's live grant and the call's one cut; an authority loss ends it, and failed or unknown outcomes stay
+        //   bounded owed work for the next course and for Flush. A definitively refused registration is not attempted
+        //   again in-run.
+        private void Course(SubmissionScope scope, MonotonicCut cut)
         {
-            foreach (EvidenceGap gap in owed)
+            ScopeProducer[] producers = { ScopeProducer.Resource, ScopeProducer.Frame };
+            foreach (ScopeProducer which in producers)
             {
+                if (!_pending.RegistrationOwed(scope, which)) continue;
                 if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
-                if (SendGap(scope.Grant, scope.ResourceProducer, ScopeProducer.Resource, gap, cut, CancellationToken.None, true) == SubmissionStatus.StaleAuthority) return;
+                if (RegisterOwed(scope.Grant, which, cut, CancellationToken.None) == SubmissionStatus.StaleAuthority) return;
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                EvidenceRequirement wanted = pass == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
+                foreach (ScopeProducer which in producers)
+                {
+                    ProducerRef producer = which == ScopeProducer.Resource ? scope.ResourceProducer : scope.FrameProducer;
+                    foreach (EvidenceGap gap in _pending.CourseGaps(scope, which))
+                    {
+                        if (gap.Requirement != wanted) continue;
+                        if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
+                        if (SendGap(scope.Grant, producer, which, gap, cut, CancellationToken.None, true) == SubmissionStatus.StaleAuthority) return;
+                    }
+                }
             }
         }
 

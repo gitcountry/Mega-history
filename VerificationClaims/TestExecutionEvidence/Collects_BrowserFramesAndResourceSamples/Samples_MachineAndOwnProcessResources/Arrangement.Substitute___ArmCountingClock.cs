@@ -23,6 +23,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         // [Constraint] when set, disposing a timer (after it is removed) throws, as a faulting timer disposal would.
         internal bool ThrowOnTimerDispose { get; set; }
 
+        // [Constraint] when set, arming a timer with a finite due time throws, as a faulting timer would.
+        internal bool ThrowOnArm { get; set; }
+
         // [Constraint] true once every timer created on this clock is disposed (the loop disposes its one timer as its
         //   activity ends); a reading only, it closes nothing. False at the watchdog.
         internal bool AwaitNoTimers()
@@ -115,6 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
                 bool finite = dueTime != Timeout.InfiniteTimeSpan;
+                if (finite && _clock.ThrowOnArm) throw new InvalidOperationException("scripted timer arming fault");
                 lock (this) _armed = finite;
                 if (finite) _clock.Armed();
                 return true;

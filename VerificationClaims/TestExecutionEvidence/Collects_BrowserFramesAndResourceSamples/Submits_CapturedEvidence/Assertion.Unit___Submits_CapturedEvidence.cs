@@ -64,18 +64,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _intake.StoredBatch(Resource(3), 2).Samples.Length);
         }
 
-        // [Constraint] before ResourceProducer's registration is established, samples stay pending and nothing is
-        //   sent; the media producer's registration authorizes nothing for the series, and an unknown resource
-        //   registration neither; once it is established, the first batch is sequence 0 with every pending sample.
+        // [Constraint] before ResourceProducer's registration is established (each course's and the caller's attempt
+        //   answered unavailable), samples stay pending and nothing is sent; the media producer's registration
+        //   authorizes nothing for the series, and an unknown resource registration neither; once it is established,
+        //   the first batch is sequence 0 with every pending sample.
         [Fact]
         public void SamplesBeforeResourceRegistration_StayPending_AndTheFrameRegistrationAuthorizesNothing()
         {
             _submission.Begin(Scope(3, 100));
             Assert.Equal(SubmissionStatus.Done, Register(Frames(3)));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
             _submission.QueueSamples(One(Sample(1)));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
             _submission.QueueSamples(One(Sample(2)));
             _intake.FaultNextRegister(IntakeFault.Unavailable);
             Assert.Equal(SubmissionStatus.Owed, Register(Resource(3)));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
             _submission.QueueSamples(One(Sample(3)));
             Assert.Empty(_intake.SampleRequests);
             Assert.Equal(SubmissionStatus.Owed, RecordGap(Resource(3), Gap("resource-gap", EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)).Status);
@@ -202,8 +206,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void SampleOverflow_DropsTheOldestSamples_AndDisclosesThemAtRetirement()
         {
-            _submission.Begin(Scope(3, 2));
-            for (int n = 1; n <= 4; n++) _submission.QueueSamples(One(Sample(n)));
+            _submission.Begin(new SubmissionScope(null, Resource(3), 2, EvidenceRequirement.Required, Grant(3), Cadence, null));
+            for (int n = 1; n <= 4; n++)
+            {
+                _intake.FaultNextRegister(IntakeFault.Unavailable);
+                _submission.QueueSamples(One(Sample(n)));
+            }
             Register(Resource(3));
             _submission.QueueSamples(One(Sample(5)));
             SamplesRequest batch = Assert.Single(_intake.SampleRequests);
@@ -279,6 +287,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _submission.Begin(Scope(3, 100));
             _intake.FaultNextRegister(IntakeFault.Unavailable);
             Assert.Equal(SubmissionStatus.Owed, Register(Resource(3)));
+            for (int i = 0; i < 4; i++) _intake.FaultNextRegister(IntakeFault.Unavailable);
             _submission.QueueSamples(One(Sample(1)));
             _submission.QueueSamples(One(Sample(2)));
             _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SampleReadUnestablished, 2, 1, Sample(2).Observed, null));
@@ -524,6 +533,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             _submission.Begin(Scope(3, 1, EvidenceRequirement.Optional));
             Register(Resource(3));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
             _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 0, 1, null, null));
             EvidenceGap video = Gap("video-gap", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             SubmissionAnswer during = null;
@@ -584,6 +594,88 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SampleReadUnestablished, 1), _intake.GapRequests[1].Gap.GapId);
             Assert.True(_intake.GapRequests[1].Cut.EntryTimestamp == secondCourse && _intake.SampleRequests[1].Cut.EntryTimestamp == secondCourse, "course cut");
             Assert.Equal(new[] { 1001L, 1002L }, _intake.SampleRequests[1].Samples.Select(s => s.Observed.ReceiptTick).ToArray());
+        }
+
+        // [Constraint] at bound 1 a ResourceProducer registration whose first reply was unavailable is retried by the
+        //   next course before the batch, so samples resume once storage answers; a FrameProducer registration that
+        //   keeps failing holds none of that progress and is retried again by the following course.
+        [Fact]
+        public void OwedRegistrations_AreRetriedInRun_AndOneProducersFailureHoldsNotTheOther()
+        {
+            _submission.Begin(Scope(3, 1));
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
+            Assert.Equal(SubmissionStatus.Owed, Register(Resource(3)));
+            _intake.FaultNextRegister(IntakeFault.None);
+            _intake.FaultNextRegister(IntakeFault.Unavailable);
+            _submission.QueueSamples(One(Sample(0)));
+
+            Assert.Equal(0, Assert.Single(_intake.SampleRequests).BatchSequence);
+            Assert.Equal(new[] { EvidenceSourceKind.ResourceSeries, EvidenceSourceKind.ResourceSeries, EvidenceSourceKind.BrowserFrames }, _intake.Registrations.Select(r => r.Producer.Source).ToArray());
+            _submission.QueueSamples(One(Sample(1)));
+            Assert.Equal(4, _intake.Registrations.Count);
+            Assert.Equal(EvidenceSourceKind.BrowserFrames, _intake.Registrations[3].Producer.Source);
+            Assert.Equal(2, _intake.SampleRequests.Count);
+        }
+
+        // [Constraint] at bound 1 one lost reply on a media gap no longer holds the series until Flush: the next
+        //   course retries the frozen media gap (Existing), which frees the slot for that tick's sample.
+        [Fact]
+        public void OwedMediaGap_AtBoundOne_IsRetriedInRun_SoSamplesResume()
+        {
+            _submission.Begin(Scope(3, 1));
+            Register(Frames(3));
+            Register(Resource(3));
+            EvidenceGap video = Gap("video-gap", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            _intake.FaultNextGap(IntakeFault.LoseReply);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), video).Status);
+            _submission.QueueSamples(One(Sample(0)));
+
+            Assert.Equal(new[] { video.GapId, video.GapId }, _intake.GapRequests.Select(r => r.Gap.GapId).ToArray());
+            Assert.Equal(0, Assert.Single(_intake.SampleRequests).BatchSequence);
+            Assert.Equal(0, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Dropped);
+        }
+
+        // [Constraint] at a full bound a new record evicts the oldest eligible record of the lowest class present when
+        //   that class is not above its own: a third Required media gap at bound 2 evicts the oldest one, which is
+        //   disclosed as dropped, never the newcomer.
+        [Fact]
+        public void FullBound_EvictsTheOldestEligibleRecord_NotTheNewcomer()
+        {
+            _submission.Begin(Scope(3, 2));
+            EvidenceGap first = Gap("video-1", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            EvidenceGap second = Gap("video-2", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            EvidenceGap third = Gap("video-3", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            RecordGap(Frames(3), first);
+            RecordGap(Frames(3), second);
+            Assert.Equal(1, RecordGap(Frames(3), third).Dropped);
+
+            Retire(Frames(3));
+            var finals = _intake.Retirements.Single().FinalGaps;
+            Assert.Equal(new[] { "video-2", "video-3" }, finals.Take(2).Select(g => g.GapId).ToArray());
+            Assert.True(finals.Length == 3 && finals[2].Stage == "OwedRecordsDropped" && finals[2].Diagnostics == "records 1", "dropped disclosure");
+        }
+
+        // [Constraint] after closure an identity the producer already owes answers Owed (it travels in the fixed final
+        //   gaps) and a new one is Refused, neither sent; after an established retirement a RecordGap is only checked
+        //   against the inventory: the recorded identity converges as Done, a new one is refused there.
+        [Fact]
+        public void RecordGapAfterClosureAndRetirement_ConvergesKnownIdentities_AndRefusesNewOnes()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Frames(3));
+            EvidenceGap owed = Gap("owed-still", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            _intake.FaultNextGap(IntakeFault.LoseReply);
+            RecordGap(Frames(3), owed);
+            _intake.FaultNextRetire(IntakeFault.LoseReply);
+            Retire(Frames(3));
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), owed).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), Gap("new-still", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null)).Status);
+            Assert.Single(_intake.GapRequests);
+
+            Assert.Equal(ProducerRetirementStatus.Existing, Retire(Frames(3)).Status);
+            Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), owed).Status);
+            Assert.Equal(SubmissionStatus.Refused, RecordGap(Frames(3), Gap("late-still", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null)).Status);
+            Assert.Equal(3, _intake.GapRequests.Count);
         }
 
         // [Constraint] a definitively refused batch becomes the Degraded interval of its samples; a batch still

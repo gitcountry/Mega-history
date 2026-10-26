@@ -16,11 +16,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     // [Constraint] Bound: pending samples, the formed batch's samples and owed gaps of both producers together never
     //   exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch, and each owed
     //   gap record once (a coalesced sampling fact is one record). To admit a record when full, the victim is the
-    //   lowest-class record not above the new one's class: the oldest pending sample of that class first, else the
-    //   oldest never-attempted owed gap of a strictly lower class; with none, the new record is the one dropped. A
-    //   formed batch and a gap whose attempt began are never victims (either may be stored already). Every drop is
-    //   counted and disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation and
-    //   requirement.
+    //   oldest eligible record of the lowest class present, when that class is not above the new record's (Required
+    //   before Optional); otherwise the new record is the one dropped. Eligible are pending samples and never-attempted
+    //   owed gaps: a formed batch and a gap whose attempt began are never victims (either may be stored already). Every
+    //   drop is counted and disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation
+    //   and requirement.
     internal sealed class PendingSubmissions
     {
         private readonly object _sync = new object();
@@ -88,12 +88,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         internal ProducerRef RefOf(ScopeProducer which)
         {
-            lock (_sync)
-            {
-                if (_scope == null) return null;
-                if (which == ScopeProducer.Resource) return _scope.ResourceProducer;
-                return which == ScopeProducer.Frame ? _scope.FrameProducer : null;
-            }
+            lock (_sync) return RefOfLocked(which);
+        }
+
+        private ProducerRef RefOfLocked(ScopeProducer which)
+        {
+            if (_scope == null) return null;
+            if (which == ScopeProducer.Resource) return _scope.ResourceProducer;
+            return which == ScopeProducer.Frame ? _scope.FrameProducer : null;
         }
 
         internal bool Registered(ScopeProducer which) { lock (_sync) return Standing(which).Registered; }
@@ -293,18 +295,35 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] one in-run course's view, in one step: the bound scope and ResourceProducer's owed gaps
-        //   (Required first), empty unless that producer's registration is established and its retirement has not
-        //   closed it.
-        internal ImmutableArray<EvidenceGap> SeriesCourse(out SubmissionScope scope)
+        // [Constraint] one in-run course step: `which`'s owed gaps (Required first) when `scope` is still the bound
+        //   scope, that producer's registration is established and its retirement has not closed it; else empty.
+        internal ImmutableArray<EvidenceGap> CourseGaps(SubmissionScope scope, ScopeProducer which)
         {
             lock (_sync)
             {
-                scope = _scope;
-                if (_scope == null || !_resource.Registered || _resource.Closed || _resource.Retired) return ImmutableArray<EvidenceGap>.Empty;
-                return OrderedGaps(ScopeProducer.Resource);
+                ProducerStanding standing = Standing(which);
+                if (_scope == null || _scope != scope || which == ScopeProducer.None || RefOfLocked(which) == null
+                    || !standing.Registered || standing.Closed || standing.Retired) return ImmutableArray.Create(new EvidenceGap[0]);
+                return OrderedGaps(which);
             }
         }
+
+        // [Constraint] whether an in-run course owes `which` a registration attempt: `scope` is still the bound scope,
+        //   the producer applies, is neither registered nor closed nor retired, and no attempt was definitively
+        //   refused.
+        internal bool RegistrationOwed(SubmissionScope scope, ScopeProducer which)
+        {
+            lock (_sync)
+            {
+                ProducerStanding standing = Standing(which);
+                return _scope != null && _scope == scope && which != ScopeProducer.None && RefOfLocked(which) != null
+                    && !standing.Registered && !standing.Closed && !standing.Retired && !standing.RegistrationRefused;
+            }
+        }
+
+        // [Constraint] a registration attempt for `which` was definitively refused: in-run courses stop attempting it
+        //   (an explicit Register or Flush still may).
+        internal void MarkRegistrationRefused(ScopeProducer which) { lock (_sync) Standing(which).RegistrationRefused = true; }
 
         // [Constraint] the owed gaps of `which`, Required before Optional, each class in admission order.
         internal ImmutableArray<EvidenceGap> OwedGaps(ScopeProducer which)
@@ -404,14 +423,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] evicts one record so a record of class `incoming` fits; false when no record may be evicted.
         private bool MakeRoom(EvidenceRequirement incoming)
         {
-            int ceiling = Rank(incoming);
-            bool sampleFits = _samples.Count > 0 && Rank(_scope.Samples) <= ceiling;
-            int gapAt = -1;
-            for (int i = 0; i < _gaps.Count && gapAt < 0; i++)
+            int sampleRank = Rank(_scope.Samples);
+            int bestRank = int.MaxValue, bestGap = -1;
+            long bestArrival = long.MaxValue;
+            bool bestIsSample = false;
+            if (_samples.Count > 0)
             {
-                if (!_gaps[i].Attempted && Rank(_gaps[i].Gap.Requirement) < ceiling) gapAt = i;
+                bestRank = sampleRank;
+                bestArrival = _samples[0].Arrival;
+                bestIsSample = true;
             }
-            if (sampleFits && (gapAt < 0 || Rank(_scope.Samples) <= Rank(_gaps[gapAt].Gap.Requirement)))
+            for (int i = 0; i < _gaps.Count; i++)
+            {
+                OwedGap owed = _gaps[i];
+                if (owed.Attempted) continue;
+                int rank = Rank(owed.Gap.Requirement);
+                if (rank < bestRank || (rank == bestRank && owed.Arrival < bestArrival))
+                {
+                    bestRank = rank;
+                    bestArrival = owed.Arrival;
+                    bestGap = i;
+                    bestIsSample = false;
+                }
+            }
+            if (bestRank == int.MaxValue || bestRank > Rank(incoming)) return false;
+            if (bestIsSample)
             {
                 OwedSample oldest = _samples[0];
                 _samples.RemoveAt(0);
@@ -419,9 +455,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 _dropped++;
                 return true;
             }
-            if (gapAt < 0) return false;
-            OwedGap victim = _gaps[gapAt];
-            _gaps.RemoveAt(gapAt);
+            OwedGap victim = _gaps[bestGap];
+            _gaps.RemoveAt(bestGap);
             DropGap(victim.Which, victim.Gap);
             return true;
         }
@@ -473,7 +508,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 DropGap(which, gap);
                 return GapAdmission.Dropped;
             }
-            _gaps.Add(new OwedGap(which, gap, fact));
+            _gaps.Add(new OwedGap(which, gap, fact, ++_arrivals));
             return GapAdmission.Admitted;
         }
 
@@ -505,6 +540,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal bool Registered;
             internal bool Closed;
             internal bool Retired;
+            internal bool RegistrationRefused;
             internal ImmutableArray<EvidenceGap> Final;
 
             internal void Reset()
@@ -512,6 +548,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 Registered = false;
                 Closed = false;
                 Retired = false;
+                RegistrationRefused = false;
                 Final = default(ImmutableArray<EvidenceGap>);
             }
         }
@@ -527,7 +564,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   and Attempted freezes it once any delivery attempt began.
         private sealed class OwedGap
         {
-            internal OwedGap(ScopeProducer which, EvidenceGap gap, ResourceSamplingGap fact) { Which = which; Gap = gap; Fact = fact; }
+            internal OwedGap(ScopeProducer which, EvidenceGap gap, ResourceSamplingGap fact, long arrival) { Which = which; Gap = gap; Fact = fact; Arrival = arrival; }
+            internal readonly long Arrival;
             internal readonly ScopeProducer Which;
             internal EvidenceGap Gap;
             internal ResourceSamplingGap Fact;

@@ -219,6 +219,26 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
         }
 
+        // [Constraint] a timer that cannot be armed after the healthy first tick ends the ticking: the loop then waits
+        //   for Stop alone and still hands over the missed interval from the first unhandled due time to the close,
+        //   then answers Faulted; the healthy tick's sample stands.
+        [Fact]
+        public void TimerArmingFault_AfterAHealthyTick_StillHandsOverTheMissedIntervalToTheClose()
+        {
+            _clock.ThrowOnArm = true;
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            for (int i = 0; i < 3000 && _submission.Samples.Count == 0; i++) Thread.Sleep(10);
+            Assert.Single(_submission.Samples);
+            _clock.Advance(TimeSpan.FromMilliseconds(2500));
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            Join();
+
+            ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
+            Assert.True(gap.Cause == SamplingGapCause.MissedScheduledInterval && gap.FirstDue == 1 && gap.DueCount == 2, gap.Cause + " " + gap.FirstDue + "+" + gap.DueCount);
+            Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
+            Assert.Single(_host.Requests);
+        }
+
         // [Constraint] a timer disposal that throws after a normal end changes nothing reported: Stopped, not Faulted.
         [Fact]
         public void TimerDisposalFault_AfterANormalEnd_StillAnswersStopped()

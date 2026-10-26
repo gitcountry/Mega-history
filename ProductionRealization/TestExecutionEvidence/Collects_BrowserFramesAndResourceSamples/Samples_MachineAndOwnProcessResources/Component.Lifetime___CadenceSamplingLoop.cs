@@ -53,6 +53,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private long _t0;
         private long _wakes;
         private bool _faulted;
+        private bool _timerRetired;
 
         internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
         {
@@ -132,16 +133,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   restart a cut. Due times that a tick reaches late, or that arrive while a tick acts, are handled as missed
         //   at the next tick; at exit, those that arrived before admission closed are one final missed interval.
         // [Constraint] Bound: the activity is its own exception boundary; nothing escapes this thread. A hand-off that
-        //   throws ends the ticking at once (that tick counts as not handled, its sample possibly admitted already);
-        //   the activity then reads nothing more and waits only for admission to close (Stop or the cut's lapse), then
-        //   owns the hole itself: one MissedScheduledInterval from the first due time it had not finished handling to
-        //   the close, through QueueSamplingGap (local admission, no intake call), and ends Faulted. A fault of that
-        //   final hand-off, or of creating or arming the timer, also ends it Faulted; a timer disposal fault after a
-        //   normal end changes nothing reported.
-        // [Workaround] CONVENTIONS asks a Lifetime to join its admitted timer callbacks; ITimer.Dispose does not, and a
-        //   completion of DisposeAsync is not established for this runtime's timer, so the callback is not joined. It
-        //   is harmless: Wake only counts a wake and pulses the gate, which nothing reads once the activity ended, and
-        //   Stopped/Faulted rest on the activity's own end, never on the disposal.
+        //   throws, or a timer that cannot be created or armed, ends the ticking at once (a faulted tick counts as not
+        //   handled; its sample may have been admitted, and earlier samples may have landed). The activity then reads
+        //   nothing more and waits only for admission to close (Stop or the cut's lapse; without a usable timer, Stop),
+        //   then owns the hole itself, keeping the original due indices: one MissedScheduledInterval from the first due
+        //   time it had not finished handling to the close, through QueueSamplingGap (local admission, no intake call,
+        //   no delivery certificate), and ends Faulted. Only a fault of that final hand-off leaves the hole without a
+        //   gap. A timer disposal fault changes nothing reported.
+        // [Workaround] CONVENTIONS asks a Lifetime to join its admitted timer callbacks, and ITimer.Dispose does not
+        //   wait for a callback in flight. The join is established by the gate instead: Wake runs wholly under it, and
+        //   the timer is retired under it in the same step that ends the activity, so every callback either finished
+        //   before that step or finds the timer retired and does nothing.
         private void Run(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut, long t0)
         {
             ITimer timer = null;
@@ -151,8 +153,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             bool faulted = false;
             try
             {
-                timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                while (CadenceSchedule.Representable(next, cadence))
+                try { timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
+                catch (Exception) { faulted = true; }
+                while (!faulted && CadenceSchedule.Representable(next, cadence))
                 {
                     long now = _time.GetTimestamp();
                     TimeSpan cutElapsed = _time.GetElapsedTime(executionCut.EntryTimestamp, now);
@@ -170,7 +173,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                         TimeSpan wait = due - reached;
                         TimeSpan remaining = executionCut.Remaining(cutElapsed);
                         if (remaining < wait) wait = remaining;
-                        WaitFor(timer, wait, seen);
+                        try { WaitFor(timer, wait, seen); }
+                        catch (Exception) { faulted = true; }
                         continue;
                     }
                     long tick = CadenceSchedule.Reached(reached, cadence);
@@ -203,6 +207,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 }
                 lock (_gate)
                 {
+                    _timerRetired = true;
                     _faulted = faulted;
                     _acting = false;
                     _wakes++;
@@ -222,10 +227,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        // [Constraint] after a hand-off fault: reads nothing and returns once admission closed (Stop, or the execution
-        //   cut's lapse, elapsed read first).
+        // [Constraint] after a fault: reads nothing and returns once admission closed (Stop, or the execution cut's
+        //   lapse, elapsed read first). Without a usable timer it waits for Stop alone; ExitGap still takes the earlier
+        //   of the cut's end and Stop as the close.
         private void AwaitClose(ITimer timer, MonotonicCut executionCut)
         {
+            bool timed = timer != null;
             while (true)
             {
                 TimeSpan cutElapsed = _time.GetElapsedTime(executionCut.EntryTimestamp);
@@ -235,8 +242,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 {
                     if (_stopRequested) return;
                     seen = _wakes;
+                    if (!timed)
+                    {
+                        Monitor.Wait(_gate);
+                        continue;
+                    }
                 }
-                WaitFor(timer, executionCut.Remaining(cutElapsed), seen);
+                try { WaitFor(timer, executionCut.Remaining(cutElapsed), seen); }
+                catch (Exception) { timed = false; }
             }
         }
 
@@ -297,6 +310,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         {
             lock (_gate)
             {
+                if (_timerRetired) return;
                 _wakes++;
                 Monitor.PulseAll(_gate);
             }
