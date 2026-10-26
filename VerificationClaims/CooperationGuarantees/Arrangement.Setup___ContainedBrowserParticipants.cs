@@ -1,9 +1,12 @@
-// ◆ The real BrowserSessions box composed over the real B1 box (Controls_OwnedProcesses) and the real host
-//   observation, for the caller-owned Pair: one execution binding, owned scope and pinned Chrome per arrangement;
-//   native-slot runs only.
+// ◆ The three real contributing owners of the contained-browser retirement and loss scenarios, composed through their
+//   public roots: BrowserSessions over Controls_OwnedProcesses (B1) and Observes_HostMachine; one execution binding,
+//   owned scope and pinned Chrome per arrangement, plus an independently held exact root handle; native-slot only.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -14,7 +17,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Observes_HostMachine;
 
-namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
+namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] the one local proof image Root pinned: Chrome for Testing 149.0.7827.55 at this path, verified by
     //   its SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
@@ -37,28 +40,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
     }
 
     // [Constraint] composes, through public roots only: OwnedProcessesBox (the real B1 control and its box
-    //   retirement), HostMachineBox (the real exit observation and clock, a fresh clock context) and BrowserSessionsBox
-    //   over them, with IssuingAuthorization in place of the record (not a principal of this Pair). Profiles go under
-    //   this run's TEMP. The image hash is checked before anything is composed. Dispose re-drives RetireBrowser until
-    //   Retired or the watchdog, then retires frames and B1's acquisitions; it never throws, so a case's own failure
-    //   stays the reported one, and the case asserts retirement itself where it claims it.
-    internal sealed class BrowserSessionsWithOwnedProcesses : IDisposable
+    //   retirement), HostMachineBox (the real exit observer and clock, a fresh clock context) and BrowserSessionsBox
+    //   over them, with IssuingAuthorization in place of the record (not a contributing owner of these scenarios).
+    //   Profiles go under this run's TEMP; the image hash is checked before anything is composed.
+    // [Constraint] HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with
+    //   the ProcessRef's start time) before the retirement boundary, so the real host observer can still open the
+    //   exited process object after B1 releases its own pin: the handle keeps the process object observable, not the
+    //   process alive. An open that fails, or a different start time, is an arrangement failure, never a death.
+    //   Dispose re-drives RetireBrowser until Retired or the watchdog, retires frames and B1's acquisitions, and only
+    //   then closes the held handles; it never throws, so a case's own failure stays the reported one.
+    internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
+        private const uint Synchronize = 0x00100000;
+        private const uint QueryLimitedInformation = 0x00001000;
+        private readonly object _gate = new object();
+        private readonly List<IntPtr> _held = new List<IntPtr>();
         private long _commands;
 
-        internal BrowserSessionsWithOwnedProcesses()
+        internal ContainedBrowserParticipants()
         {
             string actual = PinnedChromeImage.Actual();
             if (actual != PinnedChromeImage.Sha256) throw new InvalidOperationException("the pinned Chrome image's SHA-256 is " + actual);
-            string id = "pair-" + Guid.NewGuid().ToString("N").Substring(0, 16);
-            Binding = new ExecutionBinding(new StorageRoot("pair-root"), id, "activation-1");
+            string id = "coop-" + Guid.NewGuid().ToString("N").Substring(0, 16);
+            Binding = new ExecutionBinding(new StorageRoot("coop-root"), id, "activation-1");
             Scope = new OwnedScope("scope-" + id, OwnedScopeKind.Execution);
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(TimeProvider.System, null));
             Host = HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, Guid.NewGuid()));
             Authorization = new IssuingAuthorization();
-            string profiles = Path.Combine(Path.GetTempPath(), "mega-pair-profiles");
+            string profiles = Path.Combine(Path.GetTempPath(), "mega-coop-profiles");
             Directory.CreateDirectory(profiles);
             Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
         }
@@ -78,7 +89,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
         internal EffectAttempt Attempt(string attemptId)
         {
             long command = Interlocked.Increment(ref _commands);
-            return new EffectAttempt(new WriterGrant(Binding, "pair-holder", 1, "pair-fence", GrantPurpose.Live), new CommandReference(Binding.ExecutionId, "adm-" + attemptId, command), attemptId, EffectReason.First, null);
+            return new EffectAttempt(new WriterGrant(Binding, "coop-holder", 1, "coop-fence", GrantPurpose.Live), new CommandReference(Binding.ExecutionId, "adm-" + attemptId, command), attemptId, EffectReason.First, null);
+        }
+
+        internal void HoldRoot(ProcessRef root)
+        {
+            IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, root.Pid);
+            if (handle == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "the B1 root could not be opened by pid " + root.Pid);
+            long creation, exit, kernel, user;
+            if (!GetProcessTimes(handle, out creation, out exit, out kernel, out user) || DateTimeOffset.FromFileTime(creation) != root.StartTime)
+            {
+                CloseHandle(handle);
+                throw new InvalidOperationException("pid " + root.Pid + " is not the B1 root started at " + root.StartTime.ToString("O"));
+            }
+            lock (_gate) _held.Add(handle);
         }
 
         // [Constraint] re-drives RetireBrowser, each call under its own short cut, as the execution lifecycle does,
@@ -96,7 +120,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
         }
 
         // [Constraint] the real host observation of one exact process, re-read until it reports Exited or the
-        //   watchdog passes; true only for an observed exit.
+        //   watchdog passes; true only for an observed exit (Unknown is never taken as one).
         internal bool ObservedExit(ProcessRef process)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -127,6 +151,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             catch (Exception)
             {
             }
+            finally
+            {
+                lock (_gate)
+                {
+                    foreach (IntPtr handle in _held) CloseHandle(handle);
+                    _held.Clear();
+                }
+            }
         }
+
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
     }
 }

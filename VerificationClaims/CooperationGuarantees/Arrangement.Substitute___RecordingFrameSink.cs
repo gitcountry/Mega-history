@@ -1,10 +1,10 @@
-// ◆ IFrameSink for the B1 Pair: accepts and keeps every frame offer the real stream delivers.
+// ◆ IFrameSink for the contained-browser scenarios: accepts and keeps every frame offer the real stream delivers.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 
-namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
+namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] every offer is Accepted and kept in arrival order; AwaitFrame waits, bounded by the watchdog, for
     //   the first Frame offer of one session.
@@ -21,7 +21,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 
         internal FrameOffer AwaitFrame(SessionRef session)
         {
-            DateTime deadline = DateTime.UtcNow + BrowserSessionsWithOwnedProcesses.Watchdog;
+            DateTime deadline = DateTime.UtcNow + ContainedBrowserParticipants.Watchdog;
             while (DateTime.UtcNow < deadline)
             {
                 lock (_gate)
