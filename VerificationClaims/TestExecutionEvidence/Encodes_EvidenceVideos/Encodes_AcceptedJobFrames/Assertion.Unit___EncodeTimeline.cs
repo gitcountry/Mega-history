@@ -66,7 +66,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   that span; an overlap adds nothing; a touching pair and a gap within the bounds' combined Precision add no
         //   segment either, and their next displayed interval carries UnestablishedBoundary.
         [Fact]
-        public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapTouchingAndUnestablishedAddNothing()
+        public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapAddsNothing_TouchingAndUnestablishedAreDisclosed()
         {
             JobWindow a = Window("a", 0, 1000, Frame(0, false));
             JobWindow b = Window("b", 1500, 2000, Frame(1500, false));
@@ -82,7 +82,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] A later window nested inside an earlier one adds no gap, and the next transition subtracts the
         //   whole earlier window, so no requested time is disclosed again as unrequested.
         [Fact]
-        public void Represented_NestedEarlierWindow_TheNextGapIsMeasuredFromTheLatestEarlierEnd()
+        public void Represented_NestedEarlierWindow_IsSubtractedFromTheNextTransition_NoRequestedTimeBecomesBetween()
         {
             JobWindow a = Window("a", 0, 1000, Frame(0, false));
             JobWindow b = Window("b", 100, 200, Frame(100, false));
