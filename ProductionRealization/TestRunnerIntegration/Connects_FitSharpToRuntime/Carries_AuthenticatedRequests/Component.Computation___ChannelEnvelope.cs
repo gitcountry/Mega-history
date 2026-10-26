@@ -11,7 +11,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   never a defaulted field. The payload's own fields are its owners' format, opaque here.
     // [Constraint] Wire direction: a host reply's tag is Answered, OverBound or Undelivered only (a command's timeout
     //   or result travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local
-    //   outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag.
+    //   outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag and an
+    //   Undelivered reply carrying a payload (empty included).
     internal static class ChannelEnvelope
     {
         private const int HeadBytes = 1 + 4 + 4;
@@ -37,7 +38,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             int payloadAt = PayloadAt(bytes);
             if (payloadAt < 0 || (bytes[0] != (byte)ChannelReplyStatus.Answered && bytes[0] != (byte)ChannelReplyStatus.OverBound && bytes[0] != (byte)ChannelReplyStatus.Undelivered)) return null;
-            return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), Payload(bytes, payloadAt));
+            ImmutableArray<byte> payload = Payload(bytes, payloadAt);
+            if (bytes[0] == (byte)ChannelReplyStatus.Undelivered && !payload.IsDefault) return null;
+            return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), payload);
         }
 
         // [Constraint] the byte length of the one envelope a request or reply with these fields encodes to (head, two
