@@ -106,6 +106,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   never releases a pin: a pinned member still needs its own observed exit and Release.
         NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] A stop request only: one TerminateJobObject (exit code 137) for every member of the
+        //   containment, never a reading or a wait, so a caller can request every stop before any wait. True only when
+        //   submitted and accepted; false when the cut lapsed or the caller withdrew first (elapsed first), when the
+        //   containment is closed, or when refused. A returned request is never an observed empty Job.
+        bool RequestContainmentStop(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] the exit of the containment capability this port issued: closes the Job handle at once and
         //   without waiting. Kill-on-close makes the close itself end every remaining member, so it is a kill, never
         //   evidence that the Job was empty; the owner observes Empty first when it must establish that. A member

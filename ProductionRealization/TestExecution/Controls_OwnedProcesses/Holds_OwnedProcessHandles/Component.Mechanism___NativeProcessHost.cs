@@ -34,6 +34,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //     before each later listing query, each member's open, its membership read and its start-time read, then the
     //     closing reading;
     //   - TerminateContainment: TerminateJobObject, then each accounting reading and each pause between readings.
+    //   - RequestContainmentStop: TerminateJobObject.
     // [Constraint] A query's answer is classified after that query returned, elapsed first: ObserveMembers is
     //   Observed (and may be Partial) only when its closing reading returned before the cut ended, and
     //   TerminateContainment is Empty only from a reading that returned before it ended. A later return answers the
@@ -477,6 +478,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (reading.ActiveProcesses == 0) return Ending(ContainmentEndStatus.Empty, last, 0);
                 Pause(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
             }
+        }
+
+        public bool RequestContainmentStop(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (Ended(cut, cancellation) != CutEnd.None) return false;
+            if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return false;
+            return TerminateJobObject(containment.Handle, KillExitCode);
         }
 
         public void ReleaseContainment(ContainmentJob containment)

@@ -13,9 +13,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   and ending by itself once nothing is held and no requested scope remains; construction starts nothing. A
     //   request is a memory step under one monitor and never waits for native work. Each attempt stamps its own
     //   CleanupAttemptBudget on the received clock (never a caller's cut), claims every requested scope's claimable
-    //   entries, requests a stop of every held pin (RequestKill) before any wait, then awaits each pin's exit within
-    //   the same attempt cut and releases a pin only after its observed exit; a pin not observed exited stays held for
-    //   the next attempt. After an attempt that released nothing (nothing held while a pending acquisition keeps a
+    //   entries and its owned Job, requests a stop of every held Job (RequestContainmentStop) and every held pin
+    //   (RequestKill) before any wait, then, within the same attempt cut, awaits each Job's emptiness
+    //   (TerminateContainment) and releases a Job only after it was observed Empty, then awaits each pin's exit and
+    //   releases a pin only after its observed exit; a Job or pin not yet observed ended stays held for the next
+    //   attempt. After an attempt that released nothing (nothing held while a pending acquisition keeps a
     //   requested scope open, or every held pin still unexited or failing), the activity pauses CleanupPoll on the
     //   received clock before claiming again, so it never spins. A requested scope is dropped once the registry reads
     //   it Retired. A port call that throws leaves its pin held; one that stalls keeps the activity, and with it every
@@ -33,6 +35,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly object _gate = new object();
         private readonly List<OwnedScope> _requested = new List<OwnedScope>();
         private readonly List<PinnedProcess> _held = new List<PinnedProcess>();
+        private readonly List<HeldJob> _heldJobs = new List<HeldJob>();
         private Thread _activity;
         private bool _running;
         private long _wakes;
@@ -124,7 +127,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             lock (_gate)
             {
-                if (!_running) return _held.Count == 0 && _requested.Count == 0 ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+                if (!_running) return Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
             }
             if (!AwaitIdle(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
             Thread activity;
@@ -134,7 +137,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
                 if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
             }
-            lock (_gate) return !_running && _held.Count == 0 && _requested.Count == 0 ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+            lock (_gate) return !_running && Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
         }
 
         private void Run()
@@ -144,7 +147,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 OwnedScope[] scopes;
                 lock (_gate)
                 {
-                    if (_requested.Count == 0 && _held.Count == 0)
+                    if (Idle())
                     {
                         _running = false;
                         _wakes++;
@@ -164,7 +167,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 lock (_gate)
                 {
                     foreach (OwnedScope scope in settled) Forget(scope);
-                    waitForWork = released == 0 && (_held.Count > 0 || _requested.Count > 0);
+                    waitForWork = released == 0 && !Idle();
                     _attemptsFinished++;
                     _wakes++;
                     Monitor.PulseAll(_gate);
@@ -173,9 +176,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] One attempt under its own cut: claim, request every stop, then await each exit and release only
-        //   an observed one, returning each finished claim to the registry (released or, after a failed Release,
-        //   unreleased so the next attempt claims it again). Answers how many were released.
+        // [Constraint] One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await each
+        //   Job's emptiness and each pin's exit and release only an observed one, returning each finished claim to the
+        //   registry (released or, after a failed Release, unreleased so the next attempt claims it again). Answers
+        //   how many were released.
         private int Attempt(OwnedScope[] scopes)
         {
             int finished = 0;
@@ -183,13 +187,30 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             foreach (OwnedScope scope in scopes)
             {
                 ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(scope);
+                ContainmentJob job = _registry.ClaimContainmentRetirement(scope);
                 lock (_gate)
                 {
                     foreach (PinnedProcess claim in claims) _held.Add(claim);
+                    if (job != null) _heldJobs.Add(new HeldJob(scope, job));
                 }
             }
             PinnedProcess[] held;
-            lock (_gate) held = _held.ToArray();
+            HeldJob[] jobs;
+            lock (_gate)
+            {
+                held = _held.ToArray();
+                jobs = _heldJobs.ToArray();
+            }
+            foreach (HeldJob job in jobs)
+            {
+                try
+                {
+                    _host.RequestContainmentStop(job.Job, cut, CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                }
+            }
             foreach (PinnedProcess pin in held)
             {
                 try
@@ -199,6 +220,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 catch (Exception)
                 {
                 }
+            }
+            foreach (HeldJob job in jobs)
+            {
+                if (EndJob(job, cut)) finished++;
             }
             foreach (PinnedProcess pin in held)
             {
@@ -226,6 +251,33 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (released) finished++;
             }
             return finished;
+        }
+
+        // [Constraint] Awaits the held Job's emptiness under the attempt cut and releases it only after it was observed
+        //   Empty, returning the scope's containment claim with the Job dropped; anything else (not yet empty, a refused
+        //   reading, a throw) keeps it held, claimed, for the next attempt.
+        private bool EndJob(HeldJob job, MonotonicCut cut)
+        {
+            try
+            {
+                if (_host.TerminateContainment(job.Job, cut, CancellationToken.None).Status != ContainmentEndStatus.Empty) return false;
+                _host.ReleaseContainment(job.Job);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            _registry.FinishContainment(job.Scope, true);
+            lock (_gate)
+            {
+                for (int at = 0; at < _heldJobs.Count; at++)
+                {
+                    if (_heldJobs[at] != job) continue;
+                    _heldJobs.RemoveAt(at);
+                    break;
+                }
+            }
+            return true;
         }
 
         // [Constraint] At most interval on the received clock, waking early on any wake (a new request, a caller).
@@ -283,6 +335,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
+        private bool Idle()
+        {
+            return _requested.Count == 0 && _held.Count == 0 && _heldJobs.Count == 0;
+        }
+
         private void Drop(PinnedProcess pin)
         {
             for (int at = 0; at < _held.Count; at++)
@@ -315,6 +372,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+
+        private sealed class HeldJob
+        {
+            internal HeldJob(OwnedScope scope, ContainmentJob job) { Scope = scope; Job = job; }
+            internal OwnedScope Scope { get; }
+            internal ContainmentJob Job { get; }
         }
     }
 }

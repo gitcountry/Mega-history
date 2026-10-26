@@ -376,8 +376,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return OpenProcess(0x00100000 | 0x1000, false, pid);
         }
 
+        // [Constraint] The exit code read through such a handle once its process was observed exited within bound;
+        //   null when it was not, or when the wait or the read was refused.
+        internal static int? ExitCodeWithin(Microsoft.Win32.SafeHandles.SafeWaitHandle process, TimeSpan bound)
+        {
+            if (WaitForSingleObject(process, (uint)bound.TotalMilliseconds) != 0) return null;
+            uint code;
+            return GetExitCodeProcess(process, out code) ? (int)code : (int?)null;
+        }
+
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern Microsoft.Win32.SafeHandles.SafeWaitHandle OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(Microsoft.Win32.SafeHandles.SafeWaitHandle handle, uint milliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(Microsoft.Win32.SafeHandles.SafeWaitHandle process, out uint exitCode);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:

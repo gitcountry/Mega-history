@@ -1,6 +1,7 @@
-// ◆ This box's one native acquisition activity as the unit's Protocol uses it: start one Create or Pin, then wait for
-//   its delivery at most until the caller's cut.
+// ◆ This box's one native acquisition activity as the unit's Protocol uses it: start one Create, Pin, contained
+//   Create or membership round, then wait for its delivery at most until the caller's cut.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -18,6 +19,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         AcquisitionStart BeginCreate(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
         AcquisitionStart BeginPin(Reservation reservation, int pid, MonotonicCut cut, CancellationToken cancellation);
         AcquisitionStart BeginIndependent(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] An OwnedJob launch (CreateContained) on the same slot, its reservation made by
+        //   BeginContainedAcquisition. A lost handoff leaves any later Job and root to the slot's unpublished
+        //   contained cleanup; a fault (the port closed its own Job) or nothing created settles the reservation with no
+        //   Job.
+        AcquisitionStart BeginCreateContained(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] One membership round (ObserveMembers) of the scope's owned Job, which the caller claimed through
+        //   ClaimObservation; held are that claim's pins. The claim stays the caller's only when the round is
+        //   delivered; a lost, faulted or never-submitted round returns it here, keeping each late pin owned but never
+        //   admitted (FinishObservation with admit false), and never stops the Job or any member.
+        AcquisitionStart BeginObserve(OwnedScope scope, ContainmentJob job, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Waits for the started acquisition's native result, elapsed first, until the caller's cut lapses,
         //   it withdraws or root retirement closes the slot. Delivered only when the result is ready and, at that
@@ -44,6 +57,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] Releases an independent creation's temporary pin; the process is never adopted or killed. A
         //   Release that throws leaves the pin held by the slot, owed in its retirement, and the exception is thrown.
         void ReleaseTemporary(PinnedProcess created);
+
+        // [Constraint] The unpublished cleanup of a created OwnedJob launch that will not be admitted, on the calling
+        //   thread, under this owner's own cut and no token: TerminateContainment, ReleaseContainment only after the
+        //   Job was observed Empty; the root's stop is requested when the Job was not, then its exit awaited and
+        //   Release only after it was observed. Whatever stays unreleased (also when the port throws) is settled into the
+        //   scope's containment and entry (SettleContained), owed until the scope's Retire. Answers whether the root
+        //   was released; an unreleased Job stays owed by the scope with no reference.
+        bool SettleUnpublishedContained(Reservation reservation, NativeContainedLaunch created);
     }
 
     internal enum AcquisitionStartStatus { Started, Busy, Closed }
@@ -59,16 +80,20 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     internal enum HandoffStatus { Delivered, Lapsed, Withdrawn, Closed }
 
     // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (null when the port
-    //   pinned nothing), or Fault when the port threw. A Fault arrives already settled by the slot: its reservation
-    //   ended, or, while the host still keeps an owned creation it could not issue, held owed by the slot until its
-    //   root retirement; the caller only rethrows it. Lapsed, Withdrawn and Closed carry nothing: none of them
-    //   establishes whether anything was created or pinned.
+    //   pinned nothing), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
+    //   port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one with no Job),
+    //   an observation's claim returned, or, while the host still keeps an owned creation it could not issue, held
+    //   owed by the slot until its root retirement; the caller only rethrows it. Lapsed, Withdrawn and Closed carry
+    //   nothing: none of them establishes whether anything was created or pinned.
     internal sealed class AcquisitionHandoff
     {
-        internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, PinnedProcess pinned, Exception fault) { Status = status; Created = created; Pinned = pinned; Fault = fault; }
+        internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, PinnedProcess pinned, NativeContainedLaunch contained, NativeMembership membership, Exception fault)
+        { Status = status; Created = created; Pinned = pinned; Contained = contained; Membership = membership; Fault = fault; }
         internal HandoffStatus Status { get; }
         internal NativeLaunchOutcome Created { get; }
         internal PinnedProcess Pinned { get; }
+        internal NativeContainedLaunch Contained { get; }
+        internal NativeMembership Membership { get; }
         internal Exception Fault { get; }
     }
 }

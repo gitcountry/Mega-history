@@ -26,12 +26,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   launch's answer, is decided when it answers, after that release: elapsed first, then cancellation. An answer
     //   given while Create still acts is the exception: a bounded snapshot with creation Unknown, after which the
     //   slot releases any temporary pin.
-    // [Constraint] Create and Pin run on this box's one acquisition slot, never on the caller's thread; the caller
-    //   waits for delivery at most until its cut. A Lapsed, Withdrawn or Closed handoff answers Expired, Cancelled or
-    //   Unknown (Unavailable for a registration) as a bounded snapshot with no process or creation fact; the slot then
-    //   owns the reservation and settles any late result itself, never admitting. Only a delivered result is admitted
-    //   or published, here, after its own passing check. A busy or closed slot answers Refused AcquisitionBusy or
-    //   AcquisitionClosed with nothing submitted, the reservation ended at once.
+    // [Constraint] Create, Pin, CreateContained and each membership round run on this box's one acquisition slot,
+    //   never on the caller's thread; the caller waits for delivery at most until its cut. A Lapsed, Withdrawn or
+    //   Closed handoff answers Expired, Cancelled or Unknown (Unavailable for a registration) as a bounded snapshot
+    //   with no process or creation fact; the slot then owns the reservation and settles any late result itself,
+    //   never admitting. Only a delivered result is admitted or published, here, after its own passing check. A busy
+    //   or closed slot answers Refused AcquisitionBusy or AcquisitionClosed with nothing submitted, the reservation
+    //   ended at once.
     // [Constraint] an owned created process whose start identity is unavailable is never admitted or published: elapsed
     //   first, then Cancelled, else Unknown, with no ProcessRef. It takes the same bounded exact-handle cleanup and
     //   otherwise stays retained in its reserved entry, owed by its scope until an observed exit and Release, and
@@ -40,9 +41,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
     //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not
     //   above zero; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC path,
-    //   Unsupported for the owed InterventionKind.Stop, StdioInheritance.OwnedPipes and (until its course lands in
-    //   this unit) ProcessContainment.OwnedJob, RetiredScope for a launch or registration into a scope whose
-    //   retirement closed it.
+    //   Unsupported for the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch or
+    //   registration into a scope whose retirement closed it.
     // [Constraint] Kill is the only intervention. Intervene acts through the claimed entry's retained capability under
     //   the caller's cut and never releases; Retire's stops and releases are the cleanup activity's (IScopeCleanup),
     //   and it and ReleaseExited release a pin only after the port answered Exited for it. ExitObserved carries the
@@ -117,13 +117,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   withdrawn, or refused by a closed scope) takes the slot's unpublished cleanup and is retained when no exit
         //   was observed; the reservation ends only after that. A delivered port exception is thrown unchanged; the
         //   slot settled its reservation before delivery (IAcquisitionSlot.Await). An undelivered Create is the slot's
-        //   to settle: Expired, Cancelled, or Unknown when root retirement closed the slot first.
+        //   to settle: Expired, Cancelled, or Unknown when root retirement closed the slot first. An OwnedJob launch
+        //   continues in LaunchContained after the first check, never through Create.
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
             OwnedRefusal refused = LaunchRefusal(request);
             if (refused != OwnedRefusal.None) return new LaunchResult(LaunchStatus.Refused, null, 0, refused);
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return new LaunchResult(Decided(before, LaunchStatus.Expired), null, 0, OwnedRefusal.None);
+            if (request.Containment == ProcessContainment.OwnedJob) return LaunchContained(request, cancellation);
             Reservation reservation = _registry.BeginAcquisition(request.Scope);
             if (reservation == null) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.RetiredScope);
             var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
@@ -164,6 +166,58 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             LaunchStatus reason = created.StartTime == null ? LaunchStatus.Unknown : closedScope ? LaunchStatus.Refused : Decided(admission, LaunchStatus.Expired);
             LaunchStatus status = Decided(Ended(request.Cut, cancellation), reason);
             ProcessRef retained = released || created.StartTime == null ? null : Reference(created, request.Scope);
+            return new LaunchResult(status, retained, 0, status == LaunchStatus.Refused ? OwnedRefusal.RetiredScope : OwnedRefusal.None);
+        }
+
+        // [Constraint] The OwnedJob course, after Launch's refusals and first check: the contained reservation (a
+        //   second OwnedJob pending or owned in the scope is Refused Invalid, a closed scope RetiredScope, both with
+        //   nothing reserved or created), CreateContained on the slot, its delivery, then admission of an identified
+        //   root with its Job under a passing check. Anything else created (unidentified, late, withdrawn, or refused
+        //   by a closed scope) takes the slot's unpublished contained cleanup, and whatever it did not release stays
+        //   owned by the scope; nothing created settles the reservation with no Job. Never an uncontained creation.
+        private LaunchResult LaunchContained(LaunchRequest request, CancellationToken cancellation)
+        {
+            bool duplicate;
+            Reservation reservation = _registry.BeginContainedAcquisition(request.Scope, out duplicate);
+            if (reservation == null) return new LaunchResult(LaunchStatus.Refused, null, 0, duplicate ? OwnedRefusal.Invalid : OwnedRefusal.RetiredScope);
+            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
+            AcquisitionStart start;
+            try
+            {
+                start = _slot.BeginCreateContained(reservation, spec, request.Cut, cancellation);
+            }
+            catch (Exception)
+            {
+                _registry.SettleContained(reservation, null, null);
+                throw;
+            }
+            if (start.Status != AcquisitionStartStatus.Started)
+            {
+                _registry.SettleContained(reservation, null, null);
+                return new LaunchResult(LaunchStatus.Refused, null, 0, Unadmitted(start));
+            }
+            AcquisitionHandoff handoff = _slot.Await(start.Ticket);
+            if (handoff.Status != HandoffStatus.Delivered) return new LaunchResult(Decided(Lost(handoff.Status), LaunchStatus.Unknown), null, 0, OwnedRefusal.None);
+            if (handoff.Fault != null) throw handoff.Fault;
+            NativeContainedLaunch outcome = handoff.Contained;
+            if (outcome == null || outcome.Status != NativeLaunchStatus.Created || outcome.Process == null || outcome.Containment == null)
+            {
+                _registry.SettleContained(reservation, null, null);
+                LaunchStatus notCreated = Decided(Ended(request.Cut, cancellation), NotCreated(outcome));
+                return new LaunchResult(notCreated, null, notCreated == LaunchStatus.Failed ? outcome.Win32Error : 0, OwnedRefusal.None);
+            }
+            PinnedProcess root = outcome.Process;
+            CutEnd admission = Ended(request.Cut, cancellation);
+            if (admission == CutEnd.None && root.StartTime != null && _registry.TryAdmitContained(reservation, root, outcome.Containment))
+            {
+                _registry.EndAcquisition(reservation);
+                return new LaunchResult(LaunchStatus.Launched, Reference(root, request.Scope), 0, OwnedRefusal.None);
+            }
+            bool closedScope = admission == CutEnd.None && root.StartTime != null;
+            bool released = _slot.SettleUnpublishedContained(reservation, outcome);
+            LaunchStatus reason = root.StartTime == null ? LaunchStatus.Unknown : closedScope ? LaunchStatus.Refused : Decided(admission, LaunchStatus.Expired);
+            LaunchStatus status = Decided(Ended(request.Cut, cancellation), reason);
+            ProcessRef retained = released || root.StartTime == null ? null : Reference(root, request.Scope);
             return new LaunchResult(status, retained, 0, status == LaunchStatus.Refused ? OwnedRefusal.RetiredScope : OwnedRefusal.None);
         }
 
@@ -317,16 +371,56 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (end == CutEnd.Withdrawn) return new RetireOwnedResult(RetireOwnedStatus.Cancelled, ledger.StillOwned);
             return ledger;
         }
+
+        // [Constraint] Order: refusal of an invalid scope, the elapsed-first check, then the scope's containment
+        //   (ClaimObservation), each with no native call: a closed scope is Refused RetiredScope, a scope in which no
+        //   OwnedJob launch was ever reserved NoContainment, one with no Job owned now Unknown, one whose Job another
+        //   native use holds Refused AcquisitionBusy. Otherwise one ObserveMembers round on the slot with the claim's
+        //   held pins. Only a delivered round admits, and only under a passing check after it (elapsed first), its new
+        //   pins becoming ordinary exact members; a round delivered after the check failed, or lost, keeps its pins
+        //   owned and never admitted, and nothing stops the Job or a member. A busy or closed slot is Refused
+        //   AcquisitionBusy or AcquisitionClosed with the claim returned. Members come from the ledger at the answer.
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (!ValidScope(scope)) return new ContainedMembersResult(ContainedMembersStatus.Refused, ImmutableArray<ProcessRef>.Empty, ContainedMembersCoverage.Unknown, 0, OwnedRefusal.Invalid, ObservedAt(null));
+            CutEnd before = Ended(cut, cancellation);
+            if (before != CutEnd.None) return Contained(scope, Decided(before, ContainedMembersStatus.Unknown), null, OwnedRefusal.None);
+            ContainmentJob job;
+            ImmutableArray<PinnedProcess> held;
+            ContainmentView view = _registry.ClaimObservation(scope, out job, out held);
+            if (view == ContainmentView.Closed) return Contained(scope, ContainedMembersStatus.Refused, null, OwnedRefusal.RetiredScope);
+            if (view == ContainmentView.None) return Contained(scope, ContainedMembersStatus.NoContainment, null, OwnedRefusal.None);
+            if (view == ContainmentView.Unestablished) return Contained(scope, ContainedMembersStatus.Unknown, null, OwnedRefusal.None);
+            if (view == ContainmentView.Busy) return Contained(scope, ContainedMembersStatus.Refused, null, OwnedRefusal.AcquisitionBusy);
+            AcquisitionStart start;
+            try
+            {
+                start = _slot.BeginObserve(scope, job, held, cut, cancellation);
+            }
+            catch (Exception)
+            {
+                _registry.FinishObservation(scope, default(ImmutableArray<PinnedProcess>), false);
+                throw;
+            }
+            if (start.Status != AcquisitionStartStatus.Started)
+            {
+                _registry.FinishObservation(scope, default(ImmutableArray<PinnedProcess>), false);
+                return Contained(scope, ContainedMembersStatus.Refused, null, Unadmitted(start));
+            }
+            AcquisitionHandoff handoff = _slot.Await(start.Ticket);
+            if (handoff.Status != HandoffStatus.Delivered) return Contained(scope, Decided(Lost(handoff.Status), ContainedMembersStatus.Unknown), null, OwnedRefusal.None);
+            if (handoff.Fault != null) throw handoff.Fault;
+            NativeMembership round = handoff.Membership;
+            CutEnd admission = Ended(cut, cancellation);
+            _registry.FinishObservation(scope, round != null ? round.Pinned : default(ImmutableArray<PinnedProcess>), admission == CutEnd.None);
+            return Contained(scope, Decided(admission, Established(round)), round, OwnedRefusal.None);
+        }
+
         // [Constraint] Protocol: claim the exact existing pins without closing the scope. For each claim, ObserveExit
         //   once under the caller's original cut; only Exited permits Release. Finish every claim even on
         //   expiry/failure; an unestablished observation/release remains owned and Owed. Released only after all
         //   matching pins returned; NoPin only when none existed. Never Terminate or create a released-process
         //   tombstone. Final answer uses elapsed-first Decide again.
-        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
-        {
-            throw new NotImplementedException();
-        }
-
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = Ended(cut, cancellation);
@@ -393,7 +487,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (request.Containment != ProcessContainment.None && request.Containment != ProcessContainment.OwnedJob) return OwnedRefusal.Invalid;
             if (!FullPath(request.Image)) return OwnedRefusal.InvalidImage;
             if (request.Stdio == StdioInheritance.OwnedPipes) return OwnedRefusal.Unsupported;
-            if (request.Containment == ProcessContainment.OwnedJob) return OwnedRefusal.Unsupported;
             return OwnedRefusal.None;
         }
 
@@ -432,6 +525,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return outcome.Status == NativeLaunchStatus.Cancelled ? LaunchStatus.Cancelled : LaunchStatus.Expired;
         }
 
+        private static LaunchStatus NotCreated(NativeContainedLaunch outcome)
+        {
+            if (outcome == null || outcome.Status == NativeLaunchStatus.Created) return LaunchStatus.Unknown;
+            if (outcome.Status == NativeLaunchStatus.Failed) return LaunchStatus.Failed;
+            return outcome.Status == NativeLaunchStatus.Cancelled ? LaunchStatus.Cancelled : LaunchStatus.Expired;
+        }
+
         // [Constraint] How a caller lost its handoff, as the cut end it classifies: closure ended no cut.
         private static CutEnd Lost(HandoffStatus status)
         {
@@ -455,6 +555,37 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             if (end == CutEnd.Expired) return InterventionStatus.Expired;
             return end == CutEnd.Withdrawn ? InterventionStatus.Cancelled : established;
+        }
+
+
+        private static ContainedMembersStatus Established(NativeMembership round)
+        {
+            if (round == null) return ContainedMembersStatus.Unknown;
+            if (round.Status == NativeMembershipStatus.Observed) return ContainedMembersStatus.Observed;
+            if (round.Status == NativeMembershipStatus.Failed) return ContainedMembersStatus.Failed;
+            return round.Status == NativeMembershipStatus.Cancelled ? ContainedMembersStatus.Cancelled : ContainedMembersStatus.Expired;
+        }
+
+        private static ContainedMembersStatus Decided(CutEnd end, ContainedMembersStatus established)
+        {
+            if (end == CutEnd.Expired) return ContainedMembersStatus.Expired;
+            return end == CutEnd.Withdrawn ? ContainedMembersStatus.Cancelled : established;
+        }
+
+        // [Constraint] Members from the ledger at the answer; Partial coverage only with Observed; the round's error
+        //   only with Failed; its answer time only when a round ran, else Unavailable.
+        private ContainedMembersResult Contained(OwnedScope scope, ContainedMembersStatus status, NativeMembership round, OwnedRefusal refusal)
+        {
+            bool partial = status == ContainedMembersStatus.Observed && round != null && round.Coverage == MembershipCoverage.Partial;
+            int error = status == ContainedMembersStatus.Failed && round != null ? round.Win32Error : 0;
+            return new ContainedMembersResult(status, _registry.ContainedMembers(scope), partial ? ContainedMembersCoverage.Partial : ContainedMembersCoverage.Unknown, error, refusal, ObservedAt(round));
+        }
+
+        private static ObservationTime ObservedAt(NativeMembership round)
+        {
+            return round == null
+                ? new ObservationTime("", false, 0, 0, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1))
+                : new ObservationTime("", false, 0, 0, Disposition.Observed, round.ObservedUtc, round.ObservedUtc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
         // [Constraint] An observed exit is a UTC point at the port's observation instant; anything else is Unavailable.
