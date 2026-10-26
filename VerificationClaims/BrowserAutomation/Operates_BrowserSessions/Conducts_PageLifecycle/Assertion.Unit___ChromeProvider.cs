@@ -184,7 +184,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderStatus.Done, page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200)), Session, Cut(Budget), CancellationToken.None).Status);
                 var navigation = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None));
-                held.AwaitEntered();
+                held.AwaitEntered(() => ingress.Describe() + "; navigation returned=" + navigation.Finished + "; control lost=" + provider.ReadDisconnect().Disconnected + "; page closed=" + page.ReadPageClosed().Closed + "; root exited=" + launcher.RootExited);
                 ProviderCloseOutcome early = provider.Retire(Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
                 Assert.NotEqual(ProviderStatus.Done, early.Status);
                 Assert.True(early.CallbacksStillRunning > 0);
@@ -199,6 +199,77 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, ingress.LateEnqueues);
                 navigation.Result();
                 RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] discriminates the silent drop: a real screencast frame whose callback cannot read the clock is
+        //   reported through ingress as a provider loss of one known frame (unknown source and receipt), not swallowed.
+        //   The clock is made to throw only while the case waits on the animated page's frames, when nothing else
+        //   reads it, and no report exists before that.
+        [Fact]
+        public void ChromeProvider_ReportsAFrameItCouldNotProcess_AsAProviderLoss_WhenTheClockThrowsInTheCallback()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var observation = new ScriptedHostObservation(TimeProvider.System);
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, observation, ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                ingress.AwaitFrame();
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                observation.ThrowOnRead = true;
+                FrameEvent report;
+                try
+                {
+                    report = ingress.AwaitDegradation();
+                }
+                finally
+                {
+                    observation.ThrowOnRead = false;
+                }
+                Assert.Equal(FrameEventKind.Degradation, report.Kind);
+                Assert.Equal("frame-unprocessed", report.DegradationStage);
+                Assert.Same(Session, report.Session);
+                Assert.Null(report.Source);
+                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                Assert.Equal(1, report.Loss.KnownCount);
+                Assert.True(report.Loss.CountComplete);
+                Assert.Equal(1, report.Loss.Reports);
+                Assert.Equal(0, report.Loss.UnknownCountReports);
+                Assert.Equal(0, ingress.LateEnqueues);
+                RetiredWithNothingLeft(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        // [Constraint] discriminates the same silent drop for an ingress that throws: the frame's fate there is
+        //   unknown, so the provider reports a loss with no count (one unknown-count report) and keeps reporting, and
+        //   the Navigate call that caused the frames still completes.
+        [Fact]
+        public void ChromeProvider_ReportsAFrameWhoseEnqueueFailed_AsAProviderLossWithNoCount()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress { ThrowOnFrames = true };
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                FrameEvent report = ingress.AwaitDegradation();
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Frame);
+                ingress.ThrowOnFrames = false;
+                Assert.Equal("enqueue-failed", report.DegradationStage);
+                Assert.Same(Session, report.Session);
+                Assert.Null(report.Source);
+                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                Assert.Equal(0, report.Loss.KnownCount);
+                Assert.False(report.Loss.CountComplete);
+                Assert.Equal(1, report.Loss.Reports);
+                Assert.Equal(1, report.Loss.UnknownCountReports);
+                RetiredWithNothingLeft(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
             }
         }
 

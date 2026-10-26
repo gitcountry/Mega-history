@@ -2,6 +2,8 @@
 //   one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -112,9 +114,28 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return false;
         }
 
-        internal void AwaitEntered()
+        // [Constraint] waits at most the watchdog, as before. On timeout the failure names the real elapsed wait and, when
+        //   the case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
+        //   that reached ingress, the navigation's state and the provider's connection and page state), so a timeout
+        //   distinguishes a browser that sent nothing from a callback that dropped what it received. The description
+        //   never changes the wait and never throws out of the failure.
+        internal void AwaitEntered(Func<string> seen = null)
         {
-            if (!_entered.Wait(ArmedTimerClock.Watchdog)) throw new TimeoutException("the held call was never entered");
+            var elapsed = Stopwatch.StartNew();
+            if (_entered.Wait(ArmedTimerClock.Watchdog)) return;
+            string detail = "";
+            if (seen != null)
+            {
+                try
+                {
+                    detail = "; " + seen();
+                }
+                catch (Exception)
+                {
+                    detail = "; the case's description itself threw";
+                }
+            }
+            throw new TimeoutException("the held call was never entered after " + elapsed.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s" + detail);
         }
 
         internal bool Entered { get { return _entered.IsSet; } }

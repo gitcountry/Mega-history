@@ -18,6 +18,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly object _gate = new object();
         private readonly List<ObserveProcessesRequest> _observed = new List<ObserveProcessesRequest>();
         private int _readings;
+        private int _throwOnRead;
 
         internal ScriptedHostObservation(TimeProvider clock)
         {
@@ -26,6 +27,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         internal Func<int, bool> Unreadable { get; set; }
+
+        // [Constraint] while set, every ReadClock throws (after counting the reading); a real-Chrome case sets it only
+        //   while it waits on a callback and nothing else reads the clock.
+        internal bool ThrowOnRead
+        {
+            get { return Volatile.Read(ref _throwOnRead) != 0; }
+            set { Volatile.Write(ref _throwOnRead, value ? 1 : 0); }
+        }
         internal Func<ObserveProcessesRequest, ObserveProcessesResult> OnObserve { get; set; }
 
         internal int Readings
@@ -49,6 +58,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             int reading;
             lock (_gate) reading = ++_readings;
+            if (ThrowOnRead) throw new InvalidOperationException("scripted clock failure");
             Func<int, bool> unreadable = Unreadable;
             if (unreadable != null && unreadable(reading)) return null;
             long timestamp = _clock.GetTimestamp();

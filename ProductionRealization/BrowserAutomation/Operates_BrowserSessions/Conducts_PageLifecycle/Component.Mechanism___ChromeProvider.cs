@@ -1245,6 +1245,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return ActingLocked();
             }
 
+            // [Constraint] a screencast frame message is never dropped without a trace. A message this callback cannot turn
+            //   into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot be
+            //   submitted) is reported through ingress as a provider Degradation of one known lost frame with unknown
+            //   source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's fate
+            //   there is unknown (it may have been admitted), so the report carries no count (stage "enqueue-failed",
+            //   KnownCount 0, CountComplete false, one unknown-count report). Neither report reads the clock again,
+            //   because the clock may be what failed. A message arriving after the cast closed is trailing, not a
+            //   loss. Residuals: a report that ingress itself throws on cannot be delivered by any course this
+            //   callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so Chrome
+            //   sends no further frames for it. The callback never throws into the SDK's receive loop.
             private void OnCastMessage(object sender, MessageEventArgs message)
             {
                 if (message == null || message.MessageID != "Page.screencastFrame") return;
@@ -1259,6 +1269,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     session = _session;
                     cast = _cast;
                 }
+                bool handedToIngress = false;
                 try
                 {
                     if (!open) return;
@@ -1273,10 +1284,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
                     byte[] jpeg = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? Convert.FromBase64String(encoded.GetString()) : null;
-                    _owner._ingress.Enqueue(reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading));
+                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading);
+                    handedToIngress = true;
+                    _owner._ingress.Enqueue(produced);
                 }
                 catch (Exception)
                 {
+                    ReportUnprocessedFrame(session, handedToIngress);
                 }
                 finally
                 {
@@ -1306,6 +1320,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
                 ImmutableArray<byte> image = jpeg == null ? default(ImmutableArray<byte>) : ImmutableArray.Create(jpeg);
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
+            }
+
+            // [Constraint] best effort, never throwing: reports a frame message that could not be completed as a provider
+            //   Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is reported.
+            private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
+            {
+                if (session == null) return;
+                try
+                {
+                    FrameLoss loss = handedToIngress
+                        ? new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0)
+                        : new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
+                }
+                catch (Exception)
+                {
+                }
             }
 
             // [Constraint] a frame received when no clock reading could be taken: a provider loss of one known frame
