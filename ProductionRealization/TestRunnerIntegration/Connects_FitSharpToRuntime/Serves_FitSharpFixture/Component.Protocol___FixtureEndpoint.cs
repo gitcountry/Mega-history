@@ -26,7 +26,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   only while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
     //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
     //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
-    //   refines the gate (CloseFor). Only Activated or Existing lets setup or test activity begin; every other outcome
+    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: whatever binding it carries is only this
+    //   invocation's derived one, so it never refines or replaces the gate (the earlier, unsettled predecessor stays
+    //   held) and the exit below takes the no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
     //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.
@@ -59,7 +61,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   (ChannelFrameKind.Retire) tells the runtime the runner will not ask for release (the runtime records the
     //   channel loss, so delivery becomes Undeliverable and its own ending proceeds), and the gate stays closed. With
     //   no answer that named a binding (the channel failed first, the reply was Undelivered, or the activation was
-    //   refused locally before any frame), only the Retire frame is attempted and the gate stays as it was (closed by
+    //   refused locally before any frame), or when the answer was PredecessorUnsettled whatever it carried, only the Retire frame is attempted and the gate stays as it was (closed by
     //   invocation id once the Activate frame was reachable, untouched by a local refusal). This fixture never kills,
     //   stops or relaunches the host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and the host
     //   settles and exits through its own lifecycle. A predecessor the runtime can never settle remains the
@@ -227,6 +229,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         message = "malformed activation answer; the activation is unknown";
                         break;
                     }
+                    if (answer.Status == RunActivationStatus.PredecessorUnsettled)
+                    {
+                        named = null;
+                        return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
+                    }
                     if (answer.Binding != null)
                     {
                         named = answer.Binding;
@@ -249,8 +256,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         _pause.Pause(cut, cancellation);
                         continue;
                     }
-                    if (answer.Status == RunActivationStatus.PredecessorUnsettled)
-                        return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
                         : answer.Status == RunActivationStatus.Cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Failed;
                     message = answer.Status == RunActivationStatus.Refused ? "the runtime refused the activation" : "the runtime did not activate";

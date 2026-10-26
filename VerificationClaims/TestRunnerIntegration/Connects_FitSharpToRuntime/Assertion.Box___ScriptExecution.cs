@@ -105,7 +105,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
             var next = new ChannelPairing(runner);
             Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
-            next.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null, RefusalExplanation.None);
+            next.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, ScriptedRunControl.DerivedBinding, null, RefusalExplanation.None);
             Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, next.Fixture.Activate(Activation("inv-box-2"), CancellationToken.None).Status);
             RunnerPredecessor named = next.Run.Activations.Single().Predecessor;
             Assert.Equal(PredecessorStanding.Unreleased, named.Standing);
@@ -113,8 +113,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Assert.Equal("box-e1", named.Execution.ExecutionId);
             Assert.Equal("box-t1", named.ReportedTerminalIdentity);
             Assert.True(named.ActivationAcknowledged);
-            next.Fixture.Retire(new ScriptRetireRequest(Budget), CancellationToken.None);
             Assert.True(next.Run.BoundaryReported.Wait(Budget));
+            Assert.Equal(BoundaryObservationKind.Disconnected, next.Run.Boundaries.Single().Observation);
+            Assert.Empty(next.Run.Ends);
+            Assert.Empty(next.Run.Releases);
+            next.Fixture.Retire(new ScriptRetireRequest(Budget), CancellationToken.None);
+            Assert.Single(next.Run.Boundaries);
             Assert.Equal(ServeRetireAnswer.Retired, next.RetireServer());
             Assert.Equal(1, pairing.Processes.LaunchCalls);
         }

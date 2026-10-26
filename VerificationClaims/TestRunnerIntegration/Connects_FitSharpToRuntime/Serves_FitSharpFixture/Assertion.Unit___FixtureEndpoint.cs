@@ -225,20 +225,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void Activate_OnAClosedGate_NamesTheEarlierPredecessorWithItsLatch_AndAnswersPredecessorUnsettled()
         {
-            var shared = (NextTestGate)FixtureFactory.CreateGate();
-            var first = new Case(shared);
-            first.Activated();
-            var second = new Case(shared);
-            second.Start();
-            second.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null, RefusalExplanation.None));
-            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, second.Activate("inv-2").Status);
-            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, second.Kinds());
-            RunActivationRequest sent = second.Codec.DecodeActivate(second.Channel.Sent[0].Payload, second.Channel.SendCuts[0]);
-            Assert.Equal(PredecessorStanding.Unreleased, sent.Predecessor.Standing);
-            Assert.Equal("inv-1", sent.Predecessor.InvocationId);
-            Assert.Equal("e1", sent.Predecessor.Execution.ExecutionId);
-            Assert.True(sent.Predecessor.ActivationAcknowledged);
-            Assert.Equal("inv-1", shared.Read().InvocationId);
+            var e2 = new ExecutionBinding(new StorageRoot("root"), "e2", "a2");
+            foreach (ExecutionBinding carried in new[] { null, e2 })
+            {
+                var shared = (NextTestGate)FixtureFactory.CreateGate();
+                var first = new Case(shared);
+                first.Activated();
+                var second = new Case(shared);
+                second.Start();
+                second.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, carried, null, RefusalExplanation.None));
+                second.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+                second.Answer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty));
+                ScriptActivateAnswer answer = second.Activate("inv-2");
+                Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
+                Assert.Null(answer.ExecutionId);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, second.Kinds());
+                Assert.Equal(2, second.Channel.PendingReplies);
+                Assert.Equal(1, second.Channel.CloseCalls);
+                Assert.Equal(1, second.Launch.RetireCalls);
+                RunActivationRequest sent = second.Codec.DecodeActivate(second.Channel.Sent[0].Payload, second.Channel.SendCuts[0]);
+                Assert.Equal(PredecessorStanding.Unreleased, sent.Predecessor.Standing);
+                Assert.Equal("inv-1", sent.Predecessor.InvocationId);
+                Assert.Equal("e1", sent.Predecessor.Execution.ExecutionId);
+                Assert.True(sent.Predecessor.ActivationAcknowledged);
+                RunnerPredecessor held = shared.Read();
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal("inv-1", held.InvocationId);
+                Assert.Equal("e1", held.Execution.ExecutionId);
+                Assert.True(held.ActivationAcknowledged);
+            }
         }
 
         [Fact]
@@ -254,6 +269,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Equal(new[] { ChannelFrameKind.Retire }, c.Kinds());
                 Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             }
+            var unencodable = new Case();
+            unencodable.Start();
+            unencodable.Codec.ActivateExceedsTheFrameBound = true;
+            ScriptActivateAnswer cannotEncode = unencodable.Activate();
+            Assert.Equal(ScriptActivateStatus.Failed, cannotEncode.Status);
+            Assert.Contains("cannot be encoded", cannotEncode.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Retire }, unencodable.Kinds());
+            Assert.Equal(PredecessorStanding.None, unencodable.Gate.Read().Standing);
             var plain = new Case();
             plain.Start();
             plain.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
