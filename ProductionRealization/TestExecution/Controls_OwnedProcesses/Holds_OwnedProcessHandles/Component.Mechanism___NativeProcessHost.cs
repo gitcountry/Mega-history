@@ -319,30 +319,40 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal KeptClaim Claim;
         }
 
-        // [Constraint] A handle opened for this exact pid, bound to the start time read through that same handle; null
-        //   when the cut lapsed or the caller withdrew before the open, or the process cannot be opened with the rights
-        //   below or its start time read (then nothing stays open).
+        // [Constraint] A handle opened for this exact pid, bound to the start time read through that same handle
+        //   (Pinned); otherwise no capability and nothing open: Expired or Cancelled when the cut lapsed or the caller
+        //   withdrew before the open, Absent when the open was refused with ERROR_INVALID_PARAMETER (no process has
+        //   that pid), Unavailable with the error when it was refused for any other reason or the start time could not
+        //   be read.
         // [Constraint] SYNCHRONIZE for the exit poll and wait, PROCESS_QUERY_LIMITED_INFORMATION for the start time and
         //   exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's control rights);
         //   nothing else, never inheritable.
-        // [Constraint] A lapse or withdrawal found by the check before the start-time read also answers null, after
-        //   the opened handle is closed: Pin never issues an unidentified capability. The opened handle has one
-        //   temporary owner here until the pin is issued: a fault before that (an allocation failure) closes it, the
-        //   raw handle itself when no wrapper exists, and never terminates the target.
-        public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] A lapse or withdrawal found by the check before the start-time read also answers Expired or
+        //   Cancelled, after the opened handle is closed: Pin never issues an unidentified capability. The opened
+        //   handle has one temporary owner here until the answer carrying it is issued: a fault before that (an
+        //   allocation failure) closes it, the raw handle itself when no wrapper exists, and never terminates the
+        //   target.
+        public NativePin Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (Ended(cut, cancellation) != CutEnd.None) return null;
+            CutEnd end = Ended(cut, cancellation);
+            if (end != CutEnd.None) return PinStopped(end);
             IntPtr opened = OpenProcess(Synchronize | ProcessQueryLimitedInformation | ProcessTerminate, false, pid);
-            if (opened == IntPtr.Zero) return null;
+            if (opened == IntPtr.Zero)
+            {
+                int refused = Marshal.GetLastWin32Error();
+                return new NativePin(refused == ErrorInvalidParameter ? NativePinStatus.Absent : NativePinStatus.Unavailable, null, refused);
+            }
             SafeWaitHandle handle = null;
-            PinnedProcess issued = null;
+            NativePin issued = null;
             try
             {
                 handle = new SafeWaitHandle(opened, true);
                 opened = IntPtr.Zero;
-                DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
-                if (startTime == null) return null;
-                issued = new PinnedProcess(pid, startTime, handle);
+                end = Ended(cut, cancellation);
+                if (end != CutEnd.None) return PinStopped(end);
+                long creation, exit, kernel, user;
+                if (!GetProcessTimes(handle, out creation, out exit, out kernel, out user)) return new NativePin(NativePinStatus.Unavailable, null, Marshal.GetLastWin32Error());
+                issued = new NativePin(NativePinStatus.Pinned, new PinnedProcess(pid, StartTimeFrom(creation), handle), 0);
                 return issued;
             }
             finally
@@ -785,6 +795,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private static void Pause(TimeSpan remaining, CancellationToken cancellation)
         {
             using (var idle = new ManualResetEvent(false)) WaitForExit(idle.SafeWaitHandle, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
+        }
+
+        private static NativePin PinStopped(CutEnd end)
+        {
+            return new NativePin(end == CutEnd.Expired ? NativePinStatus.Expired : NativePinStatus.Cancelled, null, 0);
         }
 
         private static NativeContainedLaunch ContainedNotSubmitted(CutEnd end)

@@ -418,6 +418,25 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
+        // [Constraint] Who holds a pid now, read by this test alone (an open with SYNCHRONIZE and
+        //   PROCESS_QUERY_LIMITED_INFORMATION, closed at once): "absent" when the open is refused with
+        //   ERROR_INVALID_PARAMETER, "same" or "other" by the start time read through the opened handle against the
+        //   given one, "unread <error>" otherwise.
+        internal static string PidHolder(int pid, DateTimeOffset start)
+        {
+            using (Microsoft.Win32.SafeHandles.SafeWaitHandle process = OpenProcess(0x00100000 | 0x1000, false, pid))
+            {
+                if (process.IsInvalid)
+                {
+                    int refused = Marshal.GetLastWin32Error();
+                    return refused == 87 ? "absent" : "unread " + refused.ToString(CultureInfo.InvariantCulture);
+                }
+                long created, exited, kernel, user;
+                if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) return "unread " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+                return new DateTimeOffset(DateTime.FromFileTimeUtc(created), TimeSpan.Zero) == start ? "same" : "other";
+            }
+        }
+
         private const uint AttachParentProcess = 0xFFFFFFFF;
 
         [DllImport("kernel32.dll", SetLastError = true)]

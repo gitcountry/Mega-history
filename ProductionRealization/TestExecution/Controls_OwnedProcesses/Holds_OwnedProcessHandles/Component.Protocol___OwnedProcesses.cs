@@ -40,7 +40,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Excludes: deciding when a run ends or what process loss means.
     // [Constraint] Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
     //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not
-    //   above zero; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC path,
+    //   above zero; an expected start time before the FILETIME epoch, which no Windows creation time can be, so no
+    //   identity was established; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC path,
     //   Unsupported for the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch or
     //   registration into a scope whose retirement closed it.
     // [Constraint] Kill is the only intervention. Intervene acts through the claimed entry's retained capability under
@@ -50,6 +51,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
+        // [Constraint] 1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks.
+        private const long FileTimeEpochTicks = 504911232000000000;
         private readonly IProcessHost _host;
         private readonly IAcquisitionSlot _slot;
         private readonly IScopeCleanup _cleanup;
@@ -231,15 +234,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] One nonblocking exit observation of the held pin under this request's own cut and token. Only an
         //   explicit StillRunning admits, and Registered only for an admitted exact process; Exited answers
         //   AlreadyExited; Failed, Expired or Cancelled from the port never become adoption.
+        // [Constraint] The expected identity (pid plus start time) is a previously established one, so AlreadyExited
+        //   also answers that it is no longer running when the delivered Pin found the pid Absent (no process has it)
+        //   or pinned it with a different start time (a process now holding a pid holds it for its whole life, so the
+        //   expected one ended). That process is never adopted, killed or registered: its temporary pin is released.
+        //   No exit time, code or cause is stated, and one absent process says nothing about any other. A Pin refused
+        //   for another reason (access denied included), an unread start time or self unobservable stays Unavailable.
         // [Constraint] Order: refusals, the elapsed-first check, the reservation (a closed scope is never pinned), Pin
-        //   on the slot, its delivery, then the decision on the pinned capability: this host process (Invalid), self
-        //   unobservable (Unavailable), a start time other than the expected one (Foreign), else the one exit
-        //   observation. A delivered pin that is not admitted is released before the reservation ends; a Release that
-        //   throws leaves the reservation owed. An undelivered Pin is the slot's to release: Expired, Cancelled, or
-        //   Unavailable when root retirement closed the slot first.
+        //   on the slot, its delivery, then the decision: no capability (AlreadyExited when Absent, else
+        //   Unavailable), self unobservable (Unavailable), no start time (Unavailable), a start time other than the
+        //   expected one (AlreadyExited), this host process's own identity (Invalid), else the one exit observation.
+        //   Every answer is then classified elapsed first, so a finding returned after the cut lapsed or the caller
+        //   withdrew answers Expired or Cancelled. A delivered pin that is not admitted is released before the
+        //   reservation ends; a Release that throws leaves the reservation owed. An undelivered Pin is the slot's to
+        //   release: Expired, Cancelled, or Unavailable when root retirement closed the slot first.
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
-            if (request == null || !ValidScope(request.Scope) || request.Pid <= 0) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
+            if (request == null || !ValidScope(request.Scope) || request.Pid <= 0 || request.ExpectedStartTime.UtcTicks < FileTimeEpochTicks) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return new RegisterResult(Decided(before, RegisterStatus.Expired), null, OwnedRefusal.None);
             Reservation reservation = _registry.BeginAcquisition(request.Scope);
@@ -262,11 +273,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             AcquisitionHandoff handoff = _slot.Await(start.Ticket);
             if (handoff.Status != HandoffStatus.Delivered) return new RegisterResult(Decided(Lost(handoff.Status), RegisterStatus.Unavailable), null, OwnedRefusal.None);
             if (handoff.Fault != null) throw handoff.Fault;
-            PinnedProcess pin = handoff.Pinned;
+            PinnedProcess pin = handoff.Pinned != null ? handoff.Pinned.Process : null;
             if (pin == null)
             {
                 _registry.EndAcquisition(reservation);
-                return new RegisterResult(Decided(Ended(request.Cut, cancellation), RegisterStatus.Unavailable), null, OwnedRefusal.None);
+                RegisterStatus unpinned = handoff.Pinned != null && handoff.Pinned.Status == NativePinStatus.Absent ? RegisterStatus.AlreadyExited : RegisterStatus.Unavailable;
+                return new RegisterResult(Decided(Ended(request.Cut, cancellation), unpinned), null, OwnedRefusal.None);
             }
             bool admitted = false;
             RegisterStatus reason = RegisterStatus.Unavailable;
@@ -275,8 +287,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             {
                 NativeSelf self = _host.ObserveSelf();
                 if (self.Status != NativeSelfStatus.Observed) reason = RegisterStatus.Unavailable;
+                else if (pin.StartTime == null) reason = RegisterStatus.Unavailable;
+                else if (pin.StartTime.Value.UtcTicks != request.ExpectedStartTime.UtcTicks) reason = RegisterStatus.AlreadyExited;
                 else if (self.Pid == pin.Pid) refusal = OwnedRefusal.Invalid;
-                else if (pin.StartTime == null || pin.StartTime.Value.UtcTicks != request.ExpectedStartTime.UtcTicks) refusal = OwnedRefusal.Foreign;
                 else if (Ended(request.Cut, cancellation) != CutEnd.None) reason = Decided(Ended(request.Cut, cancellation), RegisterStatus.Expired);
                 else
                 {

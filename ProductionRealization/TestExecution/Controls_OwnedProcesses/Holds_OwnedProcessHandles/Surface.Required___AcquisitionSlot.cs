@@ -86,8 +86,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
     internal enum HandoffStatus { Delivered, Lapsed, Withdrawn, Closed }
 
-    // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (null when the port
-    //   pinned nothing), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
+    // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (the port's NativePin;
+    //   null when nothing was submitted), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
     //   port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one with no Job),
     //   an observation's claim returned, or, while the host still keeps an owned creation (a contained root with its
     //   Job included) it could not issue, held owed by the slot until its paced retry or its root retirement observes
@@ -96,11 +96,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   pinned.
     internal sealed class AcquisitionHandoff
     {
-        internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, PinnedProcess pinned, NativeContainedLaunch contained, NativeMembership membership, Exception fault)
+        internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, NativePin pinned, NativeContainedLaunch contained, NativeMembership membership, Exception fault)
         { Status = status; Created = created; Pinned = pinned; Contained = contained; Membership = membership; Fault = fault; }
         internal HandoffStatus Status { get; }
         internal NativeLaunchOutcome Created { get; }
-        internal PinnedProcess Pinned { get; }
+        internal NativePin Pinned { get; }
         internal NativeContainedLaunch Contained { get; }
         internal NativeMembership Membership { get; }
         internal Exception Fault { get; }

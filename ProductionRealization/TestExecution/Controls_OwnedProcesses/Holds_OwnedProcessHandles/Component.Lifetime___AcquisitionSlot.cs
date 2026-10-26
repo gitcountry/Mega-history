@@ -443,7 +443,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private void Acquire(Course course)
         {
             NativeLaunchOutcome created = null;
-            PinnedProcess pinned = null;
+            NativePin pinned = null;
             NativeContainedLaunch contained = null;
             NativeMembership membership = null;
             Exception fault = null;
@@ -576,7 +576,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (course.Fault != null) return;
                 if (course.Kind == CourseKind.Pin)
                 {
-                    if (course.Pinned != null) ReleaseNeverOwned(course.Reservation, course.Pinned);
+                    if (course.Pinned != null && course.Pinned.Process != null) ReleaseNeverOwned(course.Reservation, course.Pinned.Process);
                     else _registry.EndAcquisition(course.Reservation);
                     return;
                 }
@@ -719,7 +719,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal bool Ready { get; set; }
             internal CourseOwner Owner { get; set; }
             internal NativeLaunchOutcome Created { get; set; }
-            internal PinnedProcess Pinned { get; set; }
+            internal NativePin Pinned { get; set; }
             internal NativeContainedLaunch Contained { get; set; }
             internal NativeMembership Membership { get; set; }
             internal Exception Fault { get; set; }

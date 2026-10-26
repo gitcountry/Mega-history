@@ -190,12 +190,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                 MonotonicCut cut = fresh();
                 clock.LapseAt(clock.Reads + 2);
-                Assert.Null(host.Pin(child.Pid, cut, CancellationToken.None));
+                Assert.Equal(NativePinStatus.Expired, host.Pin(child.Pid, cut, CancellationToken.None).Status);
                 MonotonicCut live = fresh();
                 clock.WithdrawAt(clock.Reads + 2, withdrawal);
-                Assert.Null(host.Pin(child.Pid, live, withdrawal.Token));
+                Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, live, withdrawal.Token).Status);
 
-                PinnedProcess healthy = host.Pin(child.Pid, fresh(), CancellationToken.None);
+                PinnedProcess healthy = host.Pin(child.Pid, fresh(), CancellationToken.None).Process;
                 Assert.NotNull(healthy);
                 Assert.Equal(child.IndependentStartTime, healthy.StartTime);
                 host.Release(healthy);
@@ -211,7 +211,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var child = new OwnedChildSetup();
             _children.Add(child);
             var host = new NativeProcessHost(TimeProvider.System);
-            PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
             Assert.NotNull(pin);
             Assert.Equal(child.IndependentStartTime, pin.StartTime);
 
@@ -238,7 +238,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the restricted worker published nothing");
             var host = new NativeProcessHost(TimeProvider.System);
 
-            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
 
             Assert.Null(pin);
             Assert.True(worker.OpensWithoutTerminate(), "the restricted worker could not be opened even for query");
@@ -258,7 +258,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the control-only worker published nothing");
             var host = new NativeProcessHost(TimeProvider.System);
 
-            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
 
             Assert.NotNull(pin);
             Assert.Equal(publishedStart, pin.StartTime);
