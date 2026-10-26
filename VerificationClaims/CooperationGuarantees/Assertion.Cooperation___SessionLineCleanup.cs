@@ -43,10 +43,10 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.False(Directory.Exists(participants.OwnedRoot), "the owned root remained after a Released writer");
         }
 
-        // [Constraint] The held root is a real child of this test that waits on its input. While it lives, and while
-        //   the real host's observation of its exit is withheld as Unavailable after it has really exited, the
-        //   released writer's roots must stay whole and each reason be reported with the exact process duty kept;
-        //   only the real host's later Exited observation lets cleanup remove them.
+        // [Constraint] The held root is a real sort.exe child of this test that reads its input until it is closed.
+        //   While it lives, and while the real host's observation of its exit is withheld as Unavailable after it has
+        //   really exited, the released writer's roots must stay whole and each reason be reported with the exact process
+        //   duty kept; only the real host's later Exited observation lets cleanup remove them.
         [Fact]
         public void Cleanup_RetainsTheOwnedRoots_UntilTheRealHostEstablishesTheHeldRootsExit()
         {
@@ -58,6 +58,7 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 participants.Prepare();
                 child = StartWaitingChild();
+                Assert.False(child.HasExited, "the held child exited before the alive arm");
                 participants.HoldRoot(new ProcessRef(child.Id, new DateTimeOffset(child.StartTime.ToUniversalTime()), participants.Scope));
                 string[] before = Entries(participants.OwnedRoot);
                 Assert.NotEmpty(before);
@@ -98,7 +99,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         private static Process StartWaitingChild()
         {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c \"set /p held=\"")
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sort.exe"))
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
