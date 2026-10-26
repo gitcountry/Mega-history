@@ -147,9 +147,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] Every line except a set or reset needs a non-null Target, its exact authored target (the
-        //   browser refuses a null one as Invalid): null is malformed, an empty target is well-formed, and a set or
-        //   reset line is well-formed whatever its Target.
+        // [Constraint] A line's Target is non-null, and an empty one means the row has none: every line except a set
+        //   or reset carries its exact authored target, null is malformed, an empty target is well-formed, and no
+        //   other intent is exempt (a row with no natural target says so with an empty one). A set or reset line is
+        //   well-formed whatever its Target.
         [Fact]
         public void IsWellFormed_RefusesANullTarget_ForEveryTargetedIntent()
         {

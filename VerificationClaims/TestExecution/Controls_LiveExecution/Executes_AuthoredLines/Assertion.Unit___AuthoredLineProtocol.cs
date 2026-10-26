@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Log.Calls());
         }
 
-        // [Constraint] a session or operation line with a null Target has no authored target to give the browser: it
-        //   is refused before admission with no call; the same line with an empty target is admitted.
+        // [Constraint] a line's Target is non-null, and an empty one means the row has none: a line with a null Target
+        //   is malformed and refused before admission with no call; the same line with an empty target is admitted.
         [Fact]
         public void Run_RefusesALineWithANullTarget_BeforeAdmissionWithNoCall()
         {
