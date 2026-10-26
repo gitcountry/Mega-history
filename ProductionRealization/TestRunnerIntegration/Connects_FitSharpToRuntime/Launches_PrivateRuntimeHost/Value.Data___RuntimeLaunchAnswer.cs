@@ -9,7 +9,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
 
     public sealed class RuntimeLaunchAnswer
     {
-        internal RuntimeLaunchAnswer(RuntimeLaunchStatus status, ProcessRef host, ChannelBinding binding) { Status = status; Host = host; Binding = binding; }
+        public RuntimeLaunchAnswer(RuntimeLaunchStatus status, ProcessRef host, ChannelBinding binding) { Status = status; Host = host; Binding = binding; }
         public RuntimeLaunchStatus Status { get; }
         public ProcessRef Host { get; }
         public ChannelBinding Binding { get; }
