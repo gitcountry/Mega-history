@@ -297,32 +297,45 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(created.Process);
         }
 
-        // [Constraint] Paced progress for a faulted creation whose Stop did not settle: the idle slot activity retries
-        //   the host's kept creations (Continue) after its pause on the received clock, and once that retry is Settled
-        //   it ends the reservation itself, so the scope retires before any root retirement.
+        // [Constraint] After a faulted creation's Stop answers Owed and exactly one scope retirement requests cleanup,
+        //   the idle slot's paced Continue retries end the reservation once settleable, without another public
+        //   retirement or root closure. A still-owed retry must re-arm; the test releases its fault duty even on red.
         [Fact]
         public void Launch_FaultAfterCreation_TheIdleSlotRetriesTheKeptCreation_AndEndsTheReservationOnceSettled()
         {
             var o = new ControlledOwnedProcesses();
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
-            UnissuedStatus continued = UnissuedStatus.Owed;
-            o.Host.OnSettleUnissued = (course, cut, token) => new UnissuedSettlement(course == UnissuedCourse.Continue ? continued : UnissuedStatus.Owed, continued == UnissuedStatus.Settled && course == UnissuedCourse.Continue ? 0 : 1);
+            int continued = (int)UnissuedStatus.Owed;
+            o.Host.OnSettleUnissued = (course, cut, token) =>
+            {
+                UnissuedStatus status = course == UnissuedCourse.Continue ? (UnissuedStatus)Volatile.Read(ref continued) : UnissuedStatus.Owed;
+                return new UnissuedSettlement(status, status == UnissuedStatus.Settled ? 0 : 1);
+            };
 
-            Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
-            Assert.True(Until(() => o.Clock.PendingTimers == 1), "the idle slot never armed its retry");
-            o.Clock.Advance(TimeSpan.FromSeconds(1));
-            Assert.Equal(1, o.Clock.Deliver());
-            Assert.True(Until(() => Courses(o).Length == 2 && o.Clock.PendingTimers == 1), "the armed retry never ran and re-armed");
-            Assert.Equal(RetireOwnedStatus.Owed, o.Composed.Registry.ReadRetirement(o.Scope).Status);
-            continued = UnissuedStatus.Settled;
-            o.Clock.Advance(TimeSpan.FromSeconds(1));
-            Assert.Equal(1, o.Clock.Deliver());
+            try
+            {
+                Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
+                Assert.True(Until(() => o.Clock.PendingTimers == 1), "the idle slot never armed its retry");
+                Assert.Equal(new[] { "SettleUnissued:Stop" }, Courses(o));
+                Assert.Equal(RetireOwnedStatus.Owed, o.Retire().Status);
+                o.Clock.Advance(TimeSpan.FromSeconds(1));
+                Assert.True(o.Clock.Deliver() >= 1);
+                Assert.True(Until(() => Courses(o).Length == 2 && o.Clock.PendingTimers == 2), "the retry and requested cleanup never both re-armed");
+                Assert.Equal(RetireOwnedStatus.Owed, o.Composed.Registry.ReadRetirement(o.Scope).Status);
+                Volatile.Write(ref continued, (int)UnissuedStatus.Settled);
+                o.Clock.Advance(TimeSpan.FromSeconds(1));
+                Assert.True(o.Clock.Deliver() >= 1);
 
-            Assert.True(Until(() => o.Composed.Registry.ReadRetirement(o.Scope).Status == RetireOwnedStatus.Retired), "the settled retry never ended the reservation");
-            Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
-            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
-            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                Assert.True(Until(() => o.Composed.Registry.ReadRetirement(o.Scope).Status == RetireOwnedStatus.Retired), "the settled retry never ended the reservation after the one scope cleanup request");
+                Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
+            }
+            finally
+            {
+                Volatile.Write(ref continued, (int)UnissuedStatus.Settled);
+                o.Clock.DeliverEarly();
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            }
         }
 
         public void Dispose()

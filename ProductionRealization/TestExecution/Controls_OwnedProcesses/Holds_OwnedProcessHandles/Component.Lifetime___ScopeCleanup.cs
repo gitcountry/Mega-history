@@ -37,7 +37,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly List<OwnedScope> _requested = new List<OwnedScope>();
         private readonly List<PinnedProcess> _held = new List<PinnedProcess>();
         private readonly List<HeldJob> _heldJobs = new List<HeldJob>();
-        private Thread _activity;
+        // [Constraint] Each started activity stays retained until its actual Join, including an idle activity's
+        //   ending tail while a later request starts another. Startup is counted until Start's outcome is published.
+        private readonly List<Thread> _activities = new List<Thread>();
+        private int _starting;
         private bool _running;
         private long _wakes;
         private long _attemptsStarted;
@@ -62,16 +65,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (!_running)
                 {
                     _running = true;
+                    _starting++;
                     create = true;
                 }
                 _wakes++;
                 Monitor.PulseAll(_gate);
             }
             if (!create) return ticket;
-            Thread activity;
+            Thread activity = null;
             try
             {
                 activity = new Thread(Run) { IsBackground = true, Name = "Mega owned-process scope cleanup" };
+                lock (_gate) _activities.Add(activity);
                 activity.Start();
             }
             catch (Exception)
@@ -79,12 +84,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 lock (_gate)
                 {
                     _running = false;
+                    _starting--;
+                    DropActivity(activity);
                     _wakes++;
                     Monitor.PulseAll(_gate);
                 }
                 throw;
             }
-            lock (_gate) _activity = activity;
+            lock (_gate)
+            {
+                _starting--;
+                _wakes++;
+                Monitor.PulseAll(_gate);
+            }
             return ticket;
         }
 
@@ -128,17 +140,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             lock (_gate)
             {
-                if (!_running) return Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+                if (!_running && _starting == 0 && _activities.Count == 0)
+                    return Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
             }
             if (!AwaitIdle(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-            Thread activity;
-            lock (_gate) activity = _activity;
-            if (activity != null)
+            Thread[] activities;
+            lock (_gate)
+            {
+                if (_running || _starting != 0) return AcquisitionRetirementStatus.Owed;
+                activities = _activities.ToArray();
+            }
+            foreach (Thread activity in activities)
             {
                 TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
                 if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+                lock (_gate) DropActivity(activity);
             }
-            lock (_gate) return !_running && Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+            lock (_gate) return !_running && _starting == 0 && _activities.Count == 0 && Idle() ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
         }
 
         private void Run()
@@ -146,6 +164,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             while (true)
             {
                 OwnedScope[] scopes;
+                long seen;
                 lock (_gate)
                 {
                     if (Idle())
@@ -157,6 +176,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     }
                     scopes = _requested.ToArray();
                     _attemptsStarted++;
+                    seen = _wakes;
                 }
                 int released = Attempt(scopes);
                 var settled = new List<OwnedScope>();
@@ -165,15 +185,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     if (_registry.ReadRetirement(scope).Status == RetireOwnedStatus.Retired) settled.Add(scope);
                 }
                 bool waitForWork;
+                long pauseSeen;
                 lock (_gate)
                 {
                     foreach (OwnedScope scope in settled) Forget(scope);
-                    waitForWork = released == 0 && !Idle();
+                    waitForWork = released == 0 && !Idle() && _wakes == seen;
                     _attemptsFinished++;
                     _wakes++;
+                    pauseSeen = _wakes;
                     Monitor.PulseAll(_gate);
                 }
-                if (waitForWork) Pause(CleanupPoll);
+                if (waitForWork) Pause(CleanupPoll, pauseSeen);
             }
         }
 
@@ -305,14 +327,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return true;
         }
 
-        // [Constraint] At most interval on the received clock, waking early on any wake (a new request, a caller).
-        private void Pause(TimeSpan interval)
+        // [Constraint] At most interval on the received clock, only if no wake arrived after the completed attempt's
+        //   monitor step. A request during the attempt or before this wait must reach another attempt without a pause.
+        private void Pause(TimeSpan interval, long seen)
         {
             ITimer timer = null;
             try
             {
-                long seen;
-                lock (_gate) seen = _wakes;
                 timer = _time.CreateTimer(Wake, null, interval, Timeout.InfiniteTimeSpan);
                 lock (_gate)
                 {
@@ -343,13 +364,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     CutEnd end = Ended(cut, cancellation);
                     lock (_gate)
                     {
-                        if (!_running) return true;
+                        if (!_running && _starting == 0) return true;
                         if (end != CutEnd.None) return false;
                     }
                     timer.Change(MonotonicCut.ArmInterval(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
                     lock (_gate)
                     {
-                        if (_wakes == seen && _running) Monitor.Wait(_gate);
+                        if (_wakes == seen && (_running || _starting != 0)) Monitor.Wait(_gate);
                     }
                 }
             }
@@ -363,6 +384,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private bool Idle()
         {
             return _requested.Count == 0 && _held.Count == 0 && _heldJobs.Count == 0;
+        }
+
+        private void DropActivity(Thread activity)
+        {
+            for (int at = 0; at < _activities.Count; at++)
+            {
+                if (_activities[at] != activity) continue;
+                _activities.RemoveAt(at);
+                return;
+            }
         }
 
         private void Drop(PinnedProcess pin)
