@@ -1,6 +1,7 @@
 // ◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create, consumer-local neighbours and
-//   controlled time: the kick's vector and retirement, the kicked-first worker and its census, and boxes over one
-//   exclusion directory coordinating through the real Run and Waiter lock files.
+//   controlled time: the kick's vector and retirement, the kicked-first worker and its census, each attempt's
+//   reconciliation budget, and boxes over one exclusion directory coordinating through the real Run and Waiter lock
+//   files.
 using System;
 using System.Linq;
 using System.Threading;
@@ -130,6 +131,53 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(setup.World.Find(ObligationsWorld.Binding("execution-2")).Handoff.BoundEpoch == ObligationsWorld.LiveEpoch);
                 Assert.True(journal.Count(e => e == "Enumerate") >= 3, string.Join(" | ", journal));
             }
+        }
+
+        // [Constraint] RunDispatchRequest.ReconciliationBudget is the shared-worker Entry's configured value, forwarded
+        //   unchanged; this box owns what happens to it. Two distinct budgets (neither the 30 s read budget nor another
+        //   bound here), each over its own box: the kicked execution's and the census execution's reconciliation
+        //   attempts each acquire under a cut of exactly that budget. A zero, negative or unbounded budget is refused
+        //   Unavailable at once through the box, before any lock or acquisition. A missing configured budget is the
+        //   Entry's startup refusal (RecoverAcceptedEvidenceProductTest's typed-configuration case).
+        [Fact]
+        public void RunDispatch_PassesEachOfTwoDistinctReconciliationBudgetsUnchangedToEveryAttempt_AndRefusesAnInvalidOne()
+        {
+            TimeSpan first = TimeSpan.FromSeconds(7), second = TimeSpan.FromSeconds(13);
+            AssertAttemptsTake(_setup, first);
+            using (var other = new SettlesExecutionObligationsSetup()) AssertAttemptsTake(other, second);
+
+            ExecutionObligationsOffer box = _setup.Compose();
+            _setup.World.ClearJournal();
+            int acquired = _setup.World.Acquisitions.Length;
+            foreach (TimeSpan bad in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1), TimeSpan.MaxValue })
+            {
+                var request = new RunDispatchRequest(ObligationsWorld.Root(), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), bad, ObligationsWorld.Binding("execution-1"));
+                Task<DispatchSummary> refused = _setup.StartWorker(box, request);
+                Assert.True(refused.Wait(AtOnce), "not refused at once: budget " + bad);
+                Assert.Equal(DispatchExit.Unavailable, refused.Result.Exit);
+            }
+            Assert.Empty(_setup.World.Journal);
+            Assert.Equal(acquired, _setup.World.Acquisitions.Length);
+        }
+
+        private static void AssertAttemptsTake(SettlesExecutionObligationsSetup setup, TimeSpan budget)
+        {
+            setup.World.KilledHost("execution-1");
+            WriterGrant live = setup.World.ReleasedLive("execution-2");
+            ExecutionObligationsOffer box = setup.Compose();
+            Assert.Equal(LiveHandoffStatus.HandoffBound, box.Handoff.OfferLiveHandoff(new LiveHandoffRequest(live, true, Cut(setup)), CancellationToken.None).Status);
+            Assert.Equal(AuthorityReleaseStatus.Released, setup.Writer.Release(new ReleaseRequest(live, Cut(setup)), CancellationToken.None).Status);
+            int before = setup.World.Acquisitions.Length;
+
+            var request = new RunDispatchRequest(ObligationsWorld.Root(), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), budget, ObligationsWorld.Binding("execution-1"));
+            Task<DispatchSummary> worker = setup.StartWorker(box, request);
+            Assert.True(Drive(setup, worker), "the worker never finished: budget " + budget);
+            Assert.Equal(DispatchExit.Idle, worker.Result.Exit);
+            Assert.Equal(2, worker.Result.Reconciled);
+
+            var attempts = setup.World.Acquisitions.Skip(before).ToArray();
+            Assert.Equal(new[] { "execution-1", "execution-2" }, attempts.Select(a => a.Key).ToArray());
+            Assert.All(attempts, a => Assert.Equal(budget, a.Value.Bound));
         }
 
         // [Constraint] three boxes composed over one exclusion directory, as three worker processes on one data root.

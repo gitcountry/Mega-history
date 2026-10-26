@@ -22,7 +22,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         // [Constraint] Creates the native sink in scratch; the session is returned through `session` only when Started.
         EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
         DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation);
-        bool RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Removed: this call deleted the file and its absence was then established; AlreadyAbsent: a
+        //   successful query found no file before any deletion; Remaining: anything else, the file kept or unknown.
+        CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] Retired only after every native call this encoder admitted has returned and its native context
         //   was torn down on the encoder's own native thread; Owed while one still acts, then Retired once it returned
         //   (never Retired while one may still act); abandons no call. Construction creates no native context; the
@@ -48,29 +50,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
-    }
-
-    internal sealed class EncodeJob
-    {
-        internal EncodeJob(ExecutionBinding binding, JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, CaptureTerms capture, string scratchLocator) { Binding = binding; Job = job; Windows = windows; Specification = specification; Capture = capture; ScratchLocator = scratchLocator; }
-        // [Constraint] ProcessVideoRequest.Grant.Binding copied unchanged by EncodingAttempt; the encoder uses it only
-        //   for ReadPayload of this job's frame references. Its ExecutionId must equal the job's and every frame
-        //   item's, otherwise nothing is read. A session belongs to this exact binding and job: another binding or
-        //   attempt never inherits its acting call or late completion because the job id matches.
-        internal ExecutionBinding Binding { get; }
-        internal JobRef Job { get; }
-        // [Constraint] the job's accepted windows unchanged and in their accepted order (From, To, Clamped, frames
-        //   with their occurrences and Missing extents), from the JobSummary. The encoder represents them as
-        //   EncodeTimeline.Represented states (REQ-027 actual elapsed duration, nothing fabricated) and discloses held
-        //   frames, gaps, missing extents and boundaries as FrameDisclosure decides. Bytes are read through
-        //   Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
-        internal ImmutableArray<JobWindow> Windows { get; }
-        internal VideoSpecification Specification { get; }
-        // [Constraint] the accepted job's frozen CaptureTerms, copied by EncodingAttempt from the policy the job was
-        //   accepted under: each frame item must be at most MaxJpegBytes and decode to at most FrameWidth x
-        //   FrameHeight, both checked before any decoded image is allocated.
-        internal CaptureTerms Capture { get; }
-        internal string ScratchLocator { get; }
     }
 
     internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy }

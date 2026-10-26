@@ -38,7 +38,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 
     public enum PublicationStatus { Completed, Existing, Failed, Incomplete, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
-    public enum PublicationFailureReason { SourcePayloadLost, SourcePayloadMismatch, SeriesUnreadable }
+    // [Constraint] SeriesUnreadable: the pinned series positively missing or lost; SeriesMismatch: its sealed bytes
+    //   positively changed (a digest mismatch).
+    public enum PublicationFailureReason { SourcePayloadLost, SourcePayloadMismatch, SeriesUnreadable, SeriesMismatch }
 
     // [Constraint] why this sealed source can never be published, as durably recorded in its namespace: the reason and
     //   the sealed items that a definitive read found absent or changed. Finalization only: the automation outcome and

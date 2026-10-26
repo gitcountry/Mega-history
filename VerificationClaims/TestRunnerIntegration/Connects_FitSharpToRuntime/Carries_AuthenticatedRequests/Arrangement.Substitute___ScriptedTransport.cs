@@ -31,6 +31,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal TransportStatus ConnectAnswer = TransportStatus.Done;
         internal TransportStatus AcceptAnswer = TransportStatus.Done;
+        internal Exception AcceptFailure;
         internal int AcceptCalls;
         internal string AcceptEndpoint;
         internal ProcessRef AcceptPeer;
@@ -46,6 +47,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal MonotonicCut ConnectCut;
         internal CancellationToken ConnectToken;
         internal readonly ManualResetEventSlim WriteGate = new ManualResetEventSlim(true);
+        internal readonly ManualResetEventSlim AcceptGate = new ManualResetEventSlim(true);
+        internal readonly ManualResetEventSlim AcceptEntered = new ManualResetEventSlim(false);
         internal readonly ManualResetEventSlim WriteEntered = new ManualResetEventSlim(false);
         internal readonly ManualResetEventSlim CloseGate = new ManualResetEventSlim(true);
         internal readonly ManualResetEventSlim CloseEntered = new ManualResetEventSlim(false);
@@ -61,8 +64,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 AcceptPeer = expectedPeer;
                 AcceptDigest = authenticationDigest;
                 AcceptCut = cut;
-                return new TransportOutcome(AcceptAnswer, AcceptAnswer == TransportStatus.Done ? 4242 : 0);
             }
+            AcceptEntered.Set();
+            AcceptGate.Wait(Watchdog);
+            if (AcceptFailure != null) throw AcceptFailure;
+            return new TransportOutcome(AcceptAnswer, AcceptAnswer == TransportStatus.Done ? 4242 : 0);
         }
 
         public TransportOutcome Connect(string endpoint, ProcessRef expectedPeer, string credential, MonotonicCut cut, CancellationToken cancellation)
@@ -210,6 +216,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         // [Constraint] The release-everything path for a case's cleanup.
         internal void ReleaseAll()
         {
+            AcceptGate.Set();
             WriteGate.Set();
             CloseGate.Set();
         }

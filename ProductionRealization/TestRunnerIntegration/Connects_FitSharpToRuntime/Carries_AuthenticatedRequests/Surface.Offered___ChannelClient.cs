@@ -14,6 +14,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         // [Constraint] Precondition: Connected; one request in flight per fixture; a request whose send may have
         //   reached the host is never resent.
+        // [Constraint] A Retire frame is one-way: Send writes it within the cut and reads nothing. A completed write
+        //   answers Disconnected, meaning this client ended the channel by declaration; the host treats it exactly as
+        //   the peer's end. A failed or prevented write (Expired, Cancelled, Disconnected) is the same channel loss for
+        //   the host once the transport ends, so a caller need not tell the two apart. Either way every later Send
+        //   answers Disconnected without writing. Every other frame kind is answered by its reply.
         ChannelReply Send(ChannelFrame request, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Precondition: the fixture is a serial owner: Close is never called concurrently with its own

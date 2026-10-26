@@ -39,6 +39,106 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Retire_BeforeStart_ClosesUnusedAdmission_RetiresRunControlAndTheRealConnection_AndForbidsLateStart()
+        {
+            var clock = new FakeTimeProvider();
+            var transport = new ScriptedTransport();
+            var requests = new OutstandingRequests();
+            var run = new ScriptedRunControl();
+            var observation = new ScriptedObservation();
+            var connection = new RunnerConnection(transport, requests, 4096, clock);
+            var server = new RuntimeChannelServer(run, observation, transport, requests, connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
+            long entered = clock.GetTimestamp();
+            run.RetireAnswer = RunRetireStatus.Owed;
+            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+            {
+                Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), watchdog.Token));
+                Assert.False(watchdog.IsCancellationRequested);
+            }
+            Assert.True(requests.IsClosed);
+            Assert.Equal(1, transport.CloseCalls);
+            Assert.Equal(entered, run.Retires.Single().Cut.EntryTimestamp);
+            Assert.Equal(TimeSpan.FromSeconds(3), run.Retires.Single().Cut.Bound);
+            run.RetireAnswer = RunRetireStatus.Retired;
+            Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(4)), CancellationToken.None));
+            Assert.Equal(ServeAnswer.Refused, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+            Assert.Equal(0, transport.AcceptCalls);
+            Assert.Equal(0, transport.ReadCalls);
+            Assert.Empty(run.Boundaries);
+            Assert.Equal(0, observation.Reads);
+            Assert.Equal(RequestAdmission.Closed, requests.Open("late", new MonotonicCut(entered, ExchangeBudget)));
+        }
+
+        [Fact]
+        public void StartServing_WhenAcceptThrows_ClosesAdmissionBeforePropagating_AndRetireJoinsTheRealConnection()
+        {
+            var clock = new FakeTimeProvider();
+            var transport = new ScriptedTransport();
+            var requests = new OutstandingRequests();
+            var run = new ScriptedRunControl();
+            var failure = new InvalidOperationException("ordinary Accept failure");
+            transport.AcceptFailure = failure;
+            var server = new RuntimeChannelServer(run, new ScriptedObservation(), transport, requests, new RunnerConnection(transport, requests, 4096, clock), new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None)));
+            Assert.Equal(1, transport.AcceptCalls);
+            Assert.True(requests.IsClosed);
+            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+            {
+                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), watchdog.Token));
+                Assert.False(watchdog.IsCancellationRequested);
+            }
+            Assert.Single(run.Retires);
+            Assert.Equal(1, transport.CloseCalls);
+            Assert.Empty(run.Boundaries);
+            Assert.Equal(ServeAnswer.Refused, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+            Assert.Equal(1, transport.AcceptCalls);
+        }
+
+        [Fact]
+        public void StartServing_WhenConnectionStartThrows_ClosesAdmissionBeforePropagating_AndRetireStillAsksBothOwners()
+        {
+            var h = new Harness();
+            var failure = new InvalidOperationException("ordinary connection startup failure");
+            h.Connection.StartFailure = failure;
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => h.Serve()));
+            Assert.Equal(1, h.Transport.AcceptCalls);
+            Assert.Equal(1, h.Connection.StartCalls);
+            Assert.True(h.Requests.IsClosed);
+            Assert.Empty(h.Run.Boundaries);
+            Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+            Assert.Single(h.Run.Retires);
+            Assert.Equal(1, h.Connection.StopCalls);
+            Assert.Equal(ServeAnswer.Refused, h.Serve());
+            Assert.Equal(1, h.Connection.StartCalls);
+        }
+
+        [Fact]
+        public void Retire_DuringAcceptedStartup_AnswersOwedWithoutClosing_AndTheWinningStartStillServes()
+        {
+            var h = new Harness();
+            h.Transport.AcceptGate.Reset();
+            ServeAnswer answer = ServeAnswer.Unavailable;
+            var starting = new Thread(() => answer = h.Serve());
+            starting.Start();
+            try
+            {
+                Assert.True(h.Transport.AcceptEntered.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+                Assert.False(h.Requests.IsClosed);
+                Assert.Empty(h.Run.Retires);
+                Assert.Equal(0, h.Connection.StopCalls);
+            }
+            finally
+            {
+                h.Transport.ReleaseAll();
+                Assert.True(starting.Join(ScriptedTransport.Watchdog));
+            }
+            Assert.Equal(ServeAnswer.Serving, answer);
+            h.Receive(Frame(ChannelFrameKind.Execute, "after-retire", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Single(h.Run.Lines);
+        }
+
+        [Fact]
         public void StartServing_AcceptsOnceWithThePeerDigestAndOneBudgetCut_AndServesOnlyOnceTheConnectionStarted()
         {
             var h = new Harness();
@@ -513,13 +613,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var connection = new RunnerConnection(transport, requests, 4096, clock);
             var server = new RuntimeChannelServer(run, observation, transport, requests, connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+            Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+            Assert.Empty(run.Retires);
+            Assert.Equal(0, transport.CloseCalls);
+            Assert.False(requests.IsClosed);
             transport.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged)).ToArray());
             Assert.True(transport.AwaitWrites(1));
             ChannelReply written = ChannelEnvelope.DecodeReply(transport.Written[0]);
             Assert.Equal(ChannelReplyStatus.Answered, written.Status);
             Assert.Equal("r1", written.RequestId);
             Assert.Equal(PayloadVectors.ActivationPolicyAbsent, written.Payload.ToArray());
-            Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
             transport.QueueRead(TransportStatus.Disconnected, null);
             Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
             Assert.Equal("i", run.Boundaries.Single().InvocationId);
@@ -569,6 +672,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private sealed class ScriptedConnection : IRunnerConnection
         {
             internal ConnectionStart StartAnswer = ConnectionStart.Started;
+            internal Exception StartFailure;
             internal bool StopJoined = true;
             internal int StartCalls;
             internal int StopCalls;
@@ -582,6 +686,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 StartCalls++;
                 OnRequest = onRequest;
                 OnLoss = onLoss;
+                if (StartFailure != null) throw StartFailure;
                 return StartAnswer;
             }
 

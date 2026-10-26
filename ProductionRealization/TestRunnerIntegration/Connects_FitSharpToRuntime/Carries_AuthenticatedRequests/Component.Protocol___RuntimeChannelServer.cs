@@ -17,7 +17,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   IRunnerConnection.Start(onRequest, onLoss); Started alone answers Serving. Failed/Stopped answers Unavailable
     //   and closes OutstandingRequests, retaining partial work for retirement. A first Accept Refused answers Refused,
     //   any other Accept failure Unavailable; both close admission and retain any transport cleanup. No request
-    //   dispatch occurs before successful connection startup. A second StartServing answers Refused without closing an
+    //   dispatch occurs before successful connection startup. An Accept or Start exception closes admission before
+    //   propagating; partial work remains for retirement. A second StartServing answers Refused without closing an
     //   already healthy serving connection. Failure is not a fabricated runner-loss/process-death observation. The
     //   transport alone authenticates (exact peer and credential); this Protocol never re-checks either.
     // [Constraint] Protocol: onRequest(frame, receiptTimestamp), on the connection's dispatch: stamp this request's one
@@ -79,8 +80,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   (no reading was established), the report's Observed is null: no time, zero, endpoint or budget is made up.
     // [Constraint] Protocol: Retire(budget): stamps one cut for this call; while the authenticated peer is still
     //   connected it answers Owed and closes nothing (an established answer may still be served to it, REQ-034). This
-    //   healthy-serving rule does not strand failed initial setup: OutstandingRequests.IsClosed establishes either a
-    //   reported peer end or failed serving setup, never mere silence. With that actual closure,
+    //   healthy-serving rule does not strand an unused root: retirement may instead claim ServingStanding's unused
+    //   admission and close OutstandingRequests, excluding later startup. Otherwise OutstandingRequests.IsClosed
+    //   establishes a reported peer end or failed serving setup, never mere silence. With that actual closure,
     //   IRunControl.Retire(cut) is asked, then IRunnerConnection.Stop(cut): Retired only when the controller answered
     //   Retired and the connection joined, so the entry may let the process exit; otherwise Owed, and the entry asks
     //   again with a new budget (a new operation, never this call's cut extended). The server decides nothing about the
@@ -117,21 +119,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         public ServeAnswer StartServing(ServeRequest request, CancellationToken cancellation)
         {
             if (!_standing.TryBegin(request == null ? null : request.ExpectedPeer)) return ServeAnswer.Refused;
-            var cut = new MonotonicCut(_time.GetTimestamp(), _exchangeBudget);
-            TransportOutcome accepted = _transport.Accept(_endpoint, request == null ? null : request.ExpectedPeer, request == null ? null : request.AuthenticationDigest, cut, cancellation);
-            if (accepted.Status != TransportStatus.Done)
+            bool serving = false;
+            try
             {
-                _requests.Close();
-                return accepted.Status == TransportStatus.Refused ? ServeAnswer.Refused : ServeAnswer.Unavailable;
+                var cut = new MonotonicCut(_time.GetTimestamp(), _exchangeBudget);
+                TransportOutcome accepted = _transport.Accept(_endpoint, request == null ? null : request.ExpectedPeer, request == null ? null : request.AuthenticationDigest, cut, cancellation);
+                if (accepted.Status != TransportStatus.Done) return accepted.Status == TransportStatus.Refused ? ServeAnswer.Refused : ServeAnswer.Unavailable;
+                serving = _connection.Start(OnRequest, OnLoss) == ConnectionStart.Started;
+                return serving ? ServeAnswer.Serving : ServeAnswer.Unavailable;
             }
-            if (_connection.Start(OnRequest, OnLoss) == ConnectionStart.Started) return ServeAnswer.Serving;
-            _requests.Close();
-            return ServeAnswer.Unavailable;
+            finally
+            {
+                if (!serving) _requests.Close();
+            }
         }
 
         public ServeRetireAnswer Retire(ServeRetireRequest request, CancellationToken cancellation)
         {
             var cut = new MonotonicCut(_time.GetTimestamp(), request.Budget);
+            if (_standing.TryCloseUnusedAdmission()) _requests.Close();
             if (!_requests.IsClosed) return ServeRetireAnswer.Owed;
             RunRetireAnswer retired = _run.Retire(new RunRetireRequest(cut), cancellation);
             ConnectionStop stopped = _connection.Stop(cut, cancellation);

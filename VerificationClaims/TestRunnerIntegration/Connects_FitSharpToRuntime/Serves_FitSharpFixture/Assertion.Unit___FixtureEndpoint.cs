@@ -1,0 +1,827 @@
+// ◆ FixtureEndpoint unit claims over a scripted channel and launch, a recording payload codec, the real runner gate
+//   and a FakeTimeProvider: startup, activation with its runner identity and acknowledgement, rows, the end and
+//   release exit, the startup-failure exit and retirement, healthy and adverse.
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+using FixtureFactory = Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture.UnitFactory;
+
+namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
+{
+    public sealed class FixtureEndpointUnitTest
+    {
+        private static readonly ProcessRef Host = new ProcessRef(4242, new DateTimeOffset(2026, 10, 26, 8, 0, 0, TimeSpan.Zero), null);
+        private static readonly ProcessRef Runner = new ProcessRef(2718, new DateTimeOffset(2026, 10, 26, 7, 0, 0, TimeSpan.FromHours(2)), null);
+        private static readonly LaunchBootstrap Bootstrap = new LaunchBootstrap("pipe-d2", "credential-d2", "digest-d2");
+        private static readonly ExecutionBinding E1 = new ExecutionBinding(new StorageRoot("root"), "e1", "a1");
+        private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
+
+        private sealed class Case
+        {
+            internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero));
+            internal readonly ScriptedChannel Channel = new ScriptedChannel();
+            internal readonly ScriptedLaunch Launch = new ScriptedLaunch();
+            internal readonly RecordingCodec Codec = new RecordingCodec();
+            internal readonly CountingPause Pause = new CountingPause();
+            internal readonly NextTestGate Gate;
+            internal readonly FixtureEndpoint Subject;
+
+            internal Case(NextTestGate gate = null)
+            {
+                Gate = gate ?? (NextTestGate)FixtureFactory.CreateGate();
+                Launch.StartAnswer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, Host, Runner, new ChannelBinding(Bootstrap, Host));
+                Subject = new FixtureEndpoint(Channel, Launch, Codec, Gate, Pause, Clock);
+            }
+
+            internal StartRuntimeAnswer Start()
+            {
+                return Subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
+            }
+
+            internal ScriptActivateAnswer Activate(string invocation = "inv-1", string duration = null, string soft = null, TimeSpan? releaseBudget = null)
+            {
+                return Subject.Activate(new ScriptActivateRequest(invocation, new ExternalReferences("run", "test", "1"), duration, soft, Budget, releaseBudget ?? Budget), CancellationToken.None);
+            }
+
+            internal void Answer(RunActivationAnswer answer)
+            {
+                Channel.Queue(frame => Reply(frame, Codec.EncodeActivationAnswer(answer)));
+            }
+
+            internal void Answer(LineAnswer answer)
+            {
+                Channel.Queue(frame => Reply(frame, Codec.EncodeLineAnswer(answer)));
+            }
+
+            internal void Answer(EndAnswer answer)
+            {
+                Channel.Queue(frame => Reply(frame, Codec.EncodeEndAnswer(answer)));
+            }
+
+            internal void Answer(ReleaseAnswer answer)
+            {
+                Channel.Queue(frame => Reply(frame, Codec.EncodeReleaseAnswer(answer)));
+            }
+
+            internal void Status(ChannelReplyStatus status)
+            {
+                Channel.Queue(frame => new ChannelReply(status, frame.RequestId, default(ImmutableArray<byte>)));
+            }
+
+            internal void Activated()
+            {
+                Start();
+                Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, FrozenPolicyKind.Unavailable, RefusalExplanation.None));
+                Assert.Equal(ScriptActivateStatus.Activated, Activate().Status);
+            }
+
+            internal void ReleasedEnd()
+            {
+                Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+                Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            }
+
+            internal ChannelFrameKind[] Kinds()
+            {
+                return Channel.Sent.Select(frame => frame.Kind).ToArray();
+            }
+        }
+
+        private static ChannelReply Reply(ChannelFrame frame, ImmutableArray<byte> payload)
+        {
+            return new ChannelReply(ChannelReplyStatus.Answered, frame.RequestId, payload);
+        }
+
+        private static TerminalSnapshot Terminal()
+        {
+            return new TerminalSnapshot("t-1", TerminalOutcome.Failed, 3, 1, null, new TerminalBasis(BasisKind.Command, "f-1"));
+        }
+
+        private static ScriptRowRequest Row(params string[] cells)
+        {
+            return new ScriptRowRequest(4, ImmutableArray.Create(cells), "g", "p", Budget);
+        }
+
+        [Fact]
+        public void Construction_RefusesAGateThisUnitDidNotMake()
+        {
+            Assert.Throws<ArgumentException>(() => new FixtureEndpoint(new ScriptedChannel(), new ScriptedLaunch(), new RecordingCodec(), new ForeignGate(), new CountingPause(), new FakeTimeProvider()));
+        }
+
+        private sealed class ForeignGate : IRunnerGate
+        {
+        }
+
+        [Fact]
+        public void StartOwnedRuntime_LaunchesThenConnectsTheReturnedBindingWithinOneCut_AndAnswersStartedWithTheHost()
+        {
+            var c = new Case();
+            long before = c.Clock.GetTimestamp();
+            StartRuntimeAnswer answer = c.Start();
+            Assert.Equal(StartRuntimeStatus.Started, answer.Status);
+            Assert.Same(Host, answer.Host);
+            Assert.Equal("script-1", c.Launch.StartScript);
+            Assert.Same(Bootstrap, c.Launch.StartBootstrap);
+            Assert.Same(c.Launch.StartAnswer.Binding, c.Channel.ConnectBinding);
+            Assert.Equal(before, c.Launch.StartCut.EntryTimestamp);
+            Assert.Equal(Budget, c.Launch.StartCut.Bound);
+            Assert.Equal(before, c.Channel.ConnectCut.EntryTimestamp);
+            Assert.Equal(0, c.Channel.CloseCalls);
+            Assert.Equal(0, c.Launch.RetireCalls);
+        }
+
+        [Fact]
+        public void StartOwnedRuntime_ThatDidNotLaunch_ConnectsNothing_ClosesAndObservesTheLaunchRetire()
+        {
+            var c = new Case();
+            c.Launch.StartAnswer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Expired, null, null, null);
+            StartRuntimeAnswer answer = c.Start();
+            Assert.Equal(StartRuntimeStatus.Expired, answer.Status);
+            Assert.Null(answer.Host);
+            Assert.Equal(0, c.Channel.ConnectCalls);
+            Assert.Equal(1, c.Channel.CloseCalls);
+            Assert.Equal(1, c.Launch.RetireCalls);
+            Assert.Equal(ScriptActivateStatus.Disconnected, c.Activate().Status);
+            Assert.Empty(c.Channel.Sent);
+            Assert.Equal(1, c.Channel.CloseCalls);
+            Assert.Equal(1, c.Launch.RetireCalls);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+        }
+
+        [Fact]
+        public void StartOwnedRuntime_WhoseConnectFails_KeepsTheHost_ClosesAndObservesTheLaunchRetire_WithoutKillingIt()
+        {
+            foreach (var shape in new[] { Tuple.Create(ChannelConnectAnswer.Refused, StartRuntimeStatus.Failed), Tuple.Create(ChannelConnectAnswer.Expired, StartRuntimeStatus.Expired), Tuple.Create(ChannelConnectAnswer.Unavailable, StartRuntimeStatus.Failed) })
+            {
+                var c = new Case();
+                c.Channel.ConnectAnswer = shape.Item1;
+                StartRuntimeAnswer answer = c.Start();
+                Assert.Equal(shape.Item2, answer.Status);
+                Assert.Same(Host, answer.Host);
+                Assert.Equal(1, c.Channel.CloseCalls);
+                Assert.Equal(1, c.Launch.RetireCalls);
+            }
+        }
+
+        [Fact]
+        public void Activate_SendsTheLaunchRunnerAndAnOpenGateAsNoPredecessor_AndLatchesTheAcknowledgementOnActivated()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            ScriptActivateAnswer answer = c.Activate("inv-1", "120", "3");
+            Assert.Equal(ScriptActivateStatus.Activated, answer.Status);
+            Assert.Equal("e1", answer.ExecutionId);
+            ChannelFrame frame = c.Channel.Sent.Single();
+            Assert.Equal(ChannelFrameKind.Activate, frame.Kind);
+            RunActivationRequest sent = c.Codec.DecodeActivate(frame.Payload, c.Channel.SendCuts[0]);
+            Assert.Equal("inv-1", sent.InvocationId);
+            Assert.Same(Runner, sent.Runner);
+            Assert.Same(c.Launch.StartAnswer.Runner, sent.Runner);
+            Assert.Equal(PredecessorStanding.None, sent.Predecessor.Standing);
+            Assert.Null(sent.Predecessor.InvocationId);
+            Assert.False(sent.Predecessor.ActivationAcknowledged);
+            Assert.True(sent.DurationOverridden);
+            Assert.Equal(TimeSpan.FromSeconds(120), sent.Duration);
+            Assert.True(sent.SoftMaximumOverridden);
+            Assert.Equal(3, sent.SoftMaximum);
+            Assert.Equal("run", sent.ExternalReferences.Run);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal("inv-1", held.InvocationId);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.True(held.ActivationAcknowledged);
+            Assert.Same(Host, held.Host);
+        }
+
+        [Fact]
+        public void Activate_RetriesUncertainUnavailableAndExpiredWithTheSameRequest_ThenLatchesTheSuccessfulRetry()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Unavailable, E1, null, RefusalExplanation.None));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Expired, E1, null, RefusalExplanation.None));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Existing, E1, FrozenPolicyKind.Unavailable, RefusalExplanation.None));
+            Assert.Equal(ScriptActivateStatus.Activated, c.Activate().Status);
+            Assert.Equal(4, c.Channel.Sent.Count);
+            Assert.Equal(3, c.Pause.Pauses);
+            Assert.All(c.Channel.Sent, frame => Assert.Equal(c.Channel.Sent[0].Payload.ToArray(), frame.Payload.ToArray()));
+            Assert.Equal(4, c.Channel.Sent.Select(frame => frame.RequestId).Distinct().Count());
+            Assert.True(c.Gate.Read().ActivationAcknowledged);
+        }
+
+        [Fact]
+        public void Activate_OnAClosedGate_NamesTheEarlierPredecessorWithItsLatch_AndAnswersPredecessorUnsettled()
+        {
+            var e2 = new ExecutionBinding(new StorageRoot("root"), "e2", "a2");
+            foreach (ExecutionBinding carried in new[] { null, e2 })
+            {
+                var shared = (NextTestGate)FixtureFactory.CreateGate();
+                var first = new Case(shared);
+                first.Activated();
+                var second = new Case(shared);
+                second.Start();
+                second.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, carried, null, RefusalExplanation.None));
+                second.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+                second.Answer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty));
+                ScriptActivateAnswer answer = second.Activate("inv-2");
+                Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
+                Assert.Null(answer.ExecutionId);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, second.Kinds());
+                Assert.Equal(2, second.Channel.PendingReplies);
+                Assert.Equal(1, second.Channel.CloseCalls);
+                Assert.Equal(1, second.Launch.RetireCalls);
+                RunActivationRequest sent = second.Codec.DecodeActivate(second.Channel.Sent[0].Payload, second.Channel.SendCuts[0]);
+                Assert.Equal(PredecessorStanding.Unreleased, sent.Predecessor.Standing);
+                Assert.Equal("inv-1", sent.Predecessor.InvocationId);
+                Assert.Equal("e1", sent.Predecessor.Execution.ExecutionId);
+                Assert.True(sent.Predecessor.ActivationAcknowledged);
+                RunnerPredecessor held = shared.Read();
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal("inv-1", held.InvocationId);
+                Assert.Equal("e1", held.Execution.ExecutionId);
+                Assert.True(held.ActivationAcknowledged);
+            }
+        }
+
+        [Fact]
+        public void Activate_WithAMalformedOverride_FailsNamingTheField_BeforeAnyFrameOrGateChange()
+        {
+            foreach (var shape in new[] { Tuple.Create("1.5", (string)null, "DurationOverride"), Tuple.Create("-1", (string)null, "DurationOverride"), Tuple.Create("", (string)null, "DurationOverride"), Tuple.Create((string)null, "x", "SoftMaximumOverride"), Tuple.Create((string)null, "99999999999", "SoftMaximumOverride") })
+            {
+                var c = new Case();
+                c.Start();
+                ScriptActivateAnswer answer = c.Activate("inv-1", shape.Item1, shape.Item2);
+                Assert.Equal(ScriptActivateStatus.Failed, answer.Status);
+                Assert.Contains(shape.Item3, answer.Message);
+                Assert.Equal(new[] { ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            }
+            var unencodable = new Case();
+            unencodable.Start();
+            unencodable.Codec.ActivateExceedsTheFrameBound = true;
+            ScriptActivateAnswer cannotEncode = unencodable.Activate();
+            Assert.Equal(ScriptActivateStatus.Failed, cannotEncode.Status);
+            Assert.Contains("cannot be encoded", cannotEncode.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Retire }, unencodable.Kinds());
+            Assert.Equal(PredecessorStanding.None, unencodable.Gate.Read().Standing);
+            var plain = new Case();
+            plain.Start();
+            plain.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            Assert.Equal(ScriptActivateStatus.Activated, plain.Activate("inv-1", "0", "0").Status);
+            RunActivationRequest sent = plain.Codec.DecodeActivate(plain.Channel.Sent.Single().Payload, plain.Channel.SendCuts[0]);
+            Assert.True(sent.DurationOverridden);
+            Assert.Equal(TimeSpan.Zero, sent.Duration);
+            Assert.True(sent.SoftMaximumOverridden);
+            Assert.Equal(0, sent.SoftMaximum);
+        }
+
+        [Fact]
+        public void Activate_RefusedLocallyAfterAStartedAnswer_KeepsItsRefusal_SendsNoActivateOrEnd_LeavesTheGate_AndClosesAndObservesTheLaunchRetire()
+        {
+            TimeSpan release = TimeSpan.FromSeconds(7);
+            foreach (var shape in new[] { Tuple.Create("1.5", (string)null, false, "malformed DurationOverride"), Tuple.Create((string)null, "x", false, "malformed SoftMaximumOverride"), Tuple.Create((string)null, (string)null, true, "cannot be encoded") })
+            {
+                var shared = (NextTestGate)FixtureFactory.CreateGate();
+                new Case(shared).Activated();
+                var c = new Case(shared);
+                c.Start();
+                c.Codec.ActivateExceedsTheFrameBound = shape.Item3;
+                ScriptActivateAnswer answer = c.Activate("inv-2", shape.Item1, shape.Item2, release);
+                Assert.Equal(ScriptActivateStatus.Failed, answer.Status);
+                Assert.Contains(shape.Item4, answer.Message);
+                Assert.Null(answer.ExecutionId);
+                Assert.Equal(new[] { ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(release, c.Channel.SendCuts[0].Bound);
+                Assert.Equal(1, c.Channel.SentBeforeFirstClose);
+                Assert.Equal(1, c.Channel.CloseCalls);
+                Assert.Equal(1, c.Launch.RetireCalls);
+                Assert.Equal(release, c.Launch.RetireCut.Bound);
+                Assert.Equal(0, c.Pause.Pauses);
+                RunnerPredecessor held = shared.Read();
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal("inv-1", held.InvocationId);
+                Assert.Equal("e1", held.Execution.ExecutionId);
+                Assert.True(held.ActivationAcknowledged);
+                Assert.StartsWith("Refused: ", c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None).Message);
+                ScriptEndAnswer end = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                Assert.Equal(ScriptEndStatus.ReleaseOwed, end.Status);
+                Assert.False(end.OutcomeKnown);
+                Assert.Equal(new[] { ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(PredecessorStanding.Unreleased, shared.Read().Standing);
+            }
+        }
+
+        [Fact]
+        public void Activate_RefusedLocally_WithOwedOrLapsedCleanup_KeepsItsRefusal_AndReportsNeitherActivationNorRelease()
+        {
+            var owed = new Case();
+            owed.Start();
+            owed.Channel.CloseAnswer = ChannelCloseAnswer.Owed;
+            owed.Launch.RetireAnswer = RuntimeLaunchRetireAnswer.Owed;
+            ScriptActivateAnswer refusal = owed.Activate("inv-1", "x");
+            Assert.Equal(ScriptActivateStatus.Failed, refusal.Status);
+            Assert.Contains("DurationOverride", refusal.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Retire }, owed.Kinds());
+            Assert.Equal(1, owed.Channel.CloseCalls);
+            Assert.Equal(1, owed.Launch.RetireCalls);
+            Assert.Equal(PredecessorStanding.None, owed.Gate.Read().Standing);
+            Assert.Equal(ScriptRetireAnswer.Owed, owed.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(new[] { ChannelFrameKind.Retire }, owed.Kinds());
+            Assert.Equal(2, owed.Channel.CloseCalls);
+            Assert.Equal(2, owed.Launch.RetireCalls);
+
+            var lapsedLocal = new Case();
+            lapsedLocal.Start();
+            ScriptActivateAnswer lapsedRefusal = lapsedLocal.Activate("inv-1", null, "x", TimeSpan.Zero);
+            Assert.Equal(ScriptActivateStatus.Failed, lapsedRefusal.Status);
+            Assert.Contains("SoftMaximumOverride", lapsedRefusal.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Retire }, lapsedLocal.Kinds());
+            Assert.Equal(1, lapsedLocal.Channel.CloseCalls);
+            Assert.Equal(1, lapsedLocal.Launch.RetireCalls);
+
+            var lapsedNamed = new Case();
+            lapsedNamed.Start();
+            lapsedNamed.Answer(new RunActivationAnswer(RunActivationStatus.Refused, E1, null, RefusalExplanation.Conflict));
+            ScriptActivateAnswer refused = lapsedNamed.Activate("inv-1", null, null, TimeSpan.Zero);
+            Assert.Equal(ScriptActivateStatus.Refused, refused.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, lapsedNamed.Kinds());
+            Assert.Equal(1, lapsedNamed.Channel.CloseCalls);
+            Assert.Equal(1, lapsedNamed.Launch.RetireCalls);
+            RunnerPredecessor held = lapsedNamed.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
+        }
+
+        [Fact]
+        public void Activate_ThatIsLostOrCancelled_RunsTheStartupFailureExit_KeepsItsOwnStatus_AndAnotherActivateDoesNothing()
+        {
+            foreach (var shape in new[] { Tuple.Create(ChannelReplyStatus.Disconnected, ScriptActivateStatus.Disconnected), Tuple.Create(ChannelReplyStatus.Cancelled, ScriptActivateStatus.Cancelled) })
+            {
+                var c = new Case();
+                c.Start();
+                c.Status(shape.Item1);
+                Assert.Equal(shape.Item2, c.Activate().Status);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(1, c.Channel.CloseCalls);
+                Assert.Equal(1, c.Launch.RetireCalls);
+                RunnerPredecessor held = c.Gate.Read();
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Null(held.Execution);
+                Assert.False(held.ActivationAcknowledged);
+                Assert.Equal(ScriptActivateStatus.Failed, c.Activate("inv-2").Status);
+                Assert.Equal(2, c.Channel.Sent.Count);
+                Assert.Equal(1, c.Channel.CloseCalls);
+                Assert.Equal(1, c.Launch.RetireCalls);
+            }
+        }
+
+        [Fact]
+        public void Activate_AskedAgainAfterASuccessfulActivation_IsRefusedWithoutRetiringTheLiveExecution()
+        {
+            var c = new Case();
+            c.Activated();
+            foreach (string duration in new[] { null, "x" })
+            {
+                ScriptActivateAnswer duplicate = c.Activate("inv-2", duration);
+                Assert.Equal(ScriptActivateStatus.Failed, duplicate.Status);
+                Assert.Contains("already asked", duplicate.Message);
+            }
+            Assert.Equal(new[] { ChannelFrameKind.Activate }, c.Kinds());
+            Assert.Equal(0, c.Channel.CloseCalls);
+            Assert.Equal(0, c.Launch.RetireCalls);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal("inv-1", held.InvocationId);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.True(held.ActivationAcknowledged);
+            c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None).Passed);
+            c.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+        }
+
+        [Fact]
+        public void Activate_AnsweredUndelivered_StaysUnknown_NeverRetriedOrAcknowledged_AndOnlyTheRetireFrameFollows()
+        {
+            var c = new Case();
+            c.Start();
+            c.Status(ChannelReplyStatus.Undelivered);
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            ScriptActivateAnswer answer = c.Activate();
+            Assert.Equal(ScriptActivateStatus.Failed, answer.Status);
+            Assert.Contains("Undelivered", answer.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("inv-1", held.InvocationId);
+            Assert.Null(held.Execution);
+            Assert.False(held.ActivationAcknowledged);
+            Assert.Equal(1, c.Channel.CloseCalls);
+            Assert.Equal(2, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(1, c.Channel.PendingReplies);
+            Assert.Equal(1, c.Launch.RetireCalls);
+        }
+
+        [Fact]
+        public void Activate_RefusedNamingABinding_RunsTheStartupFailureExit_AndAReleaseOpensTheGateThoughTheTestFails()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Refused, E1, null, RefusalExplanation.Conflict));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            ScriptActivateAnswer answer = c.Activate();
+            Assert.Equal(ScriptActivateStatus.Refused, answer.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease }, c.Kinds());
+            AwaitReleaseRequest release = c.Codec.DecodeAwaitRelease(c.Channel.Sent[2].Payload, c.Channel.SendCuts[2]);
+            Assert.Null(release.TerminalIdentity);
+            Assert.Equal("e1", release.Binding.ExecutionId);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            Assert.Equal(1, c.Channel.CloseCalls);
+            Assert.Equal(1, c.Launch.RetireCalls);
+        }
+
+        [Fact]
+        public void Activate_FailedNamingABinding_WhoseReleaseStaysOwed_SendsTheRetireFrame_AndKeepsTheGateClosedUnacknowledged()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Failed, E1, null, RefusalExplanation.None));
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
+            c.Pause.OnPause = () => c.Clock.Advance(Budget);
+            Assert.Equal(ScriptActivateStatus.Failed, c.Activate().Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Null(c.Codec.DecodeAwaitRelease(c.Channel.Sent[2].Payload, c.Channel.SendCuts[2]).TerminalIdentity);
+            Assert.Equal(1, c.Pause.Pauses);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+        }
+
+        [Fact]
+        public void Execute_SendsTheTypedLineForTheActivatedExecution_AndAnswersFromTheLineAnswer()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None);
+            Assert.True(answer.Passed);
+            Assert.True(answer.ContinueScript);
+            Assert.Equal("Passed: ok", answer.Message);
+            ChannelFrame frame = c.Channel.Sent.Last();
+            ExecuteRequest sent = c.Codec.DecodeExecute(frame.Payload, frame.RequestId);
+            Assert.Equal("e1", sent.Binding.ExecutionId);
+            Assert.Equal(CommandIntent.EnterText, sent.Line.Intent);
+            Assert.Equal("#name", sent.Line.Target);
+            Assert.Equal("Ada", sent.Line.ProtectedValue);
+            Assert.Equal(new[] { "EnterText", "#name", "Ada" }, sent.Line.OriginalFields.ToArray());
+            c.Answer(new LineAnswer(LineStatus.FailedContinue, "mismatch", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer second = c.Subject.Execute(Row("VerifyProperty", "#total", "text", "42"), CancellationToken.None);
+            Assert.False(second.Passed);
+            Assert.True(second.ContinueScript);
+        }
+
+        [Fact]
+        public void Execute_AnsweredUndelivered_IsUnestablishedStop_AndNeitherItNorALaterRowIsSentAgain()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Status(ChannelReplyStatus.Undelivered);
+            c.Answer(new LineAnswer(LineStatus.Passed, "a replayed effect", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.StartsWith("Unestablished: ", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None);
+            Assert.False(later.Passed);
+            Assert.False(later.ContinueScript);
+            Assert.StartsWith("Refused: ", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.Equal(1, c.Channel.PendingReplies);
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+        }
+
+        [Fact]
+        public void Execute_WhoseReplyIsLostAfterTheWrite_IsUnestablishedStop_AndTheRowIsNeverSentAgain()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Status(ChannelReplyStatus.Disconnected);
+            c.Answer(new LineAnswer(LineStatus.Passed, "a replayed effect", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.StartsWith("Unestablished: ", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None);
+            Assert.False(later.ContinueScript);
+            Assert.StartsWith("Refused: ", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.Equal(1, c.Channel.PendingReplies);
+        }
+
+        [Fact]
+        public void AfterAnUndeliveredExecute_TheEndAndReleaseExitStillRuns_AndOnlyItsReleaseOpensTheNextTest()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Status(ChannelReplyStatus.Undelivered);
+            Assert.False(c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None).ContinueScript);
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            c.ReleasedEnd();
+            ScriptEndAnswer end = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Released, end.Status);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+        }
+
+        [Fact]
+        public void Execute_RefusesAnUnsupportedRowAndARowBeforeActivation_SendingNothing()
+        {
+            var idle = new Case();
+            idle.Start();
+            ScriptRowAnswer before = idle.Subject.Execute(Row("Navigate", "https://x/"), CancellationToken.None);
+            Assert.False(before.ContinueScript);
+            Assert.StartsWith("Refused: ", before.Message);
+            Assert.Empty(idle.Channel.Sent);
+            var c = new Case();
+            c.Activated();
+            ScriptRowAnswer refused = c.Subject.Execute(Row("navigate", "https://x/"), CancellationToken.None);
+            Assert.False(refused.Passed);
+            Assert.False(refused.ContinueScript);
+            Assert.StartsWith("Refused: ", refused.Message);
+            Assert.Single(c.Channel.Sent);
+        }
+
+
+        [Fact]
+        public void EndExecution_SendsEndOnce_ReAsksOnlyAnOwedReleaseAfterEachPause_UntilReleased_OpeningTheGateInOneCut()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Pause.OnPause = () => c.Clock.Advance(TimeSpan.FromSeconds(1));
+            long entry = c.Clock.GetTimestamp();
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Released, answer.Status);
+            Assert.True(answer.OutcomeKnown);
+            Assert.Equal(TerminalOutcome.Failed, answer.Outcome);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.AwaitRelease, ChannelFrameKind.AwaitRelease }, c.Kinds());
+            Assert.Equal(2, c.Pause.Pauses);
+            for (int at = 1; at < 5; at++)
+            {
+                Assert.Equal(entry, c.Channel.SendCuts[at].EntryTimestamp);
+                Assert.Equal(Budget, c.Channel.SendCuts[at].Bound);
+            }
+            for (int at = 2; at < 5; at++) Assert.Equal("t-1", c.Codec.DecodeAwaitRelease(c.Channel.Sent[at].Payload, c.Channel.SendCuts[at]).TerminalIdentity);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            Assert.Equal(5, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(1, c.Launch.RetireCalls);
+            Assert.Equal(ScriptRetireAnswer.Retired, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
+        }
+
+        [Fact]
+        public void EndExecution_WhoseReleaseStaysOwed_StopsAskingAtTheBudgetsEnd_SendsOneRetireFrame_AndNamesTheBlockers()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.LineFactRefused)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused)));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            c.Pause.OnPause = () => c.Clock.Advance(TimeSpan.FromSeconds(15));
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Expired, answer.Status);
+            Assert.False(answer.OutcomeKnown);
+            Assert.Contains("TerminalOwed, LineFactRefused", answer.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Equal(1, c.Channel.PendingReplies);
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            Assert.Equal(c.Channel.Sent.Count, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(ScriptRetireAnswer.Retired, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Retire));
+        }
+
+        [Fact]
+        public void AWithdrawalDuringAPause_SendsNothingMore_AnsweringCancelled_ForActivationAndForTheReleasePoll()
+        {
+            var activating = new Case();
+            activating.Start();
+            activating.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            activating.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                activating.Pause.OnPause = withdrawal.Cancel;
+                ScriptActivateAnswer answer = activating.Subject.Activate(new ScriptActivateRequest("inv-1", null, null, null, Budget, Budget), withdrawal.Token);
+                Assert.Equal(ScriptActivateStatus.Cancelled, answer.Status);
+            }
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, activating.Kinds());
+            Assert.Equal(1, activating.Channel.PendingReplies);
+            Assert.False(activating.Gate.Read().ActivationAcknowledged);
+            var ending = new Case();
+            ending.Activated();
+            ending.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved)));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ending.Pause.OnPause = withdrawal.Cancel;
+                ScriptEndAnswer answer = ending.Subject.EndExecution(new ScriptEndRequest(Budget), withdrawal.Token);
+                Assert.Equal(ScriptEndStatus.Cancelled, answer.Status);
+                Assert.Contains("CleanupNotObserved", answer.Message);
+            }
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, ending.Kinds());
+            Assert.Equal(1, ending.Channel.PendingReplies);
+            Assert.Equal(PredecessorStanding.Unreleased, ending.Gate.Read().Standing);
+        }
+
+        [Fact]
+        public void EndExecution_NeverRepeatsEnd_NorReAsksAReleaseThatDidNotAnswerOwed()
+        {
+            var busy = new Case();
+            busy.Activated();
+            busy.Status(ChannelReplyStatus.OverBound);
+            busy.ReleasedEnd();
+            ScriptEndAnswer refused = busy.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, refused.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.Retire }, busy.Kinds());
+            Assert.Equal(2, busy.Channel.PendingReplies);
+            var owedEnd = new Case();
+            owedEnd.Activated();
+            owedEnd.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)));
+            owedEnd.Channel.Queue(frame => Reply(frame, owedEnd.Codec.Malformed));
+            owedEnd.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            ScriptEndAnswer malformed = owedEnd.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, malformed.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, owedEnd.Kinds());
+            Assert.Equal(1, owedEnd.Channel.PendingReplies);
+            Assert.Equal(0, owedEnd.Pause.Pauses);
+            Assert.Equal(PredecessorStanding.Unreleased, owedEnd.Gate.Read().Standing);
+        }
+
+
+        [Fact]
+        public void EndExecution_EndOrReleaseAnsweredUndelivered_KeepsTheReleaseUnknown_NeverAsksAgain_AndKeepsTheGateClosed()
+        {
+            var endUndelivered = new Case();
+            endUndelivered.Activated();
+            endUndelivered.Status(ChannelReplyStatus.Undelivered);
+            ScriptEndAnswer first = endUndelivered.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, first.Status);
+            Assert.False(first.OutcomeKnown);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.Retire }, endUndelivered.Kinds());
+            Assert.Equal(PredecessorStanding.Unreleased, endUndelivered.Gate.Read().Standing);
+            var releaseUndelivered = new Case();
+            releaseUndelivered.Activated();
+            releaseUndelivered.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            releaseUndelivered.Status(ChannelReplyStatus.Undelivered);
+            ScriptEndAnswer second = releaseUndelivered.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, second.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, releaseUndelivered.Kinds());
+            RunnerPredecessor held = releaseUndelivered.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("t-1", held.ReportedTerminalIdentity);
+        }
+
+        [Fact]
+        public void EndExecution_OnALostTransport_AnswersRuntimeGone_AndTheGateStaysClosed()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Status(ChannelReplyStatus.Disconnected);
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.RuntimeGone, answer.Status);
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            Assert.Equal(1, c.Channel.CloseCalls);
+        }
+
+        [Fact]
+        public void Activate_WithAMalformedAnswer_StaysUnknown_IsNeverAskedAgain_AndOnlyTheRetireFrameFollows()
+        {
+            var c = new Case();
+            c.Start();
+            c.Channel.Queue(frame => Reply(frame, c.Codec.Malformed));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            ScriptActivateAnswer answer = c.Activate();
+            Assert.Equal(ScriptActivateStatus.Failed, answer.Status);
+            Assert.Contains("unknown", answer.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Equal(1, c.Channel.PendingReplies);
+            Assert.Equal(0, c.Pause.Pauses);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Null(held.Execution);
+            Assert.False(held.ActivationAcknowledged);
+        }
+
+        [Fact]
+        public void Activate_WhoseBudgetLapsesDuringAPauseBetweenRetries_AnswersExpired_AndRunsTheExitForTheNamedBindingOnly()
+        {
+            var named = new Case();
+            named.Start();
+            named.Answer(new RunActivationAnswer(RunActivationStatus.Unavailable, E1, null, RefusalExplanation.None));
+            named.Pause.OnPause = () => named.Clock.Advance(Budget);
+            named.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            named.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.HandoffOwed)));
+            ScriptActivateAnswer expired = named.Activate();
+            Assert.Equal(ScriptActivateStatus.Expired, expired.Status);
+            Assert.Equal("e1", expired.ExecutionId);
+            Assert.Equal(2, named.Pause.Pauses);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, named.Kinds());
+            RunnerPredecessor held = named.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
+            var unnamed = new Case();
+            unnamed.Start();
+            unnamed.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            unnamed.Pause.OnPause = () => unnamed.Clock.Advance(Budget);
+            Assert.Equal(ScriptActivateStatus.Expired, unnamed.Activate().Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, unnamed.Kinds());
+            Assert.Equal("inv-1", unnamed.Gate.Read().InvocationId);
+            Assert.Null(unnamed.Gate.Read().Execution);
+        }
+
+        [Fact]
+        public void TheRetryPause_HoldsEachReAskUntilTheClockAdvances_AndALapseDuringItEndsWithTheBudgetExit()
+        {
+            var clock = new TimerSignallingClock();
+            var channel = new ScriptedChannel();
+            var launch = new ScriptedLaunch { StartAnswer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, Host, Runner, new ChannelBinding(Bootstrap, Host)) };
+            var codec = new RecordingCodec();
+            var gate = (NextTestGate)FixtureFactory.CreateGate();
+            var subject = (FixtureEndpoint)FixtureFactory.CreateFixture(channel, launch, codec, gate, clock);
+            subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
+            channel.Queue(frame => Reply(frame, codec.EncodeActivationAnswer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None))));
+            Assert.Equal(ScriptActivateStatus.Activated, subject.Activate(new ScriptActivateRequest("inv-1", null, null, null, Budget, Budget), CancellationToken.None).Status);
+            var owed = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            channel.Queue(frame => Reply(frame, codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed)))));
+            channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
+            channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
+            ScriptEndAnswer ended = null;
+            var ending = new Thread(() => ended = subject.EndExecution(new ScriptEndRequest(TimeSpan.FromMilliseconds(150)), CancellationToken.None));
+            ending.Start();
+            Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal(3, channel.Sent.Count);
+            clock.TimerCreated.Reset();
+            clock.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal(4, channel.Sent.Count);
+            clock.Advance(TimeSpan.FromMilliseconds(50));
+            Assert.True(ending.Join(TimeSpan.FromSeconds(20)));
+            Assert.Equal(ScriptEndStatus.Expired, ended.Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, channel.Sent.Select(frame => frame.Kind).ToArray());
+            Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
+        }
+
+        // [Constraint] A FakeTimeProvider that signals each timer it creates, so a case knows a Delay is armed.
+        private sealed class TimerSignallingClock : FakeTimeProvider
+        {
+            internal readonly ManualResetEventSlim TimerCreated = new ManualResetEventSlim(false);
+
+            internal TimerSignallingClock() : base(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero)) { }
+
+            public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+            {
+                ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+                TimerCreated.Set();
+                return timer;
+            }
+        }
+
+        [Fact]
+        public void Retire_WithoutEnd_SendsOneRetireFrameThenCloses_NeverOpensTheGate_AndIsOwedWhileTheCloseIsOwed()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Channel.CloseAnswer = ChannelCloseAnswer.Owed;
+            Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Equal(2, c.Channel.SentBeforeFirstClose);
+            c.Channel.CloseAnswer = ChannelCloseAnswer.Closed;
+            Assert.Equal(ScriptRetireAnswer.Retired, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Retire));
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            c.Launch.RetireAnswer = RuntimeLaunchRetireAnswer.Owed;
+            Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+        }
+    }
+}

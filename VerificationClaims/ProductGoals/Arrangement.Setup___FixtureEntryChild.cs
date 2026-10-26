@@ -1,0 +1,31 @@
+// ◆ This test executable's one entry: starts a child process in the fixture-steps or the recovery-watch mode; no case
+//   outcome is decided here.
+using System;
+
+namespace Mega.Tests.ProductGoals
+{
+    // [Constraint] "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
+    //   assembly's only Main (its explicit StartupObject).
+    // [Constraint] "recovery-watch <request file> <report file>" runs RecoveryWatch.
+    public static class FixtureEntryChild
+    {
+        public const int Completed = 0;
+        public const int Usage = 2;
+        public const int Faulted = 6;
+
+        private static int Main(string[] args)
+        {
+            try
+            {
+                if (args.Length == 3 && args[0] == "fixture") return FixtureSteps.Run(args[1], args[2]);
+                if (args.Length == 3 && args[0] == "recovery-watch") return RecoveryWatch.Run(args[1], args[2]);
+                return Usage;
+            }
+            catch (Exception failure)
+            {
+                Console.Error.WriteLine(failure);
+                return Faulted;
+            }
+        }
+    }
+}

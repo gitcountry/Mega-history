@@ -22,6 +22,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchStatus.Failed, answer.Status);
                 Assert.Null(answer.Host);
                 Assert.Null(answer.Binding);
+                Assert.Null(answer.Runner);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
             }
@@ -42,6 +43,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchStatus.Expired, answer.Status);
                 Assert.Null(answer.Host);
                 Assert.Null(answer.Binding);
+                Assert.Null(answer.Runner);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
             }
@@ -59,6 +61,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Same(answer.Host, answer.Binding.Host);
                 Assert.Same(test.Bootstrap, answer.Binding.Bootstrap);
                 LaunchRequest request = test.Host.Request;
+                Assert.Equal(2718, answer.Runner.Pid);
+                Assert.Equal(request.Arguments[LaunchBootstrap.ArgumentRunnerPid], answer.Runner.Pid.ToString(CultureInfo.InvariantCulture));
+                Assert.Equal(request.Arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], answer.Runner.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture));
                 Assert.Equal("C:\\Runtime\\host.exe", request.Image);
                 Assert.Same(test.Host.ReadScope, request.Scope);
                 Assert.Equal(test.Bootstrap.Endpoint, request.Scope.ScopeId);
@@ -100,6 +105,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchStatus.Failed, answer.Status);
                 Assert.Null(answer.Host);
                 Assert.Null(answer.Binding);
+                Assert.Null(answer.Runner);
                 LaunchCase.Until(() => test.Host.RetireCalls > 0, "unpublished exact scope cleanup");
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
                 Assert.Equal(0, test.Host.ReleaseCalls);
@@ -410,6 +416,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     Assert.Equal(RuntimeLaunchStatus.Failed, answer.Status);
                     Assert.Null(answer.Host);
                     Assert.Null(answer.Binding);
+                    Assert.Null(answer.Runner);
                     Assert.Equal(1, test.Host.LaunchCalls);
                     LaunchCase.Until(() => test.Clock.Joined == 1, "refused launch local join");
                     Assert.Equal(0, test.Host.ReleaseCalls);
