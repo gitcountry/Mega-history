@@ -312,7 +312,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] an issued operation answering unknown records uncertainty under its own attempt by its own
         //   facts: ProviderLost when EndedByLoss names a loss, else CompletionUnobserved when delivery was observed,
-        //   else DeliveryUnconfirmed; never a result.
+        //   else DeliveryUnconfirmed; never a result. The line answers Unestablished: an uncertainty asserts neither
+        //   success nor an observed failure.
         [Fact]
         public void UnknownIssuedOperation_RecordsUncertaintyByItsOwnFacts()
         {
@@ -332,7 +333,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
 
-            Assert.Equal(LineStatus.FailedStop, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Empty(arrangement.Record.Results);
             UncertaintyRequest recorded = Assert.Single(arrangement.Record.Uncertainties);
             Assert.Equal(arrangement.Browser.Performs[0].Attempt.AttemptId, recorded.AttemptId);
@@ -548,7 +549,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] an establish line whose own call a loss ended records ProviderLost under its attempt with the
         //   association kept, makes no session current, and attributes that loss to itself; an Expired establishment,
-        //   its own cut lapsing before provider work, records Failed.
+        //   its own cut lapsing before provider work, records Failed. The lost line answers Unestablished.
         [Fact]
         public void EstablishSession_EndedByALoss_RecordsProviderLost_AndAnExpiryRecordsFailed()
         {
@@ -556,7 +557,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             lost.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), ImmutableArray<ProcessRef>.Empty, SessionStatus.Unknown, IssueStatus.FreshIssued, 5, false);
             LineAnswer answer = lost.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             lost.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
-            Assert.Equal(LineStatus.FailedStop, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             UncertaintyRequest uncertain = Assert.Single(lost.Record.Uncertainties);
             Assert.Equal(UncertaintyKind.ProviderLost, uncertain.Kind);
             Assert.Equal(lost.Browser.Establishes[0].Attempt.AttemptId, uncertain.AttemptId);
@@ -646,8 +647,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] a retried verification is not observed a second time, and a retried line whose command is
-        //   Uncertain, still unfinished or unreadable answers from that truth (FailedStop, Unestablished) without
-        //   recording anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
+        //   Uncertain, still unfinished or unreadable answers Unestablished from that truth without recording
+        //   anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
         [Fact]
         public void RetriedLines_NeverOperateAgain_WhateverTheCommittedStage()
         {
@@ -669,7 +670,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandAdmission issued = uncertain.Record.LastAdmission;
             uncertain.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, issued, RefusalExplanation.None);
             uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Uncertain, null, UncertaintyKind.DeliveryUnconfirmed, ContinuationKind.Continue, null);
-            Assert.Equal(LineStatus.FailedStop, uncertain.Run(action).Status);
+            Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
             uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Issued, null, UncertaintyKind.None, ContinuationKind.Continue, null);
             Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
             uncertain.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
@@ -987,7 +988,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] while the line's operation is still acting (the deadline course's position), no line fact is
         //   frozen yet: SettleOwed answers None and sends nothing, and the withdrawal reaching the operation is the
-        //   caller's own token; the returned unknown is then recorded once under its attempt.
+        //   caller's own token; the returned unknown is then recorded once under its attempt and the line answers
+        //   Unestablished.
         [Fact]
         public void HeldOperation_LeavesNothingOwedYet_AndItsWithdrawalIsTheCallersToken()
         {
@@ -1006,7 +1008,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     LineAnswer answer = line.Join();
 
                     Assert.Equal(OwedLineFacts.None, during);
-                    Assert.Equal(LineStatus.FailedStop, answer.Status);
+                    Assert.Equal(LineStatus.Unestablished, answer.Status);
                 }
                 Assert.True(Assert.Single(arrangement.Browser.Tokens).IsCancellationRequested);
             }
@@ -1258,6 +1260,137 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(closing.Record.Results);
             Assert.Equal(3, closing.Capture.Boundaries.Count);
             Assert.Equal(BoundaryPhase.EndSucceeded, closing.Capture.Boundaries[2].Phase);
+        }
+
+        // [Constraint] a retry answers Terminal only for a terminal whose basis is this command; under a terminal
+        //   another fact elected it answers from its own established result with the committed Stop.
+        [Fact]
+        public void RetriedLine_AnswersTerminal_OnlyForATerminalItsOwnCommandElected()
+        {
+            var arrangement = new LineArrangement();
+            AuthoredLine line = LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", "");
+            arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
+            arrangement.Run(line);
+            CommandAdmission first = arrangement.Record.LastAdmission;
+            ObjectiveResult failed = arrangement.Record.Results[0].Result;
+            var own = new TerminalSnapshot("t-1", TerminalOutcome.Failed, 1, 101, LineInputs.At(7000), new TerminalBasis(BasisKind.Command, first.Reference.AdmissionId));
+            var other = new TerminalSnapshot("t-1", TerminalOutcome.Failed, 1, 101, LineInputs.At(7000), new TerminalBasis(BasisKind.Lifecycle, "deadline-1"));
+            arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, first, RefusalExplanation.None);
+
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, own);
+            LineAnswer elected = arrangement.Run(line);
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, other);
+            LineAnswer notElected = arrangement.Run(line);
+
+            Assert.Equal(LineStatus.Terminal, elected.Status);
+            Assert.Same(own, elected.Terminal);
+            Assert.Equal(TerminalPersistence.Durable, elected.Persistence);
+            Assert.Equal(LineStatus.FailedStop, notElected.Status);
+            Assert.Null(notElected.Terminal);
+            Assert.Equal(TerminalPersistence.NotApplicable, notElected.Persistence);
+            Assert.Single(arrangement.Browser.Performs);
+        }
+
+        // [Constraint] an admission answered Uncertain (it may have landed) answers Unestablished with no call; when
+        //   its retry is admitted Existing and the command was never operated (still Admitted), the retry answers
+        //   Unestablished too, and nothing is operated, recorded or protected.
+        [Fact]
+        public void UncertainAdmission_AndItsUnoperatedRetry_AnswerUnestablished()
+        {
+            var arrangement = new LineArrangement();
+            AuthoredLine line = LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x");
+            CommandAdmission landed = null;
+            arrangement.Record.OnAdmit = request =>
+            {
+                landed = ScriptedRecord.Accepted(request, 1).Admission;
+                return new AdmitResult(AdmitStatus.Uncertain, null, RefusalExplanation.None);
+            };
+
+            LineAnswer uncertain = arrangement.Run(line);
+            arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, landed, RefusalExplanation.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(landed, CommandStage.Admitted, null);
+            LineAnswer retry = arrangement.Run(line);
+
+            Assert.Equal(LineStatus.Unestablished, uncertain.Status);
+            Assert.Equal(LineStatus.Unestablished, retry.Status);
+            Assert.Equal(ContinuationKind.Stop, retry.Continuation);
+            Assert.Empty(arrangement.Browser.Performs);
+            Assert.Empty(arrangement.Capture.Boundaries);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Uncertainties);
+            Assert.Equal(new[] { "record:admit", "record:admit", "record:read" }, arrangement.Log.Calls());
+        }
+
+        // [Constraint] an establish or end session call that throws after it was asked is held unanswered under its
+        //   original attempt, like an operation: its exact read-back showing that attempt issued records
+        //   Uncertain(DeliveryUnconfirmed) with no observations and closes EndFailed with no class; no session changes
+        //   and the unit admits no further line.
+        [Fact]
+        public void SessionCallExceptions_AreSettledByTheExactReadBack_UnderTheOriginalAttempt()
+        {
+            var failure = new InvalidOperationException("provider defect");
+
+            var establish = new LineArrangement();
+            establish.Browser.OnEstablish = request => { throw failure; };
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => establish.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""))));
+            string establishAttempt = establish.Browser.Establishes[0].Attempt.AttemptId;
+            CommandAdmission establishAdmission = establish.Record.LastAdmission;
+            establish.Record.OnRead = request => ScriptedRecord.Holding(establishAdmission, CommandStage.Issued, establishAttempt);
+            Assert.Equal(OwedLineFacts.None, establish.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            UncertaintyRequest established = Assert.Single(establish.Record.Uncertainties);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, established.Kind);
+            Assert.Null(established.Observations);
+            Assert.Equal(establishAttempt, established.AttemptId);
+            Assert.Equal(BoundaryPhase.EndFailed, establish.Capture.Boundaries[1].Phase);
+            Assert.Null(establish.Capture.Boundaries[1].TriggerClass);
+            Assert.Empty(establish.Record.Lifecycles);
+            Assert.Equal(LineStatus.Refused, establish.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
+            Assert.Single(establish.Browser.Establishes);
+            Assert.Empty(establish.Browser.Performs);
+
+            var end = new LineArrangement();
+            end.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
+            end.Browser.OnEnd = request => { throw failure; };
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => end.Run(LineInputs.Line("x-1", CommandIntent.EndSession, "", ""))));
+            string endAttempt = end.Browser.Ends[0].Attempt.AttemptId;
+            CommandAdmission endAdmission = end.Record.LastAdmission;
+            end.Record.OnRead = request => ScriptedRecord.Holding(endAdmission, CommandStage.Issued, endAttempt);
+            Assert.Equal(OwedLineFacts.None, end.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            UncertaintyRequest ended = Assert.Single(end.Record.Uncertainties);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, ended.Kind);
+            Assert.Equal(endAttempt, ended.AttemptId);
+            Assert.Same(endAdmission.Reference, ended.Command);
+            Assert.Equal(BoundaryPhase.EndFailed, end.Capture.Boundaries[3].Phase);
+            Assert.Single(end.Browser.Ends);
+            Assert.Equal(LineStatus.Refused, end.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
+        }
+
+        // [Constraint] a throwing line whose exact read-back shows another attempt, or no command with its full
+        //   reference, keeps the real refusal: nothing is recorded under any attempt, its protection closes EndFailed
+        //   with no class, SettleOwed answers Refused and reads again on each later call; no provider call follows.
+        [Fact]
+        public void ProviderException_WithAForeignReadBack_KeepsTheRefusal()
+        {
+            var arrangement = new LineArrangement();
+            var failure = new InvalidOperationException("provider defect");
+            arrangement.Browser.OnPerform = request => { throw failure; };
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
+            CommandAdmission admission = arrangement.Record.LastAdmission;
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, "another-attempt");
+            OwedLineFacts refused = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+
+            Assert.Equal(OwedLineFacts.Refused, refused);
+            Assert.Equal(OwedLineFacts.Refused, again);
+            Assert.Equal(2, arrangement.Record.Reads.Count);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Uncertainties);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[1].Phase);
+            Assert.Null(arrangement.Capture.Boundaries[1].TriggerClass);
+            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
+            Assert.Single(arrangement.Browser.Performs);
         }
     }
 }

@@ -1,5 +1,5 @@
-// ◆ One returned line's facts still owed to the record and capture: its frozen conclusion and values, their
-//   standings, and the read-back and claim vocabularies that settle them.
+// ◆ One admitted line's facts still owed to the record and capture (provisional until its answer is frozen): its
+//   conclusion and frozen values, their standings, and the read-back and claim vocabularies that settle them.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

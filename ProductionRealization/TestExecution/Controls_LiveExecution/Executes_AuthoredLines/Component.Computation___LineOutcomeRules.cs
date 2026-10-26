@@ -235,22 +235,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return TriggerClass.ContinuedFailure;
         }
 
-        // [Constraint] the line's answer from its settled facts: a durable result by its receipt (a receipt naming a
-        //   terminal with Stop is Terminal, Durable; Succeeded Passed; a Neutral wait's expiry Neutral; any other
-        //   kind FailedContinue or FailedStop by the receipt's continuation); a durable uncertainty FailedStop, or
-        //   Cancelled for a withdrawal; nothing recorded Cancelled for a withdrawal, else Refused (nothing was
-        //   performed). Unestablished (Stop) wherever the answer cannot be frozen: a result or uncertainty still owed,
-        //   one the record refused for good, or a durable result whose receipt is missing. Only a durable receipt
-        //   continues.
+        // [Constraint] the line's answer from its settled facts: a durable result by its receipt (a receipt whose
+        //   result elected the terminal, with Stop, is Terminal, Durable; Succeeded Passed; a Neutral wait's expiry
+        //   Neutral; any other kind FailedContinue or FailedStop by the receipt's continuation); nothing recorded
+        //   Cancelled for a withdrawal, else Refused (nothing was performed). Unestablished (Stop, no terminal)
+        //   wherever no final answer can be frozen: a result or uncertainty still owed, or refused by the record for
+        //   good; a durable result whose receipt is missing; a durable uncertainty (it asserts neither success nor an
+        //   observed failure), except a withdrawal's, which is Cancelled. The recorded facts stay exactly as they are.
+        //   Only a durable receipt continues.
         internal static LineAnswer Answer(OwedLine line)
         {
             LineConclusion conclusion = line.Conclusion;
             if (conclusion.Recording == LineRecording.Nothing || conclusion.Recording == LineRecording.Unasked) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.Refused);
             if (line.ResultStanding != FactStanding.Durable) return Plain(LineStatus.Unestablished);
-            if (conclusion.Recording == LineRecording.Uncertainty) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.FailedStop);
+            if (conclusion.Recording == LineRecording.Uncertainty) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.Unestablished);
             CommandReceipt receipt = line.Receipt;
             if (receipt == null) return Plain(LineStatus.Unestablished);
-            if (receipt.Terminal != null && receipt.Continuation == ContinuationKind.Stop)
+            if (receipt.TerminalElected && receipt.Terminal != null && receipt.Continuation == ContinuationKind.Stop)
                 return new LineAnswer(LineStatus.Terminal, null, ContinuationKind.Stop, receipt.Terminal, TerminalPersistence.Durable);
             ObjectiveResultKind kind = conclusion.Result.Kind;
             LineStatus status;
@@ -276,23 +277,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] the settlement of an Unanswered line whose settled read-back shows its command Admitted with no
-        //   issuance: nothing was issued, so nothing is recorded (positively established, never inferred).
+        //   issuance: nothing was issued, so nothing is recorded (positively established, never inferred) and its
+        //   protection closes NotPerformed. Nothing, not Unasked: the provider call was made.
         internal static LineConclusion NotIssued()
         {
-            return new LineConclusion(LineRecording.Unasked, null, UncertaintyKind.None, null, null, false);
+            return new LineConclusion(LineRecording.Nothing, null, UncertaintyKind.None, null, null, false);
         }
 
         // [Constraint] a retried line's answer from its committed command, read back exactly: Completed answers by its
-        //   result and the committed continuation (Stop with a terminal in the revision is Terminal, Durable; Succeeded
-        //   Passed; a Neutral wait's expiry Neutral; any other kind FailedContinue or FailedStop); Uncertain
-        //   FailedStop; a command still Admitted or Issued (unfinished), or none read, Unestablished (Stop): no final
-        //   answer exists to freeze. Nothing is asked again.
+        //   result and the committed continuation (Terminal, Durable, only when the revision's terminal names this
+        //   command as its basis and the continuation is Stop; Succeeded Passed; a Neutral wait's expiry Neutral; any
+        //   other kind FailedContinue or FailedStop). Unestablished (Stop, no terminal) where no final answer exists to
+        //   freeze: an Uncertain command, a command still Admitted or Issued (unfinished), or no command read (a read
+        //   that is Changing, Unavailable, Expired, Cancelled or refused). Nothing is asked again.
         internal static LineAnswer Retried(CommandFact fact, TerminalSnapshot terminal)
         {
             if (fact == null) return Plain(LineStatus.Unestablished);
-            if (fact.Stage == CommandStage.Uncertain) return Plain(LineStatus.FailedStop);
             if (fact.Stage != CommandStage.Completed || fact.Result == null) return Plain(LineStatus.Unestablished);
-            if (terminal != null && fact.Continuation == ContinuationKind.Stop)
+            if (ElectedBy(terminal, fact.Admission.Reference) && fact.Continuation == ContinuationKind.Stop)
                 return new LineAnswer(LineStatus.Terminal, null, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
             ObjectiveResultKind kind = fact.Result.Kind;
             LineStatus status;
@@ -300,6 +302,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             else if (kind == ObjectiveResultKind.WaitExpired && fact.Admission.Classification == EffectiveClassification.Neutral) status = LineStatus.Neutral;
             else status = fact.Continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
             return new LineAnswer(status, null, fact.Continuation, null, TerminalPersistence.NotApplicable);
+        }
+
+        // [Constraint] the terminal names this exact command as its basis (Command, its AdmissionId).
+        private static bool ElectedBy(TerminalSnapshot terminal, CommandReference command)
+        {
+            return terminal != null && terminal.Basis != null && terminal.Basis.Kind == BasisKind.Command && command != null && string.Equals(terminal.Basis.FactId, command.AdmissionId);
         }
 
         // [Constraint] an answer with Stop, no terminal and NotApplicable persistence.
