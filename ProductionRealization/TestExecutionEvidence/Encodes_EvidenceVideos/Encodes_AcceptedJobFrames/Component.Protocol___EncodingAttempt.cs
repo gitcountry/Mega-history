@@ -17,7 +17,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     // [Constraint] Per attempt: read the job (Maintains_EvidenceInventory) and the frozen admission terms
     //   (Maintains_ExecutionRecord's activation); acquire the configured exclusion; sample the machine on the scratch
-    //   volume with the attempt's own previous sample (kept in its EncodeJobSlot) as Previous and Decide, so each
+    //   volume (at the scratch root, which the encoder provides first, so a root no session has created yet is no
+    //   lasting unreadable disk) with the attempt's own previous sample (kept in its EncodeJobSlot) as Previous and Decide, so each
     //   decision's CPU covers the actual interval since the last sample. Nothing here waits: a call whose attempt has
     //   no previous sample takes the priming sample and answers Pending(NotStarted) with no commit, and the first
     //   decision is made by a later call over the interval since that sample. Start below the start percent; after
@@ -569,8 +570,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return null;
         }
 
+        // [Constraint] The scratch root is provided first (IEncoder.PrepareScratchRoot), so the free-disk reading is
+        //   of the volume the scratch will be written on even before any session created the root; a root that could
+        //   not be provided leaves that reading unreadable (ResourcesUnknown), never a low free-space value.
         private MachineSample Sample(MachineSample previous, MonotonicCut cut, CancellationToken cancellation)
         {
+            _encoder.PrepareScratchRoot(cut, cancellation);
             MachineSampleResult result = _observation.SampleMachine(new MachineSampleRequest(_scratchRoot, ImmutableArray<ProcessRef>.Empty, previous, cut), cancellation);
             if (result == null || result.Status != ReadingStatus.Found || result.Sample == null) return null;
             _slot.Sampled(result.Sample);

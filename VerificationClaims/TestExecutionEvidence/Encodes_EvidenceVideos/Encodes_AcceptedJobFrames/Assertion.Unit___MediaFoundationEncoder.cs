@@ -507,6 +507,35 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(File.Exists(outside));
         }
 
+        // [Constraint] Real files, no Media Foundation call. The setup's scratch root (root\scratch) is absent until
+        //   a session creates it; PrepareScratchRoot creates it, empty, and a second call keeps it. Under a missing
+        //   parent nothing is created, neither the root nor the parent. After the caller's cut ended nothing is
+        //   created. Neither of the two extra encoders started a native context, so each retires at once.
+        [Fact]
+        public void PrepareScratchRoot_CreatesOnlyTheRootItself_WhenItsParentExists_NeverAMissingAncestor_NothingAfterTheCut()
+        {
+            string root = Path.Combine(_setup.Root, "scratch");
+            Assert.False(Directory.Exists(root));
+            _setup.Encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(Directory.Exists(root));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            _setup.Encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(Directory.Exists(root));
+
+            string parent = Path.Combine(_setup.Root, "missing-data-root");
+            var orphan = new MediaFoundationEncoder(Path.Combine(parent, ".video-scratch"), _setup.Evidence, TimeProvider.System);
+            orphan.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.False(Directory.Exists(parent));
+
+            string lateRoot = Path.Combine(_setup.Root, "late");
+            var late = new MediaFoundationEncoder(lateRoot, _setup.Evidence, TimeProvider.System);
+            late.PrepareScratchRoot(EncoderScratchSetup.Cut(TimeSpan.Zero), CancellationToken.None);
+            Assert.False(Directory.Exists(lateRoot));
+
+            Assert.Equal(EncoderRetirementStatus.Retired, orphan.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(EncoderRetirementStatus.Retired, late.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
         private EvidenceReference Fault(EvidenceReference like, string itemId, PayloadAnswer answer)
         {
             _setup.Evidence.Fault(itemId, answer);
