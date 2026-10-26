@@ -108,6 +108,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (containment.Job == null) return ContainmentView.Unestablished;
                 if (containment.Claimed) return ContainmentView.Busy;
                 containment.Claimed = true;
+                containment.Observing = true;
                 job = containment.Job;
                 var pins = new List<PinnedProcess>();
                 foreach (Entry entry in _entries)
@@ -127,7 +128,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             lock (_gate)
             {
                 Containment containment = FindContainment(scope);
-                if (containment != null) containment.Claimed = false;
+                if (containment != null)
+                {
+                    containment.Claimed = false;
+                    containment.Observing = false;
+                }
                 if (pins.IsDefault) return;
                 bool open = !IsClosed(scope);
                 foreach (PinnedProcess pin in pins)
@@ -154,13 +159,21 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] Claims the scope's owned Job for its retirement cleanup (null when it has none or another use
-        //   holds it); FinishContainment returns the claim, dropping the Job only when released.
-        internal ContainmentJob ClaimContainmentRetirement(OwnedScope scope)
+        //   holds it); FinishContainment returns the claim, dropping the Job only when released. While a membership
+        //   round holds the Job, it is answered as lent instead (null claimed): the retirement may request its stop and
+        //   read it, but never releases it, until the round returns its claim and a later call claims it.
+        internal ContainmentJob ClaimContainmentRetirement(OwnedScope scope, out ContainmentJob lent)
         {
             lock (_gate)
             {
+                lent = null;
                 Containment containment = FindContainment(scope);
-                if (containment == null || containment.Job == null || containment.Claimed) return null;
+                if (containment == null || containment.Job == null) return null;
+                if (containment.Claimed)
+                {
+                    if (containment.Observing) lent = containment.Job;
+                    return null;
+                }
                 containment.Claimed = true;
                 return containment.Job;
             }
@@ -400,7 +413,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] A scope's one containment record, kept once an OwnedJob launch was reserved in it: the pending
-        //   reservation, else the owned Job (never both), and whether one native use claims that Job.
+        //   reservation, else the owned Job (never both), whether one native use claims that Job, and whether that use
+        //   is a membership round (which lends the Job to retirement for stop requests and readings only).
         private sealed class Containment
         {
             internal Containment(OwnedScope scope) { Scope = scope; }
@@ -408,6 +422,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal Reservation Pending { get; set; }
             internal ContainmentJob Job { get; set; }
             internal bool Claimed { get; set; }
+            internal bool Observing { get; set; }
         }
 
         private Containment FindContainment(OwnedScope scope)

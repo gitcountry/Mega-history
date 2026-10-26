@@ -13,7 +13,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   and ending by itself once nothing is held and no requested scope remains; construction starts nothing. A
     //   request is a memory step under one monitor and never waits for native work. Each attempt stamps its own
     //   CleanupAttemptBudget on the received clock (never a caller's cut), claims every requested scope's claimable
-    //   entries and its owned Job, requests a stop of every held Job (RequestContainmentStop) and every held pin
+    //   entries and its owned Job (or, while a membership round holds that Job, takes it lent for stop requests
+    //   and readings only), requests a stop of every held or lent Job (RequestContainmentStop) and every held pin
     //   (RequestKill) before any wait, then, within the same attempt cut, awaits each Job's emptiness
     //   (TerminateContainment) and releases a Job only after it was observed Empty, then awaits each pin's exit and
     //   releases a pin only after its observed exit; a Job or pin not yet observed ended stays held for the next
@@ -178,16 +179,20 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await each
         //   Job's emptiness and each pin's exit and release only an observed one, returning each finished claim to the
-        //   registry (released or, after a failed Release, unreleased so the next attempt claims it again). Answers
-        //   how many were released.
+        //   registry (released or, after a failed Release, unreleased so the next attempt claims it again). A Job lent
+        //   to a membership round in flight is stopped and read the same way but never released or held: a later
+        //   attempt claims it once the round returned its claim. Answers how many were released.
         private int Attempt(OwnedScope[] scopes)
         {
             int finished = 0;
             var cut = new MonotonicCut(_time.GetTimestamp(), CleanupAttemptBudget);
+            var lent = new List<ContainmentJob>();
             foreach (OwnedScope scope in scopes)
             {
                 ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(scope);
-                ContainmentJob job = _registry.ClaimContainmentRetirement(scope);
+                ContainmentJob lentJob;
+                ContainmentJob job = _registry.ClaimContainmentRetirement(scope, out lentJob);
+                if (lentJob != null) lent.Add(lentJob);
                 lock (_gate)
                 {
                     foreach (PinnedProcess claim in claims) _held.Add(claim);
@@ -211,6 +216,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                 }
             }
+            foreach (ContainmentJob job in lent)
+            {
+                try
+                {
+                    _host.RequestContainmentStop(job, cut, CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                }
+            }
             foreach (PinnedProcess pin in held)
             {
                 try
@@ -224,6 +239,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             foreach (HeldJob job in jobs)
             {
                 if (EndJob(job, cut)) finished++;
+            }
+            foreach (ContainmentJob job in lent)
+            {
+                try
+                {
+                    _host.TerminateContainment(job, cut, CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                }
             }
             foreach (PinnedProcess pin in held)
             {

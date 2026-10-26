@@ -315,6 +315,60 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Host.Count("ObserveMembers"));
         }
 
+        // [Constraint] A held membership round never delays the stop of the scope's known Job: while the round holds
+        //   the Job, Retire requests the Job's stop (lent) and every pin's stop and answers Owed, and ReleaseContainment
+        //   waits until the round returned its claim; a later attempt then claims, reads empty and releases the Job.
+        [Fact]
+        public void Retire_WhileARoundHoldsTheJob_StillRequestsItsStop_AndReleasesItOnlyAfterTheRoundReturns()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult root = o.LaunchContainedNow();
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                o.Host.OnObserveMembers = (job, held, cut, token) =>
+                {
+                    entered.Set();
+                    if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held round was never released");
+                    return ScriptedProcessHost.Membership(NativeMembershipStatus.Observed, held, ImmutableArray<PinnedProcess>.Empty, MembershipCoverage.Partial);
+                };
+                ContainedMembersResult round = null;
+                RetireOwnedResult owed = null;
+                int stopsDuringHold = 0, releasesDuringHold = 0;
+                Exception observeFault = null;
+                var observing = new Thread(() =>
+                {
+                    try { round = o.Unbounded.ObserveContainedMembers(o.Scope, new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None); }
+                    catch (Exception failure) { observeFault = failure; }
+                }) { IsBackground = true };
+                observing.Start();
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the round never started");
+
+                    owed = o.Retire();
+                    stopsDuringHold = o.Host.Count("RequestContainmentStop");
+                    releasesDuringHold = o.Host.ReleasedJobs.Count;
+                }
+                finally
+                {
+                    release.Set();
+                    joined = observing.Join(Watchdog);
+                }
+
+                Assert.True(joined, "the round never answered");
+                Assert.Null(observeFault);
+                Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
+                Assert.True(stopsDuringHold >= 1, "no stop of the lent Job was requested while the round held it");
+                Assert.Equal(0, releasesDuringHold);
+                Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
+            }
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Single(o.Host.ReleasedJobs);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
         // [Constraint] Retire requests the Job's stop and every pin's stop before any wait, releases the Job only
         //   after it was read empty and each pin only after its observed exit, and leaves the scope closed to
         //   observation and to any later OwnedJob launch.
