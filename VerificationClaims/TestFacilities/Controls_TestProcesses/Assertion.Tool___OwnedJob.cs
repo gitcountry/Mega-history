@@ -30,8 +30,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 };
                 JobLaunchResult explicitRun = JobLaunch.RunWithEnvironment(SetCommand(), root, given, Path.Combine(root, "explicit.out"), Path.Combine(root, "explicit.err"), 30000);
                 Assert.True(explicitRun.NormalCompletion && explicitRun.SingleProcess && explicitRun.ExitCode == 0, explicitRun.Describe());
-                // [Constraint] Listings may hold the host's real values when the launcher leaks them; every comparison that
-                //   reads one fails with a fixed message and never prints, hashes or logs a value.
+                // [Constraint] Listings may hold the host's real values when the launcher leaks them; each comparison
+                //   that reads one fails with a fixed message and never prints, hashes or logs a value.
                 Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
                 // [Constraint] The probe can see an inherited variable: the same child under Run lists the host's own

@@ -96,8 +96,9 @@ public static class JobLaunch
     }
 
     // [Constraint] The child receives exactly this complete environment and nothing of the launcher's: a mandatory
-    //   block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is non-null
-    //   without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child exists.
+    //   block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is
+    //   non-null without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child
+    //   exists.
     //   Containment, inheritance and observation are Run's.
     public static JobLaunchResult RunWithEnvironment(string commandLine, string workingDirectory, IDictionary<string, string> environment, string stdoutPath, string stderrPath, int timeoutMs)
     {
