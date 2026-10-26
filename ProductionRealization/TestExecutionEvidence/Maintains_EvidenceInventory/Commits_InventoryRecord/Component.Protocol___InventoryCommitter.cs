@@ -65,9 +65,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
     //   Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
     //   confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
-    //   history/policy. Proposed commits one manifest. No other box is called while this gate is held except the
-    //   existing brief write-tail admission. This is not an atomic latest-of-two-boxes snapshot. Seal is written once;
-    //   later cleanup/retirement/progress never changes it.
+    //   history/policy. Proposed sweeps leftovers (Sweep), then commits one manifest. No other box is called while
+    //   this gate is held except the existing brief write-tail admission. This is not an atomic latest-of-two-boxes
+    //   snapshot. Seal is written once; later cleanup/retirement/progress never changes it.
     // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
     //   derives from it alone.
     // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound handoff
@@ -125,8 +125,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   deleted and the answer stays Uncertain.
     // [Constraint] Lifetime: Cleanup duties (CleanupOwed, unreferenced writes) are bound to write identities; never a
     //   file another item references. A crash loses the in-memory duty list; the seal step lists only this execution's
-    //   payload directory and removes write identities no committed item names before sealing. Collection immutability
-    //   is not assumed: InventoryCommitter relies only on its own snapshot.
+    //   payload directory and removes write identities no committed item names before sealing (Sweep): only once a
+    //   manifest is proposed, and a removal it cannot establish leaves that unnamed file without blocking the seal.
+    //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
         // [Constraint] a mechanism value, not a product limit: the most log bytes one region read asks for while
@@ -837,6 +838,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
                 SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record), checks, series, execution, activation.Settings, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
+                Sweep(request.Grant, binding, record, request.Cut, cancellation);
+                late = Late(request.Cut, cancellation);
+                if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
                 SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
@@ -1405,6 +1409,30 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot
         //   proceed.
+        // [Constraint] the seal's sweep of leftovers (Lifetime): every write identity ListWrites finds in this
+        //   execution's payloads directory that no committed item's Generation names, a temporary included, is removed
+        //   through RemoveUnreferenced. `record` is the definitive read made under this gate, and every write of this
+        //   execution is gated, so no listed name is a write still in flight here. It never blocks the seal: a listing
+        //   or removal that is not established leaves that file, which no committed item names and no reader opens.
+        //   It stops at a lapse or withdrawal; the caller then answers it.
+        private void Sweep(WriterGrant grant, ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            StoredWrites listed = _store.ListWrites(binding, cut, cancellation);
+            if (listed == null || listed.Status != StoredPayloadStatus.Read) return;
+            for (int i = 0; i < listed.WriteIdentities.Length; i++)
+            {
+                if (Named(record, listed.WriteIdentities[i])) continue;
+                if (Late(cut, cancellation) != Outcome.Done) return;
+                _store.RemoveUnreferenced(grant, binding, listed.WriteIdentities[i], cut, cancellation);
+            }
+        }
+
+        private static bool Named(InventoryRecord record, string generation)
+        {
+            for (int i = 0; i < record.Items.Length; i++) if (record.Items[i].Item != null && string.Equals(record.Items[i].Item.Generation, generation)) return true;
+            return false;
+        }
+
         private static bool Prerequisites(InventoryRecord record)
         {
             if (record.Handoff == null) return false;

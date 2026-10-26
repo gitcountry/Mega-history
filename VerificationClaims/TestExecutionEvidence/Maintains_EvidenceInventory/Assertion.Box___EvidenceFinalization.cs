@@ -1,5 +1,6 @@
 // ◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
-//   durability, the zero-video seal, readiness, unavailable payloads, lost replies, lapses and cleanup.
+//   durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
+//   cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -292,6 +293,66 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(GapKind.ExpectedRecordMissing, gap.Kind);
             Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
             Assert.Equal(Completeness.Incomplete, absent.Manifest.Completeness);
+        }
+
+        // [Constraint] InventoryCommitter Lifetime and SealEvidenceSource step 4: a proposed seal removes the payload
+        //   files no committed item names (a crashed write's payload or temporary) and keeps every named one; a seal
+        //   that is not proposed removes nothing.
+        [Fact]
+        public void SealEvidenceSource_RemovesTheLeftoversNoCommittedItemNames_OnlyWhenItSeals_AndKeepsEveryNamedPayload()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            string generation = Read(offer).Items.Single().Item.Generation;
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9"), new byte[] { 9 });
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9.tmp"), new byte[] { 9, 9 });
+            File.WriteAllBytes(_box.PayloadPath(generation + ".tmp"), new byte[] { 7 });
+
+            SealAnswer notReady;
+            using (new FileStream(_box.PayloadPath(generation), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                notReady = Seal(offer);
+            }
+            int keptWhileNotReady = _box.PayloadCount;
+            SealAnswer sealedAnswer = Seal(offer);
+
+            Assert.Equal(new[] { SealNotReadyReason.PayloadUnverified }, notReady.NotReady);
+            Assert.Equal(4, keptWhileNotReady);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9")));
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9.tmp")));
+            Assert.False(File.Exists(_box.PayloadPath(generation + ".tmp")));
+            Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
+            Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
+            Assert.Equal(1, _box.PayloadCount);
+            Assert.Equal(SealedPayload.Present, sealedAnswer.Manifest.Entries.Single().Payload);
+        }
+
+        // [Constraint] the sweep never blocks the seal: a leftover that cannot be removed stays, named by no item, and
+        //   the leftovers after it are still removed.
+        [Fact]
+        public void SealEvidenceSource_StillSeals_WhenALeftoverCannotBeRemoved_AndRemovesTheOthers()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            string generation = Read(offer).Items.Single().Item.Generation;
+            File.WriteAllBytes(_box.PayloadPath("item-10-r10"), new byte[] { 10 });
+            File.WriteAllBytes(_box.PayloadPath("item-8-r8"), new byte[] { 8 });
+
+            SealAnswer sealedAnswer;
+            using (new FileStream(_box.PayloadPath("item-10-r10"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                sealedAnswer = Seal(offer);
+            }
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.True(File.Exists(_box.PayloadPath("item-10-r10")));
+            Assert.False(File.Exists(_box.PayloadPath("item-8-r8")));
+            Assert.DoesNotContain(sealedAnswer.Manifest.Entries, e => e.Item.Generation == "item-10-r10");
+            Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
+            Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
         }
 
         [Fact]
