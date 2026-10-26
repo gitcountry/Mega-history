@@ -84,6 +84,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 ReturnedHost == null || ScopeSettled ? ImmutableArray<ProcessRef>.Empty : ImmutableArray.Create(ReturnedHost));
         }
 
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { throw new InvalidOperationException("not reached by this owner's cases"); }
+
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             ReleasedHost = process;

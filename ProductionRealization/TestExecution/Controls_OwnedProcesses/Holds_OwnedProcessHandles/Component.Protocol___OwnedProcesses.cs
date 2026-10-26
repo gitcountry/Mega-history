@@ -39,9 +39,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Excludes: deciding when a run ends or what process loss means.
     // [Constraint] Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
     //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not
-    //   above zero; an unknown kind), InvalidImage for an image that is not a full local or UNC path, Unsupported for
-    //   the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch or registration into
-    //   a scope whose retirement closed it.
+    //   above zero; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC path,
+    //   Unsupported for the owed InterventionKind.Stop, StdioInheritance.OwnedPipes and (until its course lands in
+    //   this unit) ProcessContainment.OwnedJob, RetiredScope for a launch or registration into a scope whose
+    //   retirement closed it.
     // [Constraint] Kill is the only intervention. Intervene and Retire act through the claimed entry's retained
     //   capability; Retire and ReleaseExited release a pin only after the port answered Exited for it, and Intervene
     //   never releases. ExitObserved carries the port's observation instant as a UTC point with no clock domain (this
@@ -346,6 +347,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   expiry/failure; an unestablished observation/release remains owned and Owed. Released only after all
         //   matching pins returned; NoPin only when none existed. Never Terminate or create a released-process
         //   tombstone. Final answer uses elapsed-first Decide again.
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            throw new NotImplementedException();
+        }
+
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = Ended(cut, cancellation);
@@ -409,8 +415,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 }
             }
             if (request.Stdio != StdioInheritance.Disabled && request.Stdio != StdioInheritance.OwnedPipes) return OwnedRefusal.Invalid;
+            if (request.Containment != ProcessContainment.None && request.Containment != ProcessContainment.OwnedJob) return OwnedRefusal.Invalid;
             if (!FullPath(request.Image)) return OwnedRefusal.InvalidImage;
             if (request.Stdio == StdioInheritance.OwnedPipes) return OwnedRefusal.Unsupported;
+            if (request.Containment == ProcessContainment.OwnedJob) return OwnedRefusal.Unsupported;
             return OwnedRefusal.None;
         }
 
