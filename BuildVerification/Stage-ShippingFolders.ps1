@@ -14,7 +14,10 @@ param(
   [string]$RunnerVariant = 'net462',
   [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
   [string]$EncoderEvidence = '',
-  [string[]]$EncoderEvidenceCases = @(),
+  # The Facts of the queue-join run (receipt qj-991dbd4, PASS) that drive the real Media Foundation encode while the next test runs.
+  [string[]]$EncoderEvidenceCases = @(
+    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt',
+    'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes'),
   [string]$ExpectedManifestSha256 = '',
   [switch]$Prove,
   [switch]$Verify
@@ -78,7 +81,7 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   if (@($r.notPassed).Count -or @($r.failures).Count) { return (& $no 'the receipt lists cases not passed or failures') }
   if (@(Compare-Object @($r.expected) @($r.executed)).Count) { return (& $no 'executed cases differ from expected cases') }
   if (-not $Cases -or -not $Cases.Count) { return (& $no 'no required case names were given (-EncoderEvidenceCases)') }
-  foreach ($c in $Cases) { if (@($r.expected) -notcontains $c) { return (& $no "required case '$c' is not among the receipt's expected cases") } }
+  foreach ($c in $Cases) { if (@($r.expected) -cnotcontains $c) { return (& $no "required case '$c' is not among the receipt's expected cases") } }
   if ($StagedEncoder.Count -eq 0) { return (& $no 'the stage holds no Encodes_EvidenceVideos assembly to bind the receipt to') }
   $inputs = @{}; foreach ($p in $r.inputs.PSObject.Properties) { $inputs[$p.Name] = [string]$p.Value }
   foreach ($leaf in @($StagedEncoder.Keys | Sort-Object)) {
@@ -101,7 +104,7 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::Run($cmd, (Split-Path $PSScriptRoot -Parent), $listOut, $listErr, 120000, [IntPtr]::Zero)
   if (-not $job.NormalCompletion -or $job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' did not complete normally: ' + $job.Describe())) }
   $declared = @((Get-Content -LiteralPath $listOut -Raw | ConvertFrom-Json).facts)
-  foreach ($c in $Cases) { if ($declared -notcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
+  foreach ($c in $Cases) { if ($declared -cnotcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
   $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq ($asm[0] + '.dll') })
   $same = ($selHit.Count -eq 1) -and ($inputs[$selHit[0]] -ieq (Get-Sha $built))
   return [pscustomobject]@{ ok = $true; why = $null; receipt = $r; cases = @($Cases); assembly = $asm[0]; testAssemblySha256 = (Get-Sha $built); testAssemblySameAsRan = $same; boundEncoderFiles = @($StagedEncoder.Keys | Sort-Object) }
@@ -292,6 +295,10 @@ $wantSha512 = (Get-Content -LiteralPath ($nupkgEarly + '.sha512') -Raw).Trim()
 $haveSha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($nupkgEarly)))
 if ($wantSha512 -ne $haveSha512) { Fail "$nupkgEarly does not hash to the SHA-512 its own .sha512 records; nothing was staged" }
 
+if ($EncoderEvidence) {
+  if (-not (Test-Path -LiteralPath $EncoderEvidence -PathType Leaf)) { Fail "no encoder evidence file $EncoderEvidence" }
+  if (-not $EvidenceDir) { Fail '-EncoderEvidence needs -EvidenceDir (the case listing is written there); nothing was staged' }
+}
 New-Item -ItemType Directory -Path $StageRoot | Out-Null
 $folders = @(); $manifests = @()
 foreach ($e in $entries) {
@@ -471,7 +478,7 @@ if ($EncoderEvidence) {
   else {
     $encoder = [ordered]@{ recorded = $true; rejected = $null; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); run = $verdict.receipt.run; build = $verdict.receipt.build
       cases = @($verdict.cases); testAssembly = $verdict.assembly; testAssemblySha256InThisBuild = $verdict.testAssemblySha256; testAssemblySameAsRan = $verdict.testAssemblySameAsRan; boundEncoderFiles = @($verdict.boundEncoderFiles)
-      meaning = 'a passing acceptance receipt whose inputs hash the staged encoder assemblies and whose named cases are Facts of this build''s test assembly; the encoder claim itself is the encoding owner''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
+      meaning = 'a passing acceptance receipt whose inputs hash the staged encoder assemblies and whose named cases are Facts of this build''s test assembly; the receipt is UNSIGNED and its hashes can be computed by anyone holding the stage, so it binds the encoder CODE the run used, not proof that the encoder was exercised: that rests on which cases are required (by default the two queue-join Facts that run the real Media Foundation encode) and on the encoding owner''s and the queue-join run''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
   }
 }
 $host_['encoderOutcome'] = $encoder
@@ -500,7 +507,7 @@ Line ""
 Line "## 2. What the staged product needs, and what it does not"
 Line ""
 Line "- Runtime prerequisites on the receiving host, reported, not installed: Windows 10 or Server 2016 or later (creation-time job containment; unsupported hosts refuse), .NET Framework 4.7.2 or later (the Entry builds for ``$entryRid``), Chrome for the live mode (``MEGA_BROWSER_EXECUTABLE``), the OS Media Foundation H.264 encoder for video jobs. Starting the program is not proof that video encoding works."
-Line "- Rebuild-only inputs: the .NET SDK, the 4.7.2 targeting pack and the NuGet package cache are inputs of REBUILDING from source, listed with their hashes in ``$ManifestName`` (``inputs``). No staged assembly references them (closure check, section 8), and the staged-EXE runs that -Prove records (refusal-runs.json, written beside the stage) were made with none of them named in the child's environment, PATH or working directory. Evidence limit: those runs covered refusal and read modes only, on the staging host where the SDK, cache and source tree were present but not reachable from the child's environment. Live, worker and recovery modes, Chrome, the encoder and the Unsafe redirects have not been exercised from the stage."
+Line "- Rebuild-only inputs: the .NET SDK, the 4.7.2 targeting pack and the NuGet package cache are inputs of REBUILDING from source, listed with their hashes in ``$ManifestName`` (``inputs``). No staged assembly references them (closure check, section 8), and the staged-EXE runs that -Prove records (refusal-runs.json in the -Prove evidence folder, outside the stage and not part of its manifest) were made with none of them named in the child's environment, PATH or working directory. Evidence limit: those runs covered refusal and read modes only, on the staging host where the SDK, cache and source tree were present but not reachable from the child's environment. Live, worker and recovery modes, Chrome, the encoder and the Unsafe redirects have not been exercised from the stage."
 Line "- Every assembly reference of every staged assembly resolves to a staged file or a .NET Framework 4 file on the staging host (closure check, section 8); the receiving host must provide the same Framework files."
 Line ""
 Line "- The tables below follow the source at the commit above and are regenerated with it; a requirement the owners later change (for example a mode's read budget) changes the table, not this prose."
