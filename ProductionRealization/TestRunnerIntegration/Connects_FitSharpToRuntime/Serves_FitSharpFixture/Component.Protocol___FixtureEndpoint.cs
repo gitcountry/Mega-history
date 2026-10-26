@@ -26,9 +26,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   only while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
     //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
     //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
-    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: whatever binding it carries is only this
-    //   invocation's derived one, so it never refines or replaces the gate (the earlier, unsettled predecessor stays
-    //   held) and the exit below takes the no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
+    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: it never refines or replaces the gate, whatever
+    //   binding it carries, so the earlier, unsettled predecessor stays held (a binding it names for this invocation's
+    //   own retry was already put into the gate by the answer that first named it) and the exit below takes the
+    //   no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
     //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.

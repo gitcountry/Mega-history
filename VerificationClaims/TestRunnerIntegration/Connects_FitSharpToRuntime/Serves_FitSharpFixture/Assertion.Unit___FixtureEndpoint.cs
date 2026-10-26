@@ -415,6 +415,62 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Activate_AnswersWithoutABinding_RunOnlyTheRetireCourse_AndTheGateIsRefinedOnlyByAnAnswerThatNamesOne()
+        {
+            foreach (var shape in new[]
+            {
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict), ScriptActivateStatus.Refused),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid), ScriptActivateStatus.Refused),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled)
+            })
+            {
+                var c = new Case();
+                c.Start();
+                c.Answer(shape.Item1);
+                c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+                ScriptActivateAnswer answer = c.Activate();
+                Assert.Equal(shape.Item2, answer.Status);
+                Assert.Null(answer.ExecutionId);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+                Assert.Equal(1, c.Channel.PendingReplies);
+                RunnerPredecessor held = c.Gate.Read();
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal("inv-1", held.InvocationId);
+                Assert.Null(held.Execution);
+                Assert.False(held.ActivationAcknowledged);
+            }
+            var asking = new Case();
+            asking.Start();
+            var seen = new System.Collections.Generic.List<string>();
+            asking.Pause.OnPause = () => seen.Add(asking.Gate.Read().Execution == null ? "-" : asking.Gate.Read().Execution.ExecutionId);
+            asking.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            asking.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, E1, FrozenPolicyKind.Resolved, RefusalExplanation.None));
+            asking.Answer(new RunActivationAnswer(RunActivationStatus.Existing, E1, FrozenPolicyKind.Resolved, RefusalExplanation.None));
+            Assert.Equal(ScriptActivateStatus.Activated, asking.Activate().Status);
+            Assert.Equal(new[] { "-", "e1" }, seen.ToArray());
+        }
+
+        [Fact]
+        public void Activate_PredecessorUnsettledNamingAnEarlierBegunAcquisitionsBinding_KeepsThatGateRefinement_AndRunsOnlyTheRetireCourse()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, E1, null, RefusalExplanation.None));
+            c.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, E1, null, RefusalExplanation.None));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+            ScriptActivateAnswer answer = c.Activate();
+            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, answer.Status);
+            Assert.Null(answer.ExecutionId);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            Assert.Equal(1, c.Channel.PendingReplies);
+            RunnerPredecessor held = c.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("inv-1", held.InvocationId);
+            Assert.Equal("e1", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
+        }
+
+        [Fact]
         public void Activate_AnsweredUndelivered_StaysUnknown_NeverRetriedOrAcknowledged_AndOnlyTheRetireFrameFollows()
         {
             var c = new Case();
