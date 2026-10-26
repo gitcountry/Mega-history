@@ -472,6 +472,35 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] The runner-loss report needs no slot: while Execute's entry holds it in a store call, the
+        //   report is latched at once (Recorded) and every stop is requested on the reporting thread; the held entry
+        //   then admits no line.
+        [Fact]
+        public void RunnerLoss_WhileAStoreCallHoldsTheSlot_IsLatchedAndStopsAtOnce_AndTheEntryAdmitsNoLine()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Browser.Publish(BrowserLossKind.MemberExited, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                Hold store = rig.Record.HoldFact("loss:1", rig.NewHold("store"));
+                LineAnswer line = null;
+                CaseThread entry = rig.Start(() => line = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                Assert.True(store.AwaitEntered());
+                var loss = new BoundaryObservationRequest(LifecycleRig.Invocation, rig.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, null, rig.Observed());
+                int mark = rig.Journal.Mark();
+
+                ObservationAnswer recorded = rig.Watched(() => rig.Run.ObserveBoundary(loss, CancellationToken.None));
+                string[] whileHeld = rig.Journal.Since(mark);
+                store.Release();
+                Assert.True(entry.Join(LifecycleRig.Watchdog));
+
+                Assert.Equal(ObservationAnswer.Recorded, recorded);
+                Assert.Equal(StopOrder, whileHeld);
+                Assert.Equal(LineStatus.Refused, line.Status);
+                Assert.Empty(rig.Lines.Contexts);
+            }
+        }
+
         // [Constraint] Runner loss in Ending: the latch alone changes delivery. It is answered Recorded with no record
         //   write on the reporting thread; a wake-up then records Undeliverable from the latch and the course reaches
         //   release with no AwaitRelease.
@@ -497,6 +526,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(observed, delivery.Observed);
                 Assert.Single(rig.Authority.ReleaseRequests);
                 Assert.Single(rig.Obligations.Kicks);
+            }
+        }
+
+        // [Constraint] D4 decides the intervention fact only from D2's own Intervene answer: while the timer's
+        //   callback is still inside Intervene, an End's attempt records the Deadline terminal but no intervention
+        //   fact (writers owed); the callback's own attempt then records it from that answer.
+        [Fact]
+        public void D4_WhileTheCallbacksInterveneIsUnanswered_RecordsOnlyTheDeadline_AndTheCallbackRecordsTheIntervention()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                Hold intervene = rig.NewHold("intervene");
+                rig.Browser.InterveneHold = intervene;
+                CaseThread callback = rig.Start(() => rig.Lapse());
+                Assert.True(intervene.AwaitEntered());
+
+                EndAnswer end = rig.Watched(() => rig.End());
+                LifecycleFact whileUnanswered = rig.Record.Fact(LifecycleTranslation.InterventionIdentity);
+                intervene.Release();
+                Assert.True(callback.Join(LifecycleRig.Watchdog));
+
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, end.Terminal.Basis.FactId);
+                Assert.Null(whileUnanswered);
+                Assert.True(rig.Record.FactIndex(LifecycleTranslation.DeadlineIdentity) < rig.Record.FactIndex(LifecycleTranslation.InterventionIdentity));
+                Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.InterventionIdentity).Effect);
             }
         }
 

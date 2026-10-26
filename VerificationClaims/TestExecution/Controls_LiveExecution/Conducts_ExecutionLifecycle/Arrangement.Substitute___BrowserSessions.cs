@@ -40,6 +40,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal Action OnFirstRetire { get; set; }
         // [Constraint] parks the next RetireBrowser call only, then clears itself.
         internal Hold RetireHold { get; set; }
+        // [Constraint] parks the next Intervene call only, then clears itself.
+        internal Hold InterveneHold { get; set; }
         internal bool InterveneThrows { get; set; }
 
         internal long[] ReadsAfter { get { lock (_gate) return _readsAfter.ToArray(); } }
@@ -120,6 +122,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             _journal.Add("Intervene");
             lock (_gate) _interveneRequests.Add(request);
             if (InterveneThrows) throw new InvalidOperationException("scripted intervention failure");
+            Hold hold;
+            lock (_gate)
+            {
+                hold = InterveneHold;
+                InterveneHold = null;
+            }
+            if (hold != null) hold.Pass();
             long now = _clock.GetTimestamp();
             var observed = new ObservationTime(LifecycleRig.Domain, false, 0, ObservedDuration.ToPersistedUnits(now, _clock.TimestampFrequency), Disposition.Observed, _clock.GetUtcNow(), _clock.GetUtcNow(), TimeShape.Point, TimeSpan.FromTicks(1));
             BrowserInterveneStatus status = InterveneStatus;
