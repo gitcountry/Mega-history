@@ -69,6 +69,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private ClientWebSocket _socket;
         private OwnedTransport _transport;
         private Task _receive;
+        private Task _cutting;
+        private IBrowser _cutBrowser;
+        private IBrowser _cutLate;
+        private OwnedTransport _cutTransport;
+        private ClientWebSocket _cutSocket;
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
         private int _callbacks;
         private int _losses;
@@ -447,21 +452,37 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         // [Constraint] the browser disconnects its connection; the transport this file created is then disposed
-        //   too, so the socket's own disposal is this file's act. Repeated calls change nothing.
+        //   too, so the socket's own disposal is this file's act. PuppeteerSharp 20.2.5's own disposal waits without
+        //   bound for the message handler or socket send it is running (TaskQueue.Dispose), so the cut runs on a held
+        //   task of its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as
+        //   acting. One cut runs at a time; a later call starts another only for an object the last one did not
+        //   cover. A browser stop (B1's kill) that closes the connection before this cut does is not this file's
+        //   own disconnect and is recorded as a loss.
         private void DisconnectOwned()
         {
-            IBrowser browser;
-            Task<IBrowser> connecting;
-            OwnedTransport transport;
-            ClientWebSocket socket;
+            Task cutting;
             lock (_gate)
             {
-                browser = _browser;
-                connecting = _connecting;
-                transport = _transport;
-                socket = _socket;
+                if (_cutting != null && !_cutting.IsCompleted) return;
+                IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
+                bool covered = ReferenceEquals(_browser, _cutBrowser) && ReferenceEquals(late, _cutLate) && ReferenceEquals(_transport, _cutTransport) && ReferenceEquals(_socket, _cutSocket);
+                if (covered && (_cutting != null || (_browser == null && late == null && _transport == null && _socket == null))) return;
+                IBrowser browser = _browser;
+                OwnedTransport transport = _transport;
+                ClientWebSocket socket = _socket;
+                _cutBrowser = browser;
+                _cutLate = late;
+                _cutTransport = transport;
+                _cutSocket = socket;
+                cutting = Task.Run(() => Cut(browser, late, transport, socket));
+                _cutting = cutting;
             }
-            if (connecting != null && connecting.Status == TaskStatus.RanToCompletion && connecting.Result != null && !ReferenceEquals(connecting.Result, browser)) Quietly(connecting.Result);
+            Own(cutting);
+        }
+
+        private void Cut(IBrowser browser, IBrowser late, OwnedTransport transport, ClientWebSocket socket)
+        {
+            if (late != null) Quietly(late);
             if (browser != null) Quietly(browser);
             if (transport != null)
             {

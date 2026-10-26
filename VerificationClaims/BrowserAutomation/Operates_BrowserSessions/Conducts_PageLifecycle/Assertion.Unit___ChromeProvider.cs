@@ -164,6 +164,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] discriminates disposal-as-join: while a screencast callback is held inside ingress the
         //   provider's Retire cannot answer Done; once it returns, Retire joins and the reservation ends after it.
+        //   The early Retire returns at its own cut while the callback is still held (N1): the hold ends by this
+        //   case's release, never by its watchdog, so the callback's enqueue completes.
         [Fact]
         public void ChromeProvider_RetireStaysUnfinished_WhileAScreencastCallbackIsHeld_ThenJoinsIt()
         {
@@ -184,6 +186,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, joined.Status);
                 Assert.Equal(0, joined.CallbacksStillRunning);
                 string[] order = ingress.Order();
+                Assert.Contains("enqueued", order);
                 Assert.True(Array.IndexOf(order, "enqueued") < Array.IndexOf(order, "end"));
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
