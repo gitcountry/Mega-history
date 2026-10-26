@@ -111,7 +111,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         // [Constraint] A boundary inside the union is judged like a direct transition: a touch or a nominal overlap
         //   within its two bounds' combined Precision (2 units here) is unestablished and disclosed; beside each, its
-        //   healthy neighbour: a clear separation is a Between of its actual span, a clear overlap adds nothing.
+        //   healthy neighbour: a clear separation is a Between of its actual span, a clear overlap adds nothing. Both
+        //   sites are isolated: a covering window's From against the cursor (the walk), and the next window's From
+        //   against the cursor the walk left (the residual: [20,100] touches and [20,101] overlaps within Precision).
         [Fact]
         public void Represented_BoundariesInsideTheUnion_WithinPrecision_AreUnestablished_ClearOnesAreBetweenOrNothing()
         {
@@ -123,11 +125,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 10), B(1, "b", 10, 20), B(1, "b", 90, 100), G(1, "b", 100, 110), G(2, "c", 20, 90));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105))),
                 G(0, "a", 0, 10), G(1, "b", 100, 110), G(2, "c", 5, 105));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 100))),
+                G(0, "a", 0, 10), B(1, "b", 10, 20), GU(1, "b", 100, 110), G(2, "c", 20, 100));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 101))),
+                G(0, "a", 0, 10), B(1, "b", 10, 20), GU(1, "b", 100, 110), G(2, "c", 20, 101));
         }
 
         // [Constraint] The flag lands on the first displayed interval after the boundary that is actually
         //   unestablished: a sliver before an established Between marks that Between, and the window's own start,
-        //   which the Between establishes, stays plain; a sliver after a Between marks the window's start.
+        //   which the Between establishes, stays plain; a sliver after a Between marks the window's start; and a
+        //   Between inside the walk takes the flag too, the later established Between and window start staying plain.
         [Fact]
         public void Represented_AnUnestablishedBoundaryBeforeABetween_IsDisclosedOnThatBetween_NotOnTheEstablishedWindowStart()
         {
@@ -135,6 +142,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 10), BU(1, "b", 50, 100), G(1, "b", 100, 110), G(2, "c", 12, 50));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 40, 99))),
                 G(0, "a", 0, 10), B(1, "b", 10, 40), GU(1, "b", 100, 110), G(2, "c", 40, 99));
+            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 12, 50), Window("d", 60, 70))),
+                G(0, "a", 0, 10), BU(1, "b", 50, 60), B(1, "b", 70, 100), G(1, "b", 100, 110), G(2, "c", 12, 50), B(3, "d", 50, 60), G(3, "d", 60, 70));
         }
 
         // [Constraint] One forward transition can leave several uncovered parts, each its own Between in source
