@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(AcceptStatus.Accepted, opened.Status);
             Assert.Equal(1, opened.AttemptNumber);
-            Assert.False(Directory.Exists(work.Locator(job.JobId)));
+            Assert.False(File.Exists(work.Locator(job.JobId)));
             CleanupDuty duty = snapshot.OpenCleanup.Single();
             Assert.Equal(CleanupKind.EncoderScratch, duty.Kind);
             Assert.Equal(work.Locator(job.JobId), duty.Locator);
@@ -133,6 +133,49 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(2, second.AttemptNumber);
             Assert.Single(work.Read().OpenCleanup);
             Assert.Equal("a-1", Single(work.Read()).Attempts.LastFoundUnclosed.AttemptId);
+        }
+
+        [Fact]
+        public void AcceptVideoWork_AnswersUncertain_WhenItsCommitPublishesAfterTheCut_AndTheRetryReadsItAsExisting()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobRequest request = work.Job("job-1", VideoWorkSetup.Window("w-1", ImmutableArray.Create(VideoWorkSetup.Missing("w-1", 1, 100, 200)), work.Frame(FrameA, "frame-1", "w-1")));
+
+            _box.Tail.AfterGiveBack = n => _box.Clock.Advance(TimeSpan.FromSeconds(31));
+            JobAnswer late = work.Offer.Jobs.AcceptVideoWork(request, CancellationToken.None);
+            _box.Tail.AfterGiveBack = null;
+            long log = _box.LogLength;
+            JobAnswer retry = work.Offer.Jobs.AcceptVideoWork(work.Job("job-1", request.Windows.ToArray()), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Uncertain, late.Status);
+            Assert.Null(late.Job);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal("job-1", retry.Job.JobId);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Single(work.Read().Gaps);
+        }
+
+        [Fact]
+        public void RecordWorkProgress_Completed_AnswersUncertain_WhenItsCommitPublishesAfterTheCut_AndTheRetryReadsTheVerifiedOutput()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(FrameA, "frame-1", "w-1"))));
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None).Status);
+            string scratch = work.WriteScratch(job, Video);
+
+            int givenBack = 0;
+            _box.Tail.AfterGiveBack = n => { if (++givenBack == 2) _box.Clock.Advance(TimeSpan.FromSeconds(31)); };
+            ProgressAnswer late = work.Offer.Jobs.RecordWorkProgress(work.Completed(job, scratch, Video), CancellationToken.None);
+            _box.Tail.AfterGiveBack = null;
+            int qualifications = _box.Qualification.Calls;
+            ProgressAnswer retry = work.Offer.Jobs.RecordWorkProgress(work.Completed(job, scratch, Video), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Uncertain, late.Status);
+            Assert.Null(late.VerifiedOutput);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(qualifications, _box.Qualification.Calls);
+            Assert.Equal(Video, work.Payload(retry.VerifiedOutput).Bytes.ToArray());
+            Assert.Equal(JobDisposition.Completed, Single(work.Read()).Disposition);
         }
 
         [Fact]

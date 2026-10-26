@@ -442,7 +442,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
                 using (var source = new FileStream(scratchLocator, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferBytes))
                 {
-                    if (source.Length != expected.Length) return Outcome(StoreOutcomeStatus.BindingMismatch, generation, false);
+                    if (source.Length != expected.Length) return Mismatch(generation, false, cut, cancellation);
                     if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
                     using (var copy = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferBytes, FileOptions.WriteThrough))
                     {
@@ -469,10 +469,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             catch (IOException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary)); }
             catch (UnauthorizedAccessException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary)); }
             if (late) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
-            if (different) return Outcome(StoreOutcomeStatus.BindingMismatch, generation, !RemoveTemporary(temporary));
+            if (different) return Mismatch(generation, !RemoveTemporary(temporary), cut, cancellation);
             ContentVerdict copied = Holds(temporary, expected, cut, cancellation);
             if (copied == ContentVerdict.Late) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
-            if (copied == ContentVerdict.Different) return Outcome(StoreOutcomeStatus.BindingMismatch, generation, !RemoveTemporary(temporary));
+            if (copied == ContentVerdict.Different) return Mismatch(generation, !RemoveTemporary(temporary), cut, cancellation);
             if (copied != ContentVerdict.Same) return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
             if (MoveFileExW(temporary, target, MoveReplaceExisting | MoveWriteThrough)) return Outcome(StoreOutcomeStatus.Committed, generation, false);
@@ -502,6 +502,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false);
             bool? remaining = Present(target);
             return remaining == false && RootIsDirectory(paths.Root) ? Outcome(StoreOutcomeStatus.Committed, generation, false) : Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false);
+        }
+
+        // [Constraint] an observed mismatch classified elapsed-first at its actual end: NotPublished once the cut
+        //   lapsed or was withdrawn, BindingMismatch otherwise; nothing was published either way.
+        private StoreOutcome Mismatch(string generation, bool cleanupOwed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Outcome(End(cut, cancellation) != CutEnd.None ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.BindingMismatch, generation, cleanupOwed);
         }
 
         // [Constraint] true when the name exists, false only when the observation established that it does not (the

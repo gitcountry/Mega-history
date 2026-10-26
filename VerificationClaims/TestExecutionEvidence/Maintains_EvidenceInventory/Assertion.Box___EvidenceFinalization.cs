@@ -735,5 +735,29 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealStatus.Existing, meanwhile.Status);
             Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
         }
+
+        // [Constraint] RecordCleanup's EncoderScratch Constraint: a duty whose job may still create scratch stays open.
+        [Fact]
+        public void RecordCleanup_KeepsAnEncoderScratchDutyOpen_WhileItsJobIsNonTerminal_AndClosesItOnceTerminal()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(Frame, "frame-1", "w-1"))));
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None).Status);
+            string duty = Read(work.Offer).OpenCleanup.Single().DutyId;
+            long log = _box.LogLength;
+
+            CleanupAnswer whileProcessing = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
+            CleanupAnswer absentWhileProcessing = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.AlreadyAbsent, _box.Cut()), CancellationToken.None);
+            long logWhileProcessing = _box.LogLength;
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Failed(job, "frames unreadable"), CancellationToken.None).Status);
+            CleanupAnswer onceTerminal = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(CleanupStatus.Refused, whileProcessing.Status);
+            Assert.Equal(EvidenceRefusal.Conflict, whileProcessing.Refusal);
+            Assert.Equal(CleanupStatus.Refused, absentWhileProcessing.Status);
+            Assert.Equal(log, logWhileProcessing);
+            Assert.Equal(CleanupStatus.Done, onceTerminal.Status);
+            Assert.Empty(Read(work.Offer).OpenCleanup);
+        }
     }
 }

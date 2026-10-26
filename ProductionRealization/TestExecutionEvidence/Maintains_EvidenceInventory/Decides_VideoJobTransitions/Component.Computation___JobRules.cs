@@ -159,7 +159,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, next), null, null);
         }
 
-        // [Constraint] Completed: the qualified representation must be this unit's MP4 v1 rule with exactly the
+        // [Constraint] Completed: the job has a recorded Processing, so its EncoderScratch duty, whose Locator is the
+        //   candidate's ScratchLocator (CleanupKind.EncoderScratch); else Refused(Conflict). Then the qualified
+        //   representation must be this unit's MP4 v1 rule with exactly the
         //   candidate's length and digest (else Refused(QualificationRefused), with BindingMismatch for a length or
         //   digest difference). The verified output is a new item: ItemId "item-" and the next ordinal of the record's
         //   items, InventoryRevision the committing revision, Generation ItemId + "-r" + that revision, no producer or
@@ -168,6 +170,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         //   job has neither, never a silent downgrade).
         private static JobDecision Completion(JobView view, JobSummary job, AttemptSummary attempts, VideoCandidate candidate, QualifiedRepresentation qualified)
         {
+            CleanupDuty duty = FindScratchDuty(view.Cleanup, job.Job.JobId);
+            if (duty == null || !string.Equals(duty.Locator, candidate.ScratchLocator)) return Refuse(EvidenceRefusal.Conflict);
             if (qualified == null || qualified.Kind != RepresentationKind.Mp4 || !string.Equals(qualified.RuleId, RepresentationRules.Mp4V1RuleId)) return Refuse(EvidenceRefusal.QualificationRefused);
             if (qualified.Length != candidate.Binding.Length || !string.Equals(qualified.Sha256, candidate.Binding.Sha256))
                 return new JobDecision(JobDecisionKind.Refused, null, EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);

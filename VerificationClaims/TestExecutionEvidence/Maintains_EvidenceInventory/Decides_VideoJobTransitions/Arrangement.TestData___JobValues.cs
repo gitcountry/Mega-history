@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
 
         internal static ProgressRequest Completed(long length = OutputLength, string sha = OutputSha)
         {
-            return new ProgressRequest(null, Ref(), ProgressKind.Completed, PendingReason.None, null, new VideoCandidate(Locator + @"\out.mp4", new ContentBinding(length, sha)), null, null,
+            return new ProgressRequest(null, Ref(), ProgressKind.Completed, PendingReason.None, null, new VideoCandidate(Locator, new ContentBinding(length, sha)), null, null,
                 default(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut));
         }
 

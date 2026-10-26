@@ -478,12 +478,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         }
 
         [Fact]
-        public void Progress_Completed_IssuesTheVerifiedOutputOnlyForTheQualifiedMp4OfTheCandidate()
+        public void Progress_Completed_IssuesTheVerifiedOutputOnlyForTheQualifiedMp4OfTheCandidate_UnderTheJobsScratchDuty()
         {
             ItemSummary optional = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure, EvidenceRequirement.Optional));
             JobSummary pendingJob = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null), null, null, optional);
             JobSummary job = new JobSummary(pendingJob.Job, pendingJob.Producer, TriggerClass.ContinuedFailure, pendingJob.Disposition, pendingJob.Pending, null, null, pendingJob.Windows, pendingJob.Specification, pendingJob.Attempts);
-            JobView view = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job));
+            var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
+            JobView view = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+            JobView withoutDuty = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job));
+            var elsewhere = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), @"D:\scratch\other", false);
+            JobView otherLocator = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(elsewhere));
+
+            AssertRefused(rules.Progress(withoutDuty, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Conflict);
+            AssertRefused(rules.Progress(otherLocator, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Conflict);
 
             JobDecision unqualified = rules.Progress(view, JobValues.Completed(), null);
             JobDecision otherDigest = rules.Progress(view, JobValues.Completed(), JobValues.Mp4(sha: "dd44"));

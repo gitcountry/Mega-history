@@ -43,8 +43,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
 
         // [Constraint] Established exactly for Absent (or a deletion already established); StillPresent and Unknown
         //   keep the input in Marked, its deletion owed. An unmarked input is Refused(Conflict): no removal of an input
-        //   this record never marked is confirmed. A MarkedRevision before the item's own revision or past the view's
-        //   is Refused(Invalid).
+        //   this record never marked is confirmed. An ObservedRevision other than the view's (an observation made under
+        //   another record than the one judged) is Refused(Invalid).
         public RetentionDecision ConfirmDeletion(RetentionView view, RemovalObservation observed)
         {
             if (!ValidView(view) || observed == null || observed.Input == null || string.IsNullOrEmpty(observed.Input.ItemId)) return Refuse(EvidenceRefusal.Invalid);
@@ -55,7 +55,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
             ImmutableArray<EvidenceReference> none = ImmutableArray<EvidenceReference>.Empty;
             if (item.DeletionEstablished) return new RetentionDecision(new RetirementProposal(none, one), ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
             if (!item.RetirementMarked) return Refuse(EvidenceRefusal.Conflict);
-            if (observed.MarkedRevision < item.Item.InventoryRevision || observed.MarkedRevision > view.Revision) return Refuse(EvidenceRefusal.Invalid);
+            if (observed.ObservedRevision != view.Revision) return Refuse(EvidenceRefusal.Invalid);
             bool absent = observed.Status == RemovalStatus.Absent;
             return new RetentionDecision(new RetirementProposal(absent ? none : one, absent ? one : none), ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
         }

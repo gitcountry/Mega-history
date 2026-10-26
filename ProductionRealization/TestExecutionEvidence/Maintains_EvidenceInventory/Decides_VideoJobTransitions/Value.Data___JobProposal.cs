@@ -26,8 +26,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         public JobDecisionKind Kind { get; }
         public JobProposal Proposal { get; }
         public EvidenceRefusal Refusal { get; }
-        // [Constraint] Changed only with Refused(Conflict) for a Processing opening whose stated predecessor is not the
-        //   recorded open attempt: a race to re-read, not a durable conflict; None otherwise.
+        // [Constraint] Changed with Refused(Conflict) when an opening or keyed deferral names another attempt than the
+        //   record's (a predecessor that is not the open attempt, an AttemptId already found unclosed, a deferral of
+        //   other than the latest): a race to re-read, not a durable conflict. BindingMismatch with
+        //   Refused(QualificationRefused) when the qualified length or digest is not the candidate's. None otherwise.
         public CandidateRejection Rejection { get; }
     }
 }
