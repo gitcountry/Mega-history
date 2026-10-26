@@ -61,12 +61,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return started;
         }
 
-        // [Constraint] the server's retirement after the fixture closed its channel, bounded by the case budget.
+        // [Constraint] the server's retirement after the fixture closed its channel. The server reports the peer's end
+        //   before it closes its admission, so a Retire between the two answers Owed; as the server's Retire clause
+        //   says, Owed is asked again with a new budget. Each ask is a new operation, and asking stops at the first
+        //   Retired or when the case budget has passed, returning the last answer.
         internal ServeRetireAnswer RetireServer()
         {
-            using (var watchdog = new CancellationTokenSource(Budget))
+            var bound = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
             {
-                return Server.Retire(new ServeRetireRequest(Budget), watchdog.Token);
+                ServeRetireAnswer answer;
+                using (var watchdog = new CancellationTokenSource(Budget))
+                {
+                    answer = Server.Retire(new ServeRetireRequest(Budget), watchdog.Token);
+                }
+                if (answer == ServeRetireAnswer.Retired || bound.Elapsed >= Budget) return answer;
+                Thread.Sleep(10);
             }
         }
 
