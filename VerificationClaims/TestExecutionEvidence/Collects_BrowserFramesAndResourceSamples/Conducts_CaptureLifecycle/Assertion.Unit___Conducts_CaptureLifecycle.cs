@@ -120,6 +120,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.UnprotectedCommands());
         }
 
+        // [Constraint] Locate reads a command's standing in one step: an unprotected (here displaced) command answers
+        //   that standing with neither an open nor a held protection, and an unknown command answers nothing. The
+        //   concurrent displacement it closes cannot be scheduled at unit level (the handles are buffer-issued).
+        [Fact]
+        public void Locate_AnswersTheUnprotectedStanding_AndNothingForAnUnknownCommand()
+        {
+            var standing = new CaptureStanding();
+            CommandReference command = Command("cmd-9", 9);
+            standing.Unprotected(command, GapKind.CaptureMissing, "displaced");
+
+            UnprotectedCommand unprotected;
+            FrameProtection open, held;
+            standing.Locate(command, out unprotected, out open, out held);
+            Assert.Equal("displaced", unprotected.Stage);
+            Assert.Null(open);
+            Assert.Null(held);
+
+            standing.Locate(Command("cmd-10", 10), out unprotected, out open, out held);
+            Assert.Null(unprotected);
+            Assert.Null(open);
+            Assert.Null(held);
+        }
+
         // [Constraint] RetireCaptureAnswer's counts: Transferred counts a transferred window, Abandoned only when a
         //   window was decided, Unresolved always (no outcome claimed), Released never.
         [Fact]

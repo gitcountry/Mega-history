@@ -32,9 +32,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   established and none is.
     internal sealed class UnprotectedCommand
     {
-        internal UnprotectedCommand(CommandReference command, GapKind kind, string stage) { Command = command; Kind = kind; Stage = stage; }
+        internal UnprotectedCommand(CommandReference command, GapKind kind, string stage, bool displaced) { Command = command; Kind = kind; Stage = stage; Displaced = displaced; }
         internal CommandReference Command { get; }
         internal GapKind Kind { get; }
         internal string Stage { get; }
+        // [Constraint] its open protection was displaced by the buffer (already ended), not refused at its Start.
+        internal bool Displaced { get; }
     }
 }

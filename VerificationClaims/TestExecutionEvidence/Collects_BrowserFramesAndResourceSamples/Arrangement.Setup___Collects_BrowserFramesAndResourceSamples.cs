@@ -62,6 +62,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Control.RetireCapture(new RetireCaptureRequest(CaptureValues.Grant, CaptureValues.At(cutoffSeconds), terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
         }
 
+        // [Constraint] changes one byte of every stored frame file under this arrangement's own temporary root, so the
+        //   buffer's checked read of any of them no longer matches its binding; returns how many files were changed.
+        internal int CorruptStoredFrames()
+        {
+            int changed = 0;
+            foreach (string file in Directory.GetFiles(Root, "*", SearchOption.AllDirectories))
+            {
+                byte[] bytes = File.ReadAllBytes(file);
+                if (bytes.Length < 3) continue;
+                bytes[2] = (byte)(bytes[2] ^ 0x5A);
+                File.WriteAllBytes(file, bytes);
+                changed++;
+            }
+            return changed;
+        }
+
         // [Constraint] whether any file or directory remains under the arrangement's temporary root.
         internal bool TemporaryFilesRemain()
         {

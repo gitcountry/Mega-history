@@ -479,7 +479,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] an ending boundary: first take every displaced handle; an unprotected command (displaced
+        // [Constraint] an ending boundary: first take every displaced handle, then read where the command stands in
+        //   one State step (CaptureStanding.Locate), so a concurrent displacement cannot hide both its open protection
+        //   and its unprotected standing; an unprotected command (displaced
         //   included) records its applicable uses' gaps with its own kind and stage, and leaves that standing only
         //   after they were handed to submission; an open protection stays owned as open while its inputs are read and
         //   is replaced once by one PendingBoundary (its endpoint the request's Observed clamped to a latched cutoff,
@@ -492,7 +494,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             EvidenceObligation still = FrameUses.Still(facts.Terms, request.Verification, request.Phase, request.TriggerClass);
             EvidenceObligation video = request.Phase == BoundaryPhase.EndFailed ? FrameUses.Video(facts.Terms, request.TriggerClass) : null;
             Drain();
-            UnprotectedCommand unprotected = _standing.PeekUnprotected(command);
+            UnprotectedCommand unprotected;
+            FrameProtection protection, held;
+            _standing.Locate(command, out unprotected, out protection, out held);
             if (unprotected != null)
             {
                 if (still != null) RecordUse(facts, still, command, unprotected.Kind, unprotected.Stage, endpoint, endpoint, request.Cut, cancellation);
@@ -501,10 +505,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 bool used = still != null || video != null;
                 return new BoundaryAnswer(used ? BoundaryStatus.Degraded : BoundaryStatus.Released, null, used ? unprotected.Stage : null);
             }
-            FrameProtection protection;
-            if (!_standing.TryPeekOpen(command, out protection))
+            if (protection == null)
             {
-                FrameProtection held = _standing.PendingFor(command);
                 if (held == null) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
                 return Answer(Drive(facts, held, request.Cut, cancellation, false));
             }
@@ -699,8 +701,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 PendingBoundary boundary;
                 if (!_standing.TryClaim(pending, out boundary)) continue;
-                _protection.End(pending, ProtectionEnd.Unresolved);
-                _standing.Ended(pending, ProtectionEnd.Unresolved, boundary.Window != null);
+                bool ended = false;
+                try
+                {
+                    _protection.End(pending, ProtectionEnd.Unresolved);
+                    _standing.Ended(pending, ProtectionEnd.Unresolved, boundary.Window != null);
+                    ended = true;
+                }
+                finally
+                {
+                    if (!ended) _standing.Release(pending, boundary);
+                }
             }
         }
 

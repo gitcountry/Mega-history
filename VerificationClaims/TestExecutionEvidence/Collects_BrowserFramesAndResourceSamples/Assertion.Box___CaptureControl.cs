@@ -222,6 +222,32 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        // [Constraint] a window whose stored frames can no longer be read as stored (their bytes changed on disk)
+        //   reaches no intake: the window is NotSubmitted, abandoned with its Degraded window-not-submitted footage gap
+        //   (not a CandidateRefused one), with no candidate or job sent, and counted as an abandoned window.
+        [Fact]
+        public void RecordCommandBoundary_AbandonsTheWindowWithDegraded_WhenItsStoredFramesAreUnreadable()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-u", 12);
+                OpenLine(rig, failed);
+                Assert.True(rig.CorruptStoredFrames() > 0, "no stored frame to corrupt");
+
+                Assert.Equal(BoundaryStatus.WindowAbandoned, rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5).Status);
+
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.Degraded, gap.Kind);
+                Assert.Equal("window-not-submitted", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+                Assert.Empty(rig.Inventory.CandidatesSnapshot());
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+                RetireCaptureAnswer answer = rig.Retire(null, null, 14);
+                Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
+                Assert.Equal(1, answer.WindowsAbandoned);
+            }
+        }
+
         // [Constraint] a window whose job the inventory definitively refuses is abandoned with its CandidateRefused
         //   footage gap, counted as an abandoned window, never left unresolved.
         [Fact]

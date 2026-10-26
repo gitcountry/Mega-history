@@ -149,15 +149,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] the open protection of `command`, left open: this standing keeps owning it until Hold replaces
-        //   it or EndedOpen records its actual End, so a throw between them never leaves an unowned protection.
-        internal bool TryPeekOpen(CommandReference command, out FrameProtection protection)
+        // [Constraint] one gate step reading where `command` stands: its unprotected standing, its open protection or
+        //   its pending course's protection (at most one is non-null), so a displacement between separate lookups can
+        //   never hide all three. Nothing is removed: the open protection stays owned until Hold replaces it or
+        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection.
+        internal void Locate(CommandReference command, out UnprotectedCommand unprotected, out FrameProtection open, out FrameProtection held)
         {
             lock (_gate)
             {
-                int at = OpenIndex(command);
-                protection = at < 0 ? null : _open[at];
-                return at >= 0;
+                int at = UnprotectedIndex(command);
+                unprotected = at < 0 ? null : _unprotected[at];
+                at = OpenIndex(command);
+                open = unprotected == null && at >= 0 ? _open[at] : null;
+                held = null;
+                if (unprotected != null || open != null) return;
+                for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) held = _courses[i].Boundary.Protection;
             }
         }
 
@@ -190,7 +196,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             lock (_gate)
             {
-                if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, kind, stage));
+                if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, kind, stage, false));
             }
         }
 
@@ -236,7 +242,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 {
                     if (!ReferenceEquals(_open[i], protection)) continue;
                     _open.RemoveAt(i);
-                    if (UnprotectedIndex(protection.Command) < 0) _unprotected.Add(new UnprotectedCommand(protection.Command, GapKind.CaptureMissing, "displaced"));
+                    if (UnprotectedIndex(protection.Command) < 0) _unprotected.Add(new UnprotectedCommand(protection.Command, GapKind.CaptureMissing, "displaced", true));
                     return true;
                 }
                 int at = CourseOf(protection);
@@ -266,7 +272,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 }
                 var course = new Course(boundary);
                 int displaced = UnprotectedIndex(boundary.Command);
-                if (!open && displaced >= 0 && string.Equals(_unprotected[displaced].Stage, "displaced"))
+                if (!open && displaced >= 0 && _unprotected[displaced].Displaced)
                 {
                     _unprotected.RemoveAt(displaced);
                     course.Displaced = true;
@@ -282,16 +288,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 FrameProtection[] pending = new FrameProtection[_courses.Count];
                 for (int i = 0; i < pending.Length; i++) pending[i] = _courses[i].Boundary.Protection;
                 return ImmutableArray.Create(pending);
-            }
-        }
-
-        // [Constraint] the protection of `command`'s pending course; null when none.
-        internal FrameProtection PendingFor(CommandReference command)
-        {
-            lock (_gate)
-            {
-                for (int i = 0; i < _courses.Count; i++) if (SameCommand(_courses[i].Boundary.Command, command)) return _courses[i].Boundary.Protection;
-                return null;
             }
         }
 
