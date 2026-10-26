@@ -11,7 +11,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   kind, so None is a recorded value, never an absent one; a missing object, string or time is none.
     //   A reader anchors on " identity ", never on the raw identity in the prefix.
     //   Groups: participant ( pid N start-ticks N start-offset-ticks N role STRING ), command ( execution STRING
-    //   admission STRING sequence N ), authority-end ( original-epoch N superseding-epoch N ).
+    //   admission STRING sequence N ), authority-end ( original-epoch N superseding-epoch N ). start-ticks are the
+    //   ticks of the start's clock time, not of UTC: UTC ticks are start-ticks minus start-offset-ticks.
     internal static class LifecycleFactText
     {
         internal static string Format(LifecycleFact fact)
