@@ -1,7 +1,7 @@
 # Stages the two shipping folders of ONE fresh verified build, whole, into a fresh owned short root, and writes the
 # dependency inventory and transfer instructions that tie the stage to its exact source commit. Three modes:
 #   stage (default): -BuildName out-X -StageRoot C:\short\new-path [-EvidenceDir ...] [-RunnerPackage ...] [-ChromeImage ...]
-#   -Prove: run the staged Entry from the stage with a cleared, process-scoped environment through its refusal cases
+#   -Prove: run the staged Entry from the stage, each child in its own owned kill-on-close Job with an exactly given environment, through its refusal cases (runs from the source tree: it uses the Job facility there)
 #   -Verify: re-hash a (transferred) stage against its stage-manifest.json; needs nothing but the stage itself
 # The shipped set is the whole resolved output folder of each Role=Entry project in the build's inventory.json (no file
 # list), plus the whole stock FitSharp runner variant folder. Nothing is installed; no machine or user environment, registry,
@@ -119,35 +119,37 @@ if ($Prove) {
     @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0, 1), ''),
     @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0, 1), '')
   )
+  $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
+  if (-not (Test-Path -LiteralPath $facility)) { Fail "-Prove runs each child in the owned Job facility of the source tree; no $facility" }
+  Add-Type -Path $facility
   $results = @(); $failed = 0
+  $caseNumber = 0
   foreach ($case in $cases) {
+    $caseNumber++
     if ($case[0] -eq 'live past the path checks, wrong arguments') { New-Item -ItemType Directory -Force -Path (Join-Path $data '.frames') | Out-Null }
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $exe
-    $psi.WorkingDirectory = Split-Path -Parent $exe
-    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
-    $psi.EnvironmentVariables.Clear()
-    $env_ = [ordered]@{}; foreach ($k in $baseEnv.Keys) { $env_[$k] = $baseEnv[$k] }; foreach ($k in $case[2].Keys) { $env_[$k] = $case[2][$k] }
-    foreach ($k in $env_.Keys) { $psi.EnvironmentVariables[$k] = [string]$env_[$k] }
-    $quoted = @(); foreach ($a in $case[1]) { $quoted += ('"' + $a + '"') }
-    $psi.Arguments = ($quoted -join ' ')
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $proc = [Diagnostics.Process]::Start($psi)
-    $out = $proc.StandardOutput.ReadToEndAsync(); $err = $proc.StandardError.ReadToEndAsync()
-    $exited = $proc.WaitForExit(30000)
-    if (-not $exited) { try { $proc.Kill() } catch { } ; $proc.WaitForExit(10000) | Out-Null }
-    $text = $out.Result + $err.Result
-    $ok = $exited -and ($case[3] -contains $proc.ExitCode) -and ($case[4] -eq '' -or $text.Contains($case[4]))
+    $env_ = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    foreach ($k in $baseEnv.Keys) { $env_[$k] = [string]$baseEnv[$k] }
+    foreach ($k in $case[2].Keys) { $env_[$k] = [string]$case[2][$k] }
+    $quoted = @('"' + $exe + '"'); foreach ($a in $case[1]) { $quoted += ('"' + $a + '"') }
+    $stdout = Join-Path $scratch ('case-{0:00}.stdout.txt' -f $caseNumber); $stderr = Join-Path $scratch ('case-{0:00}.stderr.txt' -f $caseNumber)
+    # The child is created inside a fresh kill-on-close Job and gets exactly this environment, nothing of this process's own.
+    $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::RunWithEnvironment(($quoted -join ' '), (Split-Path -Parent $exe), $env_, $stdout, $stderr, 30000)
+    $text = ''; foreach ($p in $stdout, $stderr) { if (Test-Path -LiteralPath $p) { $text += [IO.File]::ReadAllText($p) } }
+    $ok = $job.NormalCompletion -and $job.SingleProcess -and ($case[3] -contains $job.ExitCode) -and ($case[4] -eq '' -or $text.Contains($case[4]))
     if (-not $ok) { $failed++ }
     $results += [pscustomobject]@{
-      name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); exitCode = $(if ($exited) { $proc.ExitCode } else { -1 })
-      acceptedExit = @($case[3]); mustContain = $case[4]; completed = $exited; seconds = [math]::Round($clock.Elapsed.TotalSeconds, 2)
-      output = $text.Trim(); ok = $ok
+      name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); exitCode = $job.ExitCode
+      acceptedExit = @($case[3]); mustContain = $case[4]; ok = $ok
+      job = [ordered]@{ normalCompletion = $job.NormalCompletion; rootExitEstablished = $job.RootExitEstablished; timedOut = $job.TimedOut; childPid = $job.ChildPid
+        totalProcesses = $job.TotalProcesses; accountedActive = $job.AccountedActive; liveMembers = $job.LiveMembers; forcedCleanup = $job.ForcedCleanup
+        cleanupConfirmed = $job.CleanupConfirmed; membershipChanged = $job.MembershipChanged; unestablished = $job.Unestablished; elapsedMs = $job.ElapsedMs
+        launcherConsoleAttached = $job.LauncherConsoleAttached }
+      stdoutFile = $stdout; stderrFile = $stderr; output = $text.Trim()
     }
   }
   $record = [ordered]@{
     stage = $StageRoot; executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
-    note = 'Each run: the staged Entry from the stage folder, environment cleared to SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values; no developer root, SDK, package cache or output folder is named. Refusal and read cases only: no live start, no Chrome, no encode.'
+    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the raw Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode.'
     cases = $results
   }
   $json = Join-Path $EvidenceDir 'refusal-runs.json'
