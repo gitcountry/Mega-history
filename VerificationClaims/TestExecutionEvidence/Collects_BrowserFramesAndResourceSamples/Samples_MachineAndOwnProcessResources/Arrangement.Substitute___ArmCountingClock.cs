@@ -15,6 +15,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly object _gate = new object();
         private readonly List<ManualTimer> _timers = new List<ManualTimer>();
         private int _arms;
+        private bool _throwOnNextTimestamp;
 
         internal ArmCountingClock(DateTimeOffset start) : base(start) { }
 
@@ -67,6 +68,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             ManualTimer[] armed;
             lock (_gate) armed = _timers.ToArray();
             foreach (ManualTimer timer in armed) timer.Deliver();
+        }
+
+        // [Constraint] when set, the next timestamp reading throws once (then the flag clears), as a faulting clock
+        //   read would.
+        internal bool ThrowOnNextTimestamp
+        {
+            get { lock (_gate) return _throwOnNextTimestamp; }
+            set { lock (_gate) _throwOnNextTimestamp = value; }
+        }
+
+        public override long GetTimestamp()
+        {
+            lock (_gate)
+            {
+                if (_throwOnNextTimestamp)
+                {
+                    _throwOnNextTimestamp = false;
+                    throw new InvalidOperationException("the controlled clock's timestamp read failed");
+                }
+            }
+            return base.GetTimestamp();
         }
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)

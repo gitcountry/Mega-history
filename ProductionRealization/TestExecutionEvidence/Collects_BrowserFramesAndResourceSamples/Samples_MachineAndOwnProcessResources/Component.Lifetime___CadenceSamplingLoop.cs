@@ -66,7 +66,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         // [Constraint] Lifetime: the one series of this instance. The first admitted Start stamps t0 and starts the
         //   loop's own thread, so no read or hand-off runs on the caller's thread; a later Start, a Start after Stop or
         //   a Start whose cut already lapsed starts nothing (no tick, no gap: no due time came while admission was
-        //   open).
+        //   open). A Start that throws before its loop runs (its t0 reading or the thread start) has started nothing:
+        //   the series stays unstarted, so the caller keeps its step owed and a retry with the same held cut starts
+        //   the one series; it is never reported as started.
         public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
         {
             if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));
@@ -75,9 +77,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             lock (_gate)
             {
                 if (_started || _stopRequested) return;
-                _started = true;
                 t0 = _time.GetTimestamp();
-                if (executionCut.Lapsed(_time.GetElapsedTime(executionCut.EntryTimestamp, t0))) return;
+                bool lapsed = executionCut.Lapsed(_time.GetElapsedTime(executionCut.EntryTimestamp, t0));
+                _started = true;
+                if (lapsed) return;
                 _t0 = t0;
                 _acting = true;
             }
@@ -87,6 +90,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             {
                 lock (_gate)
                 {
+                    _started = false;
                     _acting = false;
                     _wakes++;
                     Monitor.PulseAll(_gate);
