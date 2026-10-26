@@ -32,7 +32,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   for the other's; the resource series always (O75): StartCapture first holds the request's ExecutionCut
     //   (CaptureStanding.HoldExecutionCut); ISeriesControl.Start(cadence, sample root, scope, that held cut
     //   unchanged), never a call's own cut or a new duration. An owed series start retried from any call (StartCapture,
-    //   a boundary, a submission or Flush) passes the same held cut, so after its lapse it admits no tick. Media only
+    //   a boundary, a submission or Flush) passes the same held cut, so after its lapse it admits no tick. A series
+    //   whose Start attempt failed and a later attempt started keeps its schedule from that actual start, and the
+    //   failed start is disclosed once by its late-start ResourceSeries gap (RecordLateSeriesStart). Media only
     //   when requested: when the frozen terms hold a frame-consuming obligation (FailureVideo or VerificationStills),
     //   ProtectedFrameBuffer.Begin(execution, terms, live grant) and StartFrames(sink); otherwise neither runs, no
     //   protection is ever opened and no media gap is recorded (nothing was requested). Raw full-run frames are not a
@@ -326,6 +328,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     if (outcome.Step == CourseStep.Cancelled) return RetireCaptureStatus.Cancelled;
                 }
             }
+            RecordLateSeriesStart(facts, request.Cut, cancellation);
             SubmissionAnswer flushed = _submission.Flush(request.Grant, request.Cut, cancellation);
             SubmissionStatus flush = flushed == null ? SubmissionStatus.Owed : flushed.Status;
             if (flush == SubmissionStatus.StaleAuthority) return RetireCaptureStatus.StaleAuthority;
@@ -430,17 +433,40 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 catch (Exception)
                 {
                     reached = false;
+                    _standing.SeriesStartFailed();
                 }
                 finally
                 {
                     _standing.EndStep(CaptureStartSteps.SeriesStarted, reached);
                 }
             }
+            RecordLateSeriesStart(facts, cut, cancellation);
             CaptureStartSteps established = _standing.Established;
             if ((established & CaptureStartSteps.Registered) == 0) return "registration";
             if (media && (established & CaptureStartSteps.FramesStarted) == 0) return "frames";
             if ((established & CaptureStartSteps.SeriesStarted) == 0) return "series";
             return null;
+        }
+
+        // [Constraint] the late start of the resource series: once a series Start attempt failed and a later attempt
+        //   established the step, its one frozen ResourceSeries gap (CaptureRecords.LateSeriesStartGap) is handed to
+        //   RecordGap under ResourceProducer, at every Continue and at retirement's delivery until one call returns;
+        //   submission then owns it (an unknown reply stays owed there and travels in the producer's final gaps). A
+        //   call that throws leaves it owed here for the next attempt. Never before the step is established, and never
+        //   for a series that never started (the seal's SourceNeverStarted discloses that).
+        private void RecordLateSeriesStart(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (facts.ResourceProducer == null) return;
+            EvidenceGap gap = _standing.LateSeriesStart(CaptureRecords.LateSeriesStartGap(facts.Grant.Binding.ExecutionId, facts.Samples));
+            if (gap == null) return;
+            try
+            {
+                _submission.RecordGap(facts.Grant, facts.ResourceProducer, gap, cut, cancellation);
+                _standing.LateSeriesStartHanded();
+            }
+            catch (Exception)
+            {
+            }
         }
 
         // [Constraint] reads the frozen activation by the grant's binding and fixes the facts once; null while the
