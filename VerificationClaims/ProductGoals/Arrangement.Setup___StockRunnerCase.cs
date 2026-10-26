@@ -296,6 +296,7 @@ namespace Mega.Tests.ProductGoals
                     case "stderr": RunnerError = ChildText.Decode(parts[1]); break;
                     case "runner-exit": RunnerExit = parts[1]; break;
                     case "drained": Drained = parts[1] == "true"; break;
+                    case "killed": Killed = SlimKill.Parse(parts); break;
                 }
             }
             Answers = answers.ToArray();
@@ -316,6 +317,9 @@ namespace Mega.Tests.ProductGoals
         internal string RunnerExit { get; }
         internal bool Drained { get; }
 
+        // [Constraint] The last kill-host step's outcome; null when no kill-host step ran.
+        internal SlimKill Killed { get; }
+
         internal string Describe()
         {
             return "case " + CaseRoot + " " + Launch.Describe() + " report=[" + string.Join(" | ", Report.Select(Readable)) + "] stderr=" + Error;
@@ -326,7 +330,7 @@ namespace Mega.Tests.ProductGoals
             string[] parts = line.Split(' ');
             for (int i = 1; i < parts.Length; i++)
             {
-                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained" || parts[0] == "member" && i < 3) continue;
+                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained" || parts[0] == "killed" && parts[1] != "none" || parts[0] == "member" && i < 3) continue;
                 try { parts[i] = "'" + (ChildText.Decode(parts[i]) ?? "null") + "'"; } catch (FormatException) { }
             }
             return string.Join(" ", parts);
@@ -337,6 +341,24 @@ namespace Mega.Tests.ProductGoals
     {
         internal List<SlimMember> Members { get; } = new List<SlimMember>();
         internal List<string> Mapped { get; } = new List<string>();
+    }
+
+    // [Constraint] One kill-host outcome: the killed host's pid, creation UTC ticks and exit code (null when its exit
+    //   was not observed), or Refusal (why nothing was killed) with Pid 0.
+    internal sealed class SlimKill
+    {
+        private SlimKill(int pid, long createdTicks, int? exitCode, string refusal) { Pid = pid; CreatedTicks = createdTicks; ExitCode = exitCode; Refusal = refusal; }
+        internal int Pid { get; }
+        internal long CreatedTicks { get; }
+        internal int? ExitCode { get; }
+        internal string Refusal { get; }
+
+        internal static SlimKill Parse(string[] parts)
+        {
+            if (parts[1] == "none") return new SlimKill(0, -1, null, ChildText.Decode(parts[2]));
+            int? code = parts[3] == "none" ? (int?)null : unchecked((int)uint.Parse(parts[3], CultureInfo.InvariantCulture));
+            return new SlimKill(int.Parse(parts[1], CultureInfo.InvariantCulture), long.Parse(parts[2], CultureInfo.InvariantCulture), code, null);
+        }
     }
 
     internal sealed class SlimMember

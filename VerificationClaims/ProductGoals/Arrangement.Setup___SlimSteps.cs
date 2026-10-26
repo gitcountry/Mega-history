@@ -14,13 +14,15 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] Steps, one per line, the action then its fields in ChildText form: make (the pinned fixture type
     //   becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
     //   Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
-    //   sent). After the last step: bye, the runner's exit, then the Job drained to this process alone. A transport
-    //   fault stops the steps (nothing is resent) and skips bye.
+    //   sent), kill-host <host image> (KillHost; its one report line). After the last step: bye, the runner's exit,
+    //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
+    //   bye.
     // [Constraint] Report, written whole after the drain (beside, then renamed), one fact per line: "runner <pid>
     //   <creation UTC ticks>", "handshake <text>", per make or call "answer <result>", per observe "member <pid>
     //   <creation UTC ticks or -1> <image> <command line>" and "mapped <device path>" lines between "observe" and
-    //   "observed", then "transport <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and
-    //   "drained <true|false> <members left>". Text fields are ChildText; a value that could not be read is null.
+    //   "observed", per kill-host its "killed" line, then "transport <reason>" when one occurred, "stderr <text>",
+    //   "runner-exit <code or none>" and "drained <true|false> <members left>". Text fields are ChildText; a value
+    //   that could not be read is null.
     internal static class SlimSteps
     {
         private const string Instance = "mega";
@@ -65,6 +67,11 @@ namespace Mega.Tests.ProductGoals
                         if (parts[0] == "pause")
                         {
                             System.Threading.Thread.Sleep(int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture));
+                            continue;
+                        }
+                        if (parts[0] == "kill-host")
+                        {
+                            report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
                             continue;
                         }
                         var instruction = new List<string> { "i" + Number(++id) };
@@ -213,6 +220,63 @@ namespace Mega.Tests.ProductGoals
             report.Add("observed");
         }
 
+        // [Constraint] Kills the one private host: the single member of this Job whose image is hostImage (ordinal,
+        //   ignoring case) and whose parent is the runner. Its creation time is read again through the handle that
+        //   terminates it, so a reused pid is never killed; then it waits up to 30 s for the exit. Answers "killed
+        //   <pid> <creation UTC ticks> <exit code or none>", or "killed none <reason>" when no single such host exists
+        //   or its identity changed; nothing else is ever terminated.
+        private static string KillHost(int runnerPid, string hostImage)
+        {
+            var found = new List<KeyValuePair<int, long>>();
+            foreach (int pid in Members())
+            {
+                IntPtr listed = OpenProcess(QueryLimited, false, pid);
+                if (listed == IntPtr.Zero) continue;
+                try
+                {
+                    if (string.Equals(Image(listed), hostImage, StringComparison.OrdinalIgnoreCase) && Parent(listed) == runnerPid)
+                        found.Add(new KeyValuePair<int, long>(pid, CreatedTicks(listed)));
+                }
+                finally
+                {
+                    CloseHandle(listed);
+                }
+            }
+            if (found.Count != 1) return "killed none " + ChildText.Encode(Number(found.Count) + " matching hosts");
+            IntPtr host = OpenProcess(QueryLimited | Terminate | Synchronize, false, found[0].Key);
+            if (host == IntPtr.Zero) return "killed none " + ChildText.Encode("the host could not be opened: " + Number(Marshal.GetLastWin32Error()));
+            try
+            {
+                long created = CreatedTicks(host);
+                if (created != found[0].Value || created < 0) return "killed none " + ChildText.Encode("the host's identity changed");
+                if (!TerminateProcess(host, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
+                uint code = 0;
+                bool exited = WaitForSingleObject(host, 30000) == 0 && GetExitCodeProcess(host, out code);
+                return "killed " + Number(found[0].Key) + " " + Number(created) + " " + (exited ? Number(code) : "none");
+            }
+            finally
+            {
+                CloseHandle(host);
+            }
+        }
+
+        // [Constraint] PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
+        private static long Parent(IntPtr process)
+        {
+            int size = 6 * IntPtr.Size;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                int returned;
+                if (NtQueryInformationProcess(process, 0, buffer, size, out returned) != 0) return -1;
+                return Marshal.ReadIntPtr(buffer, 5 * IntPtr.Size).ToInt64();
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
         // [Constraint] Every distinct file the runner process has mapped (image or data views, as the device path
         //   GetMappedFileName answers), walking its address space once with VirtualQueryEx. The CLR maps IL-only
         //   assemblies itself, so they appear here although the loader's module list omits them. A 64-bit layout of
@@ -352,6 +416,12 @@ namespace Mega.Tests.ProductGoals
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
         [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
+        private const uint Terminate = 0x0001;
+        private const uint Synchronize = 0x100000;
+        private const uint KilledExitCode = 9;
+        [DllImport("kernel32", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+        [DllImport("kernel32", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+        [DllImport("kernel32", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
         private const uint MemCommit = 0x1000;
         private const uint MemImage = 0x1000000;
         private const uint MemMapped = 0x40000;
