@@ -84,6 +84,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
         }
 
+        // [Constraint] A window whose two bounds carry the given Precision (100 ns units) and no Missing extent.
+        internal static JobWindow WindowWithPrecision(string id, long from, long to, long precision, params JobFrame[] frames)
+        {
+            var start = new ObservationTime(Domain, true, from, from, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
+            var end = new ObservationTime(Domain, true, to, to, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
+            return new JobWindow(id, start, end, false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
+        }
+
         internal static JobWindow Window(string id, long from, long to, ImmutableArray<EvidenceGap> missing, params JobFrame[] frames)
         {
             return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), missing);

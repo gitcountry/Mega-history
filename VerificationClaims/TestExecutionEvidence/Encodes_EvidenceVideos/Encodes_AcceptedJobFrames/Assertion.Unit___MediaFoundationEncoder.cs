@@ -82,9 +82,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   midway between white (Y 235, U = V = 128) and each drawn colour: red band (V near 212) in chroma row 2,
         //   below the 4-pixel border; blue band (U near 194) in chroma row 117; amber border (U near 40) in chroma
         //   columns 0-1 away from the bands; the striped Gap card (Y 57-77) and the near-black Between card (Y near
-        //   33) in the centre. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The
-        //   windows leave three positive gaps (each its own Between sample, never marked missing) and end with an
-        //   overlap (no Between, only the boundary band); the decoded container timing must still match.
+        //   33) in the centre; the magenta unestablished-boundary band (V near 199, where blue is near 91) in chroma
+        //   row 117. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The windows leave
+        //   three positive gaps (each its own Between sample, never marked missing), then an overlap (no Between, only
+        //   the blue boundary band), then a 50 ms forward separation under 100 ms bound Precision (no Between, no
+        //   invented time, the magenta band instead of blue); the decoded container timing must still match.
         [Fact]
         public void Disclosures_GapCardHeldBorderMissingAndWindowBands_AreVisibleOnTheDecodedSamples()
         {
@@ -97,20 +99,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow third = EncoderScratchSetup.Window("w3", 70000000, 80000000, default(ImmutableArray<EvidenceGap>), EncoderScratchSetup.Frame(white, 70000000, false));
             JobWindow fourth = EncoderScratchSetup.Window("w4", 90000000, 100000000, ImmutableArray<EvidenceGap>.Empty);
             JobWindow fifth = EncoderScratchSetup.Window("w5", 95000000, 105000000, ImmutableArray<EvidenceGap>.Empty, EncoderScratchSetup.Frame(white, 95000000, false));
-            EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth, fifth);
+            JobWindow sixth = EncoderScratchSetup.WindowWithPrecision("w6", 105500000, 115500000, 1000000, EncoderScratchSetup.Frame(white, 105500000, false));
+            EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth, fifth, sixth);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(job.Windows);
             DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, represented.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded));
-            Assert.Equal(new long[] { 4000, 4000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 4000, 4000 }, decoded.Samples.Select(s => s.Duration).ToArray());
+            Assert.Equal(new long[] { 4000, 4000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 4000, 4000, 4000 }, decoded.Samples.Select(s => s.Duration).ToArray());
 
-            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 12);
-            Assert.Equal(11, frames.Count);
-            bool[] between = { false, false, false, true, false, false, true, false, true, false, false };
-            bool[] card = { false, false, false, false, true, false, false, false, false, true, false };
-            bool[] held = { false, false, true, false, false, false, false, false, false, false, false };
-            bool[] red = { false, true, false, false, true, true, false, true, false, false, false };
-            bool[] blue = { false, false, false, false, true, false, false, true, false, true, true };
+            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 13);
+            Assert.Equal(12, frames.Count);
+            bool[] between = { false, false, false, true, false, false, true, false, true, false, false, false };
+            bool[] card = { false, false, false, false, true, false, false, false, false, true, false, false };
+            bool[] held = { false, false, true, false, false, false, false, false, false, false, false, false };
+            bool[] red = { false, true, false, false, true, true, false, true, false, false, false, false };
+            bool[] blue = { false, false, false, false, true, false, false, true, false, true, true, false };
+            bool[] uncertain = { false, false, false, false, false, false, false, false, false, false, false, true };
             for (int i = 0; i < frames.Count; i++)
             {
                 byte[] f = frames[i];
@@ -118,12 +122,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 double border = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 0, 2, 20, 100);
                 double top = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 2, 3);
                 double bottom = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 10, 150, 117, 118);
-                string seen = "sample " + i + ": centreY=" + centre + " borderU=" + border + " topV=" + top + " bottomU=" + bottom;
+                double bottomV = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 117, 118);
+                string seen = "sample " + i + ": centreY=" + centre + " borderU=" + border + " topV=" + top + " bottomU=" + bottom + " bottomV=" + bottomV;
                 Assert.True(between[i] == centre < 45, seen + " (between)");
                 Assert.True(card[i] == (centre >= 45 && centre < 150), seen + " (card)");
                 Assert.True(held[i] == border < 90, seen + " (held)");
                 Assert.True(red[i] == top > 170, seen + " (missing)");
-                Assert.True(blue[i] == bottom > 160, seen + " (window)");
+                Assert.True(blue[i] == (bottom > 160 && bottomV < 128), seen + " (window)");
+                Assert.True(uncertain[i] == bottomV > 150, seen + " (unestablished boundary)");
             }
         }
 

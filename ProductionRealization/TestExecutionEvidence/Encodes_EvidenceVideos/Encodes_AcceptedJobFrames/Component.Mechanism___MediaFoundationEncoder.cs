@@ -31,13 +31,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   Busy.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
-    //   EncodeTimeline.Compare states). Windows follow in their given order, never merged: an established gap between
-    //   them is its own Between sample (a plain near-black card, never a stretched image and never marked missing),
-    //   and an overlap simply starts the next window. A Gap interval shows a striped no-footage card; a held frame
+    //   EncodeTimeline.Compare states). Windows follow in their given order, never merged: each established part of a
+    //   forward transition that no accepted window requested is its own Between sample (a plain near-black card,
+    //   never a stretched image and never marked missing), and an overlap or revisit simply starts the next window.
+    //   A Gap interval shows a striped no-footage card; a held frame
     //   keeps an amber border; any Frame or Gap interval that a known Missing extent of its window overlaps (compared
     //   at ReceiptTick), and every such interval of a window with an unestablished extent or missing (default)
     //   extents, carries a red top band; the first Frame or Gap interval of every window after the first carries a
-    //   blue bottom band, the visible boundary between windows. No text, no fabricated image.
+    //   blue bottom band, the visible boundary between windows, or instead a magenta bottom band when the interval
+    //   carries UnestablishedBoundary (the order or duration of that boundary is not established; no time is
+    //   invented for it). No text, no fabricated image.
     // [Constraint] Scratch: a locator must be a full path strictly under the scratch root; anything else is refused
     //   before a native call. Only the given locator's file is ever written or removed; the sink writes the MPEG-4
     //   container there directly, and an abandoned or failed partial file stays for RemoveScratch.
@@ -823,7 +826,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 if (interval.Held) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
                 if (MissingOver(window, interval)) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);
-                if (_firstOf[_written]) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
+                if (interval.UnestablishedBoundary) Band(pixels, width, height - Math.Max(2, height / 40), height, 0xE0, 0x20, 0xE0);
+                else if (_firstOf[_written]) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
                 return Composed.Done;
             }
 
