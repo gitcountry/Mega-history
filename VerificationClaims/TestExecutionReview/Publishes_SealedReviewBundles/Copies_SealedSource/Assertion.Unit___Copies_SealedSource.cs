@@ -728,6 +728,32 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
         }
 
+        // [Constraint] A publication root too long for the store's path budget is not a sealed-source loss: PublishReview
+        //   answers Unavailable with no Failure and no reference, and nothing is written or recorded under that root;
+        //   the same seal publishes Completed at a root within the budget.
+        [Fact]
+        public void PublishReview_AtARootBeyondThePathBudget_IsUnavailable_AndRecordsNoFailure()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                const int DeepLength = 140;
+                Assert.True(s.Root.Path.Length + 2 <= DeepLength, "the case's temporary root is too long for a " + DeepLength + "-character publication root");
+                string deep = Path.Combine(s.Root.Path, new string('d', DeepLength - s.Root.Path.Length - 1));
+                Directory.CreateDirectory(deep);
+                var copy = new VerifiedSourceCopy(s.Evidence, s.Projection, new PublicationStore(deep, s.Tail, s.Clock));
+
+                PublicationResult refused = copy.PublishReview(s.Request(), CancellationToken.None);
+                PublicationResult healthy = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Unavailable, refused.Status);
+                Assert.Null(refused.Failure);
+                Assert.Null(refused.Publication);
+                Assert.Empty(Directory.GetFileSystemEntries(deep));
+                Assert.Contains("ReadPayload", s.Evidence.Calls);
+                Assert.Equal(PublicationStatus.Completed, healthy.Status);
+            }
+        }
+
         private static EvidenceReference Upper(EvidenceReference item)
         {
             return new EvidenceReference("EXEC-1", item.ItemId, item.InventoryRevision, item.Generation, item.Length, item.Sha256);

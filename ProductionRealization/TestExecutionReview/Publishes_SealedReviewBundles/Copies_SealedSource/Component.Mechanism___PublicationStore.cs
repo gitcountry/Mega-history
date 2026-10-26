@@ -19,14 +19,16 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   read back in a fresh .staging-<key>-<nonce> directory beside it, then appears whole by one directory rename,
     //   which never replaces an existing namespace. The root must already exist as a fully qualified directory; it is
     //   never created. A staging directory is never read as a namespace, and one left by a dead process stays behind.
-    // [Constraint] Path budget: no long-path policy is assumed, so every path the store creates stays within the
-    //   platform limit, a file path of at most MaxFilePath (259) characters and a directory path of at most
-    //   MaxDirectoryPath (247). The longest is a staged file: the root, StagingOverhead (44: a separator, ".staging-",
-    //   '-', 32 hex digits, a separator) plus the key, then the relative path with native separators. A write whose
-    //   staging would exceed either limit at this root is VerifyFailed before any native submission, never a
-    //   transient Unavailable. With the longest key (MaxKeyLength 96) and the longest relative path the review
-    //   bundle stages (ReviewBundleFormat.LongestPath 73), a root of at most 259 - 44 - 96 - 73 = 46 characters always
-    //   fits (UnitFactory.MaxPublicationRootLength).
+    // [Constraint] Path budget: the current declared conservative path profile, which assumes no long-path policy (not
+    //   a universal Windows limit): every path the store creates is a file path of at most MaxFilePath (259)
+    //   characters or a directory path of at most MaxDirectoryPath (247). The longest is a staged file: the root,
+    //   StagingOverhead (44: a separator, ".staging-", '-', 32 hex digits, a separator) plus the key, then the relative
+    //   path with native separators. A write whose staging would exceed either limit at this root is VerifyFailed
+    //   before any native submission. With the longest key (MaxKeyLength 96) and the longest relative path a bundle
+    //   stages (ReviewBundleFormat.LongestPath 73), every root of at most 259 - 44 - 96 - 73 = 46 characters fits:
+    //   exactly the box's advertised PublicationRootBudget.MaxLength, which these private constants honour. This
+    //   refusal is the store's backstop: a longer root is kept from a producing runtime only once its startup enforces
+    //   that budget; until then the write is refused here and the publication answers Unavailable, recording nothing.
     // [Constraint] Admission: every native submission is preceded by a check of the original cut, elapsed first, and of
     //   cancellation; once either has ended nothing further is submitted, only removing this call's own staging
     //   directory still runs (A32 storage: an admitted call may return late, synchronously). The write tail is held
@@ -541,12 +543,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return relativePath.Replace('/', Path.DirectorySeparatorChar);
         }
 
-        // [Constraint] the Path budget for one staging at this root: its directory, every staged file and each file's
-        //   directory within their limits. The nonce is always 32 hex digits, so the check needs no native call.
+        // [Constraint] the Path budget for one staging at this root: every staged file and each file's directory within
+        //   their limits. Every write stages at least one file directly in the staging directory, so the staging
+        //   directory itself is one of those directories. The nonce is always 32 hex digits, so the check needs no
+        //   native call.
         private bool WithinPathBudget(string key, string[] relativePaths)
         {
             string staging = Path.Combine(_root, StagingPrefix + key + "-" + new string('0', 32));
-            if (staging.Length > MaxDirectoryPath) return false;
             foreach (string relativePath in relativePaths)
             {
                 string full = Path.Combine(staging, Native(relativePath));
