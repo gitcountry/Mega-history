@@ -177,20 +177,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the ending class (ExecutionLifecycle step 3) of the command a terminal's basis names, from
-        //   IOutcomeRules.OnResult's offered election rule: a Blocking or Neutral failure elects at once
-        //   (BlockingFailure); a ContinuationPermitted one elects only as the failure over the frozen maximum
-        //   (ContinuationThreshold). No owner offers this derivation for RetireCaptureRequest (Raised).
+        // [Constraint] the TerminalClass (ExecutionLifecycle step 3, which owns the mapping under Root's TerminalClass
+        //   ruling) of the committed command an elected terminal's selected basis names: a translation of established
+        //   record facts, never a fresh classification or election, and not EI's own trigger classification. A command
+        //   classified ContinuationPermitted gives ContinuationThreshold; any other electing command (Blocking or
+        //   Neutral) gives BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;
             return command.Admission.Classification == EffectiveClassification.ContinuationPermitted ? TriggerClass.ContinuationThreshold : TriggerClass.BlockingFailure;
         }
 
-        // [Constraint] the ending class of the lifecycle fact a terminal's basis names, from IOutcomeRules'
-        //   offered election rules: a Deadline is ExecutionTimeout; an electing boundary observation (an established
-        //   necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) is InterruptionOrBoundaryLoss;
-        //   NormalEnd and every other fact give none.
+        // [Constraint] the TerminalClass of the lifecycle fact an elected terminal's selected basis names (the same
+        //   step 3 translation): a Deadline gives ExecutionTimeout; an electing required-boundary or loss observation
+        //   (an established necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) gives
+        //   InterruptionOrBoundaryLoss; NormalEnd and every other fact give none.
         internal static TriggerClass? LifecycleClass(LifecycleFact fact)
         {
             if (fact == null) return null;
