@@ -201,8 +201,61 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 admitted.Dispose();
             }
         }
-        public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+
+        // [Constraint] the same admitted removal as DeletePayload (DeleteUnderTail): Committed only after the delete
+        //   returned and a re-read found no name, AlreadyAbsent when none was found first. The store cannot see the
+        //   record, so the caller's precondition (no committed item names `generation`) is what makes it safe.
+        public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            Paths paths = Locate(binding);
+            if (paths == null || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) || !Canonical(generation)) return Outcome(StoreOutcomeStatus.NotSubmitted, generation, false);
+            IWriteTail admitted;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out admitted);
+            if (admission == BeginTailStatus.Stale) return Outcome(StoreOutcomeStatus.Stale, generation, false);
+            if (admission != BeginTailStatus.Admitted) return Outcome(StoreOutcomeStatus.Closed, generation, false);
+            try
+            {
+                return DeleteUnderTail(paths, generation, cut, cancellation);
+            }
+            finally
+            {
+                // [Constraint] the delete and its absence re-read have returned.
+                admitted.Dispose();
+            }
+        }
+
+        // [Constraint] the canonical names of the files directly in this execution's payloads directory (payload
+        //   generations and their temporaries), in ordinal order; another name, or a directory, is not this store's
+        //   write and is not listed. Read with the names; Absent (empty) only when the directory is observed missing
+        //   beneath this store's existing root; Unavailable for a root that is not an existing directory, a failed
+        //   listing or a withdrawal; Expired when the cut lapsed by the end of the call. No other path is read.
+        public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null) return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
+            if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);
+            if (!RootIsDirectory(paths.Root)) return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty));
+            if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);
+            string[] files;
+            try { files = Directory.GetFiles(paths.Payloads); }
+            catch (DirectoryNotFoundException)
+            {
+                StoredPayloadStatus missing = RootIsDirectory(paths.Root) ? StoredPayloadStatus.Absent : StoredPayloadStatus.Unavailable;
+                return AfterWrites(cut, cancellation, new StoredWrites(missing, ImmutableArray<string>.Empty));
+            }
+            catch (IOException) { return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty)); }
+            catch (UnauthorizedAccessException) { return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty)); }
+            var names = new List<string>();
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileName(files[i]);
+                if (Canonical(name)) names.Add(name);
+            }
+            names.Sort(StringComparer.Ordinal);
+            return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Read, ImmutableArray.CreateRange(names)));
+        }
+
         public InventoryCommitStatus AppendSeries(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, long acceptedEnd, byte[] record, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
@@ -722,6 +775,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private StoredPayload AfterPayload(MonotonicCut cut, CancellationToken cancellation, StoredPayload read)
         {
             return End(cut, cancellation) == CutEnd.None ? read : LatePayload(cut, cancellation);
+        }
+
+        private StoredWrites LateWrites(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return new StoredWrites(End(cut, cancellation) == CutEnd.Expired ? StoredPayloadStatus.Expired : StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
+        }
+
+        private StoredWrites AfterWrites(MonotonicCut cut, CancellationToken cancellation, StoredWrites listed)
+        {
+            return End(cut, cancellation) == CutEnd.None ? listed : LateWrites(cut, cancellation);
         }
 
         private static InventoryCommit Answer(InventoryCommitStatus status) { return new InventoryCommit(status, null); }
