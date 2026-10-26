@@ -411,11 +411,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The review's R5 race, made deterministic: an Execute that arrived before another line began and
-        //   resumes while that line runs takes the free slot, finds the running line under it and is refused
-        //   (LineRunning) with no entry step: it settles nothing, reads no boundary, records no loss and leaves the
-        //   running line's request id, which the timeout notice then names. Twin: an Execute refused at entry drops its
-        //   id under the slot, so a later notice names none.
+        // [Constraint] The review's R5 race, made deterministic: an Execute whose arrival reading has returned, and
+        //   which has passed every check made before the slot while no line runs, is parked there (at the lapse
+        //   check's clock-frequency read, before it takes the slot) while another line begins and runs. Resuming, it
+        //   takes the free slot, finds the running line under it and is refused (LineRunning) with no entry step: it
+        //   settles nothing, reads no boundary, records no loss and leaves the running line's request id, which the
+        //   timeout notice then names. Twin: an Execute refused at entry drops its id under the slot, so a later notice
+        //   names none.
         [Fact]
         public void Execute_ArrivingBeforeAnotherLineBegan_IsRefusedUnderTheSlot_AndLeavesTheRunningLinesRequestId()
         {
@@ -424,30 +426,37 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             {
                 rig.Admit();
                 owed.Admit();
-                Hold arrival = rig.NewHold("arrival");
+                Hold beforeSlot = rig.NewHold("before-slot");
                 Hold provider = rig.NewHold("provider");
                 LineAnswer late = null;
+                var racer = new int[1];
+                var armed = new int[1];
+                rig.Host.AfterRead = () =>
+                {
+                    if (Thread.CurrentThread.ManagedThreadId == Volatile.Read(ref racer[0])) Volatile.Write(ref armed[0], 1);
+                };
+                rig.Clock.BeforeFrequency = () =>
+                {
+                    if (Thread.CurrentThread.ManagedThreadId != Volatile.Read(ref racer[0])) return;
+                    if (Interlocked.Exchange(ref armed[0], 0) == 1) beforeSlot.Pass();
+                };
                 CaseThread second = rig.Start(() =>
                 {
-                    int me = Thread.CurrentThread.ManagedThreadId;
-                    rig.Clock.BeforeReading = () =>
-                    {
-                        if (Thread.CurrentThread.ManagedThreadId != me) return;
-                        rig.Clock.BeforeReading = null;
-                        arrival.Pass();
-                    };
+                    Volatile.Write(ref racer[0], Thread.CurrentThread.ManagedThreadId);
                     late = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
                 });
-                Assert.True(arrival.AwaitEntered());
+                Assert.True(beforeSlot.AwaitEntered());
                 rig.Lines.RunHold = provider;
                 CaseThread first = rig.Start(() => rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
                 Assert.True(provider.AwaitEntered());
                 rig.Browser.Publish(BrowserLossKind.ControlDisconnected, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
                 int mark = rig.Journal.Mark();
 
-                arrival.Release();
+                beforeSlot.Release();
                 Assert.True(second.Join(LifecycleRig.Watchdog));
                 string[] lateCalls = rig.Journal.Since(mark);
+                rig.Host.AfterRead = null;
+                rig.Clock.BeforeFrequency = null;
                 rig.Lapse();
                 provider.Release();
                 Assert.True(first.Join(LifecycleRig.Watchdog));

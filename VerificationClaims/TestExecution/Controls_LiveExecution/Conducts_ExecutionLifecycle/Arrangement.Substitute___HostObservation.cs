@@ -10,8 +10,9 @@ using Mega.TestExecution.Observes_HostMachine;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     // [Constraint] ReadClock answers one reading of the WakeClock (raw timestamp, its persisted tick in Domain, an
-    //   observed UTC bracket), or null while FailReadings is positive (no raw reading established). ObserveProcesses
-    //   answers RunnerState for every requested process.
+    //   observed UTC bracket), or null while FailReadings is positive (no raw reading established); AfterRead runs on
+    //   the calling thread once a reading is made, just before ReadClock returns it, so a case can act exactly there.
+    //   ObserveProcesses answers RunnerState for every requested process.
     internal sealed class ScriptedHost : IHostObservation
     {
         private readonly object _gate = new object();
@@ -31,6 +32,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal string Domain { get; set; }
         internal ProcessState RunnerState { get; set; }
+        internal Action AfterRead { get; set; }
 
         internal ClockReading[] Readings { get { lock (_gate) return _readings.ToArray(); } }
         internal ObserveProcessesRequest[] Observations { get { lock (_gate) return _observations.ToArray(); } }
@@ -55,6 +57,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             var observed = new ObservationTime(Domain, false, 0, ObservedDuration.ToPersistedUnits(now, _clock.TimestampFrequency), Disposition.Observed, _clock.GetUtcNow(), _clock.GetUtcNow(), TimeShape.Point, TimeSpan.FromTicks(1));
             var reading = new ClockReading(now, observed);
             lock (_gate) _readings.Add(reading);
+            Action after = AfterRead;
+            if (after != null) after();
             return reading;
         }
 
