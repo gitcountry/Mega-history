@@ -70,16 +70,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   validated current binding and reports provider observations independently. RetireBrowser closes page and
     //   operation admission, then requests every stop before any wait: each idle page's Unsubscribe/Close and the
     //   provider's Retire under a zero internal request budget (StopRequestBudget: they request and return), then
-    //   exact process cleanup through IOwnedProcessControl.Retire under the caller's still-live cut, even when no page
-    //   or process was returned; only then are the provider, operation and page joins awaited under that same cut.
+    //   the scope's process cleanup through IOwnedProcessControl.Retire under the caller's original cut, even when no
+    //   page or process was returned and even when that cut has lapsed or the token was withdrawn: B1 makes its
+    //   irrevocable cleanup request whatever the cut, which bounds only B1's wait and answer, so there is no fallback
+    //   and a returned request is never taken as an observed exit; only then are the provider, operation and page
+    //   joins awaited under that same cut.
     //   Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
     //   running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
     //   page uses/processes are zero. No memory gate is held across those calls.
-    // [Constraint] Retired additionally needs the provider's process membership None or Exact: a Partial membership
-    //   (a launched browser's unpinned children) keeps the whole-browser promise Owed after the known members exited.
-    //   Under containment course (c) every RetireBrowser after a real launch therefore answers Owed, possibly with
-    //   empty StillOwned and zero uses and operations, until B1 containment establishes Exact membership; no caller
-    //   may gate its own progress on Retired meanwhile, and the broader whole-tree obligation stays recorded as owed.
+    // [Constraint] Retired additionally needs the provider's process membership None or Contained (containment course
+    //   (a)): Contained means every launch went into the scope's own B1 OwnedJob, so B1's Retired for the scope (every
+    //   resource of it, the Job included, observed ended and released) is the whole browser's end. A Partial
+    //   membership keeps the whole-browser promise Owed after the known members exited. A process the browser caused
+    //   outside its own process tree is not covered; none is known for Chrome, and one that becomes known is an
+    //   explicit gap, never folded into Retired.
     // [Constraint] Bound: this host serves one execution binding. The first well-formed binding any operation brings
     //   (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
     //   later operation naming another binding is Foreign there and changes nothing.
