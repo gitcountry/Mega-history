@@ -416,7 +416,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //   same invocation while the predecessor read runs answers Uncertain with no binding (nothing can have been
         //   acquired yet), and while Acquire is in flight Uncertain naming the binding (its effect may already have
         //   happened) with no Policy yet. A conflicting invocation answers with no binding at either point, and is
-        //   Refused(Conflict) once this invocation's acquisition began.
+        //   Refused(Conflict) once this invocation's acquisition began; its runner-loss report is then Ignored and the
+        //   holder still completes Activated.
         [Fact]
         public void Activate_NoSlotReply_NamesTheBindingOnlyOnceAcquireMayHaveBegun_NeverForAConflictingInvocation()
         {
@@ -437,6 +438,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(acquire.AwaitEntered());
                 RunActivationAnswer inFlight = rig.Watched(() => rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None));
                 RunActivationAnswer otherInFlight = rig.Watched(() => rig.Run.Activate(OtherInvocation(rig), rig.Stop, CancellationToken.None));
+                var loss = new BoundaryObservationRequest("invocation-2", null, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, LifecycleRig.Runner(), rig.Observed());
+                ObservationAnswer otherLoss = rig.Watched(() => rig.Run.ObserveBoundary(loss, CancellationToken.None));
                 acquire.Release();
                 Assert.True(holder.Join(LifecycleRig.Watchdog));
 
@@ -447,6 +450,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Null(inFlight.Policy);
                 AssertNoBinding(otherInFlight, RunActivationStatus.Refused);
                 Assert.Equal(RefusalExplanation.Conflict, otherInFlight.Refusal);
+                Assert.Equal(ObservationAnswer.Ignored, otherLoss);
                 Assert.Equal(RunActivationStatus.Activated, first.Status);
                 AssertNamesThisInvocation(first);
                 Assert.Single(rig.Authority.AcquireRequests);
@@ -495,9 +499,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] Once Acquire was crossed, its unknown or refused answers keep the binding with no Policy (the
         //   acquisition may have taken effect; a Busy writer may hold this execution): Expired, Cancelled, Unavailable,
-        //   and Busy as Refused. The earlier acquisition is not undone by a later answer of the same invocation: a
-        //   retry whose predecessor read answers Expired still names it, and acquires nothing. An Uncertain S3 keeps
-        //   the binding and the held Policy.
+        //   and Busy as Refused. The earlier acquisition is not undone by a later answer of the same invocation:
+        //   retries whose predecessor read answers Expired, then Unavailable (PredecessorUnsettled), still name it and
+        //   acquire nothing. An Uncertain S3 keeps the binding and the held Policy.
         [Fact]
         public void Activate_AnswersAfterAcquireWasCrossed_KeepTheBinding_AnUnknownAcquireAndALaterPredecessorReadIncluded()
         {
@@ -508,7 +512,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (var uncertain = new LifecycleRig())
             {
                 RunnerPredecessor predecessor = NamedPredecessor();
-                expired.Obligations.QueueSettlement(SettlementStatus.Settled, SettlementStatus.Expired);
+                expired.Obligations.QueueSettlement(SettlementStatus.Settled, SettlementStatus.Expired, SettlementStatus.Unavailable);
                 expired.Authority.QueueAcquire(AcquireStatus.Expired);
                 cancelled.Authority.QueueAcquire(AcquireStatus.Cancelled);
                 unavailable.Authority.QueueAcquire(AcquireStatus.Unavailable);
@@ -518,6 +522,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 RunActivationAnswer unknown = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
                 RunActivationAnswer reread = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
+                RunActivationAnswer unsettled = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
                 RunActivationAnswer withdrawn = cancelled.Run.Activate(cancelled.Activation(), cancelled.Stop, CancellationToken.None);
                 RunActivationAnswer unanswered = unavailable.Run.Activate(unavailable.Activation(), unavailable.Stop, CancellationToken.None);
                 RunActivationAnswer held = busy.Run.Activate(busy.Activation(), busy.Stop, CancellationToken.None);
@@ -525,8 +530,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 AssertNamedWithoutPolicy(unknown, RunActivationStatus.Expired);
                 AssertNamedWithoutPolicy(reread, RunActivationStatus.Expired);
+                AssertNamedWithoutPolicy(unsettled, RunActivationStatus.PredecessorUnsettled);
                 Assert.Single(expired.Authority.AcquireRequests);
-                Assert.Equal(2, expired.Obligations.SettlementRequests.Length);
+                Assert.Equal(3, expired.Obligations.SettlementRequests.Length);
                 AssertNamedWithoutPolicy(withdrawn, RunActivationStatus.Cancelled);
                 AssertNamedWithoutPolicy(unanswered, RunActivationStatus.Unavailable);
                 AssertNamedWithoutPolicy(held, RunActivationStatus.Refused);
