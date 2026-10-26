@@ -1,0 +1,431 @@
+// ◆ The FitNesse-side child: drives the stock FitSharp runner over stdio Slim inside this process's owned Job and
+//   reports each Slim answer and the participants it observed; the case decides what they mean.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Mega.Tests.ProductGoals
+{
+    // [Constraint] Steps, one per line, the action then its fields in ChildText form: make (the pinned fixture type
+    //   becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
+    //   Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
+    //   sent), kill-host <host image> (KillHost; its one report line). After the last step: bye, the runner's exit,
+    //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
+    //   bye.
+    // [Constraint] Report, written whole after the drain (beside, then renamed), one fact per line: "runner <pid>
+    //   <creation UTC ticks>", "handshake <text>", per make or call "answer <result>", per observe "member <pid>
+    //   <creation UTC ticks or -1> <image> <command line>" and "mapped <device path>" lines between "observe" and
+    //   "observed", per kill-host its "killed" line, then "transport <reason>" when one occurred, "stderr <text>",
+    //   "runner-exit <code or none>" and "drained <true|false> <members left>". Text fields are ChildText; a value
+    //   that could not be read is null.
+    internal static class SlimSteps
+    {
+        private const string Instance = "mega";
+        private const string FixtureType = "Mega.Automation.RunnerIntegration.Mega";
+        private const int HandshakeBoundMs = 60000;
+        private const int AnswerBoundMs = 240000;
+        private const int RunnerExitBoundMs = 60000;
+        private const int DrainBoundMs = 150000;
+
+        internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
+        {
+            var report = new List<string>();
+            var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = Path.GetDirectoryName(runnerImage),
+            };
+            using (Process runner = Process.Start(start))
+            {
+                Task<string> errors = runner.StandardError.ReadToEndAsync();
+                report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
+                Stream input = runner.StandardInput.BaseStream;
+                Stream output = runner.StandardOutput.BaseStream;
+                string fault = null;
+                string handshake = Bounded(() => Handshake(output), HandshakeBoundMs, out fault);
+                report.Add("handshake " + ChildText.Encode(handshake));
+                if (fault == null)
+                {
+                    int id = 0;
+                    foreach (string step in File.ReadAllLines(stepsPath))
+                    {
+                        string[] parts = step.Split(' ');
+                        if (parts[0] == "observe")
+                        {
+                            Observe(runner, report);
+                            continue;
+                        }
+                        if (parts[0] == "pause")
+                        {
+                            System.Threading.Thread.Sleep(int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture));
+                            continue;
+                        }
+                        if (parts[0] == "kill-host")
+                        {
+                            report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                            continue;
+                        }
+                        var instruction = new List<string> { "i" + Number(++id) };
+                        if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
+                        else
+                        {
+                            instruction.AddRange(new[] { "call", Instance });
+                            for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                        }
+                        string result = Bounded(() => Exchange(input, output, instruction), AnswerBoundMs, out fault);
+                        if (fault != null) break;
+                        report.Add("answer " + ChildText.Encode(result));
+                    }
+                }
+                if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
+                else report.Add("transport " + ChildText.Encode(fault));
+                input.Close();
+                bool exited = runner.WaitForExit(RunnerExitBoundMs);
+                report.Add("stderr " + ChildText.Encode(errors.Wait(5000) ? errors.Result : null));
+                report.Add("runner-exit " + (exited ? Number(runner.ExitCode) : "none"));
+            }
+            int left = Drain();
+            report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
+            string beside = reportPath + ".partial";
+            File.WriteAllLines(beside, report);
+            File.Move(beside, reportPath);
+            return FixtureEntryChild.Completed;
+        }
+
+        private static string Handshake(Stream output)
+        {
+            var line = new List<byte>();
+            while (true)
+            {
+                int b = output.ReadByte();
+                if (b < 0) throw new EndOfStreamException("the runner closed its output before the Slim handshake");
+                if (b == '\n') break;
+                line.Add((byte)b);
+            }
+            return Encoding.UTF8.GetString(line.ToArray());
+        }
+
+        // [Constraint] One Slim V0.5 message: six ASCII digits of the UTF-8 byte count, ':', then the instruction list
+        //   holding this one instruction. A list is '[', its six-digit item count and ':', then per item its six-digit
+        //   UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write, because the
+        //   stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
+        private static string Exchange(Stream input, Stream output, List<string> instruction)
+        {
+            Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) })));
+            string header = Encoding.ASCII.GetString(ReadExactly(output, 7));
+            if (header[6] != ':') throw new InvalidDataException("not a Slim message header: " + header);
+            string answer = Encoding.UTF8.GetString(ReadExactly(output, int.Parse(header.Substring(0, 6), NumberStyles.None, CultureInfo.InvariantCulture)));
+            List<string> results = Parse(answer);
+            if (results.Count != 1) throw new InvalidDataException("expected one result, got " + Number(results.Count) + ": " + answer);
+            List<string> pair = Parse(results[0]);
+            if (pair.Count != 2 || pair[0] != instruction[0]) throw new InvalidDataException("unexpected result shape: " + results[0]);
+            return pair[1];
+        }
+
+        private static void Send(Stream input, byte[] body)
+        {
+            byte[] header = Encoding.ASCII.GetBytes(Six(body.Length) + ":");
+            var message = new byte[header.Length + body.Length];
+            Array.Copy(header, message, header.Length);
+            Array.Copy(body, 0, message, header.Length, body.Length);
+            input.Write(message, 0, message.Length);
+            input.Flush();
+        }
+
+        private static byte[] ReadExactly(Stream output, int count)
+        {
+            var bytes = new byte[count];
+            int read = 0;
+            while (read < count)
+            {
+                int now = output.Read(bytes, read, count - read);
+                if (now == 0) throw new EndOfStreamException("the runner closed its output after " + Number(read) + " of " + Number(count) + " bytes");
+                read += now;
+            }
+            return bytes;
+        }
+
+        private static string List(List<string> items)
+        {
+            var text = new StringBuilder("[").Append(Six(items.Count)).Append(':');
+            foreach (string item in items) text.Append(Six(item.Length)).Append(':').Append(item).Append(':');
+            return text.Append(']').ToString();
+        }
+
+        private static List<string> Parse(string list)
+        {
+            if (list.Length < 9 || list[0] != '[' || list[7] != ':' || list[list.Length - 1] != ']') throw new InvalidDataException("not a Slim list: " + list);
+            int count = int.Parse(list.Substring(1, 6), NumberStyles.None, CultureInfo.InvariantCulture);
+            var items = new List<string>();
+            int at = 8;
+            for (int i = 0; i < count; i++)
+            {
+                int length = int.Parse(list.Substring(at, 6), NumberStyles.None, CultureInfo.InvariantCulture);
+                if (list[at + 6] != ':' || list[at + 7 + length] != ':') throw new InvalidDataException("malformed Slim item at " + Number(at) + ": " + list);
+                items.Add(list.Substring(at + 7, length));
+                at += 8 + length;
+            }
+            if (at != list.Length - 1) throw new InvalidDataException("trailing Slim text after " + Number(count) + " items: " + list);
+            return items;
+        }
+
+        // [Constraint] A bounded wait for one blocking stdio exchange: an expiry or fault is reported, never retried;
+        //   the abandoned read ends when the runner exits or the owned Job closes.
+        private static string Bounded(Func<string> exchange, int boundMs, out string fault)
+        {
+            Task<string> pending = Task.Run(exchange);
+            fault = null;
+            try
+            {
+                if (pending.Wait(boundMs)) return pending.Result;
+                fault = "no answer within " + Number(boundMs) + " ms";
+            }
+            catch (AggregateException failure)
+            {
+                fault = "fault: " + failure.InnerException.Message;
+            }
+            return null;
+        }
+
+        private static void Observe(Process runner, List<string> report)
+        {
+            report.Add("observe");
+            foreach (int pid in Members())
+            {
+                IntPtr process = OpenProcess(QueryLimited, false, pid);
+                if (process == IntPtr.Zero)
+                {
+                    report.Add("member " + Number(pid) + " -1 ~ ~");
+                    continue;
+                }
+                try
+                {
+                    report.Add("member " + Number(pid) + " " + Number(CreatedTicks(process)) + " " + ChildText.Encode(Image(process)) + " " + ChildText.Encode(CommandLine(process)));
+                }
+                finally
+                {
+                    CloseHandle(process);
+                }
+            }
+            foreach (string mapped in MappedFiles(runner.Handle)) report.Add("mapped " + ChildText.Encode(mapped));
+            report.Add("observed");
+        }
+
+        // [Constraint] Kills the one private host: the single member of this Job whose image is hostImage (ordinal,
+        //   ignoring case) and whose parent is the runner. Its creation time is read again through the handle that
+        //   terminates it, so a reused pid is never killed; then it waits up to 30 s for the exit. Answers "killed
+        //   <pid> <creation UTC ticks> <exit code or none>", or "killed none <reason>" when no single such host exists
+        //   or its identity changed; nothing else is ever terminated.
+        private static string KillHost(int runnerPid, string hostImage)
+        {
+            var found = new List<KeyValuePair<int, long>>();
+            foreach (int pid in Members())
+            {
+                IntPtr listed = OpenProcess(QueryLimited, false, pid);
+                if (listed == IntPtr.Zero) continue;
+                try
+                {
+                    if (string.Equals(Image(listed), hostImage, StringComparison.OrdinalIgnoreCase) && Parent(listed) == runnerPid)
+                        found.Add(new KeyValuePair<int, long>(pid, CreatedTicks(listed)));
+                }
+                finally
+                {
+                    CloseHandle(listed);
+                }
+            }
+            if (found.Count != 1) return "killed none " + ChildText.Encode(Number(found.Count) + " matching hosts");
+            IntPtr host = OpenProcess(QueryLimited | Terminate | Synchronize, false, found[0].Key);
+            if (host == IntPtr.Zero) return "killed none " + ChildText.Encode("the host could not be opened: " + Number(Marshal.GetLastWin32Error()));
+            try
+            {
+                long created = CreatedTicks(host);
+                if (created != found[0].Value || created < 0) return "killed none " + ChildText.Encode("the host's identity changed");
+                if (!TerminateProcess(host, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
+                uint code = 0;
+                bool exited = WaitForSingleObject(host, 30000) == 0 && GetExitCodeProcess(host, out code);
+                return "killed " + Number(found[0].Key) + " " + Number(created) + " " + (exited ? Number(code) : "none");
+            }
+            finally
+            {
+                CloseHandle(host);
+            }
+        }
+
+        // [Constraint] PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
+        private static long Parent(IntPtr process)
+        {
+            int size = 6 * IntPtr.Size;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                int returned;
+                if (NtQueryInformationProcess(process, 0, buffer, size, out returned) != 0) return -1;
+                return Marshal.ReadIntPtr(buffer, 5 * IntPtr.Size).ToInt64();
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        // [Constraint] Every distinct file the runner process has mapped (image or data views, as the device path
+        //   GetMappedFileName answers), walking its address space once with VirtualQueryEx. The CLR maps IL-only
+        //   assemblies itself, so they appear here although the loader's module list omits them. A 64-bit layout of
+        //   MEMORY_BASIC_INFORMATION; a fault is reported as one null entry followed by its text.
+        private static List<string> MappedFiles(IntPtr process)
+        {
+            var files = new List<string>();
+            try
+            {
+                if (IntPtr.Size != 8) throw new PlatformNotSupportedException("the mapped-file walk reads the 64-bit layout");
+                long address = 0;
+                MemoryBasicInformation region;
+                var name = new StringBuilder(1024);
+                while (VirtualQueryEx(process, new IntPtr(address), out region, (IntPtr)Marshal.SizeOf(typeof(MemoryBasicInformation))) != IntPtr.Zero)
+                {
+                    if (region.State == MemCommit && (region.Type == MemImage || region.Type == MemMapped) && region.BaseAddress == region.AllocationBase)
+                    {
+                        name.Length = 0;
+                        if (GetMappedFileName(process, region.BaseAddress, name, name.Capacity) > 0 && !files.Contains(name.ToString())) files.Add(name.ToString());
+                    }
+                    long next = region.BaseAddress.ToInt64() + region.RegionSize.ToInt64();
+                    if (next <= address) break;
+                    address = next;
+                }
+            }
+            catch (Exception failure)
+            {
+                files.Add(null);
+                files.Add("fault: " + failure.Message);
+            }
+            return files;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MemoryBasicInformation
+        {
+            public IntPtr BaseAddress;
+            public IntPtr AllocationBase;
+            public uint AllocationProtect;
+            public ushort PartitionId;
+            public IntPtr RegionSize;
+            public uint State;
+            public uint Protect;
+            public uint Type;
+        }
+
+        // [Constraint] Waits, polling the owned Job's own process list, until this process is its only member or the
+        //   bound passes; answers the member count last seen. It observes; it ends nothing.
+        private static int Drain()
+        {
+            var watch = Stopwatch.StartNew();
+            int count = Members().Count;
+            while (count != 1 && watch.ElapsedMilliseconds < DrainBoundMs)
+            {
+                System.Threading.Thread.Sleep(250);
+                count = Members().Count;
+            }
+            return count;
+        }
+
+        // [Constraint] The process ids of the Job this process belongs to (a NULL job handle names it), nested Jobs'
+        //   members included.
+        private static List<int> Members()
+        {
+            const int Capacity = 4096;
+            int size = 8 + Capacity * IntPtr.Size;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (!QueryInformationJobObject(IntPtr.Zero, JobObjectBasicProcessIdList, buffer, (uint)size, IntPtr.Zero))
+                    throw new InvalidOperationException("the owned Job's process list could not be read: " + Number(Marshal.GetLastWin32Error()));
+                int listed = Marshal.ReadInt32(buffer, 4);
+                var pids = new List<int>();
+                for (int i = 0; i < listed; i++) pids.Add((int)Marshal.ReadIntPtr(buffer, 8 + i * IntPtr.Size).ToInt64());
+                return pids;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        private static long CreatedTicks(IntPtr process)
+        {
+            long created, exited, kernel, user;
+            return GetProcessTimes(process, out created, out exited, out kernel, out user) ? DateTime.FromFileTimeUtc(created).Ticks : -1;
+        }
+
+        private static string Image(IntPtr process)
+        {
+            var name = new StringBuilder(1024);
+            int size = name.Capacity;
+            return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
+        }
+
+        // [Constraint] ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
+        //   aligned to IntPtr.Size) followed by its text in the same buffer.
+        private static string CommandLine(IntPtr process)
+        {
+            const int Size = 65536;
+            IntPtr buffer = Marshal.AllocHGlobal(Size);
+            try
+            {
+                int returned;
+                if (NtQueryInformationProcess(process, ProcessCommandLineInformation, buffer, Size, out returned) != 0) return null;
+                int length = (ushort)Marshal.ReadInt16(buffer, 0);
+                IntPtr text = Marshal.ReadIntPtr(buffer, IntPtr.Size);
+                return Marshal.PtrToStringUni(text, length / 2);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        private static string Quote(string argument)
+        {
+            return "\"" + argument + "\"";
+        }
+
+        private static string Six(int value)
+        {
+            return value.ToString("D6", CultureInfo.InvariantCulture);
+        }
+
+        private static string Number(long value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private const int JobObjectBasicProcessIdList = 3;
+        private const int ProcessCommandLineInformation = 60;
+        private const uint QueryLimited = 0x1000;
+        [DllImport("kernel32", SetLastError = true)] private static extern bool QueryInformationJobObject(IntPtr job, int cls, IntPtr info, uint size, IntPtr returned);
+        [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+        [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
+        private const uint Terminate = 0x0001;
+        private const uint Synchronize = 0x100000;
+        private const uint KilledExitCode = 9;
+        [DllImport("kernel32", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+        [DllImport("kernel32", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+        [DllImport("kernel32", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+        private const uint MemCommit = 0x1000;
+        private const uint MemImage = 0x1000000;
+        private const uint MemMapped = 0x40000;
+        [DllImport("kernel32", SetLastError = true)] private static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr address, out MemoryBasicInformation buffer, IntPtr length);
+        [DllImport("kernel32", EntryPoint = "K32GetMappedFileNameW", CharSet = CharSet.Unicode)] private static extern int GetMappedFileName(IntPtr process, IntPtr address, StringBuilder name, int size);
+    }
+}

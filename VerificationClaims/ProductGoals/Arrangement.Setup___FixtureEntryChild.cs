@@ -7,6 +7,7 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
     //   assembly's only Main (its explicit StartupObject).
     // [Constraint] "recovery-watch <request file> <report file>" runs RecoveryWatch.
+    // [Constraint] "slim <runner image> <fixture assembly> <steps file> <report file>" runs SlimSteps.
     public static class FixtureEntryChild
     {
         public const int Completed = 0;
@@ -19,6 +20,7 @@ namespace Mega.Tests.ProductGoals
             {
                 if (args.Length == 3 && args[0] == "fixture") return FixtureSteps.Run(args[1], args[2]);
                 if (args.Length == 3 && args[0] == "recovery-watch") return RecoveryWatch.Run(args[1], args[2]);
+                if (args.Length == 5 && args[0] == "slim") return SlimSteps.Run(args[1], args[2], args[3], args[4]);
                 return Usage;
             }
             catch (Exception failure)
