@@ -413,6 +413,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void AFailedActivation_ClosesTheHost_ReplayingFailedToALaterActivate_WhileEndAndAwaitReleaseAreStillServed()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Failed, Named, null, RefusalExplanation.None);
+            h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
+            h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
+            QueuedReply later = h.Receive(Frame(ChannelFrameKind.Activate, "r2", PayloadVectors.ActivateUnacknowledged), 6);
+            RunActivationAnswer answer = new PayloadCodec(4096).DecodeActivationAnswer(later.Reply.Payload);
+            Assert.Equal(RunActivationStatus.Failed, answer.Status);
+            Assert.Equal("e1", answer.Binding.ExecutionId);
+            Assert.Single(h.Run.Activations);
+            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            Assert.Equal(PayloadVectors.EndOwedTerminalOwed, h.Receive(Frame(ChannelFrameKind.End, "r3", PayloadVectors.EndR), 7).Reply.Payload.ToArray());
+            Assert.Equal(PayloadVectors.ReleasedEmpty, h.Receive(Frame(ChannelFrameKind.AwaitRelease, "r4", PayloadVectors.AwaitReleaseT), 8).Reply.Payload.ToArray());
+            Assert.Single(h.Run.Ends);
+            Assert.Single(h.Run.Releases);
+        }
+
+        [Fact]
         public void ANullActivationAnswer_TakesTheUndeliveredCourse_WithoutFailingTheDispatch()
         {
             var h = new Harness();

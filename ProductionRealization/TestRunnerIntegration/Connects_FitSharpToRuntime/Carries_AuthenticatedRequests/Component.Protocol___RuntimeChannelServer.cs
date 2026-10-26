@@ -46,12 +46,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   (ReleaseOwed, no blockers) and a malformed AwaitRelease ReleaseStatus.Refused, each undispatched. An Observe
     //   frame has no version-1 payload: it gets an undispatched refusal, Answered with an empty payload that no v1
     //   decoder accepts; it is no answer.
-    // [Constraint] Protocol: an Activate answered Refused, the server's own undispatched Refused/Invalid for a
-    //   malformed payload or run control's Refused, carries RunActivationStatus.Refused's meaning: this host serves no
-    //   further invocation. The first such answer is latched in ServingStanding, and every later Activate on this
-    //   host, well-formed or not, is answered that same latched answer, undispatched, never Activated. Nothing was
-    //   activated by the latch, so retirement stays governed by the peer's end as before. Execute, End and
-    //   AwaitRelease frames are still decoded and dispatched; run control answers them.
+    // [Constraint] Protocol: an Activate answered Refused or Failed (the server's own undispatched Refused/Invalid
+    //   for a malformed payload, or run control's Refused or Failed) carries RunActivationStatus's meaning for both:
+    //   this private host serves no further invocation. The first such answer is latched in ServingStanding, and
+    //   every later Activate on this host, well-formed or not, is answered that same latched answer (a Failed keeps
+    //   its binding), undispatched, never Activated. The latch activates nothing, so retirement stays governed by the
+    //   peer's end as before. Execute, End and AwaitRelease frames are still decoded and dispatched, and run control
+    //   answers them: a Failed with a binding needs its startup-failure delivery exit (End, then AwaitRelease).
     // [Constraint] Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
     //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued after
     //   IRunnerConnection.NotifyReplyQueued() (outside the State's gate); AlreadyAnswered or
@@ -173,7 +174,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     _standing.Relayed(activation.InvocationId);
                     RunActivationAnswer activated = _run.Activate(activation, this, CancellationToken.None);
                     if (activated != null && activated.Binding != null) _standing.Named(activated.Binding);
-                    if (activated != null && activated.Status == RunActivationStatus.Refused) activated = _standing.Refuse(activated);
+                    if (activated != null && (activated.Status == RunActivationStatus.Refused || activated.Status == RunActivationStatus.Failed)) activated = _standing.Refuse(activated);
                     return _codec.EncodeActivationAnswer(activated);
                 case ChannelFrameKind.Execute:
                     ExecuteRequest line = _codec.DecodeExecute(frame.Payload, frame.RequestId);

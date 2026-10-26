@@ -8,8 +8,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 {
     // [Constraint] under this State's own short lock: StartServing is admitted once; the runner identity is the
     //   ServeRequest's ExpectedPeer; the invocation id is the last one an Activate frame relayed to run control (known
-    //   before any reply), the binding the last one an activation answer named; the first Refused activation answer is
-    //   latched; the peer's loss is reported once.
+    //   before any reply), the binding the last one an activation answer named; the first Refused or Failed activation
+    //   answer is latched; the peer's loss is reported once.
     internal sealed class ServingStanding
     {
         private readonly object _gate = new object();
@@ -41,8 +41,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             lock (_gate) _binding = binding;
         }
 
-        // [Constraint] latches the first Refused activation answer and answers whichever is latched, so a host that
-        //   answered Refused once answers every later Activate the same.
+        // [Constraint] latches the first Refused or Failed activation answer and answers whichever is latched, so a
+        //   host that answered either once answers every later Activate the same.
         internal RunActivationAnswer Refuse(RunActivationAnswer refusal)
         {
             lock (_gate)
