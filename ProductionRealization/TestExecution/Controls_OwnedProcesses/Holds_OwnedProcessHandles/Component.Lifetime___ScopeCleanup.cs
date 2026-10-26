@@ -62,6 +62,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 foreach (PinnedProcess claim in claims) _held.Add(claim);
                 _requested.Add(scope);
                 ticket = _attemptsStarted + 1;
+                if (_starting == 0) ReapJoinedActivities();
                 if (!_running)
                 {
                     _running = true;
@@ -393,6 +394,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (_activities[at] != activity) continue;
                 _activities.RemoveAt(at);
                 return;
+            }
+        }
+
+        // [Constraint] Called under the monitor only with no startup in flight: every retained thread was started.
+        //   Nonwaiting joins reclaim ended bursts during a shared box's lifetime; an active tail remains retained.
+        private void ReapJoinedActivities()
+        {
+            for (int at = _activities.Count - 1; at >= 0; at--)
+            {
+                if (_activities[at].Join(TimeSpan.Zero)) _activities.RemoveAt(at);
             }
         }
 
