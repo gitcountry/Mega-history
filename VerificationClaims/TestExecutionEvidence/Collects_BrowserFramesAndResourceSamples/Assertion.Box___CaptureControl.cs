@@ -356,6 +356,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(At(2).SourceTick, window.From.SourceTick);
                 Assert.Equal(At(14).SourceTick, window.To.SourceTick);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+                for (int n = 0; n < window.Missing.Length; n++)
+                {
+                    string ordinal = (n + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.Equal(ValueDigest.Of(ImmutableArray.Create(job.Producer.ExecutionId, "window-missing", window.WindowId, ordinal)), window.Missing[n].GapId);
+                }
                 Assert.Equal(new[] { EvidenceSourceKind.BrowserFrames, EvidenceSourceKind.ResourceSeries }, rig.Inventory.RetirementsSnapshot().Select(r => r.Producer.Source).OrderBy(s => s.ToString()).ToArray());
                 Assert.Equal(At(14).SourceTick, Assert.Single(rig.Stream.RetireCutoffs).SourceTick);
                 Assert.False(rig.TemporaryFilesRemain());

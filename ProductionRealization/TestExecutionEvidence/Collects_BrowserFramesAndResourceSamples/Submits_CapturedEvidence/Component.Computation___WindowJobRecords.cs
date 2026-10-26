@@ -10,7 +10,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
     // [Constraint] pure functions of their inputs, so every retry of one window sends the same job id and gaps. The
-    //   execution id is spelled with ASCII letters lowered, as in every derived evidence identity.
+    //   job id spells the execution id with ASCII letters lowered; JobWindow.Missing ids spell it exactly as the
+    //   FrameProducer's ProducerRef does, the convention the inventory checks.
     internal static class WindowJobRecords
     {
         // [Constraint] the window's job: ValueDigest.Of([execution id, "job", triggerId, WindowId]); one decided window
@@ -21,9 +22,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         }
 
         // [Constraint] JobWindow.Missing: one CaptureMissing gap per frozen read extent in its order, GapId =
-        //   ValueDigest.Of([execution id, "window-missing", WindowId, ordinal]) with ordinal 1 for the first as
-        //   invariant base-10 text, From/To the extent's unchanged, of `video` and its frozen requirement. Stage and
-        //   Diagnostics add no count, cause or meaning.
+        //   ValueDigest.Of([the producer's execution id as spelled, "window-missing", WindowId, ordinal]) with ordinal
+        //   1 for the first as invariant base-10 text, From/To the extent's unchanged, of `video` and its frozen
+        //   requirement. Stage and Diagnostics add no count, cause or meaning.
         internal static ImmutableArray<EvidenceGap> Missing(string executionId, string windowId, ImmutableArray<FrameWindow> extents, EvidenceObligation video)
         {
             if (extents.IsDefault) return ImmutableArray<EvidenceGap>.Empty;
@@ -31,7 +32,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             for (int i = 0; i < gaps.Length; i++)
             {
                 string ordinal = (i + 1).ToString(CultureInfo.InvariantCulture);
-                string id = ValueDigest.Of(ImmutableArray.Create(Lower(executionId), "window-missing", windowId, ordinal));
+                string id = ValueDigest.Of(ImmutableArray.Create(executionId, "window-missing", windowId, ordinal));
                 gaps[i] = new EvidenceGap(id, video, video.Requirement, GapKind.CaptureMissing, "WindowMissing", extents[i].From, extents[i].To, "");
             }
             return ImmutableArray.Create(gaps);
