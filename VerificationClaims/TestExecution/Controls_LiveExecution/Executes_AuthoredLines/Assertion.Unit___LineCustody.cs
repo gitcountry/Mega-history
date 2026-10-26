@@ -56,6 +56,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(OwedLineClaim.Busy, custody.TryClaim(out seen));
         }
 
+        // [Constraint] an admitted line that ends without a frozen answer leaves its provisional owed line held,
+        //   unclaimed and exactly as Acting gave it: it names no loss and no later line begins until it is settled. A
+        //   line that froze its answer, or was never admitted, leaves no such line.
+        [Fact]
+        public void Returned_WithoutAFrozenAnswer_LeavesTheProvisionalLineOwed()
+        {
+            var reference = new CommandReference(LineInputs.ExecutionId, "adm-1", 1);
+            OwedLine held;
+
+            var answered = new LineCustody();
+            answered.TryBegin();
+            answered.Acting(Owed());
+            OwedLine owed = Owed();
+            answered.Freeze(owed);
+            answered.Release(owed, true);
+            answered.Returned(reference, 4);
+            Assert.Equal(OwedLineClaim.Nothing, answered.TryClaim(out held));
+            Assert.Same(reference, answered.Attributed(4));
+
+            var never = new LineCustody();
+            never.TryBegin();
+            never.Returned(null, 0);
+            Assert.Equal(OwedLineClaim.Nothing, never.TryClaim(out held));
+            Assert.True(never.TryBegin());
+
+            var unanswered = new LineCustody();
+            OwedLine provisional = Owed();
+            unanswered.TryBegin();
+            unanswered.Acting(provisional);
+            unanswered.Returned(reference, 4);
+            Assert.Null(unanswered.Attributed(4));
+            Assert.False(unanswered.TryBegin());
+            Assert.Equal(OwedLineClaim.Claimed, unanswered.TryClaim(out held));
+            Assert.Same(provisional, held);
+        }
+
         // [Constraint] the pair names only the returned line, only for its own sequence, and is cleared as the next
         //   line begins.
         [Fact]

@@ -609,24 +609,84 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(arrangement.Browser.Performs[0].Session);
         }
 
-        // [Constraint] a retried line asks for the same attempt, so the record's issuance gate (not a new attempt)
-        //   decides; its non-fresh answer records nothing.
+        // [Constraint] a retried line (its admission answered Existing) asks no operation and opens no protection: it
+        //   answers from the committed command read back exactly (binding, admission revision, its own cut), so no
+        //   effect or observation repeats and no earlier issuance is adopted.
         [Fact]
-        public void RetriedLine_AsksForTheSameAttempt_AndRecordsNothingForANonFreshIssuance()
+        public void RetriedLine_AsksNoOperation_AndAnswersFromTheCommittedCommand()
         {
             var arrangement = new LineArrangement();
             AuthoredLine line = LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", "");
             arrangement.Run(line);
             CommandAdmission first = arrangement.Record.LastAdmission;
+            ObjectiveResult committed = arrangement.Record.Results[0].Result;
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, first, RefusalExplanation.None);
-            arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.NotStarted, null, IssueStatus.ExistingResult, 0, false, LineInputs.At(6000));
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, committed, UncertaintyKind.None, ContinuationKind.Continue, null);
+            arrangement.Log.Clear();
 
-            LineAnswer retry = arrangement.Run(line);
+            LineContext retryContext = arrangement.Arrive();
+            LineAnswer retry = arrangement.Protocol.Run(retryContext, line, CancellationToken.None);
 
-            Assert.Equal(LineStatus.Refused, retry.Status);
-            Assert.Equal(arrangement.Browser.Performs[0].Attempt.AttemptId, arrangement.Browser.Performs[1].Attempt.AttemptId);
-            Assert.Same(first.Reference, arrangement.Browser.Performs[1].Attempt.Command);
+            Assert.Equal(LineStatus.Passed, retry.Status);
+            Assert.Equal(ContinuationKind.Continue, retry.Continuation);
+            Assert.Equal(new[] { "record:admit", "record:read" }, arrangement.Log.Calls());
+            ReadExecutionRequest read = Assert.Single(arrangement.Record.Reads);
+            Assert.Same(LineInputs.Binding, read.Binding);
+            Assert.Equal(first.Revision, read.ExpectedRevision);
+            Assert.Equal(retryContext.ArrivalTimestamp, read.Cut.EntryTimestamp);
+            Assert.Single(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Results);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+        }
+
+        // [Constraint] a retried verification is not observed a second time, and a retried line whose command is
+        //   Uncertain, still unfinished or unreadable answers from that truth (FailedStop, Refused) without recording
+        //   anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
+        [Fact]
+        public void RetriedLines_NeverOperateAgain_WhateverTheCommittedStage()
+        {
+            var verification = new LineArrangement();
+            AuthoredLine verify = LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e");
+            verification.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
+            verification.Run(verify);
+            CommandAdmission checkedOnce = verification.Record.LastAdmission;
+            verification.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, checkedOnce, RefusalExplanation.None);
+            verification.Record.OnRead = request => ScriptedRecord.Committed(checkedOnce, CommandStage.Completed, verification.Record.Results[0].Result, UncertaintyKind.None, ContinuationKind.Continue, null);
+            Assert.Equal(LineStatus.FailedContinue, verification.Run(verify).Status);
+            Assert.Single(verification.Browser.Performs);
+            Assert.Single(verification.Record.Results);
+
+            var uncertain = new LineArrangement();
+            AuthoredLine action = LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x");
+            uncertain.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 0, false, LineInputs.At(6000));
+            uncertain.Run(action);
+            CommandAdmission issued = uncertain.Record.LastAdmission;
+            uncertain.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, issued, RefusalExplanation.None);
+            uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Uncertain, null, UncertaintyKind.DeliveryUnconfirmed, ContinuationKind.Continue, null);
+            Assert.Equal(LineStatus.FailedStop, uncertain.Run(action).Status);
+            uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Issued, null, UncertaintyKind.None, ContinuationKind.Continue, null);
+            Assert.Equal(LineStatus.Refused, uncertain.Run(action).Status);
+            uncertain.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
+            Assert.Equal(LineStatus.Refused, uncertain.Run(action).Status);
+            Assert.Single(uncertain.Browser.Performs);
+            Assert.Empty(uncertain.Record.Results);
+            Assert.Single(uncertain.Record.Uncertainties);
+            Assert.Equal(2, uncertain.Capture.Boundaries.Count);
+        }
+
+        // [Constraint] a conclusion other than Failed without FreshIssued, for a line that asked issuance, contradicts
+        //   the answer's own contract: it records nothing (never sent to the pre-issuance route as a success).
+        [Fact]
+        public void UnissuedSuccess_RecordsNothing_AndClosesNotPerformed()
+        {
+            var arrangement = new LineArrangement();
+            arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Succeeded, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
+
+            LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
+
+            Assert.Equal(LineStatus.Refused, answer.Status);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Equal(BoundaryPhase.NotPerformed, arrangement.Capture.Boundaries[1].Phase);
         }
 
         // [Constraint] the answer follows the durable receipt: a receipt electing the terminal answers Terminal with
@@ -727,11 +787,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(6000, end.Observed.ReceiptTick);
         }
 
-        // [Constraint] Participants precede the result: an owed Participant stops the later values; a refused one is
-        //   kept and reported while the values after it are still sent, and the next call resends only what is not
-        //   durable.
+        // [Constraint] Participants precede the result: an owed Participant stops the later values. A Participant the
+        //   record refused for good does not: the result and boundary are still sent, and the answer is
+        //   RefusedParticipantOnly (never None): the line stays held, no further line is admitted, and the next call
+        //   resends only the refused fact, exactly; an exact retry the record then accepts settles it to None.
         [Fact]
-        public void SettleOwed_StopsAtAnOwedParticipant_ButSendsPastARefusedOne()
+        public void SettleOwed_StopsAtAnOwedParticipant_AndReportsAParticipantOnlyRefusal()
         {
             var arrangement = new LineArrangement();
             var members = ImmutableArray.Create(LineInputs.Member(41, 1), LineInputs.Member(42, 2));
@@ -748,16 +809,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             OwedLineFacts refused = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
             arrangement.Log.Clear();
             OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
-            LineAnswer next = arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
+            LineAnswer held = arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
 
-            Assert.Equal(OwedLineFacts.Refused, refused);
-            Assert.Single(arrangement.Record.Results);
+            Assert.Equal(OwedLineFacts.RefusedParticipantOnly, refused);
+            Assert.Equal(ObjectiveResultKind.Succeeded, Assert.Single(arrangement.Record.Results).Result.Kind);
             Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
-            Assert.Equal(OwedLineFacts.Refused, again);
+            Assert.Equal(OwedLineFacts.RefusedParticipantOnly, again);
             Assert.Equal(new[] { "record:lifecycle" }, arrangement.Log.Calls());
             Assert.Same(arrangement.Record.Lifecycles[0].Fact, arrangement.Record.Lifecycles[3].Fact);
-            Assert.Equal(LineStatus.Refused, next.Status);
+            Assert.Equal(LineStatus.Refused, held.Status);
             Assert.Single(arrangement.Record.Admits);
+
+            arrangement.Record.OnLifecycle = null;
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Same(arrangement.Record.Lifecycles[0].Fact, arrangement.Record.Lifecycles[4].Fact);
+            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", "")).Status);
         }
 
         // [Constraint] Refused(Foreign) to the null-attempt pre-issuance route is no issuance certificate: the one
@@ -984,24 +1050,180 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
         }
 
-        // [Constraint] an operation call that throws returns no answer: the exception reaches the caller, nothing is
-        //   recorded or frozen for the line (no outcome is invented), its opened protection is left to capture's
-        //   RetireCapture, and the unit stays usable: no line stays in progress and nothing is owed.
+        // [Constraint] an exception from AdmitCommand reaches the caller and holds nothing (no admitted identity is
+        //   known, no protection was asked); the next line runs normally (healthy neighbour).
         [Fact]
-        public void ThrowingOperation_ReachesTheCaller_FreezingNothing_AndLeavesTheUnitUsable()
+        public void AdmissionException_ReachesTheCaller_HoldsNothing_AndTheNextLineRuns()
+        {
+            var arrangement = new LineArrangement();
+            var failure = new InvalidOperationException("record defect");
+            arrangement.Record.OnAdmit = request => { throw failure; };
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
+
+            Assert.Single(arrangement.Record.Admits);
+            Assert.Empty(arrangement.Capture.Boundaries);
+            Assert.Empty(arrangement.Browser.Performs);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            arrangement.Record.OnAdmit = null;
+            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")).Status);
+            Assert.Single(arrangement.Browser.Performs);
+        }
+
+        // [Constraint] before any provider call (the Start boundary throws): nothing was issued, so the held line
+        //   records nothing and SettleOwed closes its protection NotPerformed with no read-back; until then no further
+        //   line is admitted, and afterwards the next line runs (healthy neighbour) with one provider call of its own.
+        [Fact]
+        public void StartBoundaryException_SettlesNotPerformed_WithNoRecordWriteOrProviderCall()
+        {
+            var arrangement = new LineArrangement();
+            var failure = new InvalidOperationException("capture defect");
+            arrangement.Capture.OnBoundary = request => { throw failure; };
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
+            arrangement.Capture.OnBoundary = null;
+            LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            LineAnswer next = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+
+            Assert.Equal(LineStatus.Refused, held.Status);
+            Assert.Equal(OwedLineFacts.None, settled);
+            Assert.Equal(LineStatus.Passed, next.Status);
+            Assert.Empty(arrangement.Record.Reads);
+            Assert.Empty(arrangement.Record.Uncertainties);
+            Assert.Single(arrangement.Record.Results);
+            BoundaryRequest closed = arrangement.Capture.Boundaries[1];
+            Assert.Same(arrangement.Capture.Boundaries[0].Command, closed.Command);
+            Assert.Equal(BoundaryPhase.NotPerformed, closed.Phase);
+            Assert.Equal(LaterCut, closed.Cut);
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Equal("a-2", arrangement.Record.Admits[1].Meaning.AuthoredId);
+            Assert.Equal(2, arrangement.Record.Admits.Count);
+        }
+
+        // [Constraint] after the provider call was asked (it throws), issuance may have happened: the held line is
+        //   settled only by the exact read-back. This attempt issued: Uncertain(DeliveryUnconfirmed) under the original
+        //   attempt with no observations, then EndFailed with no class and no endpoint. A settled revision holding the
+        //   command Admitted with no issuance: nothing recorded, NotPerformed. Changing: owed, read again later. The
+        //   provider is never called again for the line; the healthy neighbour (answered) needs no read-back.
+        [Fact]
+        public void ProviderException_IsSettledByTheExactReadBack_UnderTheOriginalAttempt()
+        {
+            var neighbour = new LineArrangement();
+            Assert.Equal(LineStatus.Passed, neighbour.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")).Status);
+            Assert.Empty(neighbour.Record.Reads);
+
+            var issued = ThrownLine(CommandStage.Issued, true);
+            UncertaintyRequest unconfirmed = Assert.Single(issued.Record.Uncertainties);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, unconfirmed.Kind);
+            Assert.Null(unconfirmed.Observations);
+            Assert.Equal(issued.Browser.Performs[0].Attempt.AttemptId, unconfirmed.AttemptId);
+            Assert.Equal(LaterCut, unconfirmed.Cut);
+            BoundaryRequest failedEnd = issued.Capture.Boundaries[1];
+            Assert.Equal(BoundaryPhase.EndFailed, failedEnd.Phase);
+            Assert.Null(failedEnd.TriggerClass);
+            Assert.Null(failedEnd.Observed);
+
+            var notIssued = ThrownLine(CommandStage.Admitted, false);
+            Assert.Empty(notIssued.Record.Uncertainties);
+            Assert.Equal(BoundaryPhase.NotPerformed, notIssued.Capture.Boundaries[1].Phase);
+        }
+
+        private static LineArrangement ThrownLine(CommandStage committed, bool issuedUnderAttempt)
+        {
+            var arrangement = new LineArrangement();
+            var failure = new InvalidOperationException("provider defect");
+            arrangement.Browser.OnPerform = request => { throw failure; };
+            AuthoredLine line = LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x");
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(line)));
+            arrangement.Browser.OnPerform = null;
+            string asked = arrangement.Browser.Performs[0].Attempt.AttemptId;
+            CommandAdmission admission = arrangement.Record.LastAdmission;
+            Assert.Null(arrangement.Protocol.AttributedCommand(1));
+            arrangement.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
+            Assert.Equal(OwedLineFacts.Owed, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(LineStatus.Refused, arrangement.Run(line).Status);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, committed, issuedUnderAttempt ? asked : null);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+
+            Assert.Equal(2, arrangement.Record.Reads.Count);
+            ReadExecutionRequest read = arrangement.Record.Reads[1];
+            Assert.Same(LineInputs.Binding, read.Binding);
+            Assert.Equal(admission.Revision, read.ExpectedRevision);
+            Assert.Equal(LaterCut, read.Cut);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Single(arrangement.Record.Admits);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
+            return arrangement;
+        }
+
+        // [Constraint] a read-only line whose provider call threw has no record route for a missing response (owed
+        //   input from Root): it stays owed, nothing is read or recorded for it, and no further line is admitted.
+        [Fact]
+        public void ReadOnlyProviderException_StaysOwed_WithNoRecordRoute()
         {
             var arrangement = new LineArrangement();
             var failure = new InvalidOperationException("provider defect");
             arrangement.Browser.OnPerform = request => { throw failure; };
 
-            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")));
-
-            Assert.Same(failure, thrown);
-            Assert.Equal(new[] { "record:admit", "capture:Start", "browser:perform" }, arrangement.Log.Calls());
-            Assert.Null(arrangement.Protocol.AttributedCommand(1));
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"))));
             arrangement.Browser.OnPerform = null;
-            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "x")).Status);
+            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+
+            Assert.Equal(OwedLineFacts.Owed, owed);
+            Assert.Equal(LineStatus.Refused, held.Status);
+            Assert.Empty(arrangement.Record.Reads);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Uncertainties);
+            Assert.Single(arrangement.Capture.Boundaries);
+            Assert.Single(arrangement.Browser.Performs);
+        }
+
+        // [Constraint] after known returned facts (a record or capture call throws while recording): the frozen facts
+        //   stay owed and the exception reaches the caller; SettleOwed later resends exactly the values not yet
+        //   established, under the original attempt, then the unit runs its next line. The browser is never called
+        //   again for the line.
+        [Fact]
+        public void RecordingException_KeepsTheFrozenFactsOwed_AndSettleOwedResendsThem()
+        {
+            var arrangement = new LineArrangement();
+            var failure = new InvalidOperationException("store defect");
+            arrangement.Record.OnResult = request => { throw failure; };
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
+            LineAnswer blocked = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+            arrangement.Record.OnResult = null;
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            LineAnswer next = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+
+            Assert.Equal(LineStatus.Refused, blocked.Status);
+            Assert.Equal(OwedLineFacts.None, settled);
+            Assert.Equal(LineStatus.Passed, next.Status);
+            Assert.Equal(2, arrangement.Browser.Performs.Count);
+            ResultRequest first = arrangement.Record.Results[0];
+            ResultRequest resent = arrangement.Record.Results[1];
+            Assert.Same(first.Result, resent.Result);
+            Assert.Equal(arrangement.Browser.Performs[0].Attempt.AttemptId, resent.AttemptId);
+            Assert.Equal(LaterCut, resent.Cut);
+            Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
+            Assert.Equal(LaterCut, arrangement.Capture.Boundaries[1].Cut);
+
+            var closing = new LineArrangement();
+            closing.Capture.OnBoundary = request =>
+            {
+                if (request.Phase != BoundaryPhase.Start) throw failure;
+                return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
+            };
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => closing.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
+            closing.Capture.OnBoundary = null;
+            Assert.Equal(OwedLineFacts.None, closing.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Single(closing.Record.Results);
+            Assert.Equal(3, closing.Capture.Boundaries.Count);
+            Assert.Equal(BoundaryPhase.EndSucceeded, closing.Capture.Boundaries[2].Phase);
         }
     }
 }

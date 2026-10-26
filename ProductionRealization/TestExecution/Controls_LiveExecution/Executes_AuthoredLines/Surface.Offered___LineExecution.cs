@@ -21,12 +21,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] Records the line unit's owed facts: the exact frozen values a line's settlement could not make
         //   durable (its Participant facts, then its result or uncertainty, then its closing boundary at the frozen
         //   endpoint), in that order, each resent unchanged so an exact retry is NoChange, within this call's cut.
-        //   None: nothing remains owed. Owed: a value is still not durable. Refused: the record refused one for good (a
-        //   defect); it is kept and reported, never dropped, and the values after it are still sent. Called at Execute
-        //   entry, at the normal end's terminal step and in the ending course, under the lifecycle attempt slot; it
-        //   writes storage and is never part of the Stop order. At Execute entry it runs first: a loss is recorded and
-        //   a line admitted only after it answers None; under Owed, or Refused for a result or uncertainty, Execute
-        //   answers Refused and records no loss. A refused Participant alone holds nothing (the result follows it).
+        //   None: every promised fact is established. Owed: a value is still not established, or settlement is busy.
+        //   Refused: the record refused the result or uncertainty for good (a defect). RefusedParticipantOnly: only a
+        //   Participant was refused for good, and the result or uncertainty and the closing boundary are established. A
+        //   refused value is kept and reported, never dropped, and the values after it are still sent; the line stays
+        //   held, so no further line is admitted (Run answers Refused) while anything is owed or refused. Called at
+        //   Execute entry, at the normal end's terminal step and in the ending course, under the lifecycle attempt
+        //   slot; it writes storage and is never part of the Stop order. At Execute entry it runs first: a loss is
+        //   recorded and a line admitted only after it answers None; under any other answer Execute answers Refused
+        //   and records no loss. A Participant-only refusal does not hold the terminal election, which may proceed
+        //   from the durable outcome facts; it still holds new work and clean release (LineFactRefused), and is never
+        //   read as None.
         OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] the full CommandReference (execution id, admission id and sequence, exactly as the record's

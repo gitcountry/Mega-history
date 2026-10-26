@@ -97,7 +97,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] Precondition: attempt is the attempt the operation was asked to issue for a state-changing line,
-        //   null for a read-only one.
+        //   null for a read-only one. A conclusion without FreshIssued for a line that asked issuance is recorded only
+        //   as Failed (the pre-issuance route); any other kind there contradicts the answer's own contract and records
+        //   nothing, as does a session Established or Ended without FreshIssued.
         internal static LineConclusion OfEffect(AuthoredLine line, EffectFacts facts, string attempt, ObservationTime arrival)
         {
             if (facts == null) return Nothing(false);
@@ -106,6 +108,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 case EffectStatus.Concluded:
                     if (!facts.Conclusion.HasValue) return Nothing(false);
+                    if (attempt != null && !issued && facts.Conclusion.Value != ObjectiveResultKind.Failed) return Nothing(false);
                     return Completed(facts.Conclusion.Value, OfEffect(facts, arrival), issued ? attempt : null);
                 case EffectStatus.CompletionUnknown:
                 case EffectStatus.Cancelled:
@@ -135,6 +138,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             switch (answer.Status)
             {
                 case SessionStatus.Established:
+                    if (!issued) return Nothing(false);
                     return Completed(ObjectiveResultKind.Succeeded, OfEstablish(answer, arrival), recorded);
                 case SessionStatus.Failed:
                 case SessionStatus.Expired:
@@ -157,6 +161,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             switch (answer.Status)
             {
                 case SessionEndStatus.Ended:
+                    if (!issued) return Nothing(false);
                     return Completed(ObjectiveResultKind.Succeeded, OfEnd(answer, ended, arrival), recorded);
                 case SessionEndStatus.Failed:
                 case SessionEndStatus.Expired:
@@ -194,13 +199,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ImmutableArray.Create(kept);
         }
 
-        // [Constraint] the closing boundary's phase: Nothing recorded is NotPerformed; a success, or a Neutral wait's
-        //   expiry (no failure), EndSucceeded; every failure, unobservable result and uncertainty EndFailed.
+        // [Constraint] the closing boundary's phase: Nothing recorded, or Unasked (no provider call, so nothing was
+        //   issued), is NotPerformed; a success, or a Neutral wait's expiry (no failure), EndSucceeded; every failure,
+        //   unobservable result and uncertainty, and an Unanswered line whose read-back never settled, EndFailed.
         internal static BoundaryPhase EndingPhase(OwedLine line)
         {
             LineConclusion conclusion = line.Conclusion;
-            if (conclusion.Recording == LineRecording.Nothing) return BoundaryPhase.NotPerformed;
-            if (conclusion.Recording == LineRecording.Uncertainty) return BoundaryPhase.EndFailed;
+            if (conclusion.Recording == LineRecording.Nothing || conclusion.Recording == LineRecording.Unasked) return BoundaryPhase.NotPerformed;
+            if (conclusion.Recording == LineRecording.Uncertainty || conclusion.Recording == LineRecording.Unanswered) return BoundaryPhase.EndFailed;
             ObjectiveResultKind kind = conclusion.Result.Kind;
             if (kind == ObjectiveResultKind.Succeeded) return BoundaryPhase.EndSucceeded;
             if (kind == ObjectiveResultKind.WaitExpired && line.Classification == EffectiveClassification.Neutral) return BoundaryPhase.EndSucceeded;
@@ -216,6 +222,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             if (EndingPhase(line) != BoundaryPhase.EndFailed) return null;
             LineConclusion conclusion = line.Conclusion;
+            if (conclusion.Recording == LineRecording.Unanswered) return null;
             if (conclusion.Recording == LineRecording.Uncertainty)
             {
                 if (conclusion.Uncertainty == UncertaintyKind.ProviderLost) return TriggerClass.InterruptionOrBoundaryLoss;
@@ -235,7 +242,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static LineAnswer Answer(OwedLine line)
         {
             LineConclusion conclusion = line.Conclusion;
-            if (conclusion.Recording == LineRecording.Nothing) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.Refused);
+            if (conclusion.Recording == LineRecording.Nothing || conclusion.Recording == LineRecording.Unasked) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.Refused);
             if (line.ResultStanding == FactStanding.Refused) return Plain(LineStatus.Refused);
             if (line.ResultStanding == FactStanding.Owed) return Plain(LineStatus.FailedStop);
             if (conclusion.Recording == LineRecording.Uncertainty) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.FailedStop);
@@ -249,6 +256,40 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             else if (kind == ObjectiveResultKind.WaitExpired && line.Classification == EffectiveClassification.Neutral) status = LineStatus.Neutral;
             else status = receipt.Continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
             return new LineAnswer(status, null, receipt.Continuation, null, TerminalPersistence.NotApplicable);
+        }
+
+        // [Constraint] the settlement of an Unanswered line whose exact read-back shows its own original attempt
+        //   issued: Uncertain(DeliveryUnconfirmed) under that attempt with no observations, since none were returned.
+        //   It claims no delivery, non-delivery, loss or result.
+        internal static LineConclusion IssuedWithoutAnswer(string attempt)
+        {
+            return new LineConclusion(LineRecording.Uncertainty, null, UncertaintyKind.DeliveryUnconfirmed, null, attempt, false);
+        }
+
+        // [Constraint] the settlement of an Unanswered line whose settled read-back shows its command Admitted with no
+        //   issuance: nothing was issued, so nothing is recorded (positively established, never inferred).
+        internal static LineConclusion NotIssued()
+        {
+            return new LineConclusion(LineRecording.Unasked, null, UncertaintyKind.None, null, null, false);
+        }
+
+        // [Constraint] a retried line's answer from its committed command, read back exactly: Completed answers by its
+        //   result and the committed continuation (Stop with a terminal in the revision is Terminal, Durable; Succeeded
+        //   Passed; a Neutral wait's expiry Neutral; any other kind FailedContinue or FailedStop); Uncertain
+        //   FailedStop; a command still Admitted or Issued (unfinished), or none read, Refused. Nothing is asked again.
+        internal static LineAnswer Retried(CommandFact fact, TerminalSnapshot terminal)
+        {
+            if (fact == null) return Plain(LineStatus.Refused);
+            if (fact.Stage == CommandStage.Uncertain) return Plain(LineStatus.FailedStop);
+            if (fact.Stage != CommandStage.Completed || fact.Result == null) return Plain(LineStatus.Refused);
+            if (terminal != null && fact.Continuation == ContinuationKind.Stop)
+                return new LineAnswer(LineStatus.Terminal, null, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
+            ObjectiveResultKind kind = fact.Result.Kind;
+            LineStatus status;
+            if (kind == ObjectiveResultKind.Succeeded) status = LineStatus.Passed;
+            else if (kind == ObjectiveResultKind.WaitExpired && fact.Admission.Classification == EffectiveClassification.Neutral) status = LineStatus.Neutral;
+            else status = fact.Continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
+            return new LineAnswer(status, null, fact.Continuation, null, TerminalPersistence.NotApplicable);
         }
 
         // [Constraint] an answer with Stop, no terminal and NotApplicable persistence.

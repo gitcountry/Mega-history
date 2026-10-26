@@ -9,27 +9,30 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     // [Constraint] Nothing: the answer records nothing (a refusal, NotStarted, an unissued state-changing withdrawal
-    //   or no returned response). Result: one objective result. Uncertainty: one typed uncertainty.
-    internal enum LineRecording { Nothing, Result, Uncertainty }
+    //   or no returned response). Result: one objective result. Uncertainty: one typed uncertainty. Unasked: no
+    //   answer exists and no provider call was made for the line (an exception before it), so nothing was issued and
+    //   nothing is recorded. Unanswered: the provider call was made and threw, so issuance may or may not have
+    //   happened; only the exact read-back of the committed command settles what is recorded.
+    internal enum LineRecording { Nothing, Result, Uncertainty, Unasked, Unanswered }
 
     // [Constraint] Owed: not yet established. Durable: its receiver answered it established: the record for a
     //   Participant, result or uncertainty (also an exact retry), capture's answer for the closing boundary.
     //   Refused: the record refused it for good; it is kept, never dropped.
     internal enum FactStanding { Owed, Durable, Refused }
 
-    // [Constraint] what the exact read-back of a Refused(Foreign) pre-issuance result establishes. Issued: the
-    //   committed command holds this line's own original attempt. Foreign: it holds another attempt, or no command
-    //   with the full reference exists. Owed: the read was not Found, or the command is still Admitted.
-    internal enum ReadBackVerdict { Issued, Foreign, Owed }
+    // [Constraint] what the exact read-back of the line's committed command establishes. Issued: it holds this line's
+    //   own original attempt. NotIssued: a Found, settled revision holds it Admitted with no issuance. Foreign: it
+    //   holds another attempt, or no command with the full reference exists. Owed: the read was not Found.
+    internal enum ReadBackVerdict { Issued, NotIssued, Foreign, Owed }
 
     // [Constraint] Nothing: no owed line is held. Claimed: the caller now alone sends it. Busy: another caller holds
     //   it.
     internal enum OwedLineClaim { Nothing, Claimed, Busy }
 
     // [Constraint] the outcome one returned answer's own facts decide, frozen once: Result holds the objective result
-    //   with its observations; Uncertainty its kind and the returned observations (never null: an absent response
-    //   records Nothing). AttemptId is the issued attempt it is recorded under, null without issuance. Withdrawn: the
-    //   answer was the caller's withdrawal (Cancelled).
+    //   with its observations; Uncertainty its kind and the returned observations (null only for an Unanswered line
+    //   settled as issued, which returned none). AttemptId is the issued attempt it is recorded under, null without
+    //   issuance. Withdrawn: the answer was the caller's withdrawal (Cancelled).
     internal sealed class LineConclusion
     {
         internal LineConclusion(LineRecording recording, ObjectiveResult result, UncertaintyKind uncertainty, CommandObservations observations, string attemptId, bool withdrawn)

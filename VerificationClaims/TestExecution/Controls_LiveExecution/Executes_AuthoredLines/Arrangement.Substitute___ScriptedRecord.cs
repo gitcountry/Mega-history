@@ -138,6 +138,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
         }
 
+        // [Constraint] a Found revision holding one committed command with exactly this reference, its stage, result
+        //   and continuation, and the revision's terminal.
+        internal static ReadExecutionResult Committed(CommandAdmission admission, CommandStage stage, ObjectiveResult result, UncertaintyKind uncertainty, ContinuationKind continuation, TerminalSnapshot terminal)
+        {
+            var fact = new CommandFact(admission, stage, null, result, uncertainty, null, continuation, 0, admission.Revision + 1);
+            var snapshot = new ExecutionSnapshot(null, admission.Revision + 1, ImmutableArray.Create(fact), ImmutableArray<LifecycleFact>.Empty, terminal, null);
+            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
         internal static ReadExecutionResult Read(ReadExecutionStatus status)
         {
             return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);

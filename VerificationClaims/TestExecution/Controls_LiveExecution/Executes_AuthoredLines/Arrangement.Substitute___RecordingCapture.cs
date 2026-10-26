@@ -6,13 +6,14 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] a Start answers Protected and an ending phase Released. Starting, stopping and retiring capture
-    //   belong to the lifecycle, never to a line, so they fail the case.
+    // [Constraint] a Start answers Protected and an ending phase Released unless a case scripts OnBoundary.
+    //   Starting, stopping and retiring capture belong to the lifecycle, never to a line, so they fail the case.
     internal sealed class RecordingCapture : ICaptureControl
     {
         private readonly object _gate = new object();
         private readonly CallLog _log;
         internal readonly List<BoundaryRequest> Boundaries = new List<BoundaryRequest>();
+        internal Func<BoundaryRequest, BoundaryAnswer> OnBoundary;
 
         internal RecordingCapture(CallLog log)
         {
@@ -23,6 +24,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             lock (_gate) Boundaries.Add(request);
             _log.Add("capture:" + request.Phase);
+            if (OnBoundary != null) return OnBoundary(request);
             return new BoundaryAnswer(request.Phase == BoundaryPhase.Start ? BoundaryStatus.Protected : BoundaryStatus.Released, null, null);
         }
 

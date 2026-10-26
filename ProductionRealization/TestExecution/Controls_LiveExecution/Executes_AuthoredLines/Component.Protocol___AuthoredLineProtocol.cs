@@ -12,11 +12,36 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     // [Constraint] take the start time on arrival, admit once and protect from that start; the browser obtains fresh
     //   issuance itself with this line's EffectAttempt. Record the result under its issued attempt and close
-    //   protection once opened on every exit that returns an answer: at once, or, while that result is owed, through
-    //   SettleOwed after it. An operation call that throws returns no answer to freeze, so the line records and closes
-    //   nothing for it and the exception reaches the caller; that protection is then owned by capture's
-    //   RetireCapture, which decides every protection still open. Local settings and read-only verifications or waits
-    //   complete without issuance. A refused admission opens no protection.
+    //   protection once opened on every exit with a frozen answer: at once, or, while that result is owed, through
+    //   SettleOwed after it. Local settings and read-only verifications or waits complete without issuance. A refused
+    //   admission opens no protection.
+    // [Constraint] Protocol: exceptional exit. Once admitted, and before its protection or provider call is asked, the
+    //   line is held in LineCustody as its provisional owed line: exact CommandReference, original attempt and frozen
+    //   terms, Unasked until its provider call is asked, then Unanswered. An exception reaches the caller unchanged.
+    //   - after the answer is frozen (a record or capture call while settling): the frozen facts stay owed and
+    //     SettleOwed resends exactly the values not yet established;
+    //   - before any provider call (the Start boundary): nothing was issued, so nothing is recorded and SettleOwed
+    //     closes its protection NotPerformed;
+    //   - after the provider call was asked (Unanswered): issuance may or may not have happened, so nothing is
+    //     inferred from the missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed
+    //     settles it by the one exact read-back of the committed command (never AuthorizeEffect, never a browser
+    //     call): this attempt issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no
+    //     observations, then closes EndFailed with no class and no endpoint; a settled revision holding the command
+    //     Admitted with no issuance records nothing and closes NotPerformed; another attempt or no such command is
+    //     kept refused (EndFailed, no class); a Changing or unreadable read stays owed and is read again. A line that
+    //     asked no issuance (a read-only verification or wait) has no record route for a missing response, so it stays
+    //     owed (input owed by Root).
+    //   While that line is owed or refused no further line begins (Run answers Refused); AttributedCommand names no
+    //   loss for it. ExecutionLifecycle drives the settlement through SettleOwed at Execute entry, its late facts and
+    //   its ending; no other line or runner End is needed. An exception from AdmitCommand itself holds nothing: no
+    //   admitted identity is known, and the record alone decides whether that admission landed.
+    // [Constraint] Protocol: clock. The line reads no arrival clock: it runs only on the raw arrival timestamp and
+    //   observation of one returned ClockReading. When ReadClock answered null, no reading exists and
+    //   ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect
+    //   and manufactures no 0, endpoint, domain or budget, and that line's known facts stay on the lifecycle's
+    //   unestablished or owed course.
+    //   A returned reading whose Observed domain is null or empty is used as given: its raw timestamp stamps the cut,
+    //   its Observed is the admission's Started unchanged, and no Elapsed is derived from it.
     // [Constraint] Owns: one authored line's protocol, the line settings (LineStanding) and the custody of its lines
     //   and owed facts (LineCustody). Does not: own the run's standing or ending.
     // [Constraint] Protocol: LineOutcomeRules maps the one returned answer into its observations and outcome (the
@@ -38,10 +63,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
     //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
     //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing and
-    //   answers Expired, Cancelled or Refused. After admission the line asks exactly one operation and never repeats
-    //   it; its facts are frozen from that one answer and settled in order (LineOutcomeRules.Answer decides the line's
-    //   answer from what was established). The sender of an owed line is whoever holds LineCustody's claim: Run for
-    //   its own line, then at most one SettleOwed at a time; a concurrent SettleOwed answers Owed and sends nothing.
+    //   answers Expired, Cancelled or Refused; an Existing one is a retried line (Retried). After an Accepted
+    //   admission the line asks exactly one operation and never repeats it; its facts are frozen from that one answer
+    //   and settled in order (LineOutcomeRules.Answer decides the line's answer from what was established). The
+    //   sender of an owed line is whoever holds LineCustody's claim: Run for its own line, then at most one
+    //   SettleOwed at a time; a concurrent SettleOwed answers Owed and sends nothing.
     internal sealed class AuthoredLineProtocol : ILineExecution
     {
         // [Constraint] REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
@@ -89,15 +115,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (admitted == null || admitted.Status != AdmitStatus.Accepted && admitted.Status != AdmitStatus.Existing || admitted.Admission == null || admitted.Admission.Reference == null)
                     return LineOutcomeRules.Plain(Unadmitted(admitted));
                 CommandAdmission admission = admitted.Admission;
+                if (admitted.Status == AdmitStatus.Existing) return Retried(context, admission, cut, cancellation);
                 bool verification = CommandSemantics.IsVerification(line);
+                string attempt = CommandSemantics.AttemptFor(line, admission.Reference);
+                OwedLine unasked = Provisional(context, admission, attempt, verification, budget, LineRecording.Unasked);
+                _custody.Acting(unasked);
                 _capture.RecordCommandBoundary(new BoundaryRequest(context.Grant, admission.Reference, BoundaryPhase.Start, null, verification, budget, context.Arrival, cut), cancellation);
-                OwedLine frozen = Operate(context, line, admission, current, verification, budget, cut, cancellation, out endedByLoss);
+                OwedLine frozen = Operate(context, line, admission, current, unasked, verification, budget, cut, cancellation, out endedByLoss);
                 attributed = admission.Reference;
                 _custody.Freeze(frozen);
                 OwedLine settled = frozen;
                 try
                 {
-                    settled = Settle(frozen, cut, cancellation);
+                    Settle(ref settled, cut, cancellation);
                 }
                 finally
                 {
@@ -112,8 +142,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] Protocol: claims the held frozen facts and resends each one not yet durable, in order, with the
-        //   exact frozen values under this call's cut; a Foreign read-back still owed is read again here. None when
-        //   nothing is held, Owed while another caller holds them.
+        //   exact frozen values under this call's cut; a read-back still owed (Foreign or Unanswered) is read again
+        //   here. None when nothing is held, Owed while another caller holds them; otherwise OwedFactRules.Standing.
         public OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation)
         {
             OwedLine owed;
@@ -123,7 +153,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             OwedLine settled = owed;
             try
             {
-                settled = Settle(owed, cut, cancellation);
+                Settle(ref settled, cut, cancellation);
             }
             finally
             {
@@ -137,17 +167,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return _custody.Attributed(lossSequence);
         }
 
-        // [Constraint] the one operation of an admitted line, and its frozen facts. A setting applies to later lines
-        //   only when it is applied (a set within range, or a reset); the current session changes only on an
-        //   Established answer with a reference, or on Ended for the exact session the end line named.
-        private OwedLine Operate(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CommandAdmission admission, SessionRef current, bool verification, TimeSpan budget, MonotonicCut cut, CancellationToken cancellation, out long endedByLoss)
+        // [Constraint] the one operation of an admitted line under the attempt Run already holds in custody (null
+        //   for a line that asks no issuance), and its frozen facts. A setting applies to later lines only when it is
+        //   applied (a set within range, or a reset); the current session changes only on an Established answer with
+        //   a reference, or on Ended for the exact session the end line named.
+        private OwedLine Operate(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CommandAdmission admission, SessionRef current, OwedLine unasked, bool verification, TimeSpan budget, MonotonicCut cut, CancellationToken cancellation, out long endedByLoss)
         {
             endedByLoss = 0;
+            string attempt = unasked.OriginalAttempt;
+            OwedLine unanswered = WithConclusion(unasked, new LineConclusion(LineRecording.Unanswered, null, UncertaintyKind.None, null, null, false));
             string executionId = context.Binding.ExecutionId;
             CommandReference command = admission.Reference;
             ImmutableArray<LifecycleFact> participants = ImmutableArray<LifecycleFact>.Empty;
             ObservationTime end = null;
-            string attempt = null;
             LineConclusion conclusion;
             if (CommandSemantics.IsLocalSetting(line.Intent))
             {
@@ -160,7 +192,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else if (line.Intent == CommandIntent.EstablishSession)
             {
-                attempt = CommandSemantics.AttemptId(command);
+                _custody.Acting(unanswered);
                 SessionAnswer answer = _sessions.EstablishSession(new EstablishSessionRequest(context.Binding, context.Scope, line.Target, Attempt(context, command, attempt), cut), cancellation);
                 conclusion = LineOutcomeRules.OfEstablish(answer, attempt, context.Arrival);
                 if (answer != null)
@@ -173,7 +205,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else if (line.Intent == CommandIntent.EndSession)
             {
-                attempt = CommandSemantics.AttemptId(command);
+                _custody.Acting(unanswered);
                 SessionEndAnswer answer = _sessions.EndSession(new EndSessionRequest(current, Attempt(context, command, attempt), cut), cancellation);
                 conclusion = LineOutcomeRules.OfEnd(answer, current, attempt, context.Arrival);
                 if (answer != null)
@@ -185,8 +217,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else
             {
-                if (CommandSemantics.IsStateChanging(line.Intent)) attempt = CommandSemantics.AttemptId(command);
                 EffectAttempt asked = attempt == null ? null : Attempt(context, command, attempt);
+                _custody.Acting(unanswered);
                 EffectFacts facts = _effects.Perform(new PerformRequest(current, line.Intent, line.Target, line.ProtectedValue, line.ExpectedValues, asked, PollInterval, cut), cancellation);
                 conclusion = LineOutcomeRules.OfEffect(line, facts, attempt, context.Arrival);
                 if (facts != null)
@@ -202,8 +234,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] Participants, then the result or uncertainty, then the closing boundary; a value still owed
         //   stops the later ones, a refused one does not. The closing boundary is settled once capture answered it
-        //   (capture owns its windows from there).
-        private OwedLine Settle(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
+        //   (capture owns its windows from there). Each established value is kept in line at once, so an exception
+        //   leaves exactly the values not yet established owed.
+        private void Settle(ref OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             var standings = new FactStanding[line.ParticipantStandings.Length];
             for (int at = 0; at < standings.Length; at++) standings[at] = line.ParticipantStandings[at];
@@ -212,20 +245,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (standings[at] == FactStanding.Durable) continue;
                 LifecycleAnswer answer = _history.RecordLifecycle(new LifecycleRequest(line.Grant, line.Participants[at], cut), cancellation);
                 standings[at] = Participant(answer);
-                if (standings[at] == FactStanding.Owed) return WithParticipants(line, standings);
+                line = WithParticipants(line, standings);
+                if (standings[at] == FactStanding.Owed) return;
             }
-            line = WithParticipants(line, standings);
-            if (line.Conclusion.Recording != LineRecording.Nothing && line.ResultStanding != FactStanding.Durable)
+            if (OwedFactRules.Records(line.Conclusion.Recording) && line.ResultStanding != FactStanding.Durable)
             {
                 line = RecordConclusion(line, cut, cancellation);
-                if (line.ResultStanding == FactStanding.Owed) return line;
+                if (OwedFactRules.Records(line.Conclusion.Recording) && line.ResultStanding == FactStanding.Owed) return;
             }
             if (line.BoundaryStanding != FactStanding.Durable)
             {
                 _capture.RecordCommandBoundary(new BoundaryRequest(line.Grant, line.Command, LineOutcomeRules.EndingPhase(line), LineOutcomeRules.EndingTrigger(line), line.Verification, line.LineTimeout, line.End, cut), cancellation);
                 line = new OwedLine(line.Grant, line.Command, line.AdmissionRevision, line.Classification, line.Verification, line.LineTimeout, line.Participants, line.ParticipantStandings, line.Conclusion, line.OriginalAttempt, line.RecordedAttempt, line.ReadBackOwed, line.ResultStanding, line.Receipt, line.End, FactStanding.Durable);
             }
-            return line;
         }
 
         // [Constraint] an uncertainty under its frozen attempt; a result under its recorded attempt, where a
@@ -235,6 +267,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   read-back owed; no other attempt, no issuance request and no browser call follows.
         private OwedLine RecordConclusion(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
+            if (line.Conclusion.Recording == LineRecording.Unanswered)
+            {
+                line = SettleUnanswered(line, cut, cancellation);
+                if (line.Conclusion.Recording != LineRecording.Uncertainty) return line;
+            }
             LineConclusion conclusion = line.Conclusion;
             if (conclusion.Recording == LineRecording.Uncertainty)
             {
@@ -251,11 +288,53 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
-            if (verdict == ReadBackVerdict.Owed) return WithResult(line, attempt, true, FactStanding.Owed, null);
+            if (verdict == ReadBackVerdict.Owed || verdict == ReadBackVerdict.NotIssued) return WithResult(line, attempt, true, FactStanding.Owed, null);
             if (verdict == ReadBackVerdict.Foreign) return WithResult(line, attempt, true, FactStanding.Refused, null);
             ResultAnswer issued = _history.RecordCommandResult(new ResultRequest(line.Grant, line.Command, line.OriginalAttempt, conclusion.Result, cut), cancellation);
             ResultStatus issuedStatus = issued == null ? ResultStatus.Unavailable : issued.Status;
             return WithResult(line, line.OriginalAttempt, false, Recorded(issuedStatus), Recorded(issuedStatus) == FactStanding.Durable ? issued.Receipt : null);
+        }
+
+        // [Constraint] an Unanswered line's settlement, by the one exact read-back (IExecutionRead, the binding, pinned
+        //   at the admission's revision, this call's cut); never AuthorizeEffect, never a browser call. A line that
+        //   asked no issuance (a read-only verification or wait) has no record route for a missing response and stays
+        //   owed. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no observations, under that
+        //   attempt. NotIssued: nothing is recorded and its protection closes NotPerformed. Foreign: kept refused.
+        //   Owed: kept owed and read again by the next SettleOwed.
+        private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (line.OriginalAttempt == null) return WithResult(line, null, false, FactStanding.Owed, null);
+            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
+            ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
+            if (verdict == ReadBackVerdict.Owed) return WithResult(line, null, false, FactStanding.Owed, null);
+            if (verdict == ReadBackVerdict.Foreign) return WithResult(line, null, false, FactStanding.Refused, null);
+            if (verdict == ReadBackVerdict.NotIssued) return WithConclusion(line, LineOutcomeRules.NotIssued());
+            OwedLine issued = WithConclusion(line, LineOutcomeRules.IssuedWithoutAnswer(line.OriginalAttempt));
+            return WithResult(issued, line.OriginalAttempt, false, FactStanding.Owed, null);
+        }
+
+        // [Constraint] Protocol: a retried line (admission Existing: the record already holds this exact command) asks
+        //   no operation and opens no protection, so nothing is observed or effected twice and no earlier issuance is
+        //   adopted. It answers from the committed command, read back exactly under its own cut
+        //   (LineOutcomeRules.Retried), and holds or attributes nothing.
+        private LineAnswer Retried(LineContext context, CommandAdmission admission, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(context.Binding, admission.Revision, "", cut), cancellation);
+            CommandFact fact = OwedFactRules.Committed(read, admission.Reference);
+            return LineOutcomeRules.Retried(fact, fact == null ? null : read.Snapshot.Terminal);
+        }
+
+        // [Constraint] an admitted line's provisional owed line before its answer: its frozen terms and original
+        //   attempt, no Participants, nothing recorded yet and no closing endpoint (none was read).
+        private static OwedLine Provisional(LineContext context, CommandAdmission admission, string attempt, bool verification, TimeSpan budget, LineRecording recording)
+        {
+            var conclusion = new LineConclusion(recording, null, UncertaintyKind.None, null, null, false);
+            return new OwedLine(context.Grant, admission.Reference, admission.Revision, admission.Classification, verification, budget, ImmutableArray<LifecycleFact>.Empty, ImmutableArray<FactStanding>.Empty, conclusion, attempt, null, false, FactStanding.Owed, null, null, FactStanding.Owed);
+        }
+
+        private static OwedLine WithConclusion(OwedLine line, LineConclusion conclusion)
+        {
+            return new OwedLine(line.Grant, line.Command, line.AdmissionRevision, line.Classification, line.Verification, line.LineTimeout, line.Participants, line.ParticipantStandings, conclusion, line.OriginalAttempt, line.RecordedAttempt, line.ReadBackOwed, line.ResultStanding, line.Receipt, line.End, line.BoundaryStanding);
         }
 
         private static EffectAttempt Attempt(LineContext context, CommandReference command, string attempt)

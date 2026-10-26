@@ -120,6 +120,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return command.AdmissionId + "/attempt-1";
         }
 
+        // [Constraint] the attempt a line asks issuance for: AttemptId for a state-changing or session line, null for a
+        //   local setting or a read-only verification or wait, which ask none.
+        internal static string AttemptFor(AuthoredLine line, CommandReference command)
+        {
+            bool asks = IsStateChanging(line.Intent) || line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.EndSession;
+            return asks ? AttemptId(command) : null;
+        }
+
         private static bool Supported(CommandIntent intent)
         {
             switch (intent)
