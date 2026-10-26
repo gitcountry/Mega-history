@@ -18,12 +18,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   TimeProvider.System. Disclosed stand-ins: the frame stream (scripted offers of real JPEG bytes), the
     //   execution record's reads for both boxes (the frozen activation and terms), the authority (Valid, every write
     //   tail admitted) and the uncalled host readers (the series admits no tick). The root is this arrangement's own
-    //   directory under the process TEMP; Dispose retires the qualifier first, then deletes only that root.
+    //   directory under the process TEMP; only actual qualifier retirement permits its deletion. Run preserves an
+    //   assertion failure beside cleanup failure; incomplete cleanup reports its standing and retained root.
     internal sealed class CaptureInventoryPair : IDisposable
     {
         private readonly EvidenceBytesOffer _qualifier;
+        private readonly IQualificationRetirement _retirement;
 
-        internal CaptureInventoryPair(PolicyTerms terms)
+        internal CaptureInventoryPair(PolicyTerms terms) : this(terms, null)
+        {
+        }
+
+        internal CaptureInventoryPair(PolicyTerms terms, Func<IQualificationRetirement, IQualificationRetirement> arrangeRetirement)
         {
             RootPath = Path.Combine(Path.GetTempPath(), "mega-capture-pair-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(RootPath);
@@ -33,6 +39,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Grant = new WriterGrant(Binding, "holder-1", CaptureValues.Epoch, "fence-1", GrantPurpose.Live);
             var authority = new LiveWriterAuthority();
             _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
+            _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
             Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
             var record = new FrozenExecutionRecord(terms, Binding);
             var options = new BrowserFramesAndResourceSamplesOptions(TemporaryRoot, TimeProvider.System);
@@ -82,16 +89,38 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Directory.Exists(TemporaryRoot) && Directory.GetFileSystemEntries(TemporaryRoot, "*", SearchOption.AllDirectories).Length > 0;
         }
 
+        internal void Run(Action<CaptureInventoryPair> assertion)
+        {
+            Exception primary = null;
+            try { assertion(this); }
+            catch (Exception failure) { primary = failure; throw; }
+            finally { DisposeAfter(primary); }
+        }
+
+        private void DisposeAfter(Exception primary)
+        {
+            try { Dispose(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException("Pair assertion and qualification cleanup both failed", primary, cleanup);
+                throw;
+            }
+        }
+
         public void Dispose()
         {
+            QualificationRetirement retired;
             try
             {
-                _qualifier.Retirement.Retire(new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                retired = _retirement.Retire(new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
             }
-            finally
+            catch (Exception failure)
             {
-                if (Directory.Exists(RootPath)) Directory.Delete(RootPath, true);
+                throw new InvalidOperationException("qualification retirement threw; native duty unestablished; retained root: " + RootPath, failure);
             }
+            if (retired != QualificationRetirement.Retired)
+                throw new InvalidOperationException("qualification retirement " + retired + "; native retirement is not established; retained root: " + RootPath);
+            if (Directory.Exists(RootPath)) Directory.Delete(RootPath, true);
         }
     }
 }

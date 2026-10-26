@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_LeavesTheAcceptedWindowJobAndBothRetiredProducers_UnderAnEstablishedTerminal()
         {
-            using (var pair = new CaptureInventoryPair(Terms()))
+            new CaptureInventoryPair(Terms()).Run(pair =>
             {
                 CommandReference failed = Command("cmd-a", 1);
                 OpenLine(pair, failed, false);
@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
                 Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
                 Assert.False(pair.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] with no established terminal, capture's physical retirement still retires both producers in the
@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_RetiresBothProducersWithNoJobItemOrGap_WhenNoTerminalIsEstablished()
         {
-            using (var pair = new CaptureInventoryPair(Terms()))
+            new CaptureInventoryPair(Terms()).Run(pair =>
             {
                 OpenLine(pair, Command("cmd-a", 1), false);
 
@@ -86,7 +86,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
                 Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
                 Assert.False(pair.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] a succeeded verification line's still reaches the inventory as one accepted item of the
@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_LeavesTheAcceptedStill_WhenAVerificationLineSucceeds()
         {
-            using (var pair = new CaptureInventoryPair(Terms()))
+            new CaptureInventoryPair(Terms()).Run(pair =>
             {
                 CommandReference verified = Command("cmd-s", 5);
                 OpenLine(pair, verified, true);
@@ -112,7 +112,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
                 Assert.Empty(record.Jobs);
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire(null, null, 14).Status);
-            }
+            });
         }
 
         // [Constraint] the inventory's own bound refuses a second job (MaxVideoJobs 1): capture abandons that window
@@ -122,7 +122,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefusedInTheInventory_WhenItRefusesTheWindowJob()
         {
-            using (var pair = new CaptureInventoryPair(Terms(1000000, 16, 1, BlockingVideo, TimeoutVideo, Series, RunStill)))
+            new CaptureInventoryPair(Terms(1000000, 16, 1, BlockingVideo, TimeoutVideo, Series, RunStill)).Run(pair =>
             {
                 CommandReference first = Command("cmd-a", 1), second = Command("cmd-b", 2);
                 OpenLine(pair, first, false);
@@ -146,7 +146,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsAbandoned);
                 Assert.Equal(1, retired.WindowsTransferred);
-            }
+            });
         }
     }
 }
