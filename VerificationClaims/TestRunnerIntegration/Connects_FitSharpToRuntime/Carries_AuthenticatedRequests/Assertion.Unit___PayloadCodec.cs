@@ -171,6 +171,45 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void ActivationAnswer_RoundTripsAnAbsentAndAPresentBinding_AndRefusesEveryMalformedShape()
+        {
+            RunActivationAnswer none = Codec.DecodeActivationAnswer(Of(PayloadVectors.ActivationNoBinding));
+            Assert.Equal(RunActivationStatus.Refused, none.Status);
+            Assert.Null(none.Binding);
+            Assert.Null(none.Policy);
+            Assert.Equal(RefusalExplanation.Conflict, none.Refusal);
+            Assert.Equal(PayloadVectors.ActivationNoBinding, Codec.EncodeActivationAnswer(none).ToArray());
+
+            RunActivationAnswer bound = Codec.DecodeActivationAnswer(Of(PayloadVectors.ActivationWithBinding));
+            Assert.Equal(RunActivationStatus.Uncertain, bound.Status);
+            Assert.Equal("r", bound.Binding.Root.Identity);
+            Assert.Equal("e", bound.Binding.ExecutionId);
+            Assert.Equal("a", bound.Binding.ActivationId);
+            Assert.Equal(FrozenPolicyKind.Resolved, bound.Policy);
+            Assert.Equal(RefusalExplanation.None, bound.Refusal);
+            Assert.Equal(PayloadVectors.ActivationWithBinding, Codec.EncodeActivationAnswer(bound).ToArray());
+
+            RunActivationAnswer rootless = Codec.DecodeActivationAnswer(Codec.EncodeActivationAnswer(new RunActivationAnswer(RunActivationStatus.Failed, new ExecutionBinding(null, "e", "a"), null, RefusalExplanation.None)));
+            Assert.Null(rootless.Binding.Root);
+            Assert.Equal("e", rootless.Binding.ExecutionId);
+            Assert.Null(rootless.Policy);
+
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, PayloadVectors.ActivationBindingFlagOffset, 0x02)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationBindingFlagOffset, 0x02)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationRootFlagOffset, 0x02)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationPolicyFlagOffset, 0x02)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationExecutionTextOffset + 1, 0x7F)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationExecutionTextOffset + 3, 0x80)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, 2, 0x09)));
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, 8, 0xFF)));
+            Assert.Null(Codec.DecodeActivationAnswer(Cut(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationRootFlagOffset + 1)));
+            Assert.Null(Codec.DecodeActivationAnswer(Cut(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationWithBinding.Length - 1)));
+            Assert.Null(Codec.DecodeActivationAnswer(Extended(PayloadVectors.ActivationWithBinding)));
+            Assert.Null(Codec.DecodeActivationAnswer(Extended(PayloadVectors.ActivationNoBinding)));
+            Assert.True(Codec.EncodeActivationAnswer(new RunActivationAnswer((RunActivationStatus)9, null, null, RefusalExplanation.None)).IsDefault);
+        }
+
+        [Fact]
         public void ReplyKindOf_TellsAResultFromATimeoutNotice_AndRefusesUnknownTagsAndVersions()
         {
             Assert.Equal(ReplyPayloadKind.Result, Codec.ReplyKindOf(Of(PayloadVectors.LineUnestablished)));
