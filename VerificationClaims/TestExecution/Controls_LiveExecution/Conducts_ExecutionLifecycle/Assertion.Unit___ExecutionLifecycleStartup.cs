@@ -542,6 +542,103 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] D-RP-2: a request that overrides nothing, in the shape the fixture sends (Duration zero, soft
+        //   maximum 0, both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped
+        //   and armed deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the
+        //   same shape agrees with the held inputs (Existing, not Conflict).
+        [Fact]
+        public void Activate_WithoutOverrides_AppliesTheTwentyMinuteAndSoftMaximumFourDefaults_IgnoringTheCarriedValues()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Record.QueueActivate(ActivateStatus.Uncertain);
+                RunActivationRequest plain = Overrides(rig, false, TimeSpan.Zero, false, 0);
+
+                RunActivationAnswer uncertain = rig.Run.Activate(plain, rig.Stop, CancellationToken.None);
+                RunActivationAnswer existing = rig.Run.Activate(Overrides(rig, false, TimeSpan.Zero, false, 0), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
+                Assert.Equal(RunActivationStatus.Existing, existing.Status);
+                LifecycleSettings frozen = rig.Record.ActivateRequests[0].Settings;
+                Assert.Equal(TimeSpan.FromMinutes(20), frozen.ExecutionDuration);
+                Assert.False(frozen.DurationOverridden);
+                Assert.Equal(4, frozen.SoftFailureMaximum);
+                Assert.False(frozen.SoftFailureOverridden);
+                Assert.Equal(TimeSpan.FromMinutes(20), rig.Clock.Timer(0).Dues[0]);
+                Assert.Equal(TimeSpan.FromMinutes(20), Assert.Single(rig.Capture.StartRequests).ExecutionCut.Bound);
+                Assert.Single(rig.Authority.AcquireRequests);
+            }
+        }
+
+        // [Constraint] Overrides at both ends of their ranges are taken exactly and recorded as overridden: 20
+        //   seconds with soft maximum 0, and 20 minutes with soft maximum 4.
+        [Fact]
+        public void Activate_WithOverridesAtTheirRangeBounds_TakesThemExactly()
+        {
+            using (var shortest = new LifecycleRig())
+            using (var longest = new LifecycleRig())
+            {
+                RunActivationAnswer low = shortest.Run.Activate(Overrides(shortest, true, TimeSpan.FromSeconds(20), true, 0), shortest.Stop, CancellationToken.None);
+                RunActivationAnswer high = longest.Run.Activate(Overrides(longest, true, TimeSpan.FromMinutes(20), true, 4), longest.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, low.Status);
+                LifecycleSettings lowSettings = Assert.Single(shortest.Record.ActivateRequests).Settings;
+                Assert.Equal(TimeSpan.FromSeconds(20), lowSettings.ExecutionDuration);
+                Assert.True(lowSettings.DurationOverridden);
+                Assert.Equal(0, lowSettings.SoftFailureMaximum);
+                Assert.True(lowSettings.SoftFailureOverridden);
+                Assert.Equal(TimeSpan.FromSeconds(20), shortest.Clock.Timer(0).Dues[0]);
+                Assert.Equal(RunActivationStatus.Activated, high.Status);
+                LifecycleSettings highSettings = Assert.Single(longest.Record.ActivateRequests).Settings;
+                Assert.Equal(TimeSpan.FromMinutes(20), highSettings.ExecutionDuration);
+                Assert.True(highSettings.DurationOverridden);
+                Assert.Equal(4, highSettings.SoftFailureMaximum);
+                Assert.True(highSettings.SoftFailureOverridden);
+            }
+        }
+
+        // [Constraint] An override outside its range is a visible refusal, never clamped: Refused(Invalid) with no
+        //   binding or Policy, before the predecessor read, Acquire or any timer; the refusal is the request's alone,
+        //   so the same host then activates a valid request.
+        [Fact]
+        public void Activate_WithAnOverrideOutOfRange_IsRefusedInvalid_BeforeAnythingIsAcquired()
+        {
+            var shapes = new[]
+            {
+                Tuple.Create(true, TimeSpan.FromSeconds(20) - TimeSpan.FromTicks(1), false, 0),
+                Tuple.Create(true, TimeSpan.FromMinutes(20) + TimeSpan.FromTicks(1), false, 0),
+                Tuple.Create(true, TimeSpan.Zero, false, 0),
+                Tuple.Create(true, TimeSpan.FromSeconds(-20), false, 0),
+                Tuple.Create(false, TimeSpan.Zero, true, -1),
+                Tuple.Create(false, TimeSpan.Zero, true, 5)
+            };
+            foreach (var shape in shapes)
+            {
+                using (var rig = new LifecycleRig())
+                {
+                    RunActivationAnswer refused = rig.Run.Activate(Overrides(rig, shape.Item1, shape.Item2, shape.Item3, shape.Item4, NamedPredecessor()), rig.Stop, CancellationToken.None);
+                    int reads = rig.Obligations.SettlementRequests.Length;
+                    int acquires = rig.Authority.AcquireRequests.Length;
+                    int timers = rig.Clock.Created;
+                    RunActivationAnswer valid = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                    AssertNoBinding(refused, RunActivationStatus.Refused);
+                    Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                    Assert.Equal(0, reads);
+                    Assert.Equal(0, acquires);
+                    Assert.Equal(0, timers);
+                    Assert.Equal(RunActivationStatus.Activated, valid.Status);
+                }
+            }
+        }
+
+        // [Constraint] an Activate of the rig's invocation with exactly these override flags and values.
+        private static RunActivationRequest Overrides(LifecycleRig rig, bool durationOverridden, TimeSpan duration, bool softOverridden, int soft, RunnerPredecessor predecessor = null)
+        {
+            return new RunActivationRequest(LifecycleRig.Invocation, new ExternalReferences("run-1", "test-1", "attempt-1"), durationOverridden, duration, softOverridden, soft, LifecycleRig.Runner(),
+                predecessor ?? new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), rig.Cut());
+        }
+
         // [Constraint] an unreleased predecessor named by its own binding, as the fixture's gate holds it.
         private static RunnerPredecessor NamedPredecessor()
         {

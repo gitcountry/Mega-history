@@ -120,6 +120,37 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return received.ReceiptTick <= receipt.ReceiptTick;
         }
 
+        // [Constraint] REQ-021: the whole-execution production default is exactly 20 minutes, with accepted overrides
+        //   from 20 seconds through 20 minutes inclusive.
+        private const long DefaultExecutionTicks = 20 * 60 * TimeSpan.TicksPerSecond;
+        private const long ShortestExecutionTicks = 20 * TimeSpan.TicksPerSecond;
+        private const long LongestExecutionTicks = DefaultExecutionTicks;
+        // [Constraint] REQ-020: the continuation counter's global default soft maximum is 4; a per-execution override
+        //   is an integer from 0 through 4.
+        private const int DefaultSoftFailureMaximum = 4;
+        private const int LargestSoftFailureMaximum = 4;
+
+        // [Constraint] the activation's effective lifecycle settings, the only values the lifecycle stamps, compares
+        //   and freezes: a value not overridden is the default above and the request's carried value is ignored; an
+        //   overridden value is taken exactly when inside its range. Null when any override is outside its range
+        //   (never clamped), so the caller refuses the request.
+        internal static LifecycleSettings Settings(RunActivationRequest request)
+        {
+            TimeSpan duration = TimeSpan.FromTicks(DefaultExecutionTicks);
+            if (request.DurationOverridden)
+            {
+                if (request.Duration.Ticks < ShortestExecutionTicks || request.Duration.Ticks > LongestExecutionTicks) return null;
+                duration = request.Duration;
+            }
+            int softMaximum = DefaultSoftFailureMaximum;
+            if (request.SoftMaximumOverridden)
+            {
+                if (request.SoftMaximum < 0 || request.SoftMaximum > LargestSoftFailureMaximum) return null;
+                softMaximum = request.SoftMaximum;
+            }
+            return new LifecycleSettings(duration, request.DurationOverridden, softMaximum, request.SoftMaximumOverridden);
+        }
+
         // [Constraint] the resolution exactly as ResolvePolicy answered it; Expired and Cancelled are no resolution
         //   and are never frozen (the caller answers them).
         internal static FrozenPolicyResolution Frozen(PolicyResolutionResult result)
