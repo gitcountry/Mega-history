@@ -339,9 +339,9 @@ namespace Mega.Tests.ProductGoals
         //   label shown as none; a Passed row returns its Message; End returns Released with the outcome only after
         //   the host released, and Dispose then returns; the duration's whole seconds act as the execution deadline (a
         //   20 s override ends Failed where the default ends Succeeded after the same idle), and its malformed text is
-        //   refused visibly with nothing located; every private host's launch arguments name the runner's exact pid
-        //   and creation ticks; each outcome is published and final in the shipping overview; the runner loads the
-        //   fixture's closure once, from its own folder.
+        //   refused visibly ("Mega activation Failed: malformed DurationOverride") with nothing located; every private
+        //   host's launch arguments name the runner's exact pid and creation ticks; each outcome is published and final
+        //   in the shipping overview; the runner loads the fixture's closure once, from its own folder.
         // [Constraint] Bound: the recorded fields no shipping read exposes are proved at their owners:
         //   InvocationId, Runner and DurationOverridden in the sent request by Serves_FitSharpFixture FixtureEndpoint
         //   Activate_SendsTheLaunchRunnerAndAnOpenGateAsNoPredecessor_AndLatchesTheAcknowledgementOnActivated, and
@@ -393,7 +393,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Released: Failed", run.Answers[10]);
             Assert.Equal(Void, run.Answers[11]);
             Assert.StartsWith(SlimException, run.Answers[13]);
-            Assert.Contains("Mega activation ", run.Answers[13]);
+            Assert.Equal("Mega activation Failed: malformed DurationOverride", Thrown(run.Answers[13]));
             Assert.Equal("false", run.Answers[14], true);
             Assert.Equal(Void, run.Answers[15]);
             AssertPublishedOutcome(live, a, "Succeeded");
@@ -478,6 +478,18 @@ namespace Mega.Tests.ProductGoals
             return text.Substring(0, text.IndexOf(':'));
         }
 
+        // [Constraint] The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
+        //   "<type>: <message>" then the stack on the next line); null for any other answer.
+        private static string Thrown(string answer)
+        {
+            const string Marker = "System.ArgumentException: ";
+            int at = answer.StartsWith(SlimException, StringComparison.Ordinal) ? answer.IndexOf(Marker, StringComparison.Ordinal) : -1;
+            if (at < 0) return null;
+            string text = answer.Substring(at + Marker.Length);
+            int end = text.IndexOf("\r\n", StringComparison.Ordinal);
+            return end < 0 ? text : text.Substring(0, end);
+        }
+
         // [Constraint] The stock run completed normally: the Slim child's owned Job ended with no live member, the
         //   child exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye, the
         //   Job drained to the child alone, and there is exactly one answer per make or call step.
@@ -493,7 +505,7 @@ namespace Mega.Tests.ProductGoals
         private static void AssertPublishedOutcome(StockRunnerCase live, LocatedExecution execution, string outcome)
         {
             string report = live.NewFile("final-wait-" + execution.ExecutionId + ".txt");
-            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "45", "--poll-ms", "500");
             string waited = System.IO.File.Exists(report) ? System.IO.File.ReadAllText(report) : "(no report)";
             Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
             CommandRun overview = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);

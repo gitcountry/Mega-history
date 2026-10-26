@@ -28,10 +28,11 @@ namespace Mega.Tests.ProductGoals
         //   for the session and text-entry lines, which ask an attempt, and none for the others; result
         //   Succeeded with, for a verification, its one observed detail whose cell compares expected and actual
         //   exactly and matched; uncertainty None, no uncertain observations, no soft failure. An absent value is
-        //   none, never an empty string. Its lifecycle lines (REQ-040) parse completely: each participant is a
-        //   "BrowserMember" (the browser box tells no process apart as Chrome) with boundary and observation None, no
-        //   command, source, session or authority end, and the exact pid and start time of a pinned Chrome process
-        //   the case's Job held while the session was open; the terminal delivery prints Delivered; a NormalEnd is
+        //   none, never an empty string. Its lifecycle lines (REQ-040) parse completely: exactly one participant,
+        //   since the session's Open reports only the Chrome root it launched, printed as a "BrowserMember" (the
+        //   browser box names no process as Chrome) with boundary and observation None, no command, source, session
+        //   or authority end, and the exact pid and start time of the pinned Chrome root (no --type= switch) the
+        //   case's Job held while the session was open; the terminal delivery prints Delivered; a NormalEnd is
         //   printed; no boundary loss is.
         [Fact]
         public void OfflineReview_RowsPrintEveryCommandField_OverARealRecord()
@@ -144,14 +145,14 @@ namespace Mega.Tests.ProductGoals
             List<TimelineLifecycle> lifecycle = TimelineText.Lifecycles(view.Output);
             Assert.All(lifecycle.Where(e => e.Kind == "Participant"), e => Assert.Equal("BrowserMember", e.Fact["participant"]["role"].Value));
             var participants = lifecycle.Where(e => e.Kind == "Participant").ToList();
-            Assert.True(participants.Count > 0, view.Output);
+            Assert.True(participants.Count == 1, view.Output);
             foreach (TimelineLifecycle entry in participants)
             {
                 TimelineNode participant = entry.Fact["participant"];
                 long utcTicks = long.Parse(participant["start-ticks"].Value) - long.Parse(participant["start-offset-ticks"].Value);
                 Assert.True(entry.Fact["boundary"].Value == "None" && entry.Fact["observation"].Value == "None" && entry.Fact["delivery"].Value == "None", entry.Line);
                 Assert.True(entry.Fact["command"].IsNone && entry.Fact["source"].IsNone && entry.Fact["session"].IsNone && entry.Fact["authority-end"].IsNone, entry.Line);
-                Assert.Contains(run.Observations.Single().Members, m => m.Pid.ToString() == participant["pid"].Value && m.CreatedTicks == utcTicks && string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(run.Observations.Single().Members, m => m.Pid.ToString() == participant["pid"].Value && m.CreatedTicks == utcTicks && string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) && m.CommandLine != null && !m.CommandLine.Contains("--type="));
             }
             TimelineLifecycle delivery = lifecycle.Single(e => e.Kind == "TerminalDelivery");
             Assert.True(delivery.Fact["delivery"].Value == "Delivered" && delivery.Fact["boundary"].Value == "None" && delivery.Fact["observation"].Value == "None" && delivery.Fact["participant"].IsNone, delivery.Line);

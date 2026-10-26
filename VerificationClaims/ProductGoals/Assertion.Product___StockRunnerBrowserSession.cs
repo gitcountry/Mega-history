@@ -16,7 +16,7 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
 
         // [Constraint] Oracle: every row of a passing script passes (a session on the local page, a check of its
-        //   text, the session's end); while the session is open the pinned Chrome image runs in the case's Job under
+        //   text, the session's end); while the session is open the case's Job holds both the pinned Chrome image and
         //   the private host; End returns Released with outcome Succeeded and Dispose returns; then the Job drains to
         //   the Slim child, so nothing outlives the run; the shipping locate lists the one execution with its
         //   references, the final wait reports it Published (exit 0), its timeline holds the four commands Completed,
@@ -51,7 +51,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Mega " + execution.ExecutionId, run.Answers[1]);
 
             string report = live.NewFile("final-wait.txt");
-            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "45", "--poll-ms", "500");
             string waited = System.IO.File.Exists(report) ? System.IO.File.ReadAllText(report) : "(no report)";
             Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
 

@@ -17,24 +17,28 @@ namespace Mega.Tests.ProductGoals
     //   sent), kill-host <host image> (KillHost; its one report line). After the last step: bye, the runner's exit,
     //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
     //   bye.
-    // [Constraint] Report, written whole after the drain (beside, then renamed), one fact per line: "runner <pid>
-    //   <creation UTC ticks>", "handshake <text>", per make or call "answer <result>", per observe "member <pid>
-    //   <creation UTC ticks or -1> <image> <command line>" and "mapped <device path>" lines between "observe" and
-    //   "observed", per kill-host its "killed" line, then "transport <reason>" when one occurred, "stderr <text>",
-    //   "runner-exit <code or none>" and "drained <true|false> <members left>". Text fields are ChildText; a value
-    //   that could not be read is null.
+    // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
+    //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
+    //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
+    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, then "transport
+    //   <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and "drained <true|false>
+    //   <members left>". Text fields are ChildText; a value that could not be read is null.
+    // [Constraint] Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
+    //   AnswerBoundMs; a pause or an answer that cannot fit is a transport fault), then the runner's exit, its
+    //   stderr and the drain have their own bounds; the worst case, 300 + 30 + 5 + 60 s, stays inside the 420 s Job
+    //   bound StockRunnerCase sets.
     internal static class SlimSteps
     {
         private const string Instance = "mega";
         private const string FixtureType = "Mega.Automation.RunnerIntegration.Mega";
-        private const int HandshakeBoundMs = 60000;
+        private const int StepsBudgetMs = 300000;
         private const int AnswerBoundMs = 240000;
-        private const int RunnerExitBoundMs = 60000;
-        private const int DrainBoundMs = 150000;
+        private const int RunnerExitBoundMs = 30000;
+        private const int ErrorReadBoundMs = 5000;
+        private const int DrainBoundMs = 60000;
 
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
         {
-            var report = new List<string>();
             var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
             {
                 UseShellExecute = false,
@@ -44,61 +48,92 @@ namespace Mega.Tests.ProductGoals
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(runnerImage),
             };
-            using (Process runner = Process.Start(start))
+            using (var report = new ReportLines(reportPath))
             {
-                Task<string> errors = runner.StandardError.ReadToEndAsync();
-                report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
-                Stream input = runner.StandardInput.BaseStream;
-                Stream output = runner.StandardOutput.BaseStream;
-                string fault = null;
-                string handshake = Bounded(() => Handshake(output), HandshakeBoundMs, out fault);
-                report.Add("handshake " + ChildText.Encode(handshake));
-                if (fault == null)
+                using (Process runner = Process.Start(start))
                 {
-                    int id = 0;
-                    foreach (string step in File.ReadAllLines(stepsPath))
+                    var budget = Stopwatch.StartNew();
+                    Task<string> errors = runner.StandardError.ReadToEndAsync();
+                    report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
+                    Stream input = runner.StandardInput.BaseStream;
+                    Stream output = runner.StandardOutput.BaseStream;
+                    string fault = null;
+                    string handshake = Bounded(() => Handshake(output), Left(budget, AnswerBoundMs), out fault);
+                    report.Add("handshake " + ChildText.Encode(handshake));
+                    if (fault == null)
                     {
-                        string[] parts = step.Split(' ');
-                        if (parts[0] == "observe")
+                        int id = 0;
+                        foreach (string step in File.ReadAllLines(stepsPath))
                         {
-                            Observe(runner, report);
-                            continue;
+                            string[] parts = step.Split(' ');
+                            if (parts[0] == "observe")
+                            {
+                                Observe(runner, report);
+                                continue;
+                            }
+                            if (parts[0] == "pause")
+                            {
+                                int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                if (pause > Left(budget, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
+                                System.Threading.Thread.Sleep(pause);
+                                continue;
+                            }
+                            if (parts[0] == "kill-host")
+                            {
+                                report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                continue;
+                            }
+                            var instruction = new List<string> { "i" + Number(++id) };
+                            if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
+                            else
+                            {
+                                instruction.AddRange(new[] { "call", Instance });
+                                for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                            }
+                            string result = Bounded(() => Exchange(input, output, instruction), Left(budget, AnswerBoundMs), out fault);
+                            if (fault != null) break;
+                            report.Add("answer " + ChildText.Encode(result));
                         }
-                        if (parts[0] == "pause")
-                        {
-                            System.Threading.Thread.Sleep(int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture));
-                            continue;
-                        }
-                        if (parts[0] == "kill-host")
-                        {
-                            report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
-                            continue;
-                        }
-                        var instruction = new List<string> { "i" + Number(++id) };
-                        if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
-                        else
-                        {
-                            instruction.AddRange(new[] { "call", Instance });
-                            for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                        }
-                        string result = Bounded(() => Exchange(input, output, instruction), AnswerBoundMs, out fault);
-                        if (fault != null) break;
-                        report.Add("answer " + ChildText.Encode(result));
                     }
+                    if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
+                    else report.Add("transport " + ChildText.Encode(fault));
+                    input.Close();
+                    bool exited = runner.WaitForExit(RunnerExitBoundMs);
+                    report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
+                    report.Add("runner-exit " + (exited ? Number(runner.ExitCode) : "none"));
                 }
-                if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
-                else report.Add("transport " + ChildText.Encode(fault));
-                input.Close();
-                bool exited = runner.WaitForExit(RunnerExitBoundMs);
-                report.Add("stderr " + ChildText.Encode(errors.Wait(5000) ? errors.Result : null));
-                report.Add("runner-exit " + (exited ? Number(runner.ExitCode) : "none"));
+                int left = Drain();
+                report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
             }
-            int left = Drain();
-            report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
-            string beside = reportPath + ".partial";
-            File.WriteAllLines(beside, report);
-            File.Move(beside, reportPath);
             return FixtureEntryChild.Completed;
+        }
+
+        // [Constraint] What remains of StepsBudgetMs, at most cap and never below zero.
+        private static int Left(Stopwatch budget, int cap)
+        {
+            long left = StepsBudgetMs - budget.ElapsedMilliseconds;
+            return (int)Math.Max(0, Math.Min(cap, left));
+        }
+
+        // [Constraint] The report file, created new and shared for reading; each line is written and flushed at once.
+        private sealed class ReportLines : IDisposable
+        {
+            private readonly StreamWriter _writer;
+
+            internal ReportLines(string path)
+            {
+                _writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
+            }
+
+            internal void Add(string line)
+            {
+                _writer.WriteLine(line);
+            }
+
+            public void Dispose()
+            {
+                _writer.Dispose();
+            }
         }
 
         private static string Handshake(Stream output)
@@ -196,7 +231,7 @@ namespace Mega.Tests.ProductGoals
             return null;
         }
 
-        private static void Observe(Process runner, List<string> report)
+        private static void Observe(Process runner, ReportLines report)
         {
             report.Add("observe");
             foreach (int pid in Members())

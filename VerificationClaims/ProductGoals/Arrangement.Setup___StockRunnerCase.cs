@@ -59,8 +59,9 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
         //   from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
         //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
-        //   .frames), publication, settings (EvidenceSettings), site (Page) and temp. Throws before any process starts
-        //   when a pinned image's hash differs or the Entry output is missing.
+        //   .frames), publication, settings (EvidenceSettings), site (Page) and temp. The closure copy is top-level
+        //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
+        //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
@@ -78,6 +79,7 @@ namespace Mega.Tests.ProductGoals
             foreach (KeyValuePair<string, string> pinned in PinnedStockRunner.Files) CopyVerified(Path.Combine(PinnedStockRunner.Folder, pinned.Key), pinned.Value);
             string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput));
             if (!File.Exists(Path.Combine(entry, FixtureAssembly))) throw new InvalidOperationException("the Entry build output has no " + FixtureAssembly + ": " + entry);
+            if (Directory.GetDirectories(entry).Length != 0) throw new InvalidOperationException("the Entry build output holds a subfolder the top-level closure copy would drop: " + entry);
             foreach (string file in Directory.GetFiles(entry)) File.Copy(file, Path.Combine(Deployment, Path.GetFileName(file)));
             File.WriteAllText(SettingsFile, string.Join("\n", EvidenceSettings) + "\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(_root, "site", "page.html"), "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega real path</title></head><body><h1 id=\"greeting\">Hello Mega</h1><input id=\"field\"><p id=\"empty\"></p></body></html>", new UTF8Encoding(false));
@@ -185,13 +187,14 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllLines(stepsPath, steps);
             string line = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, CompleteEnvironment(), Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
-            string[] reported = File.Exists(report) ? File.ReadAllLines(report) : new string[0];
+            string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             string error = Shared(Path.Combine(_root, "slim-" + run + ".err"));
             return new SlimRun(launch, reported, error, _root);
         }
 
         // [Constraint] Runs the shipping runtime command EXE (an offline review or final wait) over this case's roots
-        //   in its own owned Job, after the Slim run ended.
+        //   in its own owned Job, after the Slim run ended. The Job is bounded at ReviewBoundMs, so a command's own
+        //   timeout must stay below it (the final waits ask 45 s) for its report to be written.
         internal CommandRun Command(params string[] arguments)
         {
             int run = ++_runs;

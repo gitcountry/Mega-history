@@ -1,11 +1,11 @@
-// ◆ This test executable's one entry: starts a child process in the fixture-steps mode; no case outcome is decided
-//   here.
+// ◆ This test executable's one entry: starts a child process in the fixture-steps or Slim-steps mode; no case outcome
+//   is decided here.
 using System;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
-    //   assembly's only Main (its explicit StartupObject).
+    // [Constraint] "fixture <steps file> <report file>" runs FixtureSteps and "slim ..." (below) runs SlimSteps;
+    //   anything else exits Usage. This is the assembly's only Main (its explicit StartupObject).
     // [Constraint] "slim <runner image> <fixture assembly> <steps file> <report file>" runs SlimSteps.
     public static class FixtureEntryChild
     {
