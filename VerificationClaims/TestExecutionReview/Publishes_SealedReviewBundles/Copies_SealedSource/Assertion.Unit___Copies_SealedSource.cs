@@ -36,7 +36,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             string root = Path.Combine(Path.GetTempPath(), "ssc-factory-" + Guid.NewGuid().ToString("N"));
             var evidence = new RecordingEvidenceRead();
             var projection = new RecordingProjectionRules();
-            var tail = new RecordingExecutionWriteTail();
+            var tail = new ScriptedExecutionWriteTail();
 
             UnitFactory.Create(evidence, projection, root, tail, TimeProvider.System, out IReviewPublication publish, out IPublicationRead read);
 

@@ -1,19 +1,42 @@
-// ◆ Recording IExecutionWriteTail for PublicationStore: every admission request is recorded and answered Closed, so
-//   construction cases see any call.
+// ◆ Scripted IExecutionWriteTail for PublicationStore: answers each admission as scripted and records each tail's
+//   life, so cases see whether native work ran under an open tail.
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    internal sealed class RecordingExecutionWriteTail : IExecutionWriteTail
+    internal sealed class ScriptedExecutionWriteTail : IExecutionWriteTail
     {
         internal readonly List<WriterGrant> Begun = new List<WriterGrant>();
+        internal BeginTailStatus Answer = BeginTailStatus.Admitted;
+        internal int Open;
+        // [Constraint] every Dispose call, a repeated one included, so a double disposal is visible.
+        internal int Disposed;
 
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)
         {
             Begun.Add(request.Grant);
             tail = null;
-            return BeginTailStatus.Closed;
+            if (Answer != BeginTailStatus.Admitted) return Answer;
+            Open++;
+            tail = new Tail(this);
+            return BeginTailStatus.Admitted;
+        }
+
+        private sealed class Tail : IWriteTail
+        {
+            private readonly ScriptedExecutionWriteTail _owner;
+            private bool _disposed;
+
+            internal Tail(ScriptedExecutionWriteTail owner) { _owner = owner; }
+
+            public void Dispose()
+            {
+                _owner.Disposed++;
+                if (_disposed) return;
+                _disposed = true;
+                _owner.Open--;
+            }
         }
     }
 }
