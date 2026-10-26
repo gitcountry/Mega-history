@@ -1,0 +1,136 @@
+// ◆ The owned data root, deployed evidence settings and hosts of one queued-video cooperation; owns the root's checked
+//   removal after every host's retirement is established.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
+namespace Mega.Tests.CooperationGuarantees
+{
+    // [Constraint] Construction acquires nothing. Prepare writes the deployed settings file, whose resolution must be
+    //   Resolved before any host is composed (an unresolved policy is a setup failure, never a degraded run). The
+    //   exclusion scope is this case's own name, so a concurrent encoder elsewhere on the machine cannot contend with
+    //   it, and the CPU thresholds are 100 so that load alone does not defer the encode: neither is a pause or a
+    //   product hook, only the frozen admission terms a deployment may state. The root lives under this process's TEMP with short names (the publication store bounds its paths at 240 characters, and a staged bundle adds a 64-character key twice),
+    //   never under the isolated test output, and is removed only after every host reported its retirement
+    //   established.
+    internal sealed class QueuedVideoParticipants
+    {
+        internal const int JobWindowFrames = 80;
+        private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "qv" + Guid.NewGuid().ToString("N").Substring(0, 8)));
+        private readonly List<QueuedVideoHost> _hosts = new List<QueuedVideoHost>();
+
+        internal string Root { get { return _root; } }
+        internal string DataRoot { get { return Path.Combine(_root, "d"); } }
+        internal StorageRoot Storage { get { return new StorageRoot(DataRoot); } }
+        internal string Frames { get { return Path.Combine(DataRoot, ".frames"); } }
+        internal string VideoScratch { get { return Path.Combine(DataRoot, ".video-scratch"); } }
+        internal string VideoExclusion { get { return Path.Combine(DataRoot, ".video-exclusion"); } }
+        internal string DispatchExclusion { get { return Path.Combine(DataRoot, ".dispatch-exclusion"); } }
+        internal string BrowserProfiles { get { return Path.Combine(DataRoot, ".browser-profiles"); } }
+        internal string PublicationRoot { get { return Path.Combine(_root, "p"); } }
+        internal string Settings { get { return Path.Combine(_root, "evidence.settings"); } }
+
+        internal void Prepare()
+        {
+            foreach (string directory in new[] { DataRoot, Frames, VideoScratch, VideoExclusion, DispatchExclusion, BrowserProfiles, PublicationRoot }) Directory.CreateDirectory(directory);
+            File.WriteAllBytes(Settings, SettingsBytes());
+            PolicyResolutionResult policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Settings, TimeProvider.System)).ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
+            if (policy.Status != PolicyResolutionStatus.Resolved) throw new InvalidOperationException("the deployed evidence settings did not resolve: " + policy.Status);
+        }
+
+        // [Constraint] A new host composition over the shared data root, as another process of the product would build
+        //   it. The case composes it and owns its use.
+        internal QueuedVideoHost NewHost(string holder)
+        {
+            return NewHost(holder, null);
+        }
+
+        internal QueuedVideoHost NewHost(string holder, Func<IVideoJobs, IVideoJobs> encoderJobsView)
+        {
+            var host = new QueuedVideoHost(this, holder);
+            _hosts.Add(host);
+            host.Compose(encoderJobsView);
+            return host;
+        }
+
+        // [Constraint] Retires every host (each re-attempting only what is not yet established) and removes the root
+        //   only when all of them are retired; otherwise the root stays and is reported.
+        internal Exception Cleanup()
+        {
+            var failures = new List<Exception>();
+            bool retired = true;
+            foreach (QueuedVideoHost host in _hosts)
+            {
+                Exception failure = host.Cleanup();
+                if (failure != null)
+                {
+                    retired = false;
+                    failures.Add(failure);
+                }
+            }
+            for (int attempt = 0; retired && attempt < 40 && Directory.Exists(_root); attempt++)
+            {
+                try { Directory.Delete(_root, true); }
+                catch (IOException) { Thread.Sleep(50); }
+                catch (UnauthorizedAccessException) { Thread.Sleep(50); }
+            }
+            if (Directory.Exists(_root)) failures.Add(new InvalidOperationException("owned queued-video root remains: " + _root));
+            return failures.Count == 0 ? null : new AggregateException("queued-video cooperation cleanup failed", failures);
+        }
+
+        // [Constraint] A cleanup failure never replaces the primary failure: both are kept in one aggregate.
+        internal static Exception Combine(Exception primary, Exception cleanup)
+        {
+            if (primary != null && cleanup != null) return new AggregateException("cooperation assertion and cleanup failed", primary, cleanup);
+            return primary ?? cleanup;
+        }
+
+        // [Constraint] Frames of 160x120 at 4 per second feed windows of up to 80 frames (the 10 s lead-in and a few seconds of command); the video is 160x120 at 4
+        //   frames per second. The only obligation is a required failure video for a blocking failure, so a failed command is the one
+        //   whose window becomes an accepted job (the execution timeout that follows owes no footage of its own); admission starts and pauses at 100 percent CPU
+        //   and the worker lingers 1.5 s once idle.
+        private static byte[] SettingsBytes()
+        {
+            string[] lines =
+            {
+                "MEGA-EVIDENCE-SETTINGS-V1",
+                "schema=" + EvidenceSettingsSchema.Current,
+                "frame-cadence-ms=250",
+                "frame-width=" + QueuedVideoImages.Width,
+                "frame-height=" + QueuedVideoImages.Height,
+                "jpeg-quality=60",
+                "max-jpeg-bytes=196608",
+                "lead-in-ms=10000",
+                "active-protection-maximum-ms=90000",
+                "max-frames-per-window=" + JobWindowFrames,
+                "max-windows=4",
+                "max-execution-frames=400",
+                "evidence-byte-bound=268435456",
+                "required-reserve-bytes=0",
+                "sample-cadence-ms=1000",
+                "max-owed-records=64",
+                "video-width=" + QueuedVideoImages.Width,
+                "video-height=" + QueuedVideoImages.Height,
+                "video-fps=4",
+                "video-target-bits-per-second=400000",
+                "max-video-bytes=33554432",
+                "video-queue-frames=8",
+                "video-queue-bytes=4194304",
+                "max-video-jobs=4",
+                "admission-start-below-cpu-percent=100",
+                "admission-pause-at-cpu-percent=100",
+                "admission-exclusion-scope=queued-video-cooperation",
+                "admission-worker-idle-bound-ms=1500",
+                "obligation=FailureVideo,Required,BlockingFailure",
+                "end",
+            };
+            return Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n");
+        }
+    }
+}

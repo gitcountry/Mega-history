@@ -1,0 +1,341 @@
+// ◆ Cooperation of the real live control, capture, evidence inventory, shared-worker dispatch, later-writer
+//   reconciliation and video encoder over one data root: the next test is released and runs while the earlier test's
+//   accepted window video is queued or being encoded, and the video is then encoded. This is a cooperation composition
+//   (see QueuedVideoHost for what it replaces), not the shipping product, and it does not prove the shipping line path
+//   (see FailACommand).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Mega.Tests.CooperationGuarantees
+{
+    public sealed class QueuedVideoNextTestCooperationTest
+    {
+        private static readonly RunnerPredecessor NoPredecessor = new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null);
+        private readonly ITestOutputHelper _output;
+
+        public QueuedVideoNextTestCooperationTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
+        // [Constraint] The first test fails a command with real frames flowing and then runs to its execution timeout, so
+        //   its window becomes one accepted video job (Pending, not started). Naming it as the unreleased predecessor is
+        //   refused (PredecessorUnsettled) while its release is unconfirmed, which calibrates the gate. Once it is
+        //   released the next test activates, ends and is released while that job is still Pending and unencoded, the
+        //   first test's frames retained; the release kicked the shared worker for the first execution. Only then does
+        //   the worker's real dispatch (reconciliation, the real encoder, the verified output) encode the video, settle
+        //   the first execution and go idle.
+        [Fact]
+        public void NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt()
+        {
+            var participants = new QueuedVideoParticipants();
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                FirstTest first = RunFirstTest(participants, true);
+                JobSummary queued = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Pending, queued.Disposition);
+                Assert.Equal(PendingReason.NotStarted, queued.Pending);
+                Assert.NotEmpty(queued.Windows.SelectMany(window => window.Frames));
+
+                QueuedVideoHost next = RunNextTest(participants, first);
+                JobSummary stillQueued = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Pending, stillQueued.Disposition);
+                Assert.Equal(queued.Job.JobId, stillQueued.Job.JobId);
+
+                QueuedVideoHost worker = participants.NewHost("shared-worker-host");
+                var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                DispatchSummary dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
+                string state = DispatchState(first, dispatched);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + state);
+                JobSummary completed = OnlyJob(first.Host, first.Binding);
+                Assert.True(completed.Disposition == JobDisposition.Completed, "the queued video was not completed: " + state);
+                PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                Assert.Equal(PublicationReadStatus.Found, published.Status);
+                Assert.NotNull(completed.VerifiedOutput);
+                RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
+            }
+            catch (Exception failure) { primary = failure; }
+            Conclude(primary, participants.Cleanup());
+        }
+
+        // [Constraint] The arrangement owns its collaborators even when a case fails early: a host whose execution the case
+        //   left activated, neither ended nor released, is ended and released by Cleanup through the public End and
+        //   AwaitRelease course, so the live control retires (Retired, not Owed), every owner reports its retirement
+        //   established and the owned root is removed. Without that step the live control still owns the execution
+        //   (its release is owed) and the root is kept and reported.
+        [Fact]
+        public void Cleanup_EndsAndReleasesAnExecutionTheCaseLeftActivated_SoTheLiveControlRetiresRetired()
+        {
+            var participants = new QueuedVideoParticipants();
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                QueuedVideoHost left = participants.NewHost("left-activated-host");
+                RunActivationAnswer activation = left.Run.Activate(left.Activation("queued-video-left", NoPredecessor, TimeSpan.FromSeconds(30)), left.Stop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activation.Status);
+                left.Binding = activation.Binding;
+            }
+            catch (Exception failure) { primary = failure; }
+            Exception cleanup = participants.Cleanup();
+            Conclude(primary, null);
+            Assert.True(cleanup == null, "cleanup of an execution the case left activated failed: " + cleanup);
+            Assert.False(System.IO.Directory.Exists(participants.Root), "the owned root remained");
+        }
+
+        // [Constraint] The same first test, but the worker is already encoding its video when the next test starts: the
+        //   encoder's Processing commit is durable (the job is Processing with an open attempt) and the encoder's call
+        //   is held inside the port (HoldingVideoJobs: a slow reply from storage, not a product hook). While it is held
+        //   the next test activates, ends and is released, and the first test's job is still Processing and not
+        //   terminal; only after the hold is released does the encode run to a verified output and the worker go idle.
+        [Fact]
+        public void NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes()
+        {
+            var participants = new QueuedVideoParticipants();
+            HoldingVideoJobs holding = null;
+            Thread dispatching = null;
+            DispatchSummary dispatched = null;
+            Exception dispatchFailure = null;
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                FirstTest first = RunFirstTest(participants, false);
+                QueuedVideoHost worker = participants.NewHost("shared-worker-host", jobs => holding = new HoldingVideoJobs(jobs));
+                holding.Arm();
+                dispatching = new Thread(() =>
+                {
+                    try { dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), CancellationToken.None); }
+                    catch (Exception failure) { dispatchFailure = failure; }
+                }) { Name = "Mega cooperation shared worker", IsBackground = true };
+                dispatching.Start();
+                Assert.True(holding.AwaitHeld(TimeSpan.FromSeconds(60)), "the worker's encoder never recorded its Processing attempt: " + (dispatchFailure == null ? "dispatch still running" : dispatchFailure.ToString()));
+
+                JobSummary processing = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Processing, processing.Disposition);
+                Assert.Equal(AttemptState.Open, processing.Attempts.Latest.State);
+
+                QueuedVideoHost next = RunNextTest(participants, first);
+                JobSummary stillProcessing = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Processing, stillProcessing.Disposition);
+
+                holding.Release();
+                Assert.True(dispatching.Join(TimeSpan.FromSeconds(120)), "the worker's dispatch did not return after the hold was released");
+                Assert.False(holding.Expired, "the hold's own bound, not the case, released the encoder");
+                Assert.Null(dispatchFailure);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + DispatchState(first, dispatched));
+                JobSummary completed = OnlyJob(first.Host, first.Binding);
+                Assert.True(completed.Disposition == JobDisposition.Completed, "the held video was not completed: " + DispatchState(first, dispatched));
+                Assert.NotNull(completed.VerifiedOutput);
+                RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
+            }
+            catch (Exception failure) { primary = failure; }
+            if (holding != null) holding.Release();
+            if (dispatching != null && !dispatching.Join(TimeSpan.FromSeconds(120))) primary = QueuedVideoParticipants.Combine(primary, new InvalidOperationException("the worker's dispatch thread did not join"));
+            Conclude(primary, participants.Cleanup());
+        }
+
+
+        // [Constraint] What the worker left, for a failure message: how its dispatch ended and the first execution's job as
+        //   the inventory holds it (disposition, pending reason, attempts, and the recorded failure of an irrecoverable job).
+        private static string DispatchState(FirstTest first, DispatchSummary dispatched)
+        {
+            JobSummary job = OnlyJob(first.Host, first.Binding);
+            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason);
+        }
+
+        private sealed class FirstTest
+        {
+            internal QueuedVideoHost Host;
+            internal ExecutionBinding Binding;
+            internal RunnerPredecessor Predecessor;
+        }
+
+        // [Constraint] The first test, to its release: it activates, fails a command, runs to its timeout, ends and is
+        //   released with the handoff bound and the shared worker kicked for it. With calibrate, a second host naming it
+        //   as the unreleased predecessor before its release must be refused (PredecessorUnsettled).
+        private static FirstTest RunFirstTest(QueuedVideoParticipants participants, bool calibrate)
+        {
+            QueuedVideoHost host = participants.NewHost("first-test-host");
+            RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-first", NoPredecessor, TimeSpan.FromSeconds(24)), host.Stop, CancellationToken.None);
+            Assert.Equal(RunActivationStatus.Activated, activation.Status);
+            host.Binding = activation.Binding;
+            FailACommand(host);
+
+            TerminalSnapshot elected = AwaitElectedTerminal(host);
+            Assert.Equal(TerminalOutcome.Failed, elected.Outcome);
+            EndAnswer ended = End(host, "end-first");
+            Assert.Equal(EndStatus.TerminalReported, ended.Status);
+            var predecessor = new RunnerPredecessor(PredecessorStanding.Unreleased, "queued-video-first", host.Binding, ended.Terminal.Identity, true, null);
+
+            if (calibrate)
+            {
+                QueuedVideoHost early = participants.NewHost("early-next-host");
+                RunActivationAnswer refused = early.Run.Activate(early.Activation("queued-video-early", predecessor, TimeSpan.FromSeconds(30)), early.Stop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.PredecessorUnsettled, refused.Status);
+            }
+
+            ReleaseAnswer released = AwaitReleased(host, ended.Terminal.Identity);
+            Assert.True(released.Status == ReleaseStatus.Released, "the first test was not released: " + released.Status + " [" + string.Join(",", released.Blockers) + "]");
+            host.Released = true;
+            Assert.Contains(host.Kick.Kicked, kicked => kicked.ExecutionId == host.Binding.ExecutionId);
+            return new FirstTest { Host = host, Binding = host.Binding, Predecessor = predecessor };
+        }
+
+        // [Constraint] The next test naming the first as its unreleased predecessor: it must activate (the gate read the
+        //   predecessor Settled), end normally and be released, whatever its predecessor's video is doing.
+        private static QueuedVideoHost RunNextTest(QueuedVideoParticipants participants, FirstTest first)
+        {
+            QueuedVideoHost next = participants.NewHost("next-test-host");
+            RunActivationAnswer activation = next.Run.Activate(next.Activation("queued-video-next", first.Predecessor, TimeSpan.FromSeconds(30)), next.Stop, CancellationToken.None);
+            Assert.Equal(RunActivationStatus.Activated, activation.Status);
+            next.Binding = activation.Binding;
+            EndAnswer ended = End(next, "end-next");
+            Assert.Equal(EndStatus.TerminalReported, ended.Status);
+            ReleaseAnswer released = AwaitReleased(next, ended.Terminal.Identity);
+            Assert.True(released.Status == ReleaseStatus.Released, "the next test was not released: " + released.Status + " [" + string.Join(",", released.Blockers) + "]");
+            next.Released = true;
+            return next;
+        }
+
+        // [Constraint] The real encoder's outcome as the inventory holds it: the verified output's length and SHA-256 (the
+        //   owner-issued reference), and the container facts read from the accepted bytes themselves, returned by the
+        //   inventory's payload read after its digest check: major brand, the sample entry's codec code, the movie
+        //   duration and the video track's sample count. The reference's digest must equal the bytes' digest. These are
+        //   recorded in the test output as the first real encoder evidence; only that the video has a codec, a duration
+        //   and samples is asserted.
+        private void RecordEncoderOutcome(QueuedVideoHost host, ExecutionBinding binding, EvidenceReference output)
+        {
+            PayloadAnswer payload = host.Inventory.Read.ReadPayload(new PayloadRequest(binding, output, 0, output.Length, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(PayloadStatus.Bytes, payload.Status);
+            byte[] bytes = payload.Bytes.ToArray();
+            Assert.Equal(output.Length, bytes.LongLength);
+            string digest = string.Concat(System.Security.Cryptography.SHA256.Create().ComputeHash(bytes).Select(b => b.ToString("x2")));
+            Assert.Equal(output.Sha256, digest, StringComparer.OrdinalIgnoreCase);
+            Mp4Facts facts = Mp4Facts.Read(bytes);
+            _output.WriteLine("ENCODER OUTCOME: length " + output.Length + " bytes, sha256 " + digest + ", major brand " + facts.Brand + ", codec " + facts.Codec + ", duration " + facts.DurationSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " s, samples " + facts.Samples + ", item " + output.ItemId + ", revision " + output.InventoryRevision);
+            Assert.False(string.IsNullOrEmpty(facts.Codec), "the accepted MP4 names no sample codec");
+            Assert.True(facts.DurationSeconds > 0 && facts.Samples > 0, "the accepted MP4 has no duration or no samples");
+        }
+
+        private static RunDispatchRequest DispatchRequest(QueuedVideoParticipants participants, ExecutionBinding kicked)
+        {
+            return new RunDispatchRequest(participants.Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), kicked);
+        }
+
+        // [Constraint] No browser runs, so no authored line does: this case stands in for the line owner's two calls to
+        //   capture for one command that fails, Start and EndFailed(BlockingFailure), with the live grant the real
+        //   authority answers Existing to the live control's own holder (the same grant the control holds) and sample
+        //   points in the represented convention (SourceKnown, taken from the real host's clock) that capture's window
+        //   contract accepts. The shipping line owner passes the host's receipt-only readings instead, which capture
+        //   does not narrow (defect QJ-1); that, the line owner's own use of capture and the command's records stay
+        //   separate proofs. Frames keep flowing from the real source between the two calls.
+        private static void FailACommand(QueuedVideoHost host)
+        {
+            AcquireResult acquired = host.Writer.Authority.Acquire(new AcquireRequest(host.Binding, host.Holder, GrantPurpose.Live, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(AcquireStatus.Existing, acquired.Status);
+            var command = new CommandReference(host.Binding.ExecutionId, "queued-video-command-1", 1);
+            AwaitFrames(host, LeadInFrames);
+            BoundaryAnswer started = host.Capture.RecordCommandBoundary(new BoundaryRequest(acquired.Grant, command, BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(30), host.SamplePoint(), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(BoundaryStatus.Protected, started.Status);
+            int offered = host.Frames.Offered;
+            DateTime wait = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (host.Frames.Offered < offered + 6 && DateTime.UtcNow < wait) Thread.Sleep(100);
+            Assert.True(host.Frames.Offered >= offered + 6, "the frame source offered no frames during the command");
+            BoundaryAnswer ended = host.Capture.RecordCommandBoundary(new BoundaryRequest(acquired.Grant, command, BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), host.SamplePoint(), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
+        }
+
+        private const int LeadInFrames = 44;
+
+        // [Constraint] AwaitRelease answers Owed with its blockers while the ending is unfinished and is asked again, as a
+        //   runner would, within a bound; the last answer is returned.
+        private static ReleaseAnswer AwaitReleased(QueuedVideoHost host, string terminalIdentity)
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(90);
+            ReleaseAnswer answer;
+            do
+            {
+                answer = host.Run.AwaitRelease(new AwaitReleaseRequest(host.Binding, terminalIdentity, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                if (answer.Status == ReleaseStatus.Released) return answer;
+                Thread.Sleep(500);
+            } while (DateTime.UtcNow < end);
+            return answer;
+        }
+
+        // [Constraint] The window starts a fixed 10 s lead-in before the command, so the command starts only once the real
+        //   source has offered footage for that whole lead-in (44 frames at 4 per second is 10.5 s): otherwise the window
+        //   would honestly record its unfilled start as missing footage, which is a different case.
+        private static void AwaitFrames(QueuedVideoHost host, int count)
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            while (host.Frames.Offered < count && DateTime.UtcNow < end) Thread.Sleep(100);
+            Assert.True(host.Frames.Offered >= count, "the frame source offered only " + host.Frames.Offered + " frames");
+        }
+
+        // [Constraint] Bounded polling of the durable record, the actual external condition, until the first test's
+        //   deadline course has elected and saved its terminal; End is called only afterwards, so it can only report the
+        //   deadline course (an End received before the lapse would be the normal end and no timeout).
+        private static TerminalSnapshot AwaitElectedTerminal(QueuedVideoHost host)
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            do
+            {
+                ReadExecutionResult read = host.Record.Read.ReadExecution(new ReadExecutionRequest(host.Binding, 0, "", host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                if (read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Terminal != null) return read.Snapshot.Terminal;
+                Thread.Sleep(250);
+            } while (DateTime.UtcNow < end);
+            throw new InvalidOperationException("the deadline course saved no terminal within 60 s");
+        }
+
+        // [Constraint] Polls End (whose receipt is its first act) within a bound until it reports the terminal.
+        private static EndAnswer End(QueuedVideoHost host, string requestId)
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            EndAnswer answer;
+            do
+            {
+                answer = host.Run.End(new EndRequest(host.Binding, requestId, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                if (answer.Status == EndStatus.TerminalReported) return answer;
+                Thread.Sleep(250);
+            } while (DateTime.UtcNow < end);
+            return answer;
+        }
+
+        private static JobSummary OnlyJob(QueuedVideoHost host, ExecutionBinding binding)
+        {
+            EvidenceAnswer read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(EvidenceReadStatus.Found, read.Status);
+            Assert.True(read.Snapshot.Jobs.Length == 1, "expected one accepted job, found " + read.Snapshot.Jobs.Length + ": " + Describe(host, read.Snapshot));
+            return read.Snapshot.Jobs[0];
+        }
+
+        // [Constraint] What the inventory and the frame source report, for a failure message: a failed expectation
+        //   about accepted work says what was actually recorded and offered.
+        private static string Describe(QueuedVideoHost host, EvidenceSnapshot snapshot)
+        {
+            return "stage " + snapshot.Stage + "; producers " + string.Join(",", snapshot.Producers.Select(p => p.Producer.Source + ":" + p.Standing + ":" + p.RetiredBy))
+                + "; items " + snapshot.Items.Length + "; gaps " + string.Join(",", snapshot.Gaps.Select(g => g.Kind + "/" + g.Obligation.Source + "/" + g.Stage))
+                + "; handoff " + (snapshot.Handoff != null) + "; frames offered " + host.Frames.Offered + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
+        }
+
+        private static void Conclude(Exception primary, Exception cleanup)
+        {
+            Exception failure = QueuedVideoParticipants.Combine(primary, cleanup);
+            if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+}
