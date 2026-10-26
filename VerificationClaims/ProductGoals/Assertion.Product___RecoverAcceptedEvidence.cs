@@ -25,8 +25,9 @@ namespace Mega.Tests.ProductGoals
         //   the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
         //   The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
         //   the host's owned Job ends its Chrome with it.
-        // [Constraint] Validated pre-encoding boundary: after the kill and before recovery, the shipping overview shows
-        //   the execution not final with that job pending NotStarted.
+        // [Constraint] Validated pre-encoding boundary: after the kill and before recovery, the shipping rows read is
+        //   not final and holds exactly one job, of the failed verification's ContinuedFailure trigger, Pending with
+        //   no output. The work was accepted and nothing encoded it.
         // [Constraint] Replacement runtime: the operator's exact recovery (the shipping EXE in recovery mode under the
         //   recovery-watch Job root) kicks the shared worker, which reconciles as the later writer, encodes the job,
         //   seals and publishes.
@@ -74,8 +75,9 @@ namespace Mega.Tests.ProductGoals
 
             LocatedExecution execution = live.Locate().ByReferences("run runner-K, test script-K, attempt attempt-K");
             Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
-            CommandRun before = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-            Assert.True(before.Launch.NormalCompletion && before.Output.Contains("final: false") && before.Output.Contains(" NotStarted"), before.Describe());
+            CommandRun before = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
+            Assert.True(before.Launch.NormalCompletion && before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
 
             WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), live.CompleteEnvironment(), RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
             Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
