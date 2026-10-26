@@ -1324,14 +1324,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] Version 3's sealed command shape: the stage governs the payload. Completed carries its Result
         //   and no Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted
-        //   and Issued carry neither. A contradictory fact is invalid input to a Version 3 write or digest
-        //   (ArgumentException) and a Corrupt Version 3 frame to the reader; Versions 1 and 2 are written and read
-        //   as before, whatever shape they hold.
+        //   and Issued carry neither; any other value names no stage. A contradictory fact or an unknown stage is
+        //   invalid input to a Version 3 write or digest (ArgumentException) and a Corrupt Version 3 frame to the
+        //   reader; Versions 1 and 2 are written and read as before, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             if (stage == CommandStage.Completed) return result != null && observations == null;
             if (stage == CommandStage.Uncertain) return result == null;
-            return result == null && observations == null;
+            if (stage == CommandStage.Admitted || stage == CommandStage.Issued) return result == null && observations == null;
+            return false;
         }
 
         private static void WriteCommandFact(BinaryWriter w, CommandFact f, int version)

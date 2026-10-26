@@ -395,12 +395,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.NotEqual(lists[0], lists[1]);
         }
 
-        // [Constraint] Root's discriminant ruling: version 3 refuses a command whose payload its stage does not carry
-        //   (Completed without its result or with its own observations; Uncertain with a result; Admitted or Issued
-        //   with either). The writer refuses each as invalid input, the version 2 specimen's own tuples included. A
-        //   reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and whose payload digest
-        //   was made consistent again, while the unchanged frame is read. The version 2 literal holding such tuples is
-        //   still read as written (Fold_ReadsAVersionTwoLog_...).
+        // [Constraint] version 3's command shape (HistoryFormat.Canonical) refuses a command whose payload its stage
+        //   does not carry (Completed without its result or with its own observations; Uncertain with a result;
+        //   Admitted or Issued with either). The writer refuses each as invalid input, the version 2 specimen's own
+        //   tuples included. A reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and
+        //   whose payload digest was made consistent again, while the unchanged frame is read. The version 2 literal
+        //   holding such tuples is still read as written (Fold_ReadsAVersionTwoLog_...).
         [Fact]
         public void VersionThree_RefusesACommandWhosePayloadItsStageDoesNotCarry_OnWriteAndOnRead()
         {
@@ -436,6 +436,37 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
+        // [Constraint] version 3's closed stage (HistoryFormat.Canonical): only Admitted and Issued carry an empty
+        //   payload. A stage value that names no command stage, with neither a result nor own observations, is invalid
+        //   input to the writer. A version 3 frame whose empty Admitted or Issued command had its 4-byte Stage changed
+        //   to such a value, its payload digest made consistent again, is Corrupt, while the unchanged empty
+        //   neighbours are written and read back at their own stage.
+        [Fact]
+        public void VersionThree_RefusesAnUnknownStageWithEmptyPayloads_AndKeepsEmptyAdmittedAndIssued()
+        {
+            HistoryRecord full = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision);
+            CommandFact u = full.Commands[1];
+            byte[] first = Encode(Binding, 1, new HistoryDelta(full.Activation, null, 0, null, null, null), HistoryFormat.GenesisDigest);
+            string chained = HistoryFormat.InspectChunks(first, 1, HistoryFormat.GenesisDigest).TailDigest;
+            int[] unknown = { 4, -1, int.MaxValue };
+            foreach (int value in unknown)
+                Assert.Throws<ArgumentException>(() => Encode(Binding, 2, new HistoryDelta(null, Shaped(u, (CommandStage)value, null, null), 0, null, null, null), chained));
+
+            foreach (CommandStage empty in new[] { CommandStage.Admitted, CommandStage.Issued })
+            {
+                byte[] second = Encode(Binding, 2, new HistoryDelta(null, Shaped(u, empty, null, null), 0, null, null, null), chained);
+                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, second), Binding);
+                Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+                Assert.Equal(empty, fold.Record.Commands[0].Stage);
+                int stage = OnlyIndex(Body(second), Concat(Int32Bytes((int)empty), Flag(true), Text(u.Issuance.AttemptId)));
+                foreach (int value in unknown)
+                {
+                    byte[] changed = Rechunked(second, stage, Int32Bytes(value));
+                    Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, changed), Binding).Status);
+                }
+            }
+        }
+
         // [Constraint] an oracle for where version 3 places its additions, independent of this writer: version 3
         //   bodies are derived from the version 2 writer's bodies (Version2HistoryLog) by the documented changes
         //   alone, located from the old bytes. Revisions without a command are unchanged. Revision 2 holds an Uncertain
@@ -446,7 +477,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //   result's old sequence with its presence byte at Elapsed's place. A presence byte other than 00 or 01 at any
         //   of these places is Corrupt.
         [Fact]
-        public void VersionThreeRevisions_AreTheVersionTwoBytes_WithTheElapsedFlagAndTheCommandBlockAtTheirPlaces()
+        public void VersionThreeRevisions_AreDerivedFromTheVersionTwoBytes_WithTheElapsedFlagAndCommandBlockAtTheirPlaces()
         {
             ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
             HistoryDelta[] deltas = HistorySpecimen.Version2Deltas(binding);

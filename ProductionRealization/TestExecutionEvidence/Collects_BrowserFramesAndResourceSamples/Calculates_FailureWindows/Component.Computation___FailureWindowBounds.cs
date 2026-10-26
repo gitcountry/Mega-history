@@ -22,7 +22,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
                 return new WindowDecision(WindowDecisionKind.Release, null, null, false);
             if (phase != BoundaryPhase.EndFailed)
                 throw new ArgumentException("Only an ending phase closes a protection.", nameof(phase));
-            if (protection.From == null || protection.Cap < TimeSpan.Zero)
+            if (protection.From == null || end == null || protection.Cap < TimeSpan.Zero)
                 return new WindowDecision(WindowDecisionKind.Unestablished, protection.From, end, false);
             Measured<TimeSpan> requested = ObservedDuration.Between(protection.From, end);
             if (requested.Disposition != Disposition.Observed || requested.Value < TimeSpan.Zero)

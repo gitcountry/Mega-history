@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         // [Constraint] the manifest the Version 1 and Version 2 writers were given (OldSealFrame, Version2SealFrame),
         //   the value those frames decode to. Its first command is an Uncertain one with a result, a tuple its stage
         //   does not carry: kept only to compare those frames' decoding and digests, never valid Version 3 input.
-        internal static SourceManifest Version2Manifest(string digest = "digest-1", long inventoryRevision = 11, ObservedSession session = null)
+        internal static SourceManifest PreVersion3Manifest(string digest = "digest-1", long inventoryRevision = 11, ObservedSession session = null)
         {
             var tuple = new CommandFact(RichAdmission(), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
             return Build(digest, inventoryRevision, 21, true, 31, "exec-1", session, ImmutableArray.Create(tuple, Sparse(), null));

@@ -1,4 +1,5 @@
-// ◆ Process standings and bounded machine samples.
+// ◆ Process standings, bounded machine samples and one clock reading: its raw timestamp beside its persisted
+//   observation, and no reading at all when no raw read was established.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

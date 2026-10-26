@@ -453,12 +453,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] decision 4's causal guard through the real committer, store, decision units and authority (the
-        //   committer's unit cases run without the decision units, MEGA003). After a lost issuance reply whose
-        //   publication landed after the cut lapsed (Uncertain, no permission), a pre-issuance Failed with a null
-        //   attempt is never completed. While the head is unreadable it is Unavailable; once readable, the committed
-        //   Issued stage refuses it as Foreign. Nothing is appended either way. The permission-free execution read
-        //   then shows the original attempt issued, and the result under that attempt is Accepted.
+        // [Constraint] the narrow pre-issuance route's causal guard (CommandStages.Complete, decided from the committed
+        //   stage) through the real committer, store, decision units and authority (the committer's unit cases run
+        //   without the decision units, MEGA003). After a lost issuance reply whose publication landed after the cut
+        //   lapsed (Uncertain, no permission), a pre-issuance Failed with a null attempt is never completed. While the
+        //   head is unreadable it is Unavailable; once readable, the committed Issued stage refuses it as Foreign.
+        //   Nothing is appended either way. The permission-free execution read then shows the original attempt issued,
+        //   and the result under that attempt is Accepted.
         [Fact]
         public void PreIssuanceFailure_AfterALandedLostIssuance_IsNeverCompleted_AndTheIssuedAttemptCompletes()
         {

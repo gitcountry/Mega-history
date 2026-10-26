@@ -68,9 +68,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         public bool Clamped { get; }
     }
 
-    // [Constraint] OverBound: the frozen window or byte bound would be exceeded, so nothing is protected and the window
-    //   becomes a gap.
-    public enum ProtectionStatus { Open, Windowed, OverBound, AlreadyEnded }
+    // [Constraint] OverBound: a frozen capacity or priority bound refused it, so nothing is protected and the window
+    //   becomes a gap. AlreadyEnded: a protection this buffer issued that has ended. Refused: not admitted, claiming
+    //   neither a bound nor an ending: before Begin, after Finish, malformed or foreign input, an unsupported
+    //   requirement, or a protection this buffer never issued; it is no capacity gap.
+    public enum ProtectionStatus { Open, Windowed, OverBound, AlreadyEnded, Refused }
 
     public sealed class ProtectionAnswer
     {

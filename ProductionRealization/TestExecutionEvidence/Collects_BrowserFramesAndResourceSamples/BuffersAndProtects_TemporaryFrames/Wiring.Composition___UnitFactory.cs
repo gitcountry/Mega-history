@@ -14,7 +14,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //   browser's frame sink and window reads.
         public static void Create(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, out IFrameProtection protection, out IFrameSink sink, out IWindowFrames windows)
         {
-            ProtectedFrameBuffer buffer = new ProtectedFrameBuffer(new TemporaryFrames(temporaryRoot, writeTail, time), time);
+            var pool = new TemporaryFramePool();
+            ProtectedFrameBuffer buffer = new ProtectedFrameBuffer(new TemporaryFrames(temporaryRoot, writeTail, time, pool), pool, time);
             protection = buffer;
             sink = buffer;
             windows = buffer;
@@ -24,7 +25,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //   same store.
         public static ITemporaryFrameCleanup CreateCleanup(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time)
         {
-            return new RecoveryGrantFrameRemoval(new TemporaryFrames(temporaryRoot, writeTail, time));
+            return new RecoveryGrantFrameRemoval(new TemporaryFrames(temporaryRoot, writeTail, time, null));
         }
     }
 }

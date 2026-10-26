@@ -297,9 +297,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(cut.Lapsed(new TimeSpan(reading.Observed.ReceiptTick - ObservedDuration.ToPersistedUnits(entry, coarse.TimestampFrequency))));
         }
 
-        // [Constraint] Root's clock-absence ruling: a received reading with no domain (null) keeps it null, never a
-        //   substituted or empty one, beside the same reading's raw timestamp, its persisted tick and its asymmetric
-        //   UTC bracket.
+        // [Constraint] ClockReading.Observed with an unestablished domain: a received reading with no domain (null)
+        //   keeps it null, never a substituted or empty one, beside the same reading's raw timestamp, its persisted
+        //   tick and its asymmetric UTC bracket.
         [Fact]
         public void ReadClock_KeepsAnUnknownDomainUnknown_WithTheSameRawTimestampAndBracket()
         {
@@ -319,9 +319,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(new TimeSpan(3333334), reading.Observed.Precision);
         }
 
-        // [Constraint] Root's whole-clock-failure ruling: with no raw reading established, ReadClock answers null,
-        //   never a made-up reading; an established one is answered as read, even a raw 0 whose domain is
-        //   unestablished.
+        // [Constraint] IHostObservation.ReadClock: with no raw reading established, it answers null, never a made-up
+        //   reading; an established one is answered as read, even a raw 0 whose domain is unestablished.
         [Fact]
         public void ReadClock_AnswersNull_OnlyWhenNoRawReadingWasEstablished()
         {

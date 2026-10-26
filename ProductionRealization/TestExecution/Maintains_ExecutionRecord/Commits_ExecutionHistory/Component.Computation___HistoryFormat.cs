@@ -840,13 +840,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         // [Constraint] version 3's command shape: the stage governs the payload. Completed carries its Result and no
         //   Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
-        //   Issued carry neither. A contradictory command is invalid input to the writer (ArgumentException) and a
-        //   Corrupt version 3 frame to the reader; versions 1 and 2 are read as written, whatever shape they hold.
+        //   Issued carry neither; any other value names no stage. A contradictory command or an unknown stage is
+        //   invalid input to the writer (ArgumentException) and a Corrupt version 3 frame to the reader; versions 1
+        //   and 2 are read as written, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             if (stage == CommandStage.Completed) return result != null && observations == null;
             if (stage == CommandStage.Uncertain) return result == null;
-            return result == null && observations == null;
+            if (stage == CommandStage.Admitted || stage == CommandStage.Issued) return result == null && observations == null;
+            return false;
         }
 
         private static void WriteCommand(BinaryWriter w, CommandFact value)
