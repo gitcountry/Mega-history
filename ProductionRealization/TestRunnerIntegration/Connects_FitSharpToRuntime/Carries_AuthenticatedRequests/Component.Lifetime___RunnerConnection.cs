@@ -214,7 +214,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                             if (!_disposeClaimed)
                             {
                                 _disposeClaimed = true;
-                                if (_source == null) _disposed = true;
+                                if (_source == null)
+                                {
+                                    _disposed = true;
+                                    continue;
+                                }
                                 else dispose = _source;
                             }
                         }
