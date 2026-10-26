@@ -43,6 +43,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly TimeProvider _time;
         private RunPhase _phase = RunPhase.Starting;
         private string _invocationId;
+        private ExecutionBinding _acquisition;
         private StartupStanding _startup;
         private AbandonCause? _abandoned;
         private bool _endedFromStarting;
@@ -99,8 +100,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   running deadline and released through it. They are only called by the startup attempt holding the lifecycle
         //   attempt slot, so no two callers ever acquire, stamp or hold inputs for one startup.
         // [Constraint] TryBeginStartup holds the first startup only, for the invocation it names: once a startup is
-        //   held, or a runner loss latched another invocation, it answers false. A runner loss already latched for
-        //   this same invocation is inherited (TryHoldInputs and TryReach then refuse).
+        //   held, or another invocation is this host's (a runner loss latched it), it answers false. A runner loss
+        //   already latched for this same invocation is inherited (TryHoldInputs and TryReach then refuse).
         internal bool TryBeginStartup(string invocationId, ExecutionBinding binding, WriterGrant grant, ProcessRef runner)
         {
             if (invocationId == null) throw new ArgumentNullException(nameof(invocationId));
@@ -420,15 +421,43 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   are built from it); null unless TryEnterDeadline held.
         internal long? LapseTimestamp { get { lock (_gate) return _lapseTimestamp; } }
 
-        // [Constraint] this host's one invocation (a held startup's or a latched runner loss's); null until then.
+        // [Constraint] this host's one invocation (a begun acquisition's, a held startup's or a latched runner loss's);
+        //   null until then.
         internal string InvocationId { get { lock (_gate) return _invocationId; } }
 
-        // [Constraint] false only when another invocation than `invocationId` is already this host's (a held
-        //   startup's or a latched runner loss's), so nothing is acquired for a second invocation.
+        // [Constraint] false only when another invocation than `invocationId` is already this host's (a begun
+        //   acquisition's, a held startup's or a latched runner loss's), so nothing is acquired for a second
+        //   invocation.
         internal bool AdmitsInvocation(string invocationId)
         {
             if (invocationId == null) throw new ArgumentNullException(nameof(invocationId));
             lock (_gate) return _invocationId == null || string.Equals(_invocationId, invocationId, StringComparison.Ordinal);
+        }
+
+        // [Constraint] the acquisition-attempt fact, published by the startup attempt holding the lifecycle attempt
+        //   slot before it calls Acquire, in one gate step with the invocation check: from then on `invocationId` is
+        //   this host's one invocation and `binding` the one execution whose acquisition may have begun here, while
+        //   Acquire is still in flight and after it returned, granted or not (an unknown or refused answer never
+        //   proves its effect did not happen). It is never cleared or replaced: one value, not a queue. False, with
+        //   nothing published, when another invocation is already this host's.
+        internal bool TryBeginAcquisition(string invocationId, ExecutionBinding binding)
+        {
+            if (invocationId == null) throw new ArgumentNullException(nameof(invocationId));
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                if (_invocationId != null && !string.Equals(_invocationId, invocationId, StringComparison.Ordinal)) return false;
+                _invocationId = invocationId;
+                if (_acquisition == null) _acquisition = binding;
+                return true;
+            }
+        }
+
+        // [Constraint] whether `binding` names the execution TryBeginAcquisition published (by the binding identity
+        //   StartupStanding.Names uses); false before any acquisition began and for every other binding.
+        internal bool AcquisitionMayHaveBegun(ExecutionBinding binding)
+        {
+            lock (_gate) return StartupStanding.SameBinding(_acquisition, binding);
         }
 
         // [Constraint] the stop contract the first Activate of this host's startup supplied, held until release.

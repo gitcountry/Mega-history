@@ -676,6 +676,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(Invocation, latched.InvocationId);
         }
 
+        // [Constraint] The acquisition-attempt fact is absent until published, then names only its own binding, is
+        //   kept through the startup and makes its invocation this host's: another invocation's acquisition, startup
+        //   and runner loss are refused. One already this host's by a latched loss refuses the publication itself,
+        //   leaving no fact.
+        [Fact]
+        public void AcquisitionFact_NamesOnlyItsOwnBinding_IsKept_AndRefusesAnotherInvocation()
+        {
+            var clock = new WakeClock();
+            var standing = new RunStanding(clock);
+            var latched = new RunStanding(clock);
+            ExecutionBinding binding = Binding();
+            var other = new ExecutionBinding(binding.Root, "exec-2", "activation-2");
+            Assert.True(latched.TryLatchRunnerLoss(OtherInvocation, Observed()));
+
+            bool before = standing.AcquisitionMayHaveBegun(binding);
+            bool published = standing.TryBeginAcquisition(Invocation, binding);
+            bool otherPublished = standing.TryBeginAcquisition(OtherInvocation, other);
+            bool otherLoss = standing.TryLatchRunnerLoss(OtherInvocation, Observed());
+            bool otherStartup = standing.TryBeginStartup(OtherInvocation, other, Grant(other), Runner());
+            bool ownStartup = standing.TryBeginStartup(Invocation, binding, Grant(binding), Runner());
+
+            Assert.False(before);
+            Assert.True(published);
+            Assert.False(otherPublished);
+            Assert.False(otherLoss);
+            Assert.False(otherStartup);
+            Assert.True(ownStartup);
+            Assert.True(standing.AcquisitionMayHaveBegun(binding));
+            Assert.True(standing.AcquisitionMayHaveBegun(new ExecutionBinding(new StorageRoot("root"), "EXEC-1", "activation-1")));
+            Assert.False(standing.AcquisitionMayHaveBegun(other));
+            Assert.False(standing.AcquisitionMayHaveBegun(null));
+            Assert.Equal(Invocation, standing.InvocationId);
+            Assert.False(latched.TryBeginAcquisition(Invocation, binding));
+            Assert.False(latched.AcquisitionMayHaveBegun(binding));
+        }
+
         // [Constraint] The line fault latch closes line admission for good with its first reading frozen, changes no
         //   phase and is never latched twice; the outstanding request is held by its first holder only.
         [Fact]
