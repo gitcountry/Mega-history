@@ -1,5 +1,5 @@
-// ◆ Media Foundation H.264 sink writer and decoder; the native sink lives in a private class behind IEncodeSession;
-//   decides nothing.
+// ◆ Media Foundation H.264 sink writer and source reader, GDI+ frame decoding and the native frame buffers, on one
+//   owner thread: owns the owner-thread call protocol, scratch files and the mapping of frame reads to faults.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -31,16 +31,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   Busy.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
-    //   EncodeTimeline.Compare states). Windows follow in their given order, never merged: each established part of a
-    //   forward transition that no accepted window requested is its own Between sample (a plain near-black card,
-    //   never a stretched image and never marked missing), and an overlap or revisit simply starts the next window.
-    //   A Gap interval shows a striped no-footage card; a held frame
-    //   keeps an amber border; any Frame or Gap interval that a known Missing extent of its window overlaps (compared
-    //   at ReceiptTick), and every such interval of a window with an unestablished extent or missing (default)
-    //   extents, carries a red top band; the first Frame or Gap interval of every window after the first carries a
-    //   blue bottom band, the visible boundary between windows, or instead a magenta bottom band when the interval
-    //   carries UnestablishedBoundary (the order or duration of that boundary is not established; no time is
-    //   invented for it). No text, no fabricated image.
+    //   EncodeTimeline.Compare states); each sample shows the image or card and the bands FrameDisclosure decides,
+    //   painted into the sample buffer here. No text, no fabricated image.
     // [Constraint] Scratch: a locator must be a full path strictly under the scratch root; anything else is refused
     //   before a native call. Only the given locator's file is ever written or removed; the sink writes the MPEG-4
     //   container there directly, and an abandoned or failed partial file stays for RemoveScratch.
@@ -430,23 +422,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     sha.TransformFinalBlock(chunk, 0, 0);
                     if (stream.Length != length) return unavailable;
                     binding = new ContentBinding(length, Hex(sha.Hash));
-                    moov = Mp4Track.Moov(stream, length, (1L << 20) + 64L * limit);
+                    moov = MoovReader.Moov(stream, length, (1L << 20) + 64L * limit);
                 }
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
                 return unavailable;
             }
-            Mp4Track track = moov == null ? null : Mp4Track.Read(moov, limit);
-            if (track == null) return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, default(ImmutableArray<DecodedSample>), 0);
-            if (!Admitted(cut, cancellation)) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
+            Mp4Samples timing = moov == null ? null : Mp4Timing.Read(moov, limit);
+            if (timing == null || !timing.Found) return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, default(ImmutableArray<DecodedSample>), 0);
+            var samples = new DecodedSample[timing.Presentations.Length];
+            for (int i = 0; i < samples.Length; i++) samples[i] = new DecodedSample(timing.Presentations[i], timing.Durations[i]);
+            ImmutableArray<DecodedSample> listed = ImmutableArray.Create(samples);
+            if (!Admitted(cut, cancellation)) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, listed, timing.TimescaleHz);
             try
             {
                 StartContext();
             }
             catch (COMException)
             {
-                return new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, binding, track.Samples, track.TimescaleHz);
+                return new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, binding, listed, timing.TimescaleHz);
             }
             int decoded;
             try
@@ -455,11 +450,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             catch (COMException)
             {
-                return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, track.Samples, track.TimescaleHz);
+                return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, listed, timing.TimescaleHz);
             }
-            if (decoded < 0) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
-            if (decoded > expectedFrames || track.Samples.Length > expectedFrames) return new DecodeBackOutcome(DecodeBackStatus.ExcessSamples, decoded, binding, track.Samples, track.TimescaleHz);
-            return new DecodeBackOutcome(DecodeBackStatus.Decoded, decoded, binding, track.Samples, track.TimescaleHz);
+            if (decoded < 0) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, listed, timing.TimescaleHz);
+            if (decoded > expectedFrames || listed.Length > expectedFrames) return new DecodeBackOutcome(DecodeBackStatus.ExcessSamples, decoded, binding, listed, timing.TimescaleHz);
+            return new DecodeBackOutcome(DecodeBackStatus.Decoded, decoded, binding, listed, timing.TimescaleHz);
         }
 
         // [Constraint] -1 when the cut or token ended between samples (no further sample is requested).
@@ -538,7 +533,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private const int MaximumReason = 256;
             private readonly MediaFoundationEncoder _owner;
             private readonly ImmutableArray<TimelineInterval> _timeline;
-            private readonly bool[] _firstOf;
+            private readonly ImmutableArray<bool> _firstOf;
             private IMFSinkWriter _writer;
             private Bitmap _surface;
             private byte[] _pixels;
@@ -555,9 +550,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 Key = key;
                 Path = System.IO.Path.GetFullPath(job.ScratchLocator);
                 _timeline = timeline;
-                _firstOf = new bool[timeline.Length];
-                for (int i = 1; i < timeline.Length; i++)
-                    _firstOf[i] = timeline[i].Segment != TimelineSegment.Between && (timeline[i - 1].Window != timeline[i].Window || timeline[i - 1].Segment == TimelineSegment.Between);
+                _firstOf = FrameDisclosure.FirstOfWindow(timeline);
             }
 
             internal EncodeJob Job { get; }
@@ -804,30 +797,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private enum Composed { Done, Transient, Failed }
 
-            // [Constraint] Fills `pixels` (top-down BGRA) for one interval, then draws its disclosures: a Between
-            //   segment is a plain near-black card with no Missing band (unrequested time is not lost footage); a Gap
-            //   is the striped card; the window's Missing band and the boundary band apply within windows only.
+            // [Constraint] Fills `pixels` (top-down BGRA, the native sample buffer this Mechanism owns) for one
+            //   interval with the image or card and the bands FrameDisclosure decides; it decides none of them itself.
             private Composed Compose(TimelineInterval interval, byte[] pixels, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 failure = null;
                 VideoSpecification video = Job.Specification;
                 int width = video.Width, height = video.Height;
                 JobWindow window = Job.Windows[interval.Window];
-                if (interval.Segment == TimelineSegment.Between)
-                {
-                    Fill(pixels, width, height, 0x14);
-                    return Composed.Done;
-                }
-                if (interval.Segment == TimelineSegment.Gap) Card(pixels, width, height);
+                Disclosures shown = FrameDisclosure.For(interval, window, _firstOf[_written]);
+                if (shown.Card == DisclosureCard.Between) Fill(pixels, width, height, 0x14);
+                else if (shown.Card == DisclosureCard.Gap) Card(pixels, width, height);
                 else
                 {
                     Composed read = FrameImage(window.Frames[interval.Frame], pixels, width, height, cut, cancellation, out failure);
                     if (read != Composed.Done) return read;
                 }
-                if (interval.Held) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
-                if (MissingOver(window, interval)) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);
-                if (interval.UnestablishedBoundary) Band(pixels, width, height - Math.Max(2, height / 40), height, 0xE0, 0x20, 0xE0);
-                else if (_firstOf[_written]) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
+                if (shown.HeldBorder) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
+                if (shown.MissingBand) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);
+                if (shown.Boundary == DisclosureBoundary.Unestablished) Band(pixels, width, height - Math.Max(2, height / 40), height, 0xE0, 0x20, 0xE0);
+                else if (shown.Boundary == DisclosureBoundary.Window) Band(pixels, width, height - Math.Max(2, height / 40), height, 0x20, 0x60, 0xE0);
                 return Composed.Done;
             }
 
@@ -844,8 +833,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 byte[] bytes;
                 Composed read = ReadFrame(frame.Item, cut, cancellation, out bytes, out failure);
                 if (read != Composed.Done) return read;
-                int sourceWidth, sourceHeight;
-                if (!JpegSize(bytes, out sourceWidth, out sourceHeight))
+                JpegSize size = JpegFrameSize.Read(bytes);
+                int sourceWidth = size.Width, sourceHeight = size.Height;
+                if (!size.Found)
                 {
                     failure = "frame " + frame.Item.ItemId + " is not a JPEG with a frame header";
                     return Composed.Failed;
@@ -946,47 +936,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Composed.Done;
             }
 
-            // [Constraint] The width and height of the first start-of-frame segment after SOI, walking segment lengths;
-            //   false for anything else (no SOI, a scan before any frame header, a truncated segment).
-            private static bool JpegSize(byte[] bytes, out int width, out int height)
-            {
-                width = height = 0;
-                if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8) return false;
-                int at = 2;
-                while (at + 4 <= bytes.Length)
-                {
-                    if (bytes[at] != 0xFF) return false;
-                    byte marker = bytes[at + 1];
-                    if (marker == 0xFF) { at++; continue; }
-                    if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { at += 2; continue; }
-                    if (marker == 0xD9 || marker == 0xDA) return false;
-                    int length = (bytes[at + 2] << 8) | bytes[at + 3];
-                    if (length < 2 || at + 2 + length > bytes.Length) return false;
-                    bool frameHeader = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
-                    if (frameHeader)
-                    {
-                        if (length < 7) return false;
-                        height = (bytes[at + 5] << 8) | bytes[at + 6];
-                        width = (bytes[at + 7] << 8) | bytes[at + 8];
-                        return true;
-                    }
-                    at += 2 + length;
-                }
-                return false;
-            }
-
-            private static bool MissingOver(JobWindow window, TimelineInterval interval)
-            {
-                if (window.Missing.IsDefault) return true;
-                for (int i = 0; i < window.Missing.Length; i++)
-                {
-                    EvidenceGap gap = window.Missing[i];
-                    if (gap == null || gap.From == null || gap.To == null || !gap.From.SourceKnown || !gap.To.SourceKnown) return true;
-                    if (gap.From.ReceiptTick < interval.End && interval.Start <= gap.To.ReceiptTick) return true;
-                }
-                return false;
-            }
-
             private static IMFMediaType VideoType(Guid subtype, VideoSpecification video)
             {
                 IMFMediaType type;
@@ -1034,16 +983,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] The MPEG-4 boxes of the first video track ('hdlr' vide): the media timescale from 'mdhd', sample
-        //   durations from 'stts', composition offsets from 'ctts' and the first edit's media time from 'elst'. Each
-        //   sample's presentation is its decode time plus its offset minus that media time. At most `limit` samples are
-        //   expanded. Null when the boxes are absent, truncated or inconsistent.
-        private sealed class Mp4Track
+        // [Constraint] Reads only the top-level 'moov' box of a scratch file; Mp4Timing interprets it.
+        private static class MoovReader
         {
-            private Mp4Track(long timescaleHz, ImmutableArray<DecodedSample> samples) { TimescaleHz = timescaleHz; Samples = samples; }
-            internal long TimescaleHz { get; }
-            internal ImmutableArray<DecodedSample> Samples { get; }
-
             // [Constraint] The body of the first top-level 'moov' box, walking box headers by seeking; null when there
             //   is none, a header is truncated, or the body exceeds `ceiling` (never materialized beyond it).
             internal static byte[] Moov(FileStream stream, long length, long ceiling)
@@ -1086,118 +1028,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (read == 0) return false;
                     filled += read;
                 }
-                return true;
-            }
-
-            internal static Mp4Track Read(byte[] moov, int limit)
-            {
-                int at = 0;
-                while (at < moov.Length)
-                {
-                    int body, end;
-                    string type;
-                    if (!Box(moov, at, moov.Length, out type, out body, out end)) return null;
-                    if (type == "trak")
-                    {
-                        Mp4Track track = Track(moov, body, end, limit);
-                        if (track != null) return track;
-                    }
-                    at = end;
-                }
-                return null;
-            }
-
-            private static Mp4Track Track(byte[] file, int trak, int trakEnd, int limit)
-            {
-                int mdia, mdiaEnd, hdlr, hdlrEnd, mdhd, mdhdEnd, minf, minfEnd, stbl, stblEnd, stts, sttsEnd;
-                if (!Find(file, trak, trakEnd, "mdia", out mdia, out mdiaEnd)) return null;
-                if (!Find(file, mdia, mdiaEnd, "hdlr", out hdlr, out hdlrEnd) || hdlrEnd - hdlr < 12 || Ascii(file, hdlr + 8) != "vide") return null;
-                if (!Find(file, mdia, mdiaEnd, "mdhd", out mdhd, out mdhdEnd)) return null;
-                long timescale;
-                if (file[mdhd] == 1) { if (mdhdEnd - mdhd < 24) return null; timescale = U32(file, mdhd + 20); }
-                else { if (mdhdEnd - mdhd < 16) return null; timescale = U32(file, mdhd + 12); }
-                if (timescale <= 0) return null;
-                if (!Find(file, mdia, mdiaEnd, "minf", out minf, out minfEnd) || !Find(file, minf, minfEnd, "stbl", out stbl, out stblEnd)) return null;
-                if (!Find(file, stbl, stblEnd, "stts", out stts, out sttsEnd) || sttsEnd - stts < 8) return null;
-                long mediaTime = 0;
-                int edts, edtsEnd, elst, elstEnd;
-                if (Find(file, trak, trakEnd, "edts", out edts, out edtsEnd) && Find(file, edts, edtsEnd, "elst", out elst, out elstEnd) && elstEnd - elst >= 8 && U32(file, elst + 4) >= 1)
-                {
-                    if (file[elst] == 1) { if (elstEnd - elst < 24) return null; mediaTime = (long)((U32(file, elst + 16) << 32) | U32(file, elst + 20)); }
-                    else { if (elstEnd - elst < 16) return null; mediaTime = (int)U32(file, elst + 12); }
-                    if (mediaTime < 0) mediaTime = 0;
-                }
-                long entries = U32(file, stts + 4);
-                if (8 + entries * 8 > sttsEnd - stts) return null;
-                int ctts, cttsEnd;
-                bool hasOffsets = Find(file, stbl, stblEnd, "ctts", out ctts, out cttsEnd) && cttsEnd - ctts >= 8;
-                long offsetEntries = hasOffsets ? U32(file, ctts + 4) : 0;
-                if (hasOffsets && 8 + offsetEntries * 8 > cttsEnd - ctts) return null;
-                var samples = new System.Collections.Generic.List<DecodedSample>();
-                int count = 0;
-                long decodeTime = 0;
-                int offsetEntry = 0;
-                long offsetLeft = hasOffsets && offsetEntries > 0 ? U32(file, ctts + 8) : 0;
-                for (long e = 0; e < entries && count < limit; e++)
-                {
-                    long run = U32(file, stts + 8 + (int)e * 8);
-                    long delta = U32(file, stts + 12 + (int)e * 8);
-                    for (long s = 0; s < run && count < limit; s++)
-                    {
-                        long offset = 0;
-                        if (hasOffsets)
-                        {
-                            while (offsetLeft == 0 && offsetEntry + 1 < offsetEntries)
-                            {
-                                offsetEntry++;
-                                offsetLeft = U32(file, ctts + 8 + offsetEntry * 8);
-                            }
-                            if (offsetLeft == 0) return null;
-                            offset = file[ctts] == 1 ? (int)U32(file, ctts + 12 + offsetEntry * 8) : U32(file, ctts + 12 + offsetEntry * 8);
-                            offsetLeft--;
-                        }
-                        samples.Add(new DecodedSample(decodeTime + offset - mediaTime, delta));
-                        count++;
-                        decodeTime += delta;
-                    }
-                }
-                return new Mp4Track(timescale, ImmutableArray.Create(samples.ToArray()));
-            }
-
-            // [Constraint] the first child box of `type` within [from, to): its body start (after the 8- or 16-byte
-            //   header; a full box's version and flags stay in the body) and end.
-            private static bool Find(byte[] file, int from, int to, string type, out int body, out int end)
-            {
-                int at = from;
-                while (at < to)
-                {
-                    string found;
-                    if (!Box(file, at, to, out found, out body, out end)) return false;
-                    if (found == type) return true;
-                    at = end;
-                }
-                body = end = 0;
-                return false;
-            }
-
-            private static bool Box(byte[] file, int at, int limit, out string type, out int body, out int end)
-            {
-                type = null;
-                body = end = 0;
-                if (limit - at < 8) return false;
-                long size = U32(file, at);
-                type = Ascii(file, at + 4);
-                int header = 8;
-                if (size == 1)
-                {
-                    if (limit - at < 16) return false;
-                    size = (long)((U32(file, at + 8) << 32) | U32(file, at + 12));
-                    header = 16;
-                }
-                else if (size == 0) size = limit - at;
-                if (size < header || size > limit - at) return false;
-                body = at + header;
-                end = (int)(at + size);
                 return true;
             }
 

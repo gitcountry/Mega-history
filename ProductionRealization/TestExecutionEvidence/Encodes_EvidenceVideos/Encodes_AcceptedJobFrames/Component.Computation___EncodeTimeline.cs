@@ -126,12 +126,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] the represented intervals quantized to the decoded container's TimescaleHz with the one
-        //   evidenced conversion below, then compared sample by sample on presentation and duration, interior and accumulated
-        //   timing included; equal count and total with different interior timing is TimingDiffers. No tolerance,
-        //   per-rate table or total-only comparison.
-        // [Constraint] The evidenced conversion (the real-sink case
-        //   Sink_RoundsEachDurationHalfUp_AndCorrectsTheRunningDriftBeyondOneUnit and its literal tables in
-        //   SinkObservationsTestData): each sample's duration is round-half-up(d_i x TimescaleHz / 10^7), d_i its
+        //   evidenced conversion below, then compared sample by sample on presentation and duration, interior and
+        //   accumulated timing included; equal count and total with different interior timing is TimingDiffers. No
+        //   tolerance, per-rate table or total-only comparison.
+        // [Constraint] The evidenced conversion (recorded real-sink tables, rechecked by this unit's real-sink case on
+        //   each test run; raw C4 evidence sink-observation/): each sample's duration is round-half-up(d_i x
+        //   TimescaleHz / 10^7), d_i its
         //   represented duration in 100 ns units, corrected by one unit when the running total of written durations
         //   would otherwise differ from the exact running total (sum of d_i x TimescaleHz / 10^7) by strictly more than
         //   one unit: one less when it would run ahead, one more when it would lag. A difference of exactly one unit is
@@ -142,22 +142,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   host's software H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200),
         //   timescale 1000 per frame per second, at 4 fps for 960x600 (the product size) and 320x200, and at 1, 10 and
         //   30 fps for 320x200. Every other host, encoder, size and rate remains owed.
-        //   ExcessSamples answers an ExcessSamples decode; a missing timeline, a decode that is not Decoded, a
-        //   non-positive timescale, or a sample or decoded frame count unequal to the intervals answers CountDiffers;
-        //   a timeline whose exact running total x TimescaleHz would not fit the exact integer arithmetic answers
-        //   Unestablished (the conversion cannot be applied, so nothing is verified or contradicted); any sample that
-        //   differs from the conversion answers TimingDiffers.
+        //   ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to the
+        //   intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so nothing is
+        //   verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing was counted),
+        //   missing samples, a non-positive timescale, a missing or empty interval or sample, or a running total x
+        //   TimescaleHz the exact integer arithmetic cannot represent. Any sample that differs from the conversion
+        //   answers TimingDiffers.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;
-            if (represented.IsDefault || decoded == null || decoded.Status != DecodeBackStatus.Decoded || decoded.Samples.IsDefault || decoded.TimescaleHz <= 0) return TimelineVerdict.CountDiffers;
+            if (represented.IsDefault || decoded == null || decoded.Status != DecodeBackStatus.Decoded || decoded.Samples.IsDefault || decoded.TimescaleHz <= 0) return TimelineVerdict.Unestablished;
             if (decoded.Samples.Length != represented.Length || decoded.DecodedFrames != represented.Length) return TimelineVerdict.CountDiffers;
             long timescale = decoded.TimescaleHz;
             long total = 0;
             for (int i = 0; i < represented.Length; i++)
             {
                 TimelineInterval interval = represented[i];
-                if (interval == null || interval.End <= interval.Start) return TimelineVerdict.CountDiffers;
+                if (interval == null || interval.End <= interval.Start) return TimelineVerdict.Unestablished;
                 if (interval.End - interval.Start > long.MaxValue - total) return TimelineVerdict.Unestablished;
                 total += interval.End - interval.Start;
             }
@@ -168,7 +169,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 TimelineInterval interval = represented[i];
                 DecodedSample sample = decoded.Samples[i];
-                if (interval == null || sample == null || interval.End <= interval.Start) return TimelineVerdict.CountDiffers;
+                if (interval == null || sample == null || interval.End <= interval.Start) return TimelineVerdict.Unestablished;
                 long units = interval.End - interval.Start;
                 long duration = Rounded(units, timescale);
                 cumulative += units;

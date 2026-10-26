@@ -10,6 +10,13 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
+    // [Constraint] the native owner thread. Each encoder instance owns one dedicated thread on which it creates,
+    //   operates and tears down its native context (its COM initialization balanced on that thread). A caller's cut
+    //   bounds the caller's wait only: when it lapses while a native call still acts, the call answers Unfinished and
+    //   the call continues on that thread; a later call for the same job resumes it, any other job answers Busy (the
+    //   job stays Pending, EncoderBusy). Late completion is retained for the same job, never applied to another. The
+    //   physical retirement (Owed until the call returns) and the scratch cleanup duty stay separate facts; a host
+    //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
     internal interface IEncoder
     {
         // [Constraint] Creates the native sink in scratch; the session is returned through `session` only when Started.
@@ -23,13 +30,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    // [Constraint] the native owner thread. Each encoder instance owns one dedicated thread on which it creates,
-    //   operates and tears down its native context (its COM initialization balanced on that thread). A caller's cut
-    //   bounds the caller's wait only: when it lapses while a native call still acts, the call answers Unfinished and
-    //   the call continues on that thread; a later call for the same job resumes it, any other job answers Busy (the
-    //   job stays Pending, EncoderBusy). Late completion is retained for the same job, never applied to another. The
-    //   physical retirement (Owed until the call returns) and the scratch cleanup duty stay separate facts; a host
-    //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
     internal enum EncoderRetirementStatus { Retired, Owed, Expired }
 
     internal sealed class EncoderRetirement
@@ -59,14 +59,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   attempt never inherits its acting call or late completion because the job id matches.
         internal ExecutionBinding Binding { get; }
         internal JobRef Job { get; }
-        // [Constraint] the job's accepted windows unchanged (From, To, Clamped and frames with their occurrences), from
-        //   the JobSummary. Within a window frames are ordered by ReceiptTick; each frame is shown until the next
-        //   frame's ReceiptTick, the last until the window's decided To; the window is clipped to [From, To] and no
-        //   frame is fabricated, so equal last frame times in windows with different ends give different final
-        //   durations (REQ-027 actual elapsed duration). Held frames stay marked and gaps between windows stay explicit
-        //   segments. Each known Missing envelope is visibly disclosed over the frames it overlaps without
-        //   hiding/fabricating them or claiming an exact hole; an unestablished extent is disclosed for the whole
-        //   window without a guessed position. The encoder owns the presentation. Bytes are read through
+        // [Constraint] the job's accepted windows unchanged and in their accepted order (From, To, Clamped, frames
+        //   with their occurrences and Missing extents), from the JobSummary. The encoder represents them as
+        //   EncodeTimeline.Represented states (REQ-027 actual elapsed duration, nothing fabricated) and discloses held
+        //   frames, gaps, missing extents and boundaries as FrameDisclosure decides. Bytes are read through
         //   Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
         internal ImmutableArray<JobWindow> Windows { get; }
         internal VideoSpecification Specification { get; }
