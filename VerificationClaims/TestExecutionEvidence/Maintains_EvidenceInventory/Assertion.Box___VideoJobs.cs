@@ -136,6 +136,36 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
+        public void RecordWorkProgress_APlannedDeferralWithItsOpening_EndsThatAttemptDeferred_AndTheNextOpeningFindsNothingUnclosed()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(FrameA, "frame-1", "w-1"))));
+            ProgressRequest opening = work.Processing(job);
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(opening, CancellationToken.None).Status);
+
+            ProgressAnswer deferred = work.Offer.Jobs.RecordWorkProgress(work.Deferral(opening), CancellationToken.None);
+            JobSummary afterDeferral = Single(work.Read());
+            long log = _box.LogLength;
+            ProgressAnswer retry = _box.Compose().Jobs.RecordWorkProgress(work.Deferral(opening), CancellationToken.None);
+            long afterRetry = _box.LogLength;
+            ProgressAnswer next = work.Offer.Jobs.RecordWorkProgress(work.Processing(job, "a-2"), CancellationToken.None);
+            JobSummary reopened = Single(work.Read());
+
+            Assert.Equal(AcceptStatus.Accepted, deferred.Status);
+            Assert.Equal(JobDisposition.Pending, afterDeferral.Disposition);
+            Assert.Equal(PendingReason.Paused, afterDeferral.Pending);
+            Assert.Equal(AttemptState.Deferred, afterDeferral.Attempts.Latest.State);
+            Assert.Null(afterDeferral.Attempts.Latest.FoundAt);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(log, afterRetry);
+            Assert.Equal(AcceptStatus.Accepted, next.Status);
+            Assert.Equal(2, next.AttemptNumber);
+            Assert.Equal(0, reopened.Attempts.FoundUnclosedCount);
+            Assert.Null(reopened.Attempts.LastFoundUnclosed);
+            Assert.Equal(JobDisposition.Processing, reopened.Disposition);
+        }
+
+        [Fact]
         public void RecordWorkProgress_Completed_AdoptsTheQualifiedMp4_IssuesTheVerifiedOutput_AndARetryNeedsNeitherQualificationNorScratch()
         {
             var work = new VideoWorkSetup(_box);

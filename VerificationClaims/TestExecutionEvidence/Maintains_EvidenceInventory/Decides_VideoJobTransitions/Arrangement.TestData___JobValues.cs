@@ -157,6 +157,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new ProgressRequest(null, Ref(jobId), ProgressKind.Pending, reason, null, null, null, null, default(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut));
         }
 
+        internal static ProgressRequest Deferral(AttemptOpening opening, PendingReason reason = PendingReason.Paused)
+        {
+            return new ProgressRequest(null, Ref(), ProgressKind.Pending, reason, null, null, null, opening, default(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut));
+        }
+
         internal static ProgressRequest Processing(AttemptOpening opening, string locator = Locator)
         {
             return new ProgressRequest(null, Ref(), ProgressKind.Processing, PendingReason.None, null, null, locator, opening, default(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut));

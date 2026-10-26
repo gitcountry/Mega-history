@@ -88,6 +88,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             switch (request.Kind)
             {
                 case ProgressKind.Pending:
+                    if (request.Opening != null) return Deferral(job, attempts, request);
                     if (job.Disposition == JobDisposition.Pending && job.Pending == request.Pending) return Unchanged(job);
                     int deferrals = attempts.AttemptsOpened == 0 ? attempts.DeferralsBeforeFirstAttempt + 1 : attempts.DeferralsBeforeFirstAttempt;
                     var deferred = new AttemptSummary(attempts.AttemptsOpened, attempts.FoundUnclosedCount, deferrals, attempts.Latest, attempts.LastFoundUnclosed);
@@ -135,6 +136,27 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             var opened = new AttemptFact(attempts.AttemptsOpened + 1, opening.AttemptId, opening.ProcessId, opening.ProcessStart, opening.Opened, AttemptState.Open, null);
             var next = new AttemptSummary(attempts.AttemptsOpened + 1, foundCount, attempts.DeferralsBeforeFirstAttempt, opened, lastFound);
             return Proposed(With(job, JobDisposition.Processing, PendingReason.None, null, null, next), null, newDuty);
+        }
+
+        // [Constraint] a keyed deferral (ProgressRequest.Opening on Pending, AttemptState.Deferred): it ends the latest
+        //   attempt only when that attempt is Open with the same AttemptId and equal opening facts, as Deferred with no
+        //   time of its own; the job becomes Pending with the reason. The same deferral again (latest already Deferred,
+        //   same reason) is NoChange; another reason, or the same AttemptId with other opening facts, is
+        //   Refused(Conflict); any other attempt than the latest is Refused(Conflict) with Changed. Counts are kept.
+        private static JobDecision Deferral(JobSummary job, AttemptSummary attempts, ProgressRequest request)
+        {
+            AttemptFact latest = attempts.Latest;
+            AttemptOpening opening = request.Opening;
+            if (latest == null || !string.Equals(latest.AttemptId, opening.AttemptId)) return Changed();
+            if (!SameOpening(latest, opening)) return Refuse(EvidenceRefusal.Conflict);
+            if (latest.State == AttemptState.Deferred)
+            {
+                return job.Disposition == JobDisposition.Pending && job.Pending == request.Pending ? Unchanged(job) : Refuse(EvidenceRefusal.Conflict);
+            }
+            if (latest.State != AttemptState.Open) return Refuse(EvidenceRefusal.Conflict);
+            var ended = new AttemptFact(latest.Number, latest.AttemptId, latest.ProcessId, latest.ProcessStart, latest.Opened, AttemptState.Deferred, latest.FoundAt);
+            var next = new AttemptSummary(attempts.AttemptsOpened, attempts.FoundUnclosedCount, attempts.DeferralsBeforeFirstAttempt, ended, attempts.LastFoundUnclosed);
+            return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, next), null, null);
         }
 
         // [Constraint] Completed: the qualified representation must be this unit's MP4 v1 rule with exactly the
@@ -195,18 +217,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return new JobSummary(job.Job, job.Producer, job.TriggerClass, disposition, pending, output, failure, job.Windows, job.Specification, attempts);
         }
 
-        // [Constraint] the fields each kind requires: Pending a reason other than None; Processing an Opening with an
-        //   AttemptId, a predecessor other than itself and an opening time, and a ScratchLocator; Completed a candidate
-        //   with its locator and binding; Irrecoverable a Failure with a reason, nonnegative omitted bytes and an
-        //   observation time. Opening and Failure are null for every other kind.
+        // [Constraint] the fields each kind requires: Pending a reason other than None, and an Opening only with an
+        //   AttemptId and an opening time; Processing an Opening with an AttemptId, a predecessor other than itself and
+        //   an opening time, and a ScratchLocator; Completed a candidate with its locator and binding; Irrecoverable a
+        //   Failure with a reason, nonnegative omitted bytes and an observation time. Opening is null for Completed and
+        //   Irrecoverable, Failure for every kind but Irrecoverable.
         private static bool WellFormed(ProgressRequest request)
         {
-            if (request.Kind != ProgressKind.Processing && request.Opening != null) return false;
+            if (request.Kind != ProgressKind.Processing && request.Kind != ProgressKind.Pending && request.Opening != null) return false;
             if (request.Kind != ProgressKind.Irrecoverable && request.Failure != null) return false;
             switch (request.Kind)
             {
                 case ProgressKind.Pending:
-                    return request.Pending != PendingReason.None;
+                    return request.Pending != PendingReason.None && (request.Opening == null || !string.IsNullOrEmpty(request.Opening.AttemptId) && request.Opening.Opened != null);
                 case ProgressKind.Processing:
                     AttemptOpening o = request.Opening;
                     return o != null && !string.IsNullOrEmpty(o.AttemptId) && !string.Equals(o.AttemptId, o.PredecessorAttemptId) && o.Opened != null && !string.IsNullOrEmpty(request.ScratchLocator);
