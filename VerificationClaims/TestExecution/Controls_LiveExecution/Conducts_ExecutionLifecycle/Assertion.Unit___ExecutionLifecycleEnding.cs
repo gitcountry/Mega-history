@@ -540,6 +540,53 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] The no-terminal course's other answers. While RetireCapture answers Owed, End and AwaitRelease
+        //   report CaptureOwed beside TerminalOwed and LineFactRefused and each attempt asks again with Terminal still
+        //   null; once it answers Retired only CaptureOwed drops, and release stays held throughout. Twin: a stale
+        //   grant (StaleAuthority) fences the host as anywhere in the ending: End and AwaitRelease answer Refused,
+        //   nothing more is written, and only the stale grant is released, so no next-test release follows.
+        [Fact]
+        public void NoTerminalRetirement_OwedOrStale_KeepsReleaseHeld_ReportingCaptureOwed()
+        {
+            using (var owed = new LifecycleRig())
+            using (var stale = new LifecycleRig())
+            {
+                owed.Admit();
+                stale.Admit();
+                owed.Run.Execute(owed.Line("line-1"), CancellationToken.None);
+                stale.Run.Execute(stale.Line("line-1"), CancellationToken.None);
+                owed.Lines.SettleDefault = OwedLineFacts.Refused;
+                stale.Lines.SettleDefault = OwedLineFacts.Refused;
+                var notYet = new RetireCaptureAnswer(RetireCaptureStatus.Owed, CaptureOwedStage.Frames, 0, 0, 0, 0, 0, 0, true);
+                owed.Capture.QueueRetire(notYet, notYet);
+                stale.Capture.QueueRetire(new RetireCaptureAnswer(RetireCaptureStatus.StaleAuthority, CaptureOwedStage.None, 0, 0, 0, 0, 0, 0, false));
+
+                EndAnswer ended = owed.End();
+                ReleaseAnswer whileOwed = owed.AwaitRelease("terminal-1");
+                owed.Wake();
+                ReleaseAnswer afterRetired = owed.AwaitRelease("terminal-1");
+                EndAnswer fenced = stale.End();
+                ReleaseAnswer staleRelease = stale.AwaitRelease("terminal-1");
+
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused, ReleaseBlocker.CaptureOwed }, ended.Blockers);
+                Assert.Equal(ReleaseStatus.Owed, whileOwed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused, ReleaseBlocker.CaptureOwed }, whileOwed.Blockers);
+                Assert.Equal(ReleaseStatus.Owed, afterRetired.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused }, afterRetired.Blockers);
+                Assert.Equal(3, owed.Capture.RetireRequests.Length);
+                Assert.All(owed.Capture.RetireRequests, request => Assert.Null(request.Terminal));
+                Assert.Empty(owed.Authority.ReleaseRequests);
+                Assert.Empty(owed.Record.CloseRequests);
+                Assert.Equal(EndStatus.Refused, fenced.Status);
+                Assert.Equal(ReleaseStatus.Refused, staleRelease.Status);
+                Assert.Null(Assert.Single(stale.Capture.RetireRequests).Terminal);
+                Assert.Empty(stale.Record.LifecycleRequests);
+                Assert.Empty(stale.Record.CloseRequests);
+                Assert.Empty(stale.Obligations.HandoffRequests);
+                Assert.Single(stale.Authority.ReleaseRequests);
+            }
+        }
+
         // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
         //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
         //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
