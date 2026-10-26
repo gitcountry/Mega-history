@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -15,8 +17,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     //   "diagnostics" or "still", AdmissionId, class name or "run"); missing lifecycle coverage per run (execution id,
     //   "lifecycle", "run") and per trigger (execution id, "lifecycle", class name, TriggerId); a classed trigger
     //   without an established command (execution id, "diagnostics" or "still", "command-unestablished", class name,
-    //   TriggerId); the TemporaryFrames cleanup duty (execution id, "cleanup", "TemporaryFrames"). Class and kind names
-    //   are the declared enum names.
+    //   TriggerId); the TemporaryFrames cleanup duty (execution id, "cleanup", "TemporaryFrames"); a trigger's derived
+    //   coverage gap (TriggerId, "coverage"). Class and kind names are the declared enum names.
     internal sealed class ObligationRules : IObligationRules
     {
         public ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy, ObligationHistoryView history)
@@ -76,14 +78,187 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             ImmutableArray<JobRef> jobs = JobsOf(view, history, kind, command, id);
             bool verified = requirement.HasValue && AnyVerified(view, jobs);
             string footage = requirement.HasValue && !verified ? ValueDigest.Of(ImmutableArray.Create(id, "footage")) : null;
-            string coverage = verified ? CoverageGapId(id, jobs, view) : null;
-            return new TriggerFact(id, cls, new TriggerSource(kind, sourceId), command, observed, continuation, IsTerminalBasis(history.Terminal, cls, kind, sourceId), requirement, jobs, footage, coverage);
+            EvidenceGap coverage = verified ? Coverage(id, cls, requirement.Value, jobs, view) : null;
+            return new TriggerFact(id, cls, new TriggerSource(kind, sourceId), command, observed, continuation, IsTerminalBasis(history.Terminal, cls, kind, sourceId), requirement, jobs, footage,
+                coverage == null ? null : coverage.GapId);
         }
 
-        // [Constraint] owed: ValueDigest.Of(TriggerId, "coverage") when no verified job among `jobs` is adequate under
-        //   IObligationRules.Assess's adequacy paragraph, else null. Reached only with a verified job, which needs
-        //   AcceptVideoWork.
-        private static string CoverageGapId(string triggerId, ImmutableArray<JobRef> jobs, ObligationView view) { throw new NotImplementedException(); }
+        // [Constraint] the derived coverage gap of a footage-requesting trigger with a verified job (Assess's adequacy
+        //   paragraph): null when some verified job among `jobs` has no cause (Causes); otherwise
+        //   ValueDigest.Of(TriggerId, "coverage") of the trigger's own FailureVideo requirement and class, kind
+        //   CaptureMissing, labelled by the representative cause (Unestablished before ReportedLoss before
+        //   RecordedMissing, then ordinal JobId, WindowId and cause identity): Stage its state name, From/To the
+        //   requested window for Unestablished, the report's envelope for ReportedLoss, the Missing extent for
+        //   RecordedMissing; Diagnostics the fixed counts "unestablished=U;reported-loss=R;recorded-missing=M" over
+        //   every cause of every verified job.
+        private static EvidenceGap Coverage(string triggerId, TriggerClass cls, EvidenceRequirement requirement, ImmutableArray<JobRef> jobs, ObligationView view)
+        {
+            CoverageCause best = null;
+            int unestablished = 0, reported = 0, recorded = 0;
+            bool any = false;
+            for (int i = 0; i < Count(view.Jobs); i++)
+            {
+                JobSummary j = view.Jobs[i];
+                if (j == null || j.Job == null || j.Disposition != JobDisposition.Completed || j.VerifiedOutput == null || !Related(jobs, j.Job.JobId)) continue;
+                any = true;
+                CoverageCause[] causes = Causes(view, j);
+                if (causes.Length == 0) return null;
+                for (int c = 0; c < causes.Length; c++)
+                {
+                    if (causes[c].State == CoverageState.Unestablished) unestablished++;
+                    else if (causes[c].State == CoverageState.ReportedLoss) reported++;
+                    else recorded++;
+                    if (best == null || Precedes(causes[c], best)) best = causes[c];
+                }
+            }
+            if (!any) return null;
+            string diagnostics = "unestablished=" + unestablished.ToString(CultureInfo.InvariantCulture) + ";reported-loss=" + reported.ToString(CultureInfo.InvariantCulture)
+                + ";recorded-missing=" + recorded.ToString(CultureInfo.InvariantCulture);
+            return new EvidenceGap(Id(triggerId, "coverage"), new EvidenceObligation(EvidenceSourceKind.FailureVideo, requirement, cls), requirement, GapKind.CaptureMissing,
+                StateName(best.State), best.From, best.To, diagnostics);
+        }
+
+        // [Constraint] every cause that defeats one verified job's adequacy. A job with no recorded window, or a null
+        //   window, has nothing established: one Unestablished cause without bounds. Per window (in recorded order):
+        //   its producer not established Retired by Live (Unestablished: Recovery, unknown origin, no record or still
+        //   registered); a default Missing or a null member (never read as empty: Unestablished); each window Missing
+        //   extent (RecordedMissing when both ends are SourceKnown, else Unestablished); and each of the producer's four final
+        //   frame-loss summaries recorded in view.Gaps under its canonical id (EvidenceGap) that is relevant to the
+        //   window (Relevance). Clamped is no cause.
+        private static CoverageCause[] Causes(ObligationView view, JobSummary job)
+        {
+            if (Count(job.Windows) == 0) return new[] { new CoverageCause(CoverageState.Unestablished, job.Job.JobId, null, "windows", null, null) };
+            CoverageCause[] causes = new CoverageCause[0];
+            bool live = LiveRetired(view, job.Producer);
+            string[] reports = job.Producer == null ? new string[0] : FrameLossIds(job.Producer);
+            for (int w = 0; w < job.Windows.Length; w++)
+            {
+                JobWindow window = job.Windows[w];
+                if (window == null)
+                {
+                    causes = Append(causes, new CoverageCause(CoverageState.Unestablished, job.Job.JobId, null, "window", null, null));
+                    continue;
+                }
+                if (!live) causes = Append(causes, new CoverageCause(CoverageState.Unestablished, job.Job.JobId, window.WindowId, "producer", window.From, window.To));
+                if (window.Missing.IsDefault) causes = Append(causes, new CoverageCause(CoverageState.Unestablished, job.Job.JobId, window.WindowId, "missing", window.From, window.To));
+                for (int m = 0; m < Count(window.Missing); m++)
+                {
+                    EvidenceGap missing = window.Missing[m];
+                    if (missing == null)
+                    {
+                        causes = Append(causes, new CoverageCause(CoverageState.Unestablished, job.Job.JobId, window.WindowId, "missing", window.From, window.To));
+                        continue;
+                    }
+                    bool known = missing.From != null && missing.To != null && missing.From.SourceKnown && missing.To.SourceKnown;
+                    causes = Append(causes, known ? new CoverageCause(CoverageState.RecordedMissing, job.Job.JobId, window.WindowId, missing.GapId, missing.From, missing.To)
+                        : new CoverageCause(CoverageState.Unestablished, job.Job.JobId, window.WindowId, missing.GapId, window.From, window.To));
+                }
+                for (int r = 0; r < reports.Length; r++)
+                {
+                    EvidenceGap report = FindGap(view.Gaps, reports[r]);
+                    if (report == null) continue;
+                    CoverageState? state = Relevance(report, window);
+                    if (!state.HasValue) continue;
+                    causes = Append(causes, state.Value == CoverageState.ReportedLoss ? new CoverageCause(CoverageState.ReportedLoss, job.Job.JobId, window.WindowId, report.GapId, report.From, report.To)
+                        : new CoverageCause(CoverageState.Unestablished, job.Job.JobId, window.WindowId, report.GapId, window.From, window.To));
+                }
+            }
+            return causes;
+        }
+
+        // [Constraint] a final frame-loss summary against one window (ObservedOrder): a complete comparable extent (both
+        //   ends SourceKnown) established wholly Before or After the window is irrelevant (null), established wholly
+        //   inside it a ReportedLoss envelope, anything else (crossing or unordered) Unestablished. An incomplete extent
+        //   is irrelevant only when the window is established strictly after the report's final receipt (its To),
+        //   otherwise Unestablished.
+        private static CoverageState? Relevance(EvidenceGap report, JobWindow window)
+        {
+            bool complete = report.From != null && report.To != null && report.From.SourceKnown && report.To.SourceKnown;
+            if (complete)
+            {
+                if (window.From != null && ObservedOrder.Compare(report.To, window.From) == OccurrenceOrder.Before) return null;
+                if (window.To != null && ObservedOrder.Compare(report.From, window.To) == OccurrenceOrder.After) return null;
+                bool inside = window.From != null && window.To != null && ObservedOrder.Compare(window.From, report.From) == OccurrenceOrder.Before
+                    && ObservedOrder.Compare(report.To, window.To) == OccurrenceOrder.Before;
+                return inside ? CoverageState.ReportedLoss : CoverageState.Unestablished;
+            }
+            if (report.To != null && window.From != null && ObservedOrder.Compare(report.To, window.From) == OccurrenceOrder.Before) return null;
+            return CoverageState.Unestablished;
+        }
+
+        // [Constraint] EvidenceGap's four canonical final frame-loss ids of exactly `producer` (its execution id as
+        //   spelled): Provider/Ordinary, Ingress/Ordinary, Ingress/Cutoff, TemporaryStorage/Ordinary.
+        private static string[] FrameLossIds(ProducerRef producer)
+        {
+            string generation = producer.Generation.ToString(CultureInfo.InvariantCulture);
+            string source = SourceName(producer.Source);
+            return new[]
+            {
+                Id(producer.ExecutionId, producer.ProducerId, source, generation, "frame-loss", "Provider", "Ordinary"),
+                Id(producer.ExecutionId, producer.ProducerId, source, generation, "frame-loss", "Ingress", "Ordinary"),
+                Id(producer.ExecutionId, producer.ProducerId, source, generation, "frame-loss", "Ingress", "Cutoff"),
+                Id(producer.ExecutionId, producer.ProducerId, source, generation, "frame-loss", "TemporaryStorage", "Ordinary"),
+            };
+        }
+
+        // [Constraint] the job's whole producer is recorded Retired, first by a Live grant; anything else (Recovery,
+        //   no origin, Registered, not recorded) leaves its final reports unestablished.
+        private static bool LiveRetired(ObligationView view, ProducerRef producer)
+        {
+            if (producer == null) return false;
+            for (int i = 0; i < Count(view.Producers); i++)
+            {
+                ProducerSummary p = view.Producers[i];
+                if (p == null || p.Producer == null || !string.Equals(p.Producer.ExecutionId, producer.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(p.Producer.ProducerId, producer.ProducerId) || p.Producer.Source != producer.Source || p.Producer.Generation != producer.Generation) continue;
+                return p.Standing == ProducerStanding.Retired && p.RetiredBy.HasValue && p.RetiredBy.Value == Mega.TestExecution.Enforces_SingleExecutionWriter.GrantPurpose.Live;
+            }
+            return false;
+        }
+
+        private static bool Precedes(CoverageCause a, CoverageCause b)
+        {
+            if (a.State != b.State) return a.State < b.State;
+            int order = string.Compare(a.JobId, b.JobId, StringComparison.Ordinal);
+            if (order == 0) order = string.Compare(a.WindowId, b.WindowId, StringComparison.Ordinal);
+            if (order == 0) order = string.Compare(a.CauseId, b.CauseId, StringComparison.Ordinal);
+            return order < 0;
+        }
+
+        private static bool Related(ImmutableArray<JobRef> jobs, string jobId)
+        {
+            for (int i = 0; i < Count(jobs); i++) if (jobs[i] != null && string.Equals(jobs[i].JobId, jobId)) return true;
+            return false;
+        }
+
+        private static EvidenceGap FindGap(ImmutableArray<EvidenceGap> gaps, string gapId)
+        {
+            for (int i = 0; i < Count(gaps); i++) if (gaps[i] != null && string.Equals(gaps[i].GapId, gapId)) return gaps[i];
+            return null;
+        }
+
+        private static string StateName(CoverageState state)
+        {
+            switch (state)
+            {
+                case CoverageState.Unestablished: return "Unestablished";
+                case CoverageState.ReportedLoss: return "ReportedLoss";
+                default: return "RecordedMissing";
+            }
+        }
+
+        private static string SourceName(EvidenceSourceKind value)
+        {
+            switch (value)
+            {
+                case EvidenceSourceKind.BrowserFrames: return "BrowserFrames";
+                case EvidenceSourceKind.BrowserDiagnostics: return "BrowserDiagnostics";
+                case EvidenceSourceKind.LifecycleObservations: return "LifecycleObservations";
+                case EvidenceSourceKind.ResourceSeries: return "ResourceSeries";
+                case EvidenceSourceKind.VerificationStills: return "VerificationStills";
+                default: return "FailureVideo";
+            }
+        }
 
         public CompletenessAssessment Assess(ImmutableArray<EvidenceObligation> expected, ObligationView view, ObligationHistoryView history, FrozenPolicyResolution policy)
         {
@@ -136,8 +311,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
                         for (int t = 0; t < triggers.Length; t++)
                         {
                             TriggerFact trigger = triggers[t];
-                            if (trigger.TriggerClass != o.TriggerClass.Value || trigger.FootageGapId == null) continue;
-                            gaps = Add(gaps, new EvidenceGap(trigger.FootageGapId, o, trigger.Requirement.Value, GapKind.CaptureMissing, null, trigger.Observed, null, null));
+                            if (trigger.TriggerClass != o.TriggerClass.Value) continue;
+                            if (trigger.FootageGapId != null) gaps = Add(gaps, new EvidenceGap(trigger.FootageGapId, o, trigger.Requirement.Value, GapKind.CaptureMissing, null, trigger.Observed, null, null));
+                            if (trigger.CoverageGapId != null) gaps = Add(gaps, Coverage(trigger.TriggerId, trigger.TriggerClass, trigger.Requirement.Value, trigger.Jobs, view));
                         }
                         break;
                 }
