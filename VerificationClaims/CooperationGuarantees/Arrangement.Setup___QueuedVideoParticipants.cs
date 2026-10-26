@@ -12,13 +12,17 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Construction acquires nothing. Prepare writes the deployed settings file, whose resolution must be
-    //   Resolved before any host is composed (an unresolved policy is a setup failure, never a degraded run). The
-    //   exclusion scope is this case's own name, so a concurrent encoder elsewhere on the machine cannot contend with
-    //   it, and the CPU thresholds are 100 so that load alone does not defer the encode: neither is a pause or a
-    //   product hook, only the frozen admission terms a deployment may state. The root lives under this process's TEMP with short names (the publication store bounds its paths at 240 characters, and a staged bundle adds a 64-character key twice),
-    //   never under the isolated test output, and is removed only after every host reported its retirement
-    //   established.
+    // [Constraint] Construction acquires nothing. Prepare creates only what a deployment provides, the data root and
+    //   the publication root (the publication store never creates its root), and writes the deployed settings file,
+    //   whose resolution must be Resolved before any host is composed (an unresolved policy is a setup failure, never a
+    //   degraded run). Every other child of the data root (frames, video scratch, the exclusion directories, browser
+    //   profiles) is left for its owner to create, as on a fresh production root. The exclusion scope is this case's
+    //   own name, so a concurrent encoder elsewhere on the machine cannot contend with it, and the CPU thresholds are
+    //   100 so that load alone does not defer the encode: neither is a pause or a product hook, only the frozen
+    //   admission terms a deployment may state. The root lives under this process's TEMP with short names, never under
+    //   the isolated test output: a staged publication bundle's absolute path is the publication root plus about 180
+    //   characters, and a path past the platform limit is answered Unavailable with no reason. The root is removed only
+    //   after every host reported its retirement established.
     internal sealed class QueuedVideoParticipants
     {
         internal const int JobWindowFrames = 80;
@@ -30,8 +34,9 @@ namespace Mega.Tests.CooperationGuarantees
         {
         }
 
-        // [Constraint] timeoutFootage adds the required failure video for an execution timeout to the settings, so a command
-        //   still running at the deadline is windowed; without it the only footage owed is for a blocking failure.
+        // [Constraint] timeoutFootage adds the required failure video for an execution timeout to the settings, so a
+        //   command still running at the deadline is windowed; without it the only footage owed is for a blocking
+        //   failure.
         internal QueuedVideoParticipants(bool timeoutFootage)
         {
             _timeoutFootage = timeoutFootage;
@@ -50,7 +55,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal void Prepare()
         {
-            foreach (string directory in new[] { DataRoot, Frames, VideoScratch, VideoExclusion, DispatchExclusion, BrowserProfiles, PublicationRoot }) Directory.CreateDirectory(directory);
+            foreach (string directory in new[] { DataRoot, PublicationRoot }) Directory.CreateDirectory(directory);
             File.WriteAllBytes(Settings, SettingsBytes());
             PolicyResolutionResult policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Settings, TimeProvider.System)).ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
             if (policy.Status != PolicyResolutionStatus.Resolved) throw new InvalidOperationException("the deployed evidence settings did not resolve: " + policy.Status);
@@ -103,10 +108,12 @@ namespace Mega.Tests.CooperationGuarantees
             return primary ?? cleanup;
         }
 
-        // [Constraint] Frames of 160x120 at 4 per second feed windows of up to 80 frames (the 10 s lead-in and a few seconds of command); the video is 160x120 at 4
-        //   frames per second. The only obligation is a required failure video for a blocking failure, so a failed command is the one
-        //   whose window becomes an accepted job (the execution timeout that follows owes no footage of its own); admission starts and pauses at 100 percent CPU
-        //   and the worker lingers 1.5 s once idle.
+        // [Constraint] Frames of 160x120 at 4 per second feed windows of up to 80 frames (the 10 s lead-in and a few
+        //   seconds of command); the video is 160x120 at 4 frames per second. The footage owed is a required failure
+        //   video for a blocking failure, so a failed command is the one whose window becomes an accepted job; with
+        //   timeoutFootage a required failure video for an execution timeout is owed as well, so a command still
+        //   running at the deadline is windowed too. Admission starts and pauses at 100 percent CPU and the worker
+        //   lingers 1.5 s once idle.
         private byte[] SettingsBytes()
         {
             var lines = new List<string>

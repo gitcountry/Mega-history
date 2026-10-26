@@ -29,9 +29,10 @@ namespace Mega.Tests.CooperationGuarantees
     //   stand-ins: the browser box is constructed but never launches (its image names no browser, and no authored line
     //   runs), its frame stream is ScriptedFrameSource, and the obligations offer the live control receives carries a
     //   RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
-    //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the video-job port
-//   the encoder receives (HoldingVideoJobs); every other owner receives the real inventory. Construction acquires
-    //   nothing but directories; Cleanup returns every failure for the assertion to combine with its primary failure.
+    //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
+    //   video-job port the encoder receives (HoldingVideoJobs); every other owner receives the real inventory.
+    //   Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
+    //   failure.
     internal sealed class QueuedVideoHost
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
@@ -106,9 +107,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         // [Constraint] Retires what this host's boxes own, each once established: the live control (until it owns
-        //   nothing), the browser box, the owned-process activity, the video encoder's native tail, the byte qualifier's
-        //   and the kick's. A failure is returned, never swallowed, and a repeated call re-attempts only what is not yet
-        //   established.
+        //   nothing), the browser box, the owned-process activity, the video encoder's native tail, the byte
+        //   qualifier's and the kick's. A failure is returned, never swallowed, and a repeated call re-attempts only
+        //   what is not yet established.
         internal Exception Cleanup()
         {
             var failures = new List<Exception>();
@@ -125,7 +126,13 @@ namespace Mega.Tests.CooperationGuarantees
             if (Frames != null && !_framesRetired) Attempt(failures, () =>
             {
                 ClockReading cutoff = Host.ReadClock();
-                FrameRetireAnswer retired = Frames.RetireFrames(new RetireFramesRequest(Binding, cutoff == null ? null : cutoff.Observed));
+                DateTime end = DateTime.UtcNow + Watchdog;
+                FrameRetireAnswer retired;
+                do
+                {
+                    retired = Frames.RetireFrames(new RetireFramesRequest(Binding, cutoff == null ? null : cutoff.Observed));
+                    if (retired.Status != FrameRetireStatus.Retired) Thread.Sleep(50);
+                } while (retired.Status != FrameRetireStatus.Retired && DateTime.UtcNow < end);
                 if (retired.Status != FrameRetireStatus.Retired) throw new InvalidOperationException("the frame source did not join: " + retired.Status);
                 _framesRetired = true;
             });
@@ -172,10 +179,10 @@ namespace Mega.Tests.CooperationGuarantees
         // [Constraint] set by the case when its execution's release was answered Released.
         internal bool Released { get; set; }
 
-        // [Constraint] A case that failed before releasing its execution leaves the live control owning it. Cleanup then
-        //   ends that execution through the same public course a runner would (End until it reports its terminal, then
-        //   AwaitRelease) within bounds, so the arrangement's collaborators are released even after a primary failure;
-        //   anything that does not release stays reported by the retirement that follows.
+        // [Constraint] A case that failed before releasing its execution leaves the live control owning it. Cleanup
+        //   then ends that execution through the same public course a runner would (End until it reports its terminal,
+        //   then AwaitRelease) within bounds, so the arrangement's collaborators are released even after a primary
+        //   failure; anything that does not release stays reported by the retirement that follows.
         private void EndAndRelease()
         {
             DateTime end = DateTime.UtcNow + Watchdog;

@@ -1,6 +1,6 @@
 // ◆ A consumer-owned frame source for the capture box in a cooperation without a browser: it binds the sink StartFrames
-//   supplies and, on one activity of its own, offers real JPEG frames to it at a fixed cadence, each sampled at the
-//   real host's clock.
+//   supplies and, on one activity of its own, offers real JPEG frames to it at a fixed cadence, each stamped as the
+//   real Chrome provider stamps one.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,16 +12,20 @@ using Mega.TestExecution.Observes_HostMachine;
 namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] Not the browser provider: no screencast, callback queue or delivery thread of the frame owner exists
-    //   here, so the frame owner's own bounds, losses and join stay its separate proofs. What it does keep is the
-    //   contract the capture box depends on: the sink is called only between StartFrames and a Retired answer, never
-    //   re-entrantly (one activity, joined before Retired is answered), each offer carries the next Sequence, the
-    //   admitted mark covers it before the sink is called, and each frame's sample point is the host's own clock
-    //   reading in the convention FrameOffer states (SourceKnown, SourceTick = ReceiptTick, Point). A sink answer other
-    //   than Accepted is kept and offered nothing further for that frame. An activity that does not join within the
-    //   bound is answered Owed(Delivery), never Retired.
+    //   here, so the frame owner's own bounds and losses stay its separate proof. What it keeps is the contract the
+    //   capture box depends on: the sink is called only between StartFrames and a Retired answer, never re-entrantly
+    //   (one activity, joined before Retired is answered), each offer carries the next Sequence and the admitted mark
+    //   covers it before the sink is called.
+    // [Constraint] The stamp is the provider's own tuple (ChromeProvider): the host's producing clock domain, no source
+    //   time (SourceKnown false, SourceTick 0), the host reading as the receipt, an observed UTC bracket standing for
+    //   the page's own timestamp, a point, and a session. Capture alone derives the represented sample point from it
+    //   (SampleWindows.SamplePoint); this source never does, so a capture that forgot to would lose its frames here.
+    // [Constraint] RetireFrames is a nonblocking request and status as the contract says: the first call latches the
+    //   stop and answers at once, Owed(Delivery) while the activity has not finished and Retired from a later call once
+    //   it has, the admitted mark and no loss summaries. A sink answer other than Accepted is counted and offered
+    //   nothing further for that frame.
     internal sealed class ScriptedFrameSource : IFrameStreamControl
     {
-        private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         private readonly object _gate = new object();
         private readonly IHostObservation _host;
         private readonly Func<int, byte[]> _frame;
@@ -69,19 +73,11 @@ namespace Mega.Tests.CooperationGuarantees
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
         {
-            Thread activity;
             lock (_gate)
             {
                 _stop = true;
-                activity = _activity;
                 Monitor.PulseAll(_gate);
-            }
-            if (activity != null && !activity.Join(JoinBound))
-            {
-                lock (_gate) return new FrameRetireAnswer(FrameRetireStatus.Owed, _admitted, 0, FrameOwedStage.Delivery, ImmutableArray<FrameLoss>.Empty);
-            }
-            lock (_gate)
-            {
+                if (_activity != null && _activity.IsAlive) return new FrameRetireAnswer(FrameRetireStatus.Owed, _admitted, 0, FrameOwedStage.Delivery, ImmutableArray<FrameLoss>.Empty);
                 _retired = true;
                 return new FrameRetireAnswer(FrameRetireStatus.Retired, _admitted, 0, FrameOwedStage.None, ImmutableArray<FrameLoss>.Empty);
             }
@@ -101,19 +97,21 @@ namespace Mega.Tests.CooperationGuarantees
                     ClockReading reading = _host.ReadClock();
                     if (reading == null || reading.Observed == null) throw new InvalidOperationException("the real host supplied no clock observation for a frame");
                     ObservationTime at = reading.Observed;
-                    var sample = new ObservationTime(at.ClockDomain, true, at.ReceiptTick, at.ReceiptTick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, at.Precision);
+                    DateTimeOffset page = DateTimeOffset.UtcNow;
+                    var stamp = new ObservationTime(at.ClockDomain, false, 0, at.ReceiptTick, Disposition.Observed, page, page, TimeShape.Point, at.Precision);
                     byte[] jpeg = _frame(index++);
                     long sequence;
                     IFrameSink sink;
-                    string executionId;
+                    ExecutionBinding binding;
                     lock (_gate)
                     {
                         if (_stop) return;
                         sequence = ++_admitted;
                         sink = _sink;
-                        executionId = _binding.ExecutionId;
+                        binding = _binding;
                     }
-                    SinkAnswer answer = sink.Offer(new FrameOffer(FrameOfferKind.Frame, executionId, null, ImmutableArray.Create(jpeg), _width, _height, sample, sequence));
+                    var session = new SessionRef(binding.ExecutionId, "cooperation-session", 1);
+                    SinkAnswer answer = sink.Offer(new FrameOffer(FrameOfferKind.Frame, binding.ExecutionId, session, ImmutableArray.Create(jpeg), _width, _height, stamp, sequence));
                     lock (_gate)
                     {
                         if (answer != SinkAnswer.Accepted) _notAccepted++;

@@ -5,9 +5,9 @@ using System.Text;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] A minimal ISO box walker for the layout the encoder writes (ftyp, moov with mvhd and trak/mdia/minf/stbl
-    //   holding stsd and stsz, mdat). It is a reader for recording facts, not a validator: an unreadable box leaves its
-    //   fact at its default (empty code, zero) and never throws for a truncated tail.
+    // [Constraint] A minimal ISO box walker for the layout the encoder writes (ftyp, moov with mvhd and
+    //   trak/mdia/minf/stbl holding stsd and stsz, mdat). It is a reader for recording facts, not a validator: an
+    //   unreadable box leaves its fact at its default (empty code, zero) and never throws for a truncated tail.
     internal sealed class Mp4Facts
     {
         private Mp4Facts() { }
