@@ -150,11 +150,11 @@ namespace Mega.Automation.RunnerIntegration
             return text;
         }
 
-        // [Constraint] no contract supplies a finalization identity: it always throws, and never answers another
-        //   identity in its place.
+        // [Constraint] owed: no contract yet supplies a finalization identity or its producer. It never answers the
+        //   execution identity or any other identity in its place.
         public string FinalizationIdentity()
         {
-            throw new ArgumentException("Mega: no contract supplies a finalization identity.");
+            throw new NotImplementedException();
         }
 
         // [Constraint] Returns the row answer's Message (it begins with the exact line status) only when Passed;
@@ -195,12 +195,14 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         // [Constraint] The pinned Begin parameters as the box requests carry them: InvocationId is
-        //   scriptInvocationIdentity; ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt
-        //   requestIdentity, each empty value absent (null); the start's script identity is scriptIdentity. No request
-        //   field carries meaningFingerprint, requiredEvidenceSchema, evidenceCapabilityFingerprint or
-        //   decisionProvenance: a non-empty value is refused naming it, never dropped or folded into another field.
-        //   SoftMaximumOverride has no pinned parameter and is always absent. PROVISIONAL: no contract declares this
-        //   mapping yet; it changes only here, by a reviewed mapping decision.
+        //   scriptInvocationIdentity, required non-empty; the start's script identity is scriptIdentity; the
+        //   ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, each an empty
+        //   value absent (null) and non-empty text kept exactly. They are caller labels only (REQ-001): never the
+        //   runner's process identity, writer authority, idempotency or an aggregated execution.
+        //   No request field carries meaningFingerprint, requiredEvidenceSchema, evidenceCapabilityFingerprint or
+        //   decisionProvenance: a non-empty value is refused before launch, naming the parameter but never its value;
+        //   none is dropped or folded into another field. This development mapping leaves company callers that pass
+        //   them uncommissioned. SoftMaximumOverride has no pinned parameter and is always absent.
         private static BeginTerms Terms(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             if (!string.IsNullOrEmpty(meaningFingerprint)) return BeginTerms.Refused("no contract carries meaningFingerprint");
@@ -212,11 +214,13 @@ namespace Mega.Automation.RunnerIntegration
             return new BeginTerms(null, scriptInvocationIdentity, references, Absent(scriptIdentity));
         }
 
-        // [Constraint] The pinned row parameters as ScriptRowRequest carries them: Row is sourceRow as invariant ASCII
-        //   decimal digits within Int32; Cells are originalCommand followed by originalFields split on every U+0009
-        //   TAB exactly (nothing trimmed; empty fields give the one empty Target cell). A missing command or a
-        //   malformed row number is refused, naming it. PROVISIONAL: no contract declares the field delimiter yet; it
-        //   changes only here, by a reviewed mapping decision.
+        // [Constraint] The pinned row parameters as ScriptRowRequest carries them, a development serialization:
+        //   Row is sourceRow as invariant ASCII decimal digits within Int32 (non-negative); Cells are originalCommand
+        //   followed by originalFields split on every U+0009 TAB exactly, with no trimming, escaping or empty-field
+        //   removal, all text kept as supplied. Null or empty originalFields gives the one empty Target cell; a null or
+        //   empty originalCommand, or a malformed or overflowing sourceRow, is refused before anything is sent.
+        //   sourcePage and sourceGroup cross unchanged. Bound: no field can carry a literal TAB; a commissioned
+        //   serialization is a reviewed change here, never an inferred escape format.
         private static string Row(string sourceRow, string originalCommand, string originalFields, out int row, out ImmutableArray<string> cells)
         {
             row = 0;
