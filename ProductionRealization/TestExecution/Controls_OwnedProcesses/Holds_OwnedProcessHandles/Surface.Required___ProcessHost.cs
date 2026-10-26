@@ -75,9 +75,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] Terminates every member of the containment (exit code 137) and then waits, bounded by the
         //   caller's cut and waking early on its withdrawal, until an accounting reading taken after the termination
-        //   shows no active process. Empty only from such a reading; otherwise the stop (Expired, Cancelled) or Failed
-        //   with the Win32 error, with the last reading taken, if any. It never closes or releases the Job and never
-        //   releases a pin: a pinned member still needs its own observed exit and Release.
+        //   shows no active process. Empty only from such a reading that returned before the cut ended or the caller
+        //   withdrew (a later one answers the stop and is kept as Last); otherwise the stop (Expired, Cancelled) or
+        //   Failed with the Win32 error, with the last reading taken, if any. It never closes or releases the Job and
+        //   never releases a pin: a pinned member still needs its own observed exit and Release.
         NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] the exit of the containment capability this port issued: closes the Job handle at once and
@@ -151,12 +152,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal int Win32Error { get; }
     }
 
-    // [Constraint] Observed: the round ran to its end (its closing reading may still have failed, then Win32Error says
-    //   why). Expired or Cancelled: the cut lapsed or the caller withdrew during the round, elapsed first; the pins
-    //   issued before that are still returned. Failed: nothing was pinned, Win32Error says why.
+    // [Constraint] Each status is decided after the round's last native call returned, elapsed first. Observed: the
+    //   round ran to its end and its closing reading returned before the cut ended (that reading may still have
+    //   failed, then Win32Error says why). Expired or Cancelled: the cut lapsed or the caller withdrew during the
+    //   round or before its closing reading returned; the pins issued and the real readings taken are still
+    //   returned. Failed: nothing was pinned, Win32Error says why.
     internal enum NativeMembershipStatus { Observed, Failed, Expired, Cancelled }
 
     // [Constraint] Counts of the round's one listing: Listed = Held + Pinned.Length + Gone + Outside + Unestablished.
+    //   Only a completed listing is counted: a stopped or failed listing leaves every count 0 with Coverage Unknown,
+    //   which is not an empty Job.
     //   Before and After are the round's opening and closing readings, null when not taken; a TotalProcesses that
     //   differs between them says only that some process was associated during the round. No field is a count of
     //   members never pinned.
@@ -181,9 +186,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal DateTimeOffset ObservedUtc { get; }
     }
 
-    // [Constraint] Empty: an accounting reading after this call's termination showed no active process. Failed: the
-    //   termination or a reading was refused (Win32Error). Expired or Cancelled: emptiness was not observed before the
-    //   cut lapsed or the caller withdrew, elapsed first. Last is the last reading taken, null when none was.
+    // [Constraint] Empty: an accounting reading after this call's termination, returned before the cut ended, showed
+    //   no active process. Failed: the termination or a reading was refused (Win32Error). Expired or Cancelled:
+    //   emptiness was not observed before the cut lapsed or the caller withdrew, elapsed first, even when a reading
+    //   that returned later shows none. Last is the last reading taken, null when none was.
     internal enum ContainmentEndStatus { Empty, Failed, Expired, Cancelled }
 
     internal sealed class NativeContainmentEnd

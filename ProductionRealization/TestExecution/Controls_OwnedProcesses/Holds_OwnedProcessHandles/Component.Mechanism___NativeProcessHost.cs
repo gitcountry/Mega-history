@@ -25,11 +25,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   - Pin: the open, then the start-time read through that handle;
     //   - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
     //   - ObserveExit: the zero-timeout poll, then the exit-code read;
-    //   - CreateContained: Create's checks, with two more before CreateProcess: before the Job is created and before
-    //     its limits are set (the Job-list attribute is formatted in this process's memory and submits nothing);
-    //   - ObserveMembers: the opening reading, the listing, each member's open, its membership read and its
-    //     start-time read, then the closing reading;
+    //   - CreateContained: on entry, before the environment read (only with an overlay), before the Job is created,
+    //     before its limits are set, then after the Job-list setup and immediately before CreateProcess, then before
+    //     the start-time read of the created root;
+    //   - ObserveMembers: on entry (admitting the opening reading), after it (admitting the listing's first query),
+    //     before each later listing query, each member's open, its membership read and its start-time read, then the
+    //     closing reading;
     //   - TerminateContainment: TerminateJobObject, then each accounting reading and each pause between readings.
+    // [Constraint] A query's answer is classified after that query returned, elapsed first: ObserveMembers is
+    //   Observed (and may be Partial) only when its closing reading returned before the cut ended, and
+    //   TerminateContainment is Empty only from a reading that returned before it ended. A later return answers the
+    //   stop but keeps its real readings and every pin it acquired.
     // [Constraint] When the check before Create's start-time read fails, the process is Created with a null StartTime
     //   and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
     // [Constraint] Stop and OwnedPipes stay owed. OwnedProcesses.Launch and Intervene refuse them Unsupported before
@@ -38,9 +44,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes, TerminateProcess and the Job
     //   calls are synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits
     //   here are bounded by it.
-    // [Constraint] A contained course never throws past a resource it issued: a fault after the Job or a member pin
-    //   was made (an allocation failure) closes them before it is thrown, and closing the Job kills a root already
-    //   created inside it, so a fault leaves nothing issued and nothing running uncontained.
+    // [Constraint] A contained course never throws past a resource it acquired: each raw handle and each new member
+    //   pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
+    //   succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
+    //   thrown, and closing the Job kills a root already created inside it. No finalizer is relied on.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -188,6 +195,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   and no breakaway limit before any process exists, and reaches CreateProcess only as its Job-list attribute
         //   (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later). Until both capabilities are issued
         //   the Job is this call's own temporary: every other course closes it, which kills a root created in it.
+        // [Constraint] The created root's raw handle stays this call's own until its wrapper exists: a fault before
+        //   that closes the raw handle itself (and the Job close kills the root), so no handle is left to a finalizer.
         public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
         {
             NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
@@ -209,6 +218,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (stopped != null) return stopped;
             SafeWaitHandle job = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
             int error = Marshal.GetLastWin32Error();
+            IntPtr rawProcess = IntPtr.Zero;
             SafeWaitHandle process = null;
             NativeContainedLaunch issued = null;
             try
@@ -219,12 +229,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 var limits = new ExtendedLimitInformation();
                 limits.BasicLimitInformation.LimitFlags = KillOnJobClose;
                 if (!SetInformationJobObject(job, JobExtendedLimits, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation)))) return ContainedFailed(Marshal.GetLastWin32Error());
-                stopped = ContainedNotSubmitted(Ended(cut, cancellation));
-                if (stopped != null) return stopped;
                 ProcessInformation created;
-                if (!StartInJob(job, spec.Image, commandLine, environment, out created, out error)) return ContainedFailed(error);
+                CutEnd beforeCreation;
+                bool started = StartInJob(job, spec.Image, commandLine, environment, cut, cancellation, out created, out error, out beforeCreation);
+                if (beforeCreation != CutEnd.None) return ContainedNotSubmitted(beforeCreation);
+                if (!started) return ContainedFailed(error);
+                rawProcess = created.hProcess;
                 CloseHandle(created.hThread);
-                process = new SafeWaitHandle(created.hProcess, true);
+                process = new SafeWaitHandle(rawProcess, true);
+                rawProcess = IntPtr.Zero;
                 DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(process) : null;
                 issued = new NativeContainedLaunch(NativeLaunchStatus.Created, new ContainmentJob(job), new PinnedProcess(created.dwProcessId, startTime, process), 0);
                 return issued;
@@ -235,6 +248,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     job.Dispose();
                     if (process != null) process.Dispose();
+                    else if (rawProcess != IntPtr.Zero) CloseHandle(rawProcess);
                 }
             }
         }
@@ -248,16 +262,20 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (held.IsDefault || !Open(held)) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, ErrorInvalidParameter);
             if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, ErrorInvalidHandle);
             var pins = new List<PinnedProcess>();
+            PinnedProcess pending = null;
             NativeMembership answer = null;
             try
             {
                 int error;
                 JobAccounting before = Accounting(containment.Handle, out error);
-                if (before == null) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, error);
                 end = Ended(cut, cancellation);
                 if (end != CutEnd.None) return Membership(MembershipStopped(end), ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, before, null, 0);
-                int[] listed = ProcessIds(containment.Handle, out error);
+                if (before == null) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, error);
+                int[] listed = ProcessIds(containment.Handle, cut, cancellation, out error, out end);
+                if (listed == null && end == CutEnd.None) end = Ended(cut, cancellation);
+                if (end != CutEnd.None) return Membership(MembershipStopped(end), ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, before, null, 0);
                 if (listed == null) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, before, null, error);
+                pins.Capacity = listed.Length;
                 int holding = 0, gone = 0, outside = 0, unestablished = 0;
                 foreach (int pid in listed)
                 {
@@ -272,9 +290,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                         unestablished++;
                         continue;
                     }
-                    PinnedProcess pin;
-                    MemberRead read = PinMember(containment.Handle, pid, cut, cancellation, out pin);
-                    if (read == MemberRead.Pinned) pins.Add(pin);
+                    MemberRead read = PinMember(containment.Handle, pid, cut, cancellation, out pending);
+                    if (read == MemberRead.Pinned)
+                    {
+                        pins.Add(pending);
+                        pending = null;
+                    }
                     else if (read == MemberRead.Gone) gone++;
                     else if (read == MemberRead.Outside) outside++;
                     else unestablished++;
@@ -283,41 +304,50 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 JobAccounting after = null;
                 error = 0;
                 if (end == CutEnd.None) end = Ended(cut, cancellation);
-                if (end == CutEnd.None) after = Accounting(containment.Handle, out error);
+                if (end == CutEnd.None)
+                {
+                    after = Accounting(containment.Handle, out error);
+                    end = Ended(cut, cancellation);
+                }
                 MembershipCoverage coverage = end == CutEnd.None && after != null && unestablished == 0 ? MembershipCoverage.Partial : MembershipCoverage.Unknown;
                 NativeMembershipStatus status = end == CutEnd.None ? NativeMembershipStatus.Observed : MembershipStopped(end);
-                answer = new NativeMembership(status, pins.ToImmutableArray(), listed.Length, holding, gone, outside, unestablished, before, after, coverage, error, _time.GetUtcNow());
+                answer = new NativeMembership(status, pins.ToImmutableArray(), listed.Length, holding, gone, outside, unestablished, before, after, coverage, end == CutEnd.None ? error : 0, _time.GetUtcNow());
                 return answer;
             }
             finally
             {
                 if (answer == null)
                 {
+                    if (pending != null) pending.Handle.Dispose();
                     foreach (PinnedProcess pin in pins) pin.Handle.Dispose();
                 }
             }
         }
 
         // [Constraint] Readings are taken only after TerminateJobObject succeeded; a refused termination answers
-        //   Failed with its error and takes no reading.
+        //   Failed with its error and takes no reading. Every answer after a native call is classified after that call
+        //   returned, elapsed first: a reading of no active process that returned after the cut lapsed or the caller
+        //   withdrew answers the stop, keeping that real reading as Last, never Empty.
         public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
             if (end != CutEnd.None) return Ending(EndStopped(end), null, 0);
             if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return Ending(ContainmentEndStatus.Failed, null, ErrorInvalidHandle);
-            if (!TerminateJobObject(containment.Handle, KillExitCode)) return Ending(ContainmentEndStatus.Failed, null, Marshal.GetLastWin32Error());
+            bool terminated = TerminateJobObject(containment.Handle, KillExitCode);
+            int refused = terminated ? 0 : Marshal.GetLastWin32Error();
             JobAccounting last = null;
             while (true)
             {
                 end = Ended(cut, cancellation);
                 if (end != CutEnd.None) return Ending(EndStopped(end), last, 0);
+                if (!terminated) return Ending(ContainmentEndStatus.Failed, null, refused);
                 int error;
                 JobAccounting reading = Accounting(containment.Handle, out error);
-                if (reading == null) return Ending(ContainmentEndStatus.Failed, last, error);
-                last = reading;
-                if (reading.ActiveProcesses == 0) return Ending(ContainmentEndStatus.Empty, last, 0);
+                if (reading != null) last = reading;
                 end = Ended(cut, cancellation);
                 if (end != CutEnd.None) return Ending(EndStopped(end), last, 0);
+                if (reading == null) return Ending(ContainmentEndStatus.Failed, last, error);
+                if (reading.ActiveProcesses == 0) return Ending(ContainmentEndStatus.Empty, last, 0);
                 Pause(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
             }
         }
@@ -328,12 +358,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] The Job-list attribute is formatted in this process's memory, holding the Job handle referenced
-        //   until CreateProcess returned; CreateProcess is the only submission here. No stdio is inherited, as for
-        //   Create.
-        private static bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, out ProcessInformation created, out int error)
+        //   until CreateProcess returned. After that setup, and immediately before CreateProcess, the caller's original
+        //   cut and token are checked again (elapsed first); when either has ended, nothing is created, the stop is
+        //   returned in beforeCreation and the setup is freed. No stdio is inherited, as for Create.
+        private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
         {
             created = default(ProcessInformation);
             error = 0;
+            beforeCreation = CutEnd.None;
             IntPtr size = IntPtr.Zero;
             InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
             if (size == IntPtr.Zero)
@@ -364,6 +396,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 startup.StartupInfo.cb = Marshal.SizeOf(typeof(StartupInfoEx));
                 startup.AttributeList = attributes;
                 if (environment != null) block = Marshal.StringToHGlobalUni(environment);
+                beforeCreation = Ended(cut, cancellation);
+                if (beforeCreation != CutEnd.None) return false;
                 bool started = CreateProcessInJob(image, commandLine, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | (environment == null ? 0 : CreateUnicodeEnvironment), block, null, ref startup, out created);
                 error = started ? 0 : Marshal.GetLastWin32Error();
                 return started;
@@ -382,16 +416,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] One listed pid: open with Pin's control rights, confirm membership of this Job through that
         //   handle, then read the start time through it; each step behind its own check. ERROR_INVALID_PARAMETER from
-        //   the open means no process has that pid now (Gone). Anything not pinned is closed here.
+        //   the open means no process has that pid now (Gone). Anything not pinned is closed here, the raw handle too
+        //   when its wrapper cannot be made; a pin returned is owed by the caller from that return.
         private MemberRead PinMember(SafeWaitHandle job, int pid, MonotonicCut cut, CancellationToken cancellation, out PinnedProcess pin)
         {
             pin = null;
             IntPtr opened = OpenProcess(Synchronize | ProcessQueryLimitedInformation | ProcessTerminate, false, pid);
             if (opened == IntPtr.Zero) return Marshal.GetLastWin32Error() == ErrorInvalidParameter ? MemberRead.Gone : MemberRead.Unestablished;
-            var handle = new SafeWaitHandle(opened, true);
+            SafeWaitHandle handle = null;
             bool kept = false;
             try
             {
+                handle = new SafeWaitHandle(opened, true);
+                opened = IntPtr.Zero;
                 if (Ended(cut, cancellation) != CutEnd.None) return MemberRead.Stopped;
                 bool member;
                 if (!IsProcessInJob(handle, job, out member)) return MemberRead.Unestablished;
@@ -405,7 +442,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             finally
             {
-                if (!kept) handle.Dispose();
+                if (!kept)
+                {
+                    if (handle != null) handle.Dispose();
+                    else if (opened != IntPtr.Zero) CloseHandle(opened);
+                }
             }
         }
 
@@ -440,14 +481,27 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new JobAccounting(unchecked((int)accounting.TotalProcesses), unchecked((int)accounting.ActiveProcesses));
         }
 
-        // [Constraint] One complete listing of the Job's own pids: two counts, then the identifiers; the buffer grows
-        //   while the assigned count exceeds what was listed, at most eight times. Null with the Win32 error otherwise
+        // [Constraint] One complete listing of the Job's own pids: two counts, then the identifiers. The first query
+        //   has room for one identifier (a Job holding only its root); each later one is sized from the assigned count
+        //   the previous query reported, at most eight queries. The caller's check admits the first query; each later
+        //   query is admitted by its own check of the original cut and token, elapsed first, and a stop there answers
+        //   null with the stop in stopped (no partial listing is returned). Null with the Win32 error otherwise
         //   (ERROR_MORE_DATA when the listing never fitted).
-        private static int[] ProcessIds(SafeWaitHandle job, out int error)
+        private int[] ProcessIds(SafeWaitHandle job, MonotonicCut cut, CancellationToken cancellation, out int error, out CutEnd stopped)
         {
-            int capacity = 32;
+            int capacity = 1;
+            stopped = CutEnd.None;
             for (int attempt = 0; attempt < 8; attempt++)
             {
+                if (attempt > 0)
+                {
+                    stopped = Ended(cut, cancellation);
+                    if (stopped != CutEnd.None)
+                    {
+                        error = 0;
+                        return null;
+                    }
+                }
                 int size = 8 + IntPtr.Size * capacity;
                 IntPtr buffer = Marshal.AllocHGlobal(size);
                 try
@@ -460,7 +514,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                     if (listed < assigned)
                     {
-                        capacity = assigned + 32;
+                        capacity = assigned + 8;
                         continue;
                     }
                     var ids = new int[listed];

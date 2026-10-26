@@ -132,10 +132,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        // [Constraint] With nothing held, the round's readings are: entry, before the listing, then for each member
-        //   the check before its open, its membership read and its start-time read. A lapse at the seventh reading
-        //   after the stamp stops the round at the second member, after the first was pinned: that pin comes back
-        //   open, owed, an exact member, and leaves through Release; the round is Expired and Unknown.
+        // [Constraint] With nothing held and two or more members, the round's readings after the stamp (the Nth is
+        //   LapseAt(Reads + N)) are: 1 entry, 2 after the opening reading, 3 before the second listing query (the
+        //   first has room for one pid), then per member its open, membership and start-time checks (4-6 for the
+        //   first). A lapse at the seventh stops the round at the second member's open, after the first was pinned:
+        //   that pin comes back open, owed, an exact member, and leaves through Release; the round is Expired, Unknown.
         [Fact]
         public void ObserveMembers_LapseAtTheSecondMember_ReturnsTheFirstPinOwed_AndDisclosesUnknown()
         {
@@ -153,7 +154,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var clock = new SteppingClock();
             var stepping = new NativeProcessHost(clock);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
-            clock.LapseAt(clock.Reads + 6);
+            clock.LapseAt(clock.Reads + 7);
 
             NativeMembership lapsed = stepping.ObserveMembers(job, ImmutableArray<PinnedProcess>.Empty, cut, CancellationToken.None);
 
@@ -177,9 +178,136 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
+        // [Constraint] With the root held and two or more members listed, the third reading after the stamp is the
+        //   check before the listing's second query (the first has room for one pid). A lapse or withdrawal there
+        //   submits no further query: the round answers the stop with no listing counted (Listed 0, Unknown) and no
+        //   pin, never a listing it did not complete. Its healthy twin under a live cut lists every member. A body
+        //   that queried again unchecked would reach the members and count them.
+        [Fact]
+        public void ObserveMembers_StopBeforeALaterListingQuery_SubmitsNoFurtherQuery_AndCountsNoListing()
+        {
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            int grandPid;
+            DateTimeOffset grandStart;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
+            NativeMembership healthy = AwaitPinned(host, job, root, grandPid);
+            Assert.True(healthy.Listed >= 2, "the healthy twin listed " + healthy.Listed + " members");
+            var clock = new SteppingClock();
+            var stepping = new NativeProcessHost(clock);
+            ImmutableArray<PinnedProcess> held = ImmutableArray.Create(root);
+
+            var lapsedCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            clock.LapseAt(clock.Reads + 3);
+            NativeMembership lapsed = stepping.ObserveMembers(job, held, lapsedCut, CancellationToken.None);
+            NativeMembership withdrawn;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                clock.WithdrawAt(clock.Reads + 3, withdrawal);
+                withdrawn = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
+            }
+
+            foreach (PinnedProcess pin in lapsed.Pinned.Concat(withdrawn.Pinned)) Track(pin);
+            Assert.Equal(NativeMembershipStatus.Expired, lapsed.Status);
+            Assert.Equal(NativeMembershipStatus.Cancelled, withdrawn.Status);
+            foreach (NativeMembership stopped in new[] { lapsed, withdrawn })
+            {
+                Assert.Equal(MembershipCoverage.Unknown, stopped.Coverage);
+                Assert.Equal(0, stopped.Listed);
+                Assert.Equal(0, stopped.Held + stopped.Gone + stopped.Outside + stopped.Unestablished);
+                Assert.Empty(stopped.Pinned);
+                Assert.NotNull(stopped.Before);
+                Assert.Null(stopped.After);
+            }
+            Assert.Equal(ContainmentEndStatus.Empty, host.TerminateContainment(job, SystemCut(), CancellationToken.None).Status);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+        }
+
+        // [Constraint] Late and healthy twins of each query's final classification, on a tree that already ended by
+        //   itself (an empty Job, so the reading counts are fixed). ObserveMembers' readings after the stamp: 1 entry,
+        //   2 after the opening reading, 3 before the closing reading, 4 after it. TerminateContainment's: 1 entry,
+        //   2 before its first reading, 3 after it. A lapse or withdrawal at the last of each answers the stop, never
+        //   Observed or Empty, while keeping the real closing reading (no active process); the healthy twin under a
+        //   live cut answers Observed/Partial and Empty from the same kind of reading.
+        [Fact]
+        public void FinalQueries_AReadingReturnedAfterTheCut_AnswersTheStopKeepingTheReading_WhileItsTwinInTimeSucceeds()
+        {
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            int grandPid;
+            DateTimeOffset grandStart;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
+            PinnedProcess grandchild = AwaitPinned(host, job, root, grandPid).Pinned.Single(pin => pin.Pid == grandPid);
+            tree.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
+            NativeMembership settled = AwaitNoneActive(host, job);
+            Assert.Equal(0, settled.Listed);
+            var clock = new SteppingClock();
+            var stepping = new NativeProcessHost(clock);
+            ImmutableArray<PinnedProcess> held = ImmutableArray<PinnedProcess>.Empty;
+
+            var membersCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            clock.LapseAt(clock.Reads + 4);
+            NativeMembership lateRound = stepping.ObserveMembers(job, held, membersCut, CancellationToken.None);
+            NativeMembership withdrawnRound;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                clock.WithdrawAt(clock.Reads + 4, withdrawal);
+                withdrawnRound = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
+            }
+            NativeMembership timelyRound = stepping.ObserveMembers(job, held, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None);
+            var endCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            clock.LapseAt(clock.Reads + 3);
+            NativeContainmentEnd lateEnd = stepping.TerminateContainment(job, endCut, CancellationToken.None);
+            NativeContainmentEnd withdrawnEnd;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                clock.WithdrawAt(clock.Reads + 3, withdrawal);
+                withdrawnEnd = stepping.TerminateContainment(job, liveCut, withdrawal.Token);
+            }
+            NativeContainmentEnd timelyEnd = stepping.TerminateContainment(job, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None);
+
+            Assert.Equal(NativeMembershipStatus.Expired, lateRound.Status);
+            Assert.Equal(NativeMembershipStatus.Cancelled, withdrawnRound.Status);
+            foreach (NativeMembership late in new[] { lateRound, withdrawnRound })
+            {
+                Assert.Equal(MembershipCoverage.Unknown, late.Coverage);
+                Assert.NotNull(late.After);
+                Assert.Equal(0, late.After.ActiveProcesses);
+            }
+            Assert.Equal(NativeMembershipStatus.Observed, timelyRound.Status);
+            Assert.Equal(MembershipCoverage.Partial, timelyRound.Coverage);
+            Assert.Equal(0, timelyRound.After.ActiveProcesses);
+            Assert.Equal(ContainmentEndStatus.Expired, lateEnd.Status);
+            Assert.Equal(ContainmentEndStatus.Cancelled, withdrawnEnd.Status);
+            foreach (NativeContainmentEnd late in new[] { lateEnd, withdrawnEnd })
+            {
+                Assert.NotNull(late.Last);
+                Assert.Equal(0, late.Last.ActiveProcesses);
+            }
+            Assert.Equal(ContainmentEndStatus.Empty, timelyEnd.Status);
+            Assert.Equal(0, timelyEnd.Last.ActiveProcesses);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+        }
+
         // [Constraint] CreateContained reads the cut on entry, before the Job is created, before its limits are set,
-        //   before CreateProcess and before the start-time read. A lapse or withdrawal at the third or fourth reading
-        //   after the stamp lands after the Job exists: Expired or Cancelled with no capability, the Job closed by the
+        //   after the Job-list setup immediately before CreateProcess, and before the start-time read. A lapse or
+        //   withdrawal at the third or fourth reading after the stamp lands after the Job exists (the fourth after the
+        //   attribute setup too): Expired or Cancelled with no capability, the Job and its setup freed by the
         //   call itself (three hundred repetitions of each leave no handle growth near their count), and no tree worker
         //   ever records a first act, as every other case shows the same spec does once created.
         [Fact]
