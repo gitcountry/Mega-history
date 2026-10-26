@@ -1,4 +1,5 @@
-// ◆ The producer-bound gap records submission derives itself: sampling facts and retirement disclosures.
+// ◆ The producer-bound gap records submission derives itself (sampling facts, retirement disclosures) and its
+//   recognition of the four final frame-loss summaries by their canonical full-producer identity.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
