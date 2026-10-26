@@ -1,5 +1,6 @@
 // ◆ Native process mechanics this unit needs; no decisions.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -17,6 +18,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   deleted. A default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null
         //   value) or two entries whose names differ only by case are Failed with ERROR_INVALID_PARAMETER before any
         //   submission.
+        // [Constraint] A fault after creation and before the answer exists (an allocation failure) is thrown unchanged
+        //   with no capability issued. Create then neither kills nor closes the created process: this host keeps its
+        //   exact handle, unclaimed, and SettleUnissued, under the caller's course, is its only exit.
         NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] A capability for control: one handle with SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION and
         //   PROCESS_TERMINATE on the exact process, bound to the start time read through that same handle; never
@@ -36,6 +40,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   says nothing about the next instant. It never closes, replaces or reopens the handle.
         NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] A stop request only: one TerminateProcess (exit code 137) through the retained handle, never a
+        //   wait, so a caller can request every stop before any wait. Expired / Cancelled before submission (elapsed
+        //   first). StillRunning once submitted: a returned request is never an observed exit. When refused, one
+        //   instant poll: Exited with the exit code when the process had already ended, else Failed with the refusal's
+        //   Win32 error. Never by pid; never closes the handle.
+        NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Awaits the pinned process's exit for at most the cut's remaining time, waking early on the
+        //   caller's withdrawal, and kills nothing. Exited (with the exit code read under a passing check) only after
+        //   the handle was observed signalled; otherwise the stop (Expired, Cancelled, elapsed first), StillRunning, or
+        //   Failed with the Win32 error when the handle cannot be waited on. Never closes the handle.
+        NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] the exit of the capability this port issued. Closes the pinned handle only, at once and without
         //   waiting; it is never evidence that the process exited, and once released the pid may be reused, so that
         //   PinnedProcess is never used again. Called exactly once per PinnedProcess, by its current owner (see
@@ -47,6 +64,64 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   needs no pin), so nothing is owed to Release. Unavailable, with the error, when the start time cannot be
         //   read; never a sentinel pid.
         NativeSelf ObserveSelf();
+
+        // [Constraint] the exit of every created process this host kept from Create's or CreateContained's fault
+        //   course, by UnissuedCourse: Release closes each unclaimed uncontained one's handle without any kill (a
+        //   contained root is never released, its Job close being a kill); Stop claims each unclaimed one for stopping
+        //   and continues; Continue kills each claimed one again through its kept handle and awaits its exit within
+        //   the caller's original cut (elapsed first; nothing submitted once the cut or the token ended), closing a
+        //   kept handle only after its process was observed exited; a contained root's Job is first terminated and
+        //   read empty (TerminateContainment), and the Job is closed with the root's handle. Never by pid; never a
+        //   close of a stopping process not observed exited. Settled when nothing stays kept (with nothing kept,
+        //   Settled and no native call); otherwise Owed with the count still kept.
+        UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Opt-in containment; Create stays uncontained, and nothing contained ever stands in for it. The
+        //   root is created inside a fresh unnamed, non-inheritable Job that this call creates, with kill-on-close and
+        //   no breakaway, given to the creation itself, so the root is a member before its first instruction runs.
+        //   Spec, environment and validation answers are Create's. Created carries two capabilities, the Containment
+        //   and the root's Process, each owed to its own exit on this port (ReleaseContainment, Release), also when
+        //   the start-identity read is refused (Created with a null StartTime, as for Create). Failed (the Win32 error
+        //   of the refused Job setup, Job assignment or creation, including an unsupported host below the Job-list
+        //   floor), Expired and Cancelled carry neither: no process was created, the Job this call made is already
+        //   closed, and no uncontained creation is ever attempted instead. A fault thrown after the root was
+        //   created keeps the root and its Job in this host (SettleUnissued), never closing the Job unobserved.
+        NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] One round over the containment's own members under the caller's cut: an accounting reading,
+        //   one listing, each listed member examined in turn, then a second accounting reading. A listed pid of a held
+        //   pin counts as Held and is not opened again (the held handle keeps that pid from reuse). Any other listed
+        //   member is pinned only through one handle that is opened with Pin's control rights, confirmed a member of
+        //   this Job through that handle, and then gives its start time through that same handle; otherwise it counts
+        //   as Gone (no process has that pid any more), Outside (the pid now names a process outside this Job) or
+        //   Unestablished (refused, unreadable, or not reached because the cut ended), and nothing stays open for it.
+        //   Each new pin is a capability owed to Release, returned with every status, also when the round stopped
+        //   early.
+        //   Failed (default or closed held pins, a closed containment, or a refused first reading or listing) carries
+        //   no pin. See MembershipCoverage for what the round establishes.
+        NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Terminates every member of the containment (exit code 137) and then waits, bounded by the
+        //   caller's cut and waking early on its withdrawal, until an accounting reading taken after the termination
+        //   shows no active process. Empty only from such a reading that returned before the cut ended or the caller
+        //   withdrew (a later one answers the stop and is kept as Last); otherwise the stop (Expired, Cancelled) or
+        //   Failed with the Win32 error, with the last reading taken, if any. It never closes or releases the Job and
+        //   never releases a pin: a pinned member still needs its own observed exit and Release.
+        NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] A stop request only: one TerminateJobObject (exit code 137) for every member of the
+        //   containment, never a reading or a wait, so a caller can request every stop before any wait. True only when
+        //   submitted and accepted; false when the cut lapsed or the caller withdrew first (elapsed first), when the
+        //   containment is closed, or when refused. A returned request is never an observed empty Job.
+        bool RequestContainmentStop(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] the exit of the containment capability this port issued: closes the Job handle at once and
+        //   without waiting. Kill-on-close makes the close itself end every remaining member, so it is a kill, never
+        //   evidence that the Job was empty; the owner observes Empty first when it must establish that. A member
+        //   the close ended exits with code 0 (observed on this host), which looks like a clean exit: an exit a pin
+        //   observes after ReleaseContainment is never evidence of a clean end. Called exactly once per
+        //   ContainmentJob, by its current owner; never used again afterwards.
+        void ReleaseContainment(ContainmentJob containment);
     }
 
     internal enum NativeSelfStatus { Observed, Unavailable }
@@ -90,5 +165,73 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal NativeLaunchStatus Status { get; }
         internal PinnedProcess Process { get; }
         internal int Win32Error { get; }
+    }
+
+    // [Constraint] the live capability this Port issues for one B1-owned Job: its only handle, which keeps every member
+    //   killable and whose close kills them. One owner at a time; its only exit is ReleaseContainment.
+    internal sealed class ContainmentJob
+    {
+        internal ContainmentJob(SafeWaitHandle handle) { Handle = handle; }
+        internal SafeWaitHandle Handle { get; }
+    }
+
+    // [Constraint] Status as for NativeLaunchOutcome; Containment and Process are both present only with Created.
+    internal sealed class NativeContainedLaunch
+    {
+        internal NativeContainedLaunch(NativeLaunchStatus status, ContainmentJob containment, PinnedProcess process, int win32Error)
+        { Status = status; Containment = containment; Process = process; Win32Error = win32Error; }
+        internal NativeLaunchStatus Status { get; }
+        internal ContainmentJob Containment { get; }
+        internal PinnedProcess Process { get; }
+        internal int Win32Error { get; }
+    }
+
+    // [Constraint] Each status is decided after the round's last native call returned, elapsed first. Observed: the
+    //   round ran to its end and its closing reading returned before the cut ended (that reading may still have
+    //   failed, then Win32Error says why). Expired or Cancelled: the cut lapsed or the caller withdrew during the
+    //   round or before its closing reading returned; the pins issued and the real readings taken are still
+    //   returned. Failed: nothing was pinned, Win32Error says why.
+    internal enum NativeMembershipStatus { Observed, Failed, Expired, Cancelled }
+
+    // [Constraint] Counts of the round's one listing: Listed = Held + Pinned.Length + Gone + Outside + Unestablished.
+    //   Only a completed listing is counted: a stopped or failed listing leaves every count 0 with Coverage Unknown,
+    //   which is not an empty Job.
+    //   Before and After are the round's opening and closing readings, null when not taken; a TotalProcesses that
+    //   differs between them says only that some process was associated during the round. No field is a count of
+    //   members never pinned.
+    internal sealed class NativeMembership
+    {
+        internal NativeMembership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> pinned, int listed, int held, int gone, int outside, int unestablished, JobAccounting before, JobAccounting after, MembershipCoverage coverage, int win32Error, DateTimeOffset observedUtc)
+        {
+            Status = status; Pinned = pinned; Listed = listed; Held = held; Gone = gone; Outside = outside; Unestablished = unestablished;
+            Before = before; After = after; Coverage = coverage; Win32Error = win32Error; ObservedUtc = observedUtc;
+        }
+        internal NativeMembershipStatus Status { get; }
+        internal ImmutableArray<PinnedProcess> Pinned { get; }
+        internal int Listed { get; }
+        internal int Held { get; }
+        internal int Gone { get; }
+        internal int Outside { get; }
+        internal int Unestablished { get; }
+        internal JobAccounting Before { get; }
+        internal JobAccounting After { get; }
+        internal MembershipCoverage Coverage { get; }
+        internal int Win32Error { get; }
+        internal DateTimeOffset ObservedUtc { get; }
+    }
+
+    // [Constraint] Empty: an accounting reading after this call's termination, returned before the cut ended, showed
+    //   no active process. Failed: the termination or a reading was refused (Win32Error). Expired or Cancelled:
+    //   emptiness was not observed before the cut lapsed or the caller withdrew, elapsed first, even when a reading
+    //   that returned later shows none. Last is the last reading taken, null when none was.
+    internal enum ContainmentEndStatus { Empty, Failed, Expired, Cancelled }
+
+    internal sealed class NativeContainmentEnd
+    {
+        internal NativeContainmentEnd(ContainmentEndStatus status, JobAccounting last, int win32Error, DateTimeOffset observedUtc) { Status = status; Last = last; Win32Error = win32Error; ObservedUtc = observedUtc; }
+        internal ContainmentEndStatus Status { get; }
+        internal JobAccounting Last { get; }
+        internal int Win32Error { get; }
+        internal DateTimeOffset ObservedUtc { get; }
     }
 }

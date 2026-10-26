@@ -165,7 +165,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<ChildRoot> _roots = new List<ChildRoot>();
 
         // [Constraint] The real healthy acquisition through the slot: the pin is delivered and admitted, and the
-        //   root's acquisition retirement then joins the slot's activity without touching the member.
+        //   root's acquisition retirement then joins the slot's activity without touching the member. The scope's
+        //   Retire then has its cleanup request a stop and await the exit through the retained handle before Release.
         [Fact]
         public void Register_RealLiveChild_RegistersUnderItsOriginalCut_AndRetirementReleasesOnlyAfterObservedExit()
         {
@@ -187,7 +188,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(child.Pid, processes.ReadMembers(_scope).Members.Single().Pid);
             RetireOwnedResult retired = processes.Retire(new RetireOwnedRequest(_scope, Cut()), CancellationToken.None);
             Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
-            Assert.Equal(new[] { "ObserveExit", "Terminate", "Release" }, recorder.Order.ToArray());
+            Assert.Equal(new[] { "ObserveExit", "RequestKill", "AwaitExit", "Release" }, recorder.Order.ToArray());
             Assert.True(recorder.Released.Single().Handle.IsClosed);
             JobLaunchResult job = child.Join();
             Assert.True(job.NormalCompletion, job.Describe());
@@ -286,7 +287,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var composed = new ComposedOwnedProcesses(recorder, clock);
             BoundedOwnedProcesses processes = composed.Processes;
             NativeLaunchSpec worker = LaunchedChild.WorkerSpec(root.Path);
-            var request = new LaunchRequest(_scope, worker.Image, worker.Arguments, worker.Environment, worker.Stdio, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)));
+            var request = new LaunchRequest(_scope, worker.Image, worker.Arguments, worker.Environment, worker.Stdio, ProcessContainment.None, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)));
 
             LaunchResult late = processes.Launch(request, CancellationToken.None);
 

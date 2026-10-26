@@ -414,6 +414,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
+        // [Constraint] Root's contained-retirement conjunction: B1's Retired counts only with its ownership fact
+        //   present and empty. A Retired answer with a missing (default) StillOwned, or one still listing a process,
+        //   proves nothing and leaves the browser Owed; the complete answer then retires it.
+        [Fact]
+        public void PageLifecycle_RetireStaysOwed_WhenB1AnswersRetiredWithoutAPresentEmptyStillOwned()
+        {
+            var world = new PageLifecycleWorld();
+            ProcessRef member = Member(world, 4242);
+            world.Chrome.Members = ImmutableArray.Create(member);
+            world.Established();
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, default(ImmutableArray<ProcessRef>));
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray.Create(member));
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+        }
+
         [Fact]
         public void PageLifecycle_RetireKeepsTheOperationTailOwed_UntilItsHeldCancellationEnds()
         {
@@ -441,6 +459,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
             Assert.Equal(0, retired.OutstandingOperations);
             Assert.Equal(1, world.Log.Count("page1.Close"));
+        }
+
+        // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
+        //   withdrawn, still passes B1's Retire the caller's original cut and token, once and with no substitute cut or
+        //   fallback (B1 requests its cleanup whatever that cut); while B1 still owes the scope the answer is Expired or
+        //   Cancelled, never Retired. The clock moves between each request and its call, so a substitute cut would differ.
+        [Fact]
+        public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
+        {
+            var world = new PageLifecycleWorld();
+            world.Established();
+            world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty);
+            RetireBrowserRequest lapsed = world.Retire(TimeSpan.Zero);
+            world.Clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(BrowserRetireStatus.Expired, world.Pages.RetireBrowser(lapsed, CancellationToken.None).Status);
+            RetireOwnedRequest first = Assert.Single(world.Processes.Retires());
+            Assert.Same(world.Scope, first.Scope);
+            Assert.Equal(lapsed.Cut.EntryTimestamp, first.Cut.EntryTimestamp);
+            Assert.Equal(lapsed.Cut.Bound, first.Cut.Bound);
+            Assert.False(Assert.Single(world.Processes.LiveAtRetire()));
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                RetireBrowserRequest later = world.Retire(Budget);
+                world.Clock.Advance(TimeSpan.FromSeconds(1));
+                Assert.Equal(BrowserRetireStatus.Cancelled, world.Pages.RetireBrowser(later, withdrawn.Token).Status);
+                RetireOwnedRequest second = world.Processes.Retires()[1];
+                Assert.Equal(later.Cut.EntryTimestamp, second.Cut.EntryTimestamp);
+                Assert.Equal(later.Cut.Bound, second.Cut.Bound);
+                Assert.Equal(2, world.Processes.Retires().Length);
+                Assert.False(world.Processes.LiveAtRetire()[1]);
+            }
         }
 
         // [Constraint] U02 interleaving: RetireBrowser arrives while the establishment's Subscribe is held; the stop

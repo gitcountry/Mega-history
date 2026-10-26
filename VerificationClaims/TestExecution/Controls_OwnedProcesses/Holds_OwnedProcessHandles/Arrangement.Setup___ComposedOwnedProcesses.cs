@@ -1,5 +1,5 @@
-// ◆ The unit's own composition for cases, as UnitFactory wires it: one registry, the acquisition slot and
-//   OwnedProcesses over the given host and clock, with the slot kept for root retirement. It decides nothing.
+// ◆ The unit's own composition for cases, as UnitFactory wires it: one registry, the scope cleanup, the acquisition
+//   slot and OwnedProcesses over the given host and clock, with the slot kept for root retirement. It decides nothing.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -24,13 +24,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             Time = time;
             Registry = new OwnedProcessRegistry();
-            Slot = new AcquisitionSlot(host, Registry, time);
-            Unbounded = new OwnedProcesses(host, Slot, Registry, time, independentImage);
+            Cleanup = new ScopeCleanup(host, Registry, time);
+            Slot = new AcquisitionSlot(host, Registry, time, Cleanup);
+            Unbounded = new OwnedProcesses(host, Slot, Cleanup, Registry, time, independentImage);
             Processes = new BoundedOwnedProcesses(Unbounded);
         }
 
         internal TimeProvider Time { get; }
         internal OwnedProcessRegistry Registry { get; }
+        internal ScopeCleanup Cleanup { get; }
         internal AcquisitionSlot Slot { get; }
         internal OwnedProcesses Unbounded { get; }
         internal BoundedOwnedProcesses Processes { get; }

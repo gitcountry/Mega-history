@@ -1,8 +1,9 @@
-// ◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records Create,
-//   Terminate, ObserveExit (with its cut) and Release in order, and can run one test step right after a real Create
-//   or a real Release returns. It decides nothing.
+// ◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records the native-effect
+//   calls in order (ObserveExit with its cut), and can run one test step right after a real Create or a real Release
+//   returns. It decides nothing.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -41,7 +42,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal IReadOnlyList<MonotonicCut> ObservedCuts { get { lock (_gate) return _observedCuts.ToArray(); } }
 
         // [Constraint] The names of the native-effect calls in the order they were made: Create, Terminate,
-        //   ObserveExit and Release (Pin and ObserveSelf are not listed).
+        //   ObserveExit, RequestKill, AwaitExit, Release, CreateContained, RequestContainmentStop, TerminateContainment
+        //   and ReleaseContainment (Pin, ObserveMembers, SettleUnissued and ObserveSelf are forwarded but not listed).
         internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
 
         public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
@@ -78,6 +80,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return _inner.ObserveExit(process, cut, cancellation);
         }
 
+        public NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("RequestKill");
+            return _inner.RequestKill(process, cut, cancellation);
+        }
+
+        public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("AwaitExit");
+            return _inner.AwaitExit(process, cut, cancellation);
+        }
+
         public void Release(PinnedProcess process)
         {
             lock (_gate)
@@ -92,6 +106,40 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public NativeSelf ObserveSelf()
         {
             return _inner.ObserveSelf();
+        }
+
+        public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("CreateContained");
+            return _inner.CreateContained(spec, cut, cancellation);
+        }
+
+        public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return _inner.ObserveMembers(containment, held, cut, cancellation);
+        }
+
+        public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("TerminateContainment");
+            return _inner.TerminateContainment(containment, cut, cancellation);
+        }
+
+        public bool RequestContainmentStop(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("RequestContainmentStop");
+            return _inner.RequestContainmentStop(containment, cut, cancellation);
+        }
+
+        public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return _inner.SettleUnissued(course, cut, cancellation);
+        }
+
+        public void ReleaseContainment(ContainmentJob containment)
+        {
+            lock (_gate) _order.Add("ReleaseContainment");
+            _inner.ReleaseContainment(containment);
         }
     }
 }

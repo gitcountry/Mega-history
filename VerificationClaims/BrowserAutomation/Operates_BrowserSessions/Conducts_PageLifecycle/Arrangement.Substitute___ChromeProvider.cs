@@ -82,7 +82,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Log = log;
             Members = ImmutableArray<ProcessRef>.Empty;
             RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
-            Membership = ProcessMembership.Exact;
+            Membership = ProcessMembership.Contained;
         }
 
         internal CallLog Log { get; }

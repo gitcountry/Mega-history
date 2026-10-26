@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             clock.Advance(TimeSpan.FromSeconds(2));
             Assert.Equal(AcquisitionRetirementStatus.Retired, unused.RetireAcquisitions(lapsed, CancellationToken.None));
             var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
-            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, live), CancellationToken.None);
+            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, live), CancellationToken.None);
             Assert.Equal(LaunchStatus.Refused, closed.Status);
             Assert.Equal(OwnedRefusal.AcquisitionClosed, closed.Refusal);
             Assert.Null(closed.Process);
@@ -168,8 +168,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] The slot's cleanup of a late creation observes no exit: the process stays retained in its
-        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and that Retire settles it
-        //   once its exit is observed.
+        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and the cleanup that Retire
+        //   requested settles it once its exit is observed. Only the slot's unpublished cleanup kills through
+        //   Terminate; the scope cleanup requests stops (RequestKill) and awaits exits (AwaitExit).
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -196,7 +197,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Same(created, o.Host.Released.Single());
-            Assert.Equal(3, o.Host.Count("Terminate", created.Pid));
+            Assert.Equal(1, o.Host.Count("Terminate", created.Pid));
+            Assert.True(o.Host.Count("AwaitExit", created.Pid) >= 2, "the scope cleanup did not await the retained process in each retirement attempt");
         }
 
         [Fact]
@@ -212,7 +214,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(retired.StillOwned);
             Assert.Equal(RetireOwnedStatus.Retired, again.Status);
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
-            Assert.Equal(1, o.Host.Count("Terminate"));
+            Assert.Equal(1, o.Host.Count("RequestKill"));
+            Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
@@ -397,7 +400,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = new ControlledOwnedProcesses();
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             ImmutableArray<EnvironmentEntry> empty = ImmutableArray<EnvironmentEntry>.Empty;
-            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, o.Cut()), CancellationToken.None);
+            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, ProcessContainment.None, o.Cut()), CancellationToken.None);
             string image = ControlledOwnedProcesses.Image;
 
             AssertRefused(OwnedRefusal.Invalid, launch(image, default(ImmutableArray<string>), empty, StdioInheritance.Disabled));
