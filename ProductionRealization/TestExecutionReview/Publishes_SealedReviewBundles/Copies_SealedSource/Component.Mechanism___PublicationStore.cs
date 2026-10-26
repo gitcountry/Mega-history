@@ -56,9 +56,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (key == null || !Grants(grant, key) || entries.IsDefault) return Outcome(PublishOutcomeStatus.VerifyFailed);
             byte[] index = IndexOf(entries);
             Pending[] pending = new Pending[entries.Length + 1];
-            for (int i = 0; i < entries.Length; i++) pending[i] = new Pending(entries[i].Path, entries[i].Bytes);
-            pending[entries.Length] = new Pending(IndexName, index);
-            return Admitted(grant, cut, cancellation, () => Commit(key, pending, existing => Published(existing, entries), PublishOutcomeStatus.Published, Files(entries), cut, cancellation));
+            for (int i = 0; i < entries.Length; i++) pending[i] = new Pending(entries[i].Path, entries[i].Bytes, entries[i].Sha256);
+            pending[entries.Length] = new Pending(IndexName, ImmutableArray.Create(index), Sha256Of(index));
+            string space = Path.Combine(_root, key);
+            return Admitted(grant, cut, cancellation, () => Commit(key, pending, existing => Published(space, existing, entries, cut, cancellation), PublishOutcomeStatus.Published, Files(entries), cut, cancellation));
         }
 
         public PublishOutcome RecordFailure(WriterGrant grant, string executionId, byte[] failureRecord, MonotonicCut cut, CancellationToken cancellation)
@@ -66,9 +67,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!QualifiedRoot(_root)) return Outcome(PublishOutcomeStatus.Unavailable);
             string key = Key(executionId);
             if (key == null || !Grants(grant, key) || failureRecord == null || failureRecord.Length == 0 || failureRecord.Length > MaxMetadataBytes) return Outcome(PublishOutcomeStatus.VerifyFailed);
-            byte[] record = (byte[])failureRecord.Clone();
-            Pending[] pending = { new Pending(FailureName, record) };
-            return Admitted(grant, cut, cancellation, () => Commit(key, pending, existing => Recorded(existing, record), PublishOutcomeStatus.FailureRecorded, ImmutableArray<PublishedFile>.Empty, cut, cancellation));
+            ImmutableArray<byte> record = ImmutableArray.Create(failureRecord);
+            Pending[] pending = { new Pending(FailureName, record, Sha256Of(record)) };
+            string space = Path.Combine(_root, key);
+            return Admitted(grant, cut, cancellation, () => Commit(key, pending, existing => Recorded(space, existing, record, cut, cancellation), PublishOutcomeStatus.FailureRecorded, ImmutableArray<PublishedFile>.Empty, cut, cancellation));
         }
 
         public PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation)
@@ -207,25 +209,46 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         }
 
         // [Constraint] AlreadyPublished only for a bundle whose index equals this one exactly (paths, lengths, digests,
-        //   order); another bundle is VerifyFailed, a recorded failure FailureRecorded; nothing is written.
-        private static PublishOutcome Published(Existing existing, ImmutableArray<Entry> entries)
+        //   order) and whose every file then re-reads whole with its recorded length and digest; another bundle, or
+        //   one with a file missing or changed, is VerifyFailed, a recorded failure FailureRecorded; nothing is
+        //   written.
+        private PublishOutcome Published(string space, Existing existing, ImmutableArray<Entry> entries, MonotonicCut cut, CancellationToken cancellation)
         {
             if (existing.Kind == ExistingKind.Failure) return Outcome(PublishOutcomeStatus.FailureRecorded);
             if (!SameIndex(existing.Index, entries)) return Outcome(PublishOutcomeStatus.VerifyFailed);
-            return new PublishOutcome(PublishOutcomeStatus.AlreadyPublished, Files(existing.Index));
+            return Whole(space, existing.Index, cut, cancellation) ?? new PublishOutcome(PublishOutcomeStatus.AlreadyPublished, Files(existing.Index));
         }
 
         // [Constraint] an equal recorded failure is FailureRecorded (the retry's Existing); a different one is
-        //   VerifyFailed and stays as recorded; a published bundle is AlreadyPublished and is never overwritten.
-        private static PublishOutcome Recorded(Existing existing, byte[] record)
+        //   VerifyFailed and stays as recorded; a published bundle, verified whole as for AlreadyPublished, is
+        //   AlreadyPublished (VerifyFailed when a file is missing or changed) and is never overwritten.
+        private PublishOutcome Recorded(string space, Existing existing, ImmutableArray<byte> record, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (existing.Kind == ExistingKind.Bundle) return new PublishOutcome(PublishOutcomeStatus.AlreadyPublished, Files(existing.Index));
+            if (existing.Kind == ExistingKind.Bundle) return Whole(space, existing.Index, cut, cancellation) ?? new PublishOutcome(PublishOutcomeStatus.AlreadyPublished, Files(existing.Index));
             return Outcome(SameBytes(existing.FailureRecord, record) ? PublishOutcomeStatus.FailureRecorded : PublishOutcomeStatus.VerifyFailed);
         }
 
+        // [Constraint] every file of an existing bundle re-read whole, each check admitted first: null when all match
+        //   their recorded length and digest; VerifyFailed for one missing or changed; Expired or Unavailable when a
+        //   check ended or could not read.
+        private PublishOutcome Whole(string space, ImmutableArray<Entry> index, MonotonicCut cut, CancellationToken cancellation)
+        {
+            foreach (Entry entry in index)
+            {
+                byte[] kept;
+                Check check = CheckFile(Path.Combine(space, Native(entry.Path)), entry.Length, entry.Sha256, false, out kept, cut, cancellation);
+                if (check == Check.Match) continue;
+                if (check == Check.Mismatch) return Outcome(PublishOutcomeStatus.VerifyFailed);
+                if (check == Check.Ended) return Outcome(Ended(cut, cancellation) ?? PublishOutcomeStatus.Unavailable);
+                return Outcome(PublishOutcomeStatus.Unavailable);
+            }
+            return null;
+        }
+
         // [Constraint] Native steps, each admitted first: the root query (absent is Unavailable), the staging
-        //   directory, then per file its parent directory, a create-new open, the write and FlushFileBuffers; then
-        //   every file is read back whole and compared with its bytes. Null when every file verified.
+        //   directory, then per file its parent directory, a create-new open, each bounded chunk's write (copied from
+        //   the file's immutable bytes into one chunk buffer) and FlushFileBuffers; then every file is read back whole
+        //   and compared with its expected length and digest. Null when every file verified.
         private PublishOutcomeStatus? Stage(string staging, Pending[] pending, MonotonicCut cut, CancellationToken cancellation)
         {
             try
@@ -235,6 +258,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (!PlainDirectory(_root)) return PublishOutcomeStatus.Unavailable;
                 if ((ended = Ended(cut, cancellation)) != null) return ended;
                 Directory.CreateDirectory(staging);
+                var chunk = new byte[ChunkBytes];
                 foreach (Pending file in pending)
                 {
                     string full = Path.Combine(staging, Native(file.Path));
@@ -247,8 +271,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     if ((ended = Ended(cut, cancellation)) != null) return ended;
                     using (var stream = new FileStream(full, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
-                        if ((ended = Ended(cut, cancellation)) != null) return ended;
-                        stream.Write(file.Bytes, 0, file.Bytes.Length);
+                        for (int offset = 0; offset < file.Bytes.Length; offset += chunk.Length)
+                        {
+                            int count = Math.Min(chunk.Length, file.Bytes.Length - offset);
+                            file.Bytes.CopyTo(offset, chunk, 0, count);
+                            if ((ended = Ended(cut, cancellation)) != null) return ended;
+                            stream.Write(chunk, 0, count);
+                        }
                         if ((ended = Ended(cut, cancellation)) != null) return ended;
                         stream.Flush(true);
                     }
@@ -256,7 +285,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 foreach (Pending file in pending)
                 {
                     byte[] kept;
-                    Check check = CheckFile(Path.Combine(staging, Native(file.Path)), file.Bytes.Length, Sha256Of(file.Bytes), false, out kept, cut, cancellation);
+                    Check check = CheckFile(Path.Combine(staging, Native(file.Path)), file.Bytes.Length, file.Sha256, false, out kept, cut, cancellation);
                     if (check == Check.Ended) return Ended(cut, cancellation) ?? PublishOutcomeStatus.Unavailable;
                     if (check == Check.Mismatch) return PublishOutcomeStatus.VerifyFailed;
                     if (check != Check.Match) return PublishOutcomeStatus.Unavailable;
@@ -450,7 +479,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         // [Constraint] staged files are verified against their own expectation before any native call: a usable unique
         //   relative path (ASCII-case-insensitively unique), bytes of exactly ExpectedLength and lowercase-hex
-        //   ExpectedSha256. Default when any is not.
+        //   ExpectedSha256, hashed in bounded chunks. The bytes are kept as given, never copied. Default when any is
+        //   not.
         private static ImmutableArray<Entry> Stageable(ImmutableArray<StagedFile> files)
         {
             if (files.IsDefault || files.Length == 0) return default(ImmutableArray<Entry>);
@@ -460,10 +490,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             {
                 StagedFile file = files[i];
                 if (file == null || file.Bytes.IsDefault || !UsablePath(file.RelativePath) || !seen.Add(file.RelativePath.ToLowerInvariant())) return default(ImmutableArray<Entry>);
-                var bytes = new byte[file.Bytes.Length];
-                file.Bytes.CopyTo(bytes);
-                if (file.ExpectedLength != bytes.LongLength || !string.Equals(Sha256Of(bytes), file.ExpectedSha256, StringComparison.Ordinal)) return default(ImmutableArray<Entry>);
-                entries[i] = new Entry(file.RelativePath, bytes.LongLength, file.ExpectedSha256, bytes);
+                if (file.ExpectedLength != file.Bytes.Length || !string.Equals(Sha256Of(file.Bytes), file.ExpectedSha256, StringComparison.Ordinal)) return default(ImmutableArray<Entry>);
+                entries[i] = new Entry(file.RelativePath, file.Bytes.Length, file.ExpectedSha256, file.Bytes);
             }
             return ImmutableArray.Create(entries);
         }
@@ -563,7 +591,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 long length;
                 if (parts.Length != 3 || !LowerHex(parts[0]) || !Decimal(parts[1]) || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out length)) return default(ImmutableArray<Entry>);
                 if (!UsablePath(parts[2]) || !seen.Add(parts[2].ToLowerInvariant())) return default(ImmutableArray<Entry>);
-                entries[i] = new Entry(parts[2], length, parts[0], null);
+                entries[i] = new Entry(parts[2], length, parts[0], default(ImmutableArray<byte>));
             }
             return ImmutableArray.Create(entries);
         }
@@ -592,9 +620,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return true;
         }
 
-        private static bool SameBytes(byte[] a, byte[] b)
+        private static bool SameBytes(byte[] a, ImmutableArray<byte> b)
         {
-            if (a == null || b == null || a.Length != b.Length) return false;
+            if (a == null || b.IsDefault || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
                 if (a[i] != b[i]) return false;
             return true;
@@ -605,6 +633,22 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             using (var sha = new SHA256Managed())
             {
                 return Hex(sha.ComputeHash(bytes));
+            }
+        }
+
+        private static string Sha256Of(ImmutableArray<byte> bytes)
+        {
+            using (var sha = new SHA256Managed())
+            {
+                var chunk = new byte[ChunkBytes];
+                for (int offset = 0; offset < bytes.Length; offset += chunk.Length)
+                {
+                    int count = Math.Min(chunk.Length, bytes.Length - offset);
+                    bytes.CopyTo(offset, chunk, 0, count);
+                    sha.TransformBlock(chunk, 0, count, null, 0);
+                }
+                sha.TransformFinalBlock(new byte[0], 0, 0);
+                return Hex(sha.Hash);
             }
         }
 
@@ -656,18 +700,19 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         private sealed class Entry
         {
-            internal Entry(string path, long length, string sha256, byte[] bytes) { Path = path; Length = length; Sha256 = sha256; Bytes = bytes; }
+            internal Entry(string path, long length, string sha256, ImmutableArray<byte> bytes) { Path = path; Length = length; Sha256 = sha256; Bytes = bytes; }
             internal string Path { get; }
             internal long Length { get; }
             internal string Sha256 { get; }
-            internal byte[] Bytes { get; }
+            internal ImmutableArray<byte> Bytes { get; }
         }
 
         private sealed class Pending
         {
-            internal Pending(string path, byte[] bytes) { Path = path; Bytes = bytes; }
+            internal Pending(string path, ImmutableArray<byte> bytes, string sha256) { Path = path; Bytes = bytes; Sha256 = sha256; }
             internal string Path { get; }
-            internal byte[] Bytes { get; }
+            internal ImmutableArray<byte> Bytes { get; }
+            internal string Sha256 { get; }
         }
     }
 }

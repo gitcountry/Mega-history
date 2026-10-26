@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -179,7 +180,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         public void Decode_RefusesOutOfRangeEnumsPresenceBytesAndDateTimeOffsets()
         {
             byte[] reason = Bytes(FailureVector);
-            reason[10] = 3;
+            reason[10] = 4;
             byte[] presence = Bytes(FailureVector);
             presence[9] = 2;
             byte[] known = Bytes(SeriesVector);
@@ -204,11 +205,81 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         [Fact]
         public void Encode_RefusesAnEnumValueTheVersionDoesNotDefine()
         {
-            var failure = new PublicationFailure((PublicationFailureReason)3, ImmutableArray<EvidenceReference>.Empty, "d");
+            var failure = new PublicationFailure((PublicationFailureReason)4, ImmutableArray<EvidenceReference>.Empty, "d");
+            var negative = new PublicationFailure((PublicationFailureReason)(-1), ImmutableArray<EvidenceReference>.Empty, "d");
 
             Assert.Throws<ArgumentException>(() => ReviewBundleFormat.EncodeFailure(failure));
+            Assert.Throws<ArgumentException>(() => ReviewBundleFormat.EncodeFailure(negative));
         }
 
+        // [Constraint] Version 1 carries exactly the four declared reasons as 0 to 3 (byte 10 of the failure vector):
+        //   each round-trips as itself, and the unknown discriminators 4 and -1 are refused.
+        [Fact]
+        public void Failure_RoundTripsEachDeclaredReason_AndRefusesAnUnknownDiscriminator()
+        {
+            var reasons = new[] { PublicationFailureReason.SourcePayloadLost, PublicationFailureReason.SourcePayloadMismatch, PublicationFailureReason.SeriesUnreadable, PublicationFailureReason.SeriesMismatch };
+            for (int i = 0; i < reasons.Length; i++)
+            {
+                byte[] encoded = ReviewBundleFormat.EncodeFailure(new PublicationFailure(reasons[i], ImmutableArray<EvidenceReference>.Empty, "d"));
+                Assert.Equal(i, encoded[10]);
+                Assert.Equal(reasons[i], ReviewBundleFormat.DecodeFailure(encoded).Reason);
+            }
+            byte[] mismatch = Bytes(FailureVector);
+            mismatch[10] = 3;
+            byte[] four = Bytes(FailureVector);
+            four[10] = 4;
+            byte[] minusOne = Bytes(FailureVector);
+            for (int i = 10; i < 14; i++) minusOne[i] = 0xFF;
+
+            Assert.Equal(PublicationFailureReason.SeriesMismatch, ReviewBundleFormat.DecodeFailure(mismatch).Reason);
+            Assert.Null(ReviewBundleFormat.DecodeFailure(four));
+            Assert.Null(ReviewBundleFormat.DecodeFailure(minusOne));
+        }
+
+        // [Constraint] each encoded enum's declared values are exactly 0 to the format's member count - 1, so a member
+        //   added, removed or renumbered upstream fails here and forces a new Version.
+        [Fact]
+        public void MemberCounts_MatchEveryEncodedEnum()
+        {
+            Members(typeof(PublicationFailureReason), ReviewBundleFormat.PublicationFailureReasonMembers, "PublicationFailureReason");
+            Members(typeof(ContentKind), ReviewBundleFormat.ContentKindMembers, "ContentKind");
+            Members(typeof(Completeness), ReviewBundleFormat.CompletenessMembers, "Completeness");
+            Members(typeof(TerminalOutcome), ReviewBundleFormat.TerminalOutcomeMembers, "TerminalOutcome");
+            Members(typeof(BasisKind), ReviewBundleFormat.BasisKindMembers, "BasisKind");
+            Members(typeof(FrozenPolicyKind), ReviewBundleFormat.FrozenPolicyKindMembers, "FrozenPolicyKind");
+            Members(typeof(InvalidSettingsReason), ReviewBundleFormat.InvalidSettingsReasonMembers, "InvalidSettingsReason");
+            Members(typeof(EvidenceSourceKind), ReviewBundleFormat.EvidenceSourceKindMembers, "EvidenceSourceKind");
+            Members(typeof(EvidenceRequirement), ReviewBundleFormat.EvidenceRequirementMembers, "EvidenceRequirement");
+            Members(typeof(TriggerClass), ReviewBundleFormat.TriggerClassMembers, "TriggerClass");
+            Members(typeof(TimelineEntryKind), ReviewBundleFormat.TimelineEntryKindMembers, "TimelineEntryKind");
+            Members(typeof(EffectiveClassification), ReviewBundleFormat.EffectiveClassificationMembers, "EffectiveClassification");
+            Members(typeof(CommandStage), ReviewBundleFormat.CommandStageMembers, "CommandStage");
+            Members(typeof(EffectReason), ReviewBundleFormat.EffectReasonMembers, "EffectReason");
+            Members(typeof(ObjectiveResultKind), ReviewBundleFormat.ObjectiveResultKindMembers, "ObjectiveResultKind");
+            Members(typeof(UncertaintyKind), ReviewBundleFormat.UncertaintyKindMembers, "UncertaintyKind");
+            Members(typeof(ContinuationKind), ReviewBundleFormat.ContinuationKindMembers, "ContinuationKind");
+            Members(typeof(CommandIntent), ReviewBundleFormat.CommandIntentMembers, "CommandIntent");
+            Members(typeof(WaitIntent), ReviewBundleFormat.WaitIntentMembers, "WaitIntent");
+            Members(typeof(DiagnosticsCollection), ReviewBundleFormat.DiagnosticsCollectionMembers, "DiagnosticsCollection");
+            Members(typeof(Disposition), ReviewBundleFormat.DispositionMembers, "Disposition");
+            Members(typeof(LifecycleFactKind), ReviewBundleFormat.LifecycleFactKindMembers, "LifecycleFactKind");
+            Members(typeof(BoundaryKind), ReviewBundleFormat.BoundaryKindMembers, "BoundaryKind");
+            Members(typeof(BoundaryObservationKind), ReviewBundleFormat.BoundaryObservationKindMembers, "BoundaryObservationKind");
+            Members(typeof(ObservedEffect), ReviewBundleFormat.ObservedEffectMembers, "ObservedEffect");
+            Members(typeof(TerminalDeliveryStanding), ReviewBundleFormat.TerminalDeliveryStandingMembers, "TerminalDeliveryStanding");
+            Members(typeof(OwnClosureScope), ReviewBundleFormat.OwnClosureScopeMembers, "OwnClosureScope");
+            Members(typeof(ItemRole), ReviewBundleFormat.ItemRoleMembers, "ItemRole");
+            Members(typeof(SealedPayload), ReviewBundleFormat.SealedPayloadMembers, "SealedPayload");
+            Members(typeof(JobDisposition), ReviewBundleFormat.JobDispositionMembers, "JobDisposition");
+            Members(typeof(TriggerSourceKind), ReviewBundleFormat.TriggerSourceKindMembers, "TriggerSourceKind");
+            Members(typeof(GapKind), ReviewBundleFormat.GapKindMembers, "GapKind");
+            Members(typeof(OwnedScopeKind), ReviewBundleFormat.OwnedScopeKindMembers, "OwnedScopeKind");
+            Members(typeof(TimeShape), ReviewBundleFormat.TimeShapeMembers, "TimeShape");
+        }
+
+        // [Constraint] the path digests the item id, inventory revision, generation and sealed digest: another
+        //   execution or length shares the path (the namespace is the execution's, the length is verified on read),
+        //   another revision, generation or digest does not.
         [Fact]
         public void PayloadPath_IsAStableDigestPathPerSealedIdentity_AndSha256IsTheStandardDigest()
         {
@@ -218,10 +289,35 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.StartsWith("payloads/", path);
             Assert.Equal(9 + 64, path.Length);
             for (int i = 9; i < path.Length; i++) Assert.True(path[i] >= '0' && path[i] <= '9' || path[i] >= 'a' && path[i] <= 'f');
-            Assert.Equal(path, ReviewBundleFormat.PayloadPath(new EvidenceReference("other", "item/../../x", 2, "g", 4, "aa")));
+            Assert.Equal(path, ReviewBundleFormat.PayloadPath(new EvidenceReference("other", "item/../../x", 1, "g", 4, "aa")));
+            Assert.NotEqual(path, ReviewBundleFormat.PayloadPath(new EvidenceReference("e", "item/../../x", 2, "g", 3, "aa")));
             Assert.NotEqual(path, ReviewBundleFormat.PayloadPath(new EvidenceReference("e", "item/../../x", 1, "h", 3, "aa")));
             Assert.NotEqual(path, ReviewBundleFormat.PayloadPath(new EvidenceReference("e", "item/../../x", 1, "g", 3, "ab")));
             Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", ReviewBundleFormat.Sha256(Encoding.ASCII.GetBytes("abc")));
+        }
+
+        // [Constraint] the immutable-array digest equals the byte-array one (empty, one byte, and larger arrays) and
+        //   refuses a default array.
+        [Fact]
+        public void Sha256_OfAnImmutableArray_EqualsTheByteArrayDigest()
+        {
+            foreach (int length in new[] { 0, 1, 81920, 2 * 81920 + 13 })
+            {
+                var bytes = new byte[length];
+                for (int i = 0; i < length; i++) bytes[i] = (byte)(i * 7 + i / 251);
+                Assert.Equal(ReviewBundleFormat.Sha256(bytes), ReviewBundleFormat.Sha256(ImmutableArray.Create(bytes)));
+            }
+            Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", ReviewBundleFormat.Sha256(ImmutableArray.Create(Encoding.ASCII.GetBytes("abc"))));
+            Assert.Throws<ArgumentException>(() => ReviewBundleFormat.Sha256(default(ImmutableArray<byte>)));
+        }
+
+        private static void Members(Type type, int count, string name)
+        {
+            var values = new List<int>();
+            foreach (object value in Enum.GetValues(type)) values.Add(Convert.ToInt32(value));
+            values.Sort();
+            Assert.True(values.Count == count, name + " declares " + values.Count + " members; the format counts " + count + ".");
+            for (int i = 0; i < values.Count; i++) Assert.True(values[i] == i, name + " is not numbered 0 to " + (count - 1) + ".");
         }
 
         private static void AssertRefused(byte[] bytes)

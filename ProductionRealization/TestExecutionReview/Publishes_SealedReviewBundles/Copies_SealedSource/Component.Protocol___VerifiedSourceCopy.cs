@@ -24,8 +24,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   a successful read, Unavailable(ExpectedDataMissing or DigestMismatch) for either payload or pinned series, or a
     //   digest mismatch verified here) makes publication impossible: RecordFailure writes PublicationFailure (Failed
     //   once confirmed, Uncertain otherwise). Unavailable(Storage), Expired, Cancelled, Changing or a store refusal
-    //   establishes no permanent loss: answer Unavailable and retry within later callers' bounds.
-    //   ReadPublishedSeries/Payload preserve the same reason distinction; readiness keeps transient PublishOwed versus
+    //   establishes no permanent loss: nothing is recorded, the answer is Unavailable, the caller's own Expired or
+    //   Cancelled, or StaleAuthority for the authority's refusal (Statuses), and later callers retry in their bounds.
+    //   ReadPublishedSeries/Payload preserve the same reason distinction for the cause the record names (Statuses);
+    //   where it names none, the failed bundle answers ExpectedDataMissing; readiness keeps transient PublishOwed versus
     //   a durably confirmed definitive Failed. Never turn an unknown read into an empty value or terminal failure. No
     //   live snapshot or later history is read, so a retry after an uncertain publication derives the same foundation
     //   digest (AlreadyPublished when the namespace already holds it); entries with ReviewCopy false (exactly the
@@ -35,19 +37,33 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   read's own unavailability. ReadPublishedSeries and ReadPublishedPayload read the bundle's verified files,
     //   checked against their PublishedFile digest and, for a payload, the sealed binding: the portable result stays
     //   readable after the data root is gone.
+    // [Constraint] Read depth: Found (and Existing) rests on IPublicationStore.Read: the foundation re-hashed whole,
+    //   every other file present with its recorded length. A later same-length change of another file keeps the
+    //   standing Found and surfaces as DigestMismatch at that file's read. A file whose digest verified but which this
+    //   format version cannot decode is a definitive answer (Incomplete standing, DigestMismatch reason), never
+    //   transient Storage.
+    // [Constraint] Cost: every series or payload read call re-reads and hashes that whole file before answering its
+    //   page (no verified state is kept between calls); a payload of int.MaxValue bytes or more cannot be held whole,
+    //   so its publication stays Unavailable (an implementation bound, never recorded as a failure).
     // [Constraint] Statuses: a namespace already holding this seal's bundle is Existing and its recorded failure
-    //   Failed, both without reading the source; an Incomplete namespace is Incomplete and never restaged over. The
+    //   Failed, both without reading the source; a namespace holding another seal's bundle or failure record is
+    //   Unavailable and nothing is staged; an Incomplete namespace is Incomplete and never restaged over. The
     //   caller's own lapse or withdrawal is Expired or Cancelled; the authority's Stale or Closed is StaleAuthority; a
     //   rename or failure write whose effect is unobserved is Uncertain; a request without grant, binding or digest, a
     //   source not Opened, a manifest of another digest or execution, and every other unestablished case are
-    //   Unavailable. With several definitive losses the recorded Reason is the first found (entries in manifest
-    //   order, then the series) and Items are the payloads found lost or changed.
+    //   Unavailable. A write the store settles against what a competitor left (a recorded failure, a different record,
+    //   a bundle or other files) is answered from the namespace read back, under the same rules; only a staging
+    //   settled AlreadyPublished (an equal index, so this foundation) is Existing directly. With several definitive
+    //   losses the recorded Reason is the first cause found (entries in manifest order, then the series:
+    //   SeriesUnreadable when it is missing or lost, SeriesMismatch when it changed) and Items are the payloads found
+    //   lost or changed. The Reason speaks for that first cause only (Items[0] when it is a payload reason), never for
+    //   the other Items or a series cause it does not name.
     // [Constraint] Bundle layout: ReviewBundleFormat's FoundationPath first, then SeriesPath when the sealed source
-    //   names a series, then each copied payload at its PayloadPath. Every payload is held in memory until the one
-    //   StageVerifyRename (the port takes whole files).
+    //   names a series, then each copied payload at its PayloadPath. Each payload is requested whole in one ReadPayload
+    //   call (paged only when the source answers less) and held once in memory until the one StageVerifyRename (the
+    //   port takes whole files); checking one item's digest briefly holds that item twice.
     internal sealed class VerifiedSourceCopy : IReviewPublication, IPublicationRead
     {
-        private const int PayloadPageBytes = 4 * 1024 * 1024;
         private const int SeriesPageItems = 4096;
         private const int FilePageBytes = 16 * 1024 * 1024;
 
@@ -125,7 +141,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 }
                 if (copy.Kind == CopyKind.Bytes)
                 {
-                    staged[next] = new StagedFile(ReviewBundleFormat.PayloadPath(entry.Item), ImmutableArray.Create(copy.Bytes), entry.Item.Length, entry.Item.Sha256);
+                    staged[next] = new StagedFile(ReviewBundleFormat.PayloadPath(entry.Item), copy.Content, entry.Item.Length, entry.Item.Sha256);
                     next++;
                 }
             }
@@ -136,7 +152,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (copy.Kind == CopyKind.Expired) return Result(PublicationStatus.Expired);
                 if (copy.Kind == CopyKind.Cancelled) return Result(PublicationStatus.Cancelled);
                 if (copy.Kind == CopyKind.Transient) transient = true;
-                if ((copy.Kind == CopyKind.Lost || copy.Kind == CopyKind.Changed) && reason == null) reason = PublicationFailureReason.SeriesUnreadable;
+                if (copy.Kind == CopyKind.Lost && reason == null) reason = PublicationFailureReason.SeriesUnreadable;
+                if (copy.Kind == CopyKind.Changed && reason == null) reason = PublicationFailureReason.SeriesMismatch;
                 if (copy.Kind == CopyKind.Bytes) staged[1] = new StagedFile(ReviewBundleFormat.SeriesPath, ImmutableArray.Create(copy.Bytes), copy.Bytes.Length, ReviewBundleFormat.Sha256(copy.Bytes));
             }
 
@@ -154,7 +171,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             {
                 case PublishOutcomeStatus.Published: return Published(PublicationStatus.Completed, executionId, manifest.ManifestDigest, outcome.Files);
                 case PublishOutcomeStatus.AlreadyPublished: return Published(PublicationStatus.Existing, executionId, manifest.ManifestDigest, outcome.Files);
-                case PublishOutcomeStatus.FailureRecorded: return RecordedNow(executionId, manifest.ManifestDigest, request, cancellation);
+                case PublishOutcomeStatus.FailureRecorded:
+                case PublishOutcomeStatus.VerifyFailed: return ReadBack(executionId, manifest.ManifestDigest, request, cancellation);
                 default: return Unsettled(outcome.Status, cancellation);
             }
         }
@@ -167,13 +185,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (read.Status == PublishedReadStatus.Found)
             {
                 ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(read.Foundation);
-                if (foundation == null || read.Files.IsDefault || read.Files.Length == 0) return new PublicationAnswer(PublicationReadStatus.Unavailable, null, null);
+                if (foundation == null || read.Files.IsDefault || read.Files.Length == 0) return new PublicationAnswer(PublicationReadStatus.Incomplete, null, null);
                 return new PublicationAnswer(PublicationReadStatus.Found, Reference(executionId, foundation.SourceManifestDigest, read.Files), null);
             }
             if (read.Status == PublishedReadStatus.Failed)
             {
                 PublicationFailure failure = ReviewBundleFormat.DecodeFailure(read.FailureRecord);
-                return failure == null ? new PublicationAnswer(PublicationReadStatus.Unavailable, null, null) : new PublicationAnswer(PublicationReadStatus.Failed, null, failure);
+                return failure == null ? new PublicationAnswer(PublicationReadStatus.Incomplete, null, null) : new PublicationAnswer(PublicationReadStatus.Failed, null, failure);
             }
             return new PublicationAnswer(ReadStatus(read.Status, cancellation), null, null);
         }
@@ -184,14 +202,15 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             PublishedRead read = _store.Read(request.Binding.ExecutionId, request.Cut, cancellation);
             if (read.Status != PublishedReadStatus.Found) return new FoundationAnswer(ReadStatus(read.Status, cancellation), null);
             ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(read.Foundation);
-            return foundation == null ? new FoundationAnswer(PublicationReadStatus.Unavailable, null) : new FoundationAnswer(PublicationReadStatus.Found, foundation);
+            return foundation == null ? new FoundationAnswer(PublicationReadStatus.Incomplete, null) : new FoundationAnswer(PublicationReadStatus.Found, foundation);
         }
 
         // [Constraint] the published series of the bundle, Missing when nothing was published or the sealed source
-        //   names none. An Expected that is not the sealed series is Unavailable(DigestMismatch); a failed or
-        //   incomplete bundle, or a published series file the store cannot find whole, is
-        //   Unavailable(ExpectedDataMissing); bytes or a sample count other than recorded are DigestMismatch; a read
-        //   that failed is Unavailable(Storage).
+        //   names none (with no Expected). An Expected that is not the sealed series, or given where the seal names none,
+        //   is Unavailable(DigestMismatch); a failed bundle whose recorded Reason is SeriesMismatch is
+        //   Unavailable(DigestMismatch), any other failed or incomplete bundle, or a published series file the store
+        //   cannot find whole, Unavailable(ExpectedDataMissing); bytes, an encoding or a sample count other than
+        //   recorded are DigestMismatch; a read that failed is Unavailable(Storage).
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.FromIndex < 0 || request.MaxItems < 1 || !UsableExpectation(request.Expected)) return Series(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
@@ -201,15 +220,15 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             {
                 case PublishedReadStatus.Found: break;
                 case PublishedReadStatus.Absent: return Series(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None);
-                case PublishedReadStatus.Failed:
+                case PublishedReadStatus.Failed: return Series(SeriesReadStatus.Unavailable, FailedSeriesReason(read.FailureRecord));
                 case PublishedReadStatus.Incomplete: return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
                 case PublishedReadStatus.Expired: return Series(SeriesReadStatus.Expired, RetainedDataUnavailableReason.None);
                 default: return Unread(cancellation);
             }
             ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(read.Foundation);
-            if (foundation == null || foundation.Spine == null) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+            if (foundation == null || foundation.Spine == null) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             SampleSeriesReference sealedSeries = foundation.Spine.Series;
-            if (sealedSeries == null) return request.Expected == null ? Series(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None) : Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
+            if (sealedSeries == null) return request.Expected == null ? Series(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None) : Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             if (request.Expected != null && !SameSeries(request.Expected, sealedSeries)) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             PublishedFile file = Find(read.Files, ReviewBundleFormat.SeriesPath);
             if (file == null) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
@@ -217,7 +236,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (copy.Kind == CopyKind.Changed) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             if (copy.Kind != CopyKind.Bytes) return Unreadable(executionId, request.Cut, cancellation);
             ImmutableArray<MachineSample> samples = ReviewBundleFormat.DecodeSeries(copy.Bytes);
-            if (samples.IsDefault) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+            if (samples.IsDefault) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             if (samples.Length != sealedSeries.Count) return Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             long from = Math.Min(request.FromIndex, samples.Length);
             int count = (int)Math.Min(request.MaxItems, samples.Length - from);
@@ -227,19 +246,21 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         }
 
         // [Constraint] bytes of the bundle's copy of exactly the requested sealed item, whole-file verified against
-        //   that binding before any page is answered. Without a readable copy the published standing decides: Missing
-        //   when nothing was published or the bundle does not index the item; Retired when it was sealed Retired or
-        //   not copied by design (ReviewCopy false); Unavailable(ExpectedDataMissing) when sealed Unavailable, or the
-        //   bundle is incomplete or failed (for a failed bundle naming the item, its recorded reason:
-        //   SourcePayloadMismatch is DigestMismatch); a copy of other bytes is DigestMismatch; a read that failed is
-        //   Unavailable(Storage).
+        //   that binding before any page is answered: the item must name the binding's execution (ExecutionBinding's
+        //   ASCII-case rule), and its file is found by PayloadPath (item id, inventory revision, generation, digest)
+        //   and checked for the item's length and digest. Without a readable copy the published standing decides:
+        //   Missing when nothing was published or the bundle does not index the item; Retired when it was sealed
+        //   Retired or not copied by design (ReviewCopy false); Unavailable(ExpectedDataMissing) when sealed
+        //   Unavailable, or the bundle is incomplete or failed (DigestMismatch only for a failed bundle whose Reason is
+        //   SourcePayloadMismatch and whose first item is this one); a copy of other bytes is DigestMismatch; a read
+        //   that failed is Unavailable(Storage).
         public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.Item == null || request.Offset < 0 || request.MaxBytes < 1) return Payload(PayloadStatus.Refused, RetainedDataUnavailableReason.None);
             EvidenceReference item = request.Item;
             if (item.Length < 0 || item.Length > int.MaxValue || !LowerHex(item.Sha256)) return Payload(PayloadStatus.Refused, RetainedDataUnavailableReason.None);
             string executionId = request.Binding.ExecutionId;
-            Copy copy = ReadWhole(executionId, ReviewBundleFormat.PayloadPath(item), item.Length, item.Sha256, request.Cut, cancellation);
+            Copy copy = SameExecution(item.ExecutionId, executionId) ? ReadWhole(executionId, ReviewBundleFormat.PayloadPath(item), item.Length, item.Sha256, request.Cut, cancellation) : Copy.Of(CopyKind.Transient);
             if (copy.Kind == CopyKind.Bytes)
             {
                 long from = Math.Min(request.Offset, item.Length);
@@ -260,7 +281,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 default: return Payload(cancellation.IsCancellationRequested ? PayloadStatus.Cancelled : PayloadStatus.Unavailable, cancellation.IsCancellationRequested ? RetainedDataUnavailableReason.None : RetainedDataUnavailableReason.Storage);
             }
             ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(read.Foundation);
-            if (foundation == null || foundation.Index.IsDefault) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+            if (foundation == null || foundation.Index.IsDefault) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             IndexEntry entry = null;
             foreach (IndexEntry candidate in foundation.Index)
                 if (candidate != null && Same(candidate.Item, item)) entry = candidate;
@@ -276,36 +297,67 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return entry != null && entry.ReviewCopy && entry.Payload == SealedPayload.Present;
         }
 
-        // [Constraint] reads one sealed payload whole in bounded pages: Lost for Missing, Retired or
-        //   Unavailable(ExpectedDataMissing); Changed for Unavailable(DigestMismatch), a page of another total length
-        //   or digest, or whole bytes whose SHA-256 is not the sealed one; Transient for anything unestablished.
+        // [Constraint] reads one sealed payload, asking for the whole item in one call and paging only when the source
+        //   answers less: Lost for Missing, Retired or Unavailable(ExpectedDataMissing); Changed for
+        //   Unavailable(DigestMismatch), a page of another total length or digest, or whole bytes whose SHA-256 is not
+        //   the sealed one; Transient for anything unestablished, an item of int.MaxValue bytes or more included. A
+        //   whole first answer is kept as it came, so the copy is held once; checking its digest (or assembling pages)
+        //   briefly holds that one item twice.
         private Copy ReadPayload(ExecutionBinding binding, EvidenceReference item, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (item == null || item.Length < 0 || item.Length > int.MaxValue) return Copy.Of(CopyKind.Transient);
+            if (item == null || item.Length < 0 || item.Length >= int.MaxValue) return Copy.Of(CopyKind.Transient);
+            if (item.Length == 0) return Verified(item, ReviewBundleFormat.Sha256(new byte[0]), ImmutableArray<byte>.Empty);
+            CopyKind? failed;
+            PayloadAnswer first = ReadPage(binding, item, 0, cut, cancellation, out failed);
+            if (failed != null) return Copy.Of(failed.Value);
+            if (first.Bytes.Length == item.Length) return Verified(item, ReviewBundleFormat.Sha256(first.Bytes), first.Bytes);
             var bytes = new byte[item.Length];
-            long offset = 0;
+            for (int i = 0; i < first.Bytes.Length; i++) bytes[i] = first.Bytes[i];
+            long offset = first.Bytes.Length;
             while (offset < item.Length)
             {
-                if (cancellation.IsCancellationRequested) return Copy.Of(CopyKind.Cancelled);
-                PayloadAnswer answer = _evidence.ReadPayload(new PayloadRequest(binding, item, offset, Math.Min(PayloadPageBytes, item.Length - offset), cut), cancellation);
-                if (answer == null) return Copy.Of(CopyKind.Transient);
-                switch (answer.Status)
-                {
-                    case PayloadStatus.Bytes: break;
-                    case PayloadStatus.Missing:
-                    case PayloadStatus.Retired: return Copy.Of(CopyKind.Lost);
-                    case PayloadStatus.Unavailable: return Copy.Of(Definitive(answer.Unavailable));
-                    case PayloadStatus.Expired: return Copy.Of(CopyKind.Expired);
-                    case PayloadStatus.Cancelled: return Copy.Of(CopyKind.Cancelled);
-                    default: return Copy.Of(CopyKind.Transient);
-                }
-                if (answer.TotalLength != item.Length || !string.Equals(answer.Sha256, item.Sha256)) return Copy.Of(CopyKind.Changed);
-                if (answer.Bytes.IsDefault || answer.Bytes.Length == 0 || answer.Bytes.Length > item.Length - offset) return Copy.Of(CopyKind.Transient);
-                for (int i = 0; i < answer.Bytes.Length; i++) bytes[offset + i] = answer.Bytes[i];
-                offset += answer.Bytes.Length;
+                PayloadAnswer page = ReadPage(binding, item, offset, cut, cancellation, out failed);
+                if (failed != null) return Copy.Of(failed.Value);
+                for (int i = 0; i < page.Bytes.Length; i++) bytes[offset + i] = page.Bytes[i];
+                offset += page.Bytes.Length;
             }
-            if (!string.Equals(ReviewBundleFormat.Sha256(bytes), item.Sha256)) return Copy.Of(CopyKind.Changed);
-            return new Copy(CopyKind.Bytes, bytes);
+            string digest = ReviewBundleFormat.Sha256(bytes);
+            return Verified(item, digest, string.Equals(digest, item.Sha256) ? ImmutableArray.Create(bytes) : ImmutableArray<byte>.Empty);
+        }
+
+        private PayloadAnswer ReadPage(ExecutionBinding binding, EvidenceReference item, long offset, MonotonicCut cut, CancellationToken cancellation, out CopyKind? failed)
+        {
+            failed = null;
+            if (cancellation.IsCancellationRequested)
+            {
+                failed = CopyKind.Cancelled;
+                return null;
+            }
+            PayloadAnswer answer = _evidence.ReadPayload(new PayloadRequest(binding, item, offset, item.Length - offset, cut), cancellation);
+            if (answer == null)
+            {
+                failed = CopyKind.Transient;
+                return null;
+            }
+            switch (answer.Status)
+            {
+                case PayloadStatus.Bytes: break;
+                case PayloadStatus.Missing:
+                case PayloadStatus.Retired: failed = CopyKind.Lost; return answer;
+                case PayloadStatus.Unavailable: failed = Definitive(answer.Unavailable); return answer;
+                case PayloadStatus.Expired: failed = CopyKind.Expired; return answer;
+                case PayloadStatus.Cancelled: failed = CopyKind.Cancelled; return answer;
+                default: failed = CopyKind.Transient; return answer;
+            }
+            if (answer.TotalLength != item.Length || !string.Equals(answer.Sha256, item.Sha256)) failed = CopyKind.Changed;
+            else if (answer.Bytes.IsDefault || answer.Bytes.Length == 0 || answer.Bytes.Length > item.Length - offset) failed = CopyKind.Transient;
+            return answer;
+        }
+
+        private static Copy Verified(EvidenceReference item, string digest, ImmutableArray<byte> content)
+        {
+            if (!string.Equals(digest, item.Sha256)) return Copy.Of(CopyKind.Changed);
+            return new Copy(CopyKind.Bytes, null, content);
         }
 
         // [Constraint] reads the pinned series in bounded pages with the sealed reference as Expected and encodes it:
@@ -333,7 +385,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 for (int i = 0; i < answer.Samples.Length; i++) samples[from + i] = answer.Samples[i];
                 from += answer.Samples.Length;
             }
-            return new Copy(CopyKind.Bytes, ReviewBundleFormat.EncodeSeries(ImmutableArray.Create(samples)));
+            return new Copy(CopyKind.Bytes, ReviewBundleFormat.EncodeSeries(ImmutableArray.Create(samples)), default(ImmutableArray<byte>));
         }
 
         private static CopyKind Definitive(RetainedDataUnavailableReason reason)
@@ -362,7 +414,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             byte[] after = _store.ReadFile(executionId, path, length, 1, cut, cancellation);
             if (after == null) return Copy.Of(CopyKind.Transient);
             if (after.Length != 0 || !string.Equals(ReviewBundleFormat.Sha256(bytes), sha256)) return Copy.Of(CopyKind.Changed);
-            return new Copy(CopyKind.Bytes, bytes);
+            return new Copy(CopyKind.Bytes, bytes, default(ImmutableArray<byte>));
         }
 
         private PublicationResult RecordFailure(PublishRequest request, PublicationFailure failure, CancellationToken cancellation)
@@ -382,32 +434,41 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             switch (outcome.Status)
             {
                 case PublishOutcomeStatus.FailureRecorded: return new PublicationResult(PublicationStatus.Failed, null, failure);
-                case PublishOutcomeStatus.VerifyFailed: return RecordedNow(executionId, failure.ManifestDigest, request, cancellation);
-                case PublishOutcomeStatus.AlreadyPublished: return Published(PublicationStatus.Existing, executionId, failure.ManifestDigest, outcome.Files);
+                case PublishOutcomeStatus.VerifyFailed:
+                case PublishOutcomeStatus.AlreadyPublished: return ReadBack(executionId, failure.ManifestDigest, request, cancellation);
                 default: return Unsettled(outcome.Status, cancellation);
             }
         }
 
-        // [Constraint] the namespace holds a recorded failure: answered Failed only with that record read back.
-        private PublicationResult RecordedNow(string executionId, string manifestDigest, PublishRequest request, CancellationToken cancellation)
+        // [Constraint] the store settled this call's write against what the namespace already held: answered from
+        //   the namespace read back, as for the standing read (this seal's record Failed, this seal's bundle Existing,
+        //   another seal's either Unavailable, an incomplete one Incomplete), never from the outcome alone.
+        private PublicationResult ReadBack(string executionId, string manifestDigest, PublishRequest request, CancellationToken cancellation)
         {
             PublishedRead read = _store.Read(executionId, request.Cut, cancellation);
-            if (read.Status == PublishedReadStatus.Failed) return Recorded(read.FailureRecord, manifestDigest);
-            if (read.Status == PublishedReadStatus.Expired) return Result(PublicationStatus.Expired);
-            return Result(cancellation.IsCancellationRequested ? PublicationStatus.Cancelled : PublicationStatus.Unavailable);
+            switch (read.Status)
+            {
+                case PublishedReadStatus.Failed: return Recorded(read.FailureRecord, manifestDigest);
+                case PublishedReadStatus.Found: return Standing(read, executionId, manifestDigest);
+                case PublishedReadStatus.Incomplete: return Result(PublicationStatus.Incomplete);
+                case PublishedReadStatus.Expired: return Result(PublicationStatus.Expired);
+                default: return Result(cancellation.IsCancellationRequested ? PublicationStatus.Cancelled : PublicationStatus.Unavailable);
+            }
         }
 
         private static PublicationResult Recorded(byte[] record, string manifestDigest)
         {
             PublicationFailure failure = ReviewBundleFormat.DecodeFailure(record);
-            if (failure == null || !string.Equals(failure.ManifestDigest, manifestDigest)) return Result(PublicationStatus.Unavailable);
+            if (failure == null) return Result(PublicationStatus.Incomplete);
+            if (!string.Equals(failure.ManifestDigest, manifestDigest)) return Result(PublicationStatus.Unavailable);
             return new PublicationResult(PublicationStatus.Failed, null, failure);
         }
 
         private static PublicationResult Standing(PublishedRead read, string executionId, string manifestDigest)
         {
             ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(read.Foundation);
-            if (foundation == null || !string.Equals(foundation.SourceManifestDigest, manifestDigest)) return Result(PublicationStatus.Unavailable);
+            if (foundation == null) return Result(PublicationStatus.Incomplete);
+            if (!string.Equals(foundation.SourceManifestDigest, manifestDigest)) return Result(PublicationStatus.Unavailable);
             return Published(PublicationStatus.Existing, executionId, manifestDigest, read.Files);
         }
 
@@ -478,13 +539,33 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return new PayloadAnswer(status, ImmutableArray<byte>.Empty, 0, null, reason);
         }
 
+        // [Constraint] the recorded Reason is evidence for its first cause only: a payload mismatch for Items[0].
         private static RetainedDataUnavailableReason FailedReason(byte[] record, EvidenceReference item)
         {
             PublicationFailure failure = ReviewBundleFormat.DecodeFailure(record);
-            if (failure == null || failure.Items.IsDefault) return RetainedDataUnavailableReason.ExpectedDataMissing;
-            foreach (EvidenceReference lost in failure.Items)
-                if (Same(lost, item) && failure.Reason == PublicationFailureReason.SourcePayloadMismatch) return RetainedDataUnavailableReason.DigestMismatch;
+            if (failure == null || failure.Reason != PublicationFailureReason.SourcePayloadMismatch || failure.Items.IsDefault || failure.Items.Length == 0) return RetainedDataUnavailableReason.ExpectedDataMissing;
+            return Same(failure.Items[0], item) ? RetainedDataUnavailableReason.DigestMismatch : RetainedDataUnavailableReason.ExpectedDataMissing;
+        }
+
+        private static RetainedDataUnavailableReason FailedSeriesReason(byte[] record)
+        {
+            PublicationFailure failure = ReviewBundleFormat.DecodeFailure(record);
+            if (failure != null && failure.Reason == PublicationFailureReason.SeriesMismatch) return RetainedDataUnavailableReason.DigestMismatch;
             return RetainedDataUnavailableReason.ExpectedDataMissing;
+        }
+
+        // [Constraint] ExecutionBinding's rule: ids differing only in ASCII letter case name one execution.
+        private static bool SameExecution(string a, string b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (AsciiLower(a[i]) != AsciiLower(b[i])) return false;
+            return true;
+        }
+
+        private static char AsciiLower(char c)
+        {
+            return c >= 'A' && c <= 'Z' ? (char)(c + ('a' - 'A')) : c;
         }
 
         private static PublishedFile Find(ImmutableArray<PublishedFile> files, string path)
@@ -525,13 +606,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         private sealed class Copy
         {
-            internal Copy(CopyKind kind, byte[] bytes) { Kind = kind; Bytes = bytes; }
+            internal Copy(CopyKind kind, byte[] bytes, ImmutableArray<byte> content) { Kind = kind; Bytes = bytes; Content = content; }
             internal CopyKind Kind { get; }
             internal byte[] Bytes { get; }
+            internal ImmutableArray<byte> Content { get; }
 
             internal static Copy Of(CopyKind kind)
             {
-                return new Copy(kind, null);
+                return new Copy(kind, null, default(ImmutableArray<byte>));
             }
         }
     }

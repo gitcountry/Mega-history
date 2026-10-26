@@ -2,6 +2,7 @@
 //   and digests. Bundles outlive this code, so any change to an encoding needs a new Version.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,6 +26,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   truncated file, trailing bytes, a presence or bool byte other than 0 or 1, an enum value outside the version's
     //   members, a negative or oversized count and an invalid DateTimeOffset; nothing is partially decoded. Encoding
     //   throws ArgumentException for an enum value outside the version's members.
+    // [Constraint] Version's members: each encoded enum's member count below, its values 0 to count - 1. An enum that
+    //   gains, loses or renumbers a member no longer matches its count, and the encoding needs a new Version.
     internal static class ReviewBundleFormat
     {
         internal const int Version = 1;
@@ -34,6 +37,41 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private const byte FoundationKind = 1;
         private const byte SeriesKind = 2;
         private const byte FailureKind = 3;
+
+        internal const int PublicationFailureReasonMembers = 4;
+        internal const int ContentKindMembers = 2;
+        internal const int CompletenessMembers = 3;
+        internal const int TerminalOutcomeMembers = 3;
+        internal const int BasisKindMembers = 2;
+        internal const int FrozenPolicyKindMembers = 5;
+        internal const int InvalidSettingsReasonMembers = 3;
+        internal const int EvidenceSourceKindMembers = 6;
+        internal const int EvidenceRequirementMembers = 2;
+        internal const int TriggerClassMembers = 6;
+        internal const int TimelineEntryKindMembers = 2;
+        internal const int EffectiveClassificationMembers = 3;
+        internal const int CommandStageMembers = 4;
+        internal const int EffectReasonMembers = 3;
+        internal const int ObjectiveResultKindMembers = 4;
+        internal const int UncertaintyKindMembers = 4;
+        internal const int ContinuationKindMembers = 2;
+        internal const int CommandIntentMembers = 12;
+        internal const int WaitIntentMembers = 3;
+        internal const int DiagnosticsCollectionMembers = 4;
+        internal const int DispositionMembers = 3;
+        internal const int LifecycleFactKindMembers = 7;
+        internal const int BoundaryKindMembers = 6;
+        internal const int BoundaryObservationKindMembers = 6;
+        internal const int ObservedEffectMembers = 4;
+        internal const int TerminalDeliveryStandingMembers = 3;
+        internal const int OwnClosureScopeMembers = 3;
+        internal const int ItemRoleMembers = 5;
+        internal const int SealedPayloadMembers = 3;
+        internal const int JobDispositionMembers = 4;
+        internal const int TriggerSourceKindMembers = 4;
+        internal const int GapKindMembers = 8;
+        internal const int OwnedScopeKindMembers = 2;
+        internal const int TimeShapeMembers = 2;
 
         internal static byte[] EncodeFoundation(ReviewFoundation value)
         {
@@ -107,7 +145,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 Header(w, FailureKind);
                 if (Present(w, value != null))
                 {
-                    Enum(w, (int)value.Reason, 3);
+                    Enum(w, (int)value.Reason, PublicationFailureReasonMembers);
                     Array(w, value.Items.IsDefault, value.Items.IsDefault ? 0 : value.Items.Length);
                     if (!value.Items.IsDefault) foreach (EvidenceReference item in value.Items) Reference(w, item);
                     Text(w, value.ManifestDigest);
@@ -129,7 +167,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     PublicationFailure value = null;
                     if (Present(r))
                     {
-                        var reason = (PublicationFailureReason)Enum(r, 3);
+                        var reason = (PublicationFailureReason)Enum(r, PublicationFailureReasonMembers);
                         int count = Array(s, r);
                         bool itemsMissing = count < 0;
                         EvidenceReference[] items = new EvidenceReference[Math.Max(count, 0)];
@@ -144,20 +182,34 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             catch (ArgumentException) { return null; }
         }
 
-        // [Constraint] one sealed payload's file: its identity's ValueDigest (item id, generation, sealed SHA-256),
-        //   so the same sealed item always has the same path and no item id reaches the file system.
+        // [Constraint] one sealed payload's file: its identity's ValueDigest (item id, inventory revision as invariant
+        //   decimal, generation, sealed SHA-256), so the same sealed item always has the same path and no item id
+        //   reaches the file system. The execution is the namespace's own, so it is not part of the path.
         internal static string PayloadPath(EvidenceReference item)
         {
-            return PayloadDirectory + ValueDigest.Of(ImmutableArray.Create(item.ItemId, item.Generation, item.Sha256));
+            return PayloadDirectory + ValueDigest.Of(ImmutableArray.Create(item.ItemId, item.InventoryRevision.ToString(CultureInfo.InvariantCulture), item.Generation, item.Sha256));
         }
 
         internal static string Sha256(byte[] bytes)
         {
-            byte[] hash;
             using (var sha = new SHA256Managed())
             {
-                hash = sha.ComputeHash(bytes);
+                return Hex(sha.ComputeHash(bytes));
             }
+        }
+
+        // [Constraint] the same digest over an immutable array. A Computation hashes only a whole byte array, so the
+        //   bytes are copied by index into one transient buffer: the array is held twice only while it is hashed.
+        internal static string Sha256(ImmutableArray<byte> bytes)
+        {
+            if (bytes.IsDefault) throw new ArgumentException("A default array has no digest.");
+            var copy = new byte[bytes.Length];
+            for (int i = 0; i < copy.Length; i++) copy[i] = bytes[i];
+            return Sha256(copy);
+        }
+
+        private static string Hex(byte[] hash)
+        {
             const string Digits = "0123456789abcdef";
             char[] hex = new char[hash.Length * 2];
             for (int i = 0; i < hash.Length; i++)
@@ -193,7 +245,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static void Foundation(BinaryWriter w, ReviewFoundation f)
         {
             if (!Present(w, f != null)) return;
-            Enum(w, (int)f.Content, 2);
+            Enum(w, (int)f.Content, ContentKindMembers);
             Spine(w, f.Spine);
             Array(w, f.Timeline.IsDefault, f.Timeline.IsDefault ? 0 : f.Timeline.Length);
             if (!f.Timeline.IsDefault) foreach (TimelineEntry e in f.Timeline) Timeline(w, e);
@@ -210,7 +262,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static ReviewFoundation Foundation(MemoryStream s, BinaryReader r)
         {
             if (!Present(r)) return null;
-            var content = (ContentKind)Enum(r, 2);
+            var content = (ContentKind)Enum(r, ContentKindMembers);
             ExecutionSpine spine = Spine(s, r);
             int count = Array(s, r);
             bool timelineMissing = count < 0;
@@ -245,7 +297,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Terminal(w, v.Terminal);
             Series(w, v.Series);
             Policy(w, v.Policy);
-            Enum(w, (int)v.Completeness, 3);
+            Enum(w, (int)v.Completeness, CompletenessMembers);
             Texts(w, v.CoverageLimits);
         }
 
@@ -257,7 +309,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             TerminalSnapshot terminal = Terminal(s, r);
             SampleSeriesReference series = Series(s, r);
             FrozenPolicyResolution policy = Policy(s, r);
-            var completeness = (Completeness)Enum(r, 3);
+            var completeness = (Completeness)Enum(r, CompletenessMembers);
             return new ExecutionSpine(executionId, references, terminal, series, policy, completeness, Texts(s, r));
         }
 
@@ -265,13 +317,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(w, v != null)) return;
             Text(w, v.Identity);
-            Enum(w, (int)v.Outcome, 3);
+            Enum(w, (int)v.Outcome, TerminalOutcomeMembers);
             w.Write(v.AdmittedThroughSequence);
             w.Write(v.Revision);
             Time(w, v.Observed);
             if (Present(w, v.Basis != null))
             {
-                Enum(w, (int)v.Basis.Kind, 2);
+                Enum(w, (int)v.Basis.Kind, BasisKindMembers);
                 Text(w, v.Basis.FactId);
             }
         }
@@ -280,14 +332,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(r)) return null;
             string identity = Text(s, r);
-            var outcome = (TerminalOutcome)Enum(r, 3);
+            var outcome = (TerminalOutcome)Enum(r, TerminalOutcomeMembers);
             long through = r.ReadInt64();
             long revision = r.ReadInt64();
             ObservationTime observed = Time(s, r);
             TerminalBasis basis = null;
             if (Present(r))
             {
-                var kind = (BasisKind)Enum(r, 2);
+                var kind = (BasisKind)Enum(r, BasisKindMembers);
                 basis = new TerminalBasis(kind, Text(s, r));
             }
             return new TerminalSnapshot(identity, outcome, through, revision, observed, basis);
@@ -312,7 +364,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static void Policy(BinaryWriter w, FrozenPolicyResolution v)
         {
             if (!Present(w, v != null)) return;
-            Enum(w, (int)v.Kind, 5);
+            Enum(w, (int)v.Kind, FrozenPolicyKindMembers);
             Text(w, v.Digest);
             PolicyTerms t = v.Terms;
             if (Present(w, t != null))
@@ -349,13 +401,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     w.Write(a.WorkerIdleBound.Ticks);
                 }
             }
-            Enum(w, (int)v.InvalidReason, 3);
+            Enum(w, (int)v.InvalidReason, InvalidSettingsReasonMembers);
         }
 
         private static FrozenPolicyResolution Policy(MemoryStream s, BinaryReader r)
         {
             if (!Present(r)) return null;
-            var kind = (FrozenPolicyKind)Enum(r, 5);
+            var kind = (FrozenPolicyKind)Enum(r, FrozenPolicyKindMembers);
             string digest = Text(s, r);
             PolicyTerms terms = null;
             if (Present(r))
@@ -395,7 +447,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 }
                 terms = new PolicyTerms(schema, Of(obligations, obligationsMissing), capture, video, admission);
             }
-            return new FrozenPolicyResolution(kind, digest, terms, (InvalidSettingsReason)Enum(r, 3));
+            return new FrozenPolicyResolution(kind, digest, terms, (InvalidSettingsReason)Enum(r, InvalidSettingsReasonMembers));
         }
 
         private static void Video(BinaryWriter w, VideoSpecification v)
@@ -425,25 +477,25 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static void Obligation(BinaryWriter w, EvidenceObligation v)
         {
             if (!Present(w, v != null)) return;
-            Enum(w, (int)v.Source, 6);
-            Enum(w, (int)v.Requirement, 2);
-            if (Present(w, v.TriggerClass.HasValue)) Enum(w, (int)v.TriggerClass.Value, 6);
+            Enum(w, (int)v.Source, EvidenceSourceKindMembers);
+            Enum(w, (int)v.Requirement, EvidenceRequirementMembers);
+            if (Present(w, v.TriggerClass.HasValue)) Enum(w, (int)v.TriggerClass.Value, TriggerClassMembers);
         }
 
         private static EvidenceObligation Obligation(MemoryStream s, BinaryReader r)
         {
             if (!Present(r)) return null;
-            var source = (EvidenceSourceKind)Enum(r, 6);
-            var requirement = (EvidenceRequirement)Enum(r, 2);
+            var source = (EvidenceSourceKind)Enum(r, EvidenceSourceKindMembers);
+            var requirement = (EvidenceRequirement)Enum(r, EvidenceRequirementMembers);
             TriggerClass? triggerClass = null;
-            if (Present(r)) triggerClass = (TriggerClass)Enum(r, 6);
+            if (Present(r)) triggerClass = (TriggerClass)Enum(r, TriggerClassMembers);
             return new EvidenceObligation(source, requirement, triggerClass);
         }
 
         private static void Timeline(BinaryWriter w, TimelineEntry v)
         {
             if (!Present(w, v != null)) return;
-            Enum(w, (int)v.Kind, 2);
+            Enum(w, (int)v.Kind, TimelineEntryKindMembers);
             Command(w, v.Command);
             Lifecycle(w, v.Lifecycle);
         }
@@ -451,7 +503,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static TimelineEntry Timeline(MemoryStream s, BinaryReader r)
         {
             if (!Present(r)) return null;
-            var kind = (TimelineEntryKind)Enum(r, 2);
+            var kind = (TimelineEntryKind)Enum(r, TimelineEntryKindMembers);
             CommandFact command = Command(s, r);
             return new TimelineEntry(kind, command, Lifecycle(s, r));
         }
@@ -464,27 +516,27 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             {
                 CommandRef(w, a.Reference);
                 Meaning(w, a.Meaning);
-                Enum(w, (int)a.Classification, 3);
+                Enum(w, (int)a.Classification, EffectiveClassificationMembers);
                 Time(w, a.Started);
                 w.Write(a.Revision);
             }
-            Enum(w, (int)v.Stage, 4);
+            Enum(w, (int)v.Stage, CommandStageMembers);
             EffectIssuance issuance = v.Issuance;
             if (Present(w, issuance != null))
             {
                 Text(w, issuance.AttemptId);
-                Enum(w, (int)issuance.Reason, 3);
+                Enum(w, (int)issuance.Reason, EffectReasonMembers);
                 Text(w, issuance.Justification);
                 w.Write(issuance.IssuedRevision);
             }
             if (Present(w, v.Result != null))
             {
-                Enum(w, (int)v.Result.Kind, 4);
+                Enum(w, (int)v.Result.Kind, ObjectiveResultKindMembers);
                 Observations(w, v.Result.Observations);
             }
-            Enum(w, (int)v.Uncertainty, 4);
+            Enum(w, (int)v.Uncertainty, UncertaintyKindMembers);
             Observations(w, v.Observations);
-            Enum(w, (int)v.Continuation, 2);
+            Enum(w, (int)v.Continuation, ContinuationKindMembers);
             w.Write(v.SoftFailureCount);
             w.Write(v.Revision);
         }
@@ -497,28 +549,28 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             {
                 CommandReference reference = CommandRef(s, r);
                 ProtectedCommandMeaning meaning = Meaning(s, r);
-                var classification = (EffectiveClassification)Enum(r, 3);
+                var classification = (EffectiveClassification)Enum(r, EffectiveClassificationMembers);
                 ObservationTime started = Time(s, r);
                 admission = new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
             }
-            var stage = (CommandStage)Enum(r, 4);
+            var stage = (CommandStage)Enum(r, CommandStageMembers);
             EffectIssuance issuance = null;
             if (Present(r))
             {
                 string attemptId = Text(s, r);
-                var reason = (EffectReason)Enum(r, 3);
+                var reason = (EffectReason)Enum(r, EffectReasonMembers);
                 string justification = Text(s, r);
                 issuance = new EffectIssuance(attemptId, reason, justification, r.ReadInt64());
             }
             ObjectiveResult result = null;
             if (Present(r))
             {
-                var kind = (ObjectiveResultKind)Enum(r, 4);
+                var kind = (ObjectiveResultKind)Enum(r, ObjectiveResultKindMembers);
                 result = new ObjectiveResult(kind, Observations(s, r));
             }
-            var uncertainty = (UncertaintyKind)Enum(r, 4);
+            var uncertainty = (UncertaintyKind)Enum(r, UncertaintyKindMembers);
             CommandObservations observations = Observations(s, r);
-            var continuation = (ContinuationKind)Enum(r, 2);
+            var continuation = (ContinuationKind)Enum(r, ContinuationKindMembers);
             int softFailures = r.ReadInt32();
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, softFailures, r.ReadInt64());
         }
@@ -528,13 +580,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(w, v != null)) return;
             Text(w, v.AuthoredId);
             w.Write(v.Row);
-            Enum(w, (int)v.Intent, 12);
+            Enum(w, (int)v.Intent, CommandIntentMembers);
             Text(w, v.OriginalCommand);
             Text(w, v.OriginalTarget);
             Text(w, v.Group);
             Text(w, v.SessionId);
             Text(w, v.ProtectedInputDigest);
-            Enum(w, (int)v.WaitIntent, 3);
+            Enum(w, (int)v.WaitIntent, WaitIntentMembers);
             Text(w, v.Page);
             Texts(w, v.OriginalFields);
             Text(w, v.CollectionRowKey);
@@ -547,13 +599,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(r)) return null;
             string authoredId = Text(s, r);
             int row = r.ReadInt32();
-            var intent = (CommandIntent)Enum(r, 12);
+            var intent = (CommandIntent)Enum(r, CommandIntentMembers);
             string originalCommand = Text(s, r);
             string originalTarget = Text(s, r);
             string group = Text(s, r);
             string sessionId = Text(s, r);
             string digest = Text(s, r);
-            var waitIntent = (WaitIntent)Enum(r, 3);
+            var waitIntent = (WaitIntent)Enum(r, WaitIntentMembers);
             string page = Text(s, r);
             ImmutableArray<string> fields = Texts(s, r);
             string rowKey = Text(s, r);
@@ -579,7 +631,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     Time(w, d.Observed);
                 }
             }
-            Enum(w, (int)v.DiagnosticsCollection, 4);
+            Enum(w, (int)v.DiagnosticsCollection, DiagnosticsCollectionMembers);
             Array(w, v.Polls.IsDefault, v.Polls.IsDefault ? 0 : v.Polls.Length);
             if (!v.Polls.IsDefault)
             {
@@ -618,7 +670,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 int omitted = r.ReadInt32();
                 diagnostics[i] = new ResultDiagnostic(kind, message, omitted, Time(s, r));
             }
-            var collection = (DiagnosticsCollection)Enum(r, 4);
+            var collection = (DiagnosticsCollection)Enum(r, DiagnosticsCollectionMembers);
             count = Array(s, r);
             bool pollsMissing = count < 0;
             ResultPoll[] polls = new ResultPoll[Math.Max(count, 0)];
@@ -644,7 +696,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Text(w, v.Identity);
             Text(w, v.ParentIdentity);
             Text(w, v.Stage);
-            Enum(w, (int)v.Observation, 3);
+            Enum(w, (int)v.Observation, DispositionMembers);
             Time(w, v.Observed);
             Array(w, v.Cells.IsDefault, v.Cells.IsDefault ? 0 : v.Cells.Length);
             if (v.Cells.IsDefault) return;
@@ -654,7 +706,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 w.Write(c.Row);
                 Text(w, c.Column);
                 Text(w, c.ProtectedExpected);
-                Enum(w, (int)c.Observation, 3);
+                Enum(w, (int)c.Observation, DispositionMembers);
                 Text(w, c.ProtectedObserved);
                 Text(w, c.Matcher);
                 Bool(w, c.Matched);
@@ -667,7 +719,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             string identity = Text(s, r);
             string parent = Text(s, r);
             string stage = Text(s, r);
-            var observation = (Disposition)Enum(r, 3);
+            var observation = (Disposition)Enum(r, DispositionMembers);
             ObservationTime observed = Time(s, r);
             int count = Array(s, r);
             bool cellsMissing = count < 0;
@@ -678,7 +730,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 int row = r.ReadInt32();
                 string column = Text(s, r);
                 string expected = Text(s, r);
-                var cellObservation = (Disposition)Enum(r, 3);
+                var cellObservation = (Disposition)Enum(r, DispositionMembers);
                 string observedText = Text(s, r);
                 string matcher = Text(s, r);
                 cells[i] = new ComparisonCell(row, column, expected, cellObservation, observedText, matcher, Bool(r));
@@ -690,11 +742,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(w, v != null)) return;
             Text(w, v.Identity);
-            Enum(w, (int)v.Kind, 7);
-            Enum(w, (int)v.Boundary, 6);
-            Enum(w, (int)v.Observation, 6);
-            Enum(w, (int)v.Effect, 4);
-            Enum(w, (int)v.Delivery, 3);
+            Enum(w, (int)v.Kind, LifecycleFactKindMembers);
+            Enum(w, (int)v.Boundary, BoundaryKindMembers);
+            Enum(w, (int)v.Observation, BoundaryObservationKindMembers);
+            Enum(w, (int)v.Effect, ObservedEffectMembers);
+            Enum(w, (int)v.Delivery, TerminalDeliveryStandingMembers);
             Text(w, v.ParticipantId);
             if (Present(w, v.Participant != null))
             {
@@ -706,7 +758,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Time(w, v.Observed);
             Time(w, v.Source);
             Time(w, v.OwnClosureBegan);
-            Enum(w, (int)v.ClosureScope, 3);
+            Enum(w, (int)v.ClosureScope, OwnClosureScopeMembers);
             Session(w, v.ClosureTarget);
             Session(w, v.Session);
             if (Present(w, v.AuthorityEnd != null))
@@ -721,11 +773,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(r)) return null;
             string identity = Text(s, r);
-            var kind = (LifecycleFactKind)Enum(r, 7);
-            var boundary = (BoundaryKind)Enum(r, 6);
-            var observation = (BoundaryObservationKind)Enum(r, 6);
-            var effect = (ObservedEffect)Enum(r, 4);
-            var delivery = (TerminalDeliveryStanding)Enum(r, 3);
+            var kind = (LifecycleFactKind)Enum(r, LifecycleFactKindMembers);
+            var boundary = (BoundaryKind)Enum(r, BoundaryKindMembers);
+            var observation = (BoundaryObservationKind)Enum(r, BoundaryObservationKindMembers);
+            var effect = (ObservedEffect)Enum(r, ObservedEffectMembers);
+            var delivery = (TerminalDeliveryStanding)Enum(r, TerminalDeliveryStandingMembers);
             string participantId = Text(s, r);
             ParticipantIdentity participant = null;
             if (Present(r))
@@ -738,7 +790,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             ObservationTime observed = Time(s, r);
             ObservationTime source = Time(s, r);
             ObservationTime closureBegan = Time(s, r);
-            var scope = (OwnClosureScope)Enum(r, 3);
+            var scope = (OwnClosureScope)Enum(r, OwnClosureScopeMembers);
             ObservedSession target = Session(s, r);
             ObservedSession session = Session(s, r);
             LiveAuthorityEnd authorityEnd = null;
@@ -762,14 +814,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 foreach (ItemUse u in v.Uses)
                 {
                     if (!Present(w, u != null)) continue;
-                    Enum(w, (int)u.Role, 5);
-                    Enum(w, (int)u.Requirement, 2);
+                    Enum(w, (int)u.Role, ItemRoleMembers);
+                    Enum(w, (int)u.Requirement, EvidenceRequirementMembers);
                     CommandRef(w, u.Command);
                     Text(w, u.WindowId);
-                    if (Present(w, u.TriggerClass.HasValue)) Enum(w, (int)u.TriggerClass.Value, 6);
+                    if (Present(w, u.TriggerClass.HasValue)) Enum(w, (int)u.TriggerClass.Value, TriggerClassMembers);
                 }
             }
-            Enum(w, (int)v.Payload, 3);
+            Enum(w, (int)v.Payload, SealedPayloadMembers);
             Bool(w, v.ReviewCopy);
         }
 
@@ -785,15 +837,15 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             for (int i = 0; i < count; i++)
             {
                 if (!Present(r)) continue;
-                var role = (ItemRole)Enum(r, 5);
-                var requirement = (EvidenceRequirement)Enum(r, 2);
+                var role = (ItemRole)Enum(r, ItemRoleMembers);
+                var requirement = (EvidenceRequirement)Enum(r, EvidenceRequirementMembers);
                 CommandReference command = CommandRef(s, r);
                 string windowId = Text(s, r);
                 TriggerClass? triggerClass = null;
-                if (Present(r)) triggerClass = (TriggerClass)Enum(r, 6);
+                if (Present(r)) triggerClass = (TriggerClass)Enum(r, TriggerClassMembers);
                 uses[i] = new ItemUse(role, requirement, command, windowId, triggerClass);
             }
-            var payload = (SealedPayload)Enum(r, 3);
+            var payload = (SealedPayload)Enum(r, SealedPayloadMembers);
             return new IndexEntry(item, producer, occurrence, Of(uses, usesMissing), payload, Bool(r));
         }
 
@@ -802,8 +854,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(w, v != null)) return;
             JobReference(w, v.Job);
             Producer(w, v.Producer);
-            Enum(w, (int)v.TriggerClass, 6);
-            Enum(w, (int)v.Disposition, 4);
+            Enum(w, (int)v.TriggerClass, TriggerClassMembers);
+            Enum(w, (int)v.Disposition, JobDispositionMembers);
             Reference(w, v.VerifiedOutput);
             if (Present(w, v.Failure != null))
             {
@@ -839,8 +891,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(r)) return null;
             JobRef job = JobReference(s, r);
             ProducerRef producer = Producer(s, r);
-            var triggerClass = (TriggerClass)Enum(r, 6);
-            var disposition = (JobDisposition)Enum(r, 4);
+            var triggerClass = (TriggerClass)Enum(r, TriggerClassMembers);
+            var disposition = (JobDisposition)Enum(r, JobDispositionMembers);
             EvidenceReference output = Reference(s, r);
             JobFailure failure = null;
             if (Present(r))
@@ -877,17 +929,17 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(w, v != null)) return;
             Text(w, v.TriggerId);
-            Enum(w, (int)v.TriggerClass, 6);
+            Enum(w, (int)v.TriggerClass, TriggerClassMembers);
             if (Present(w, v.Source != null))
             {
-                Enum(w, (int)v.Source.Kind, 4);
+                Enum(w, (int)v.Source.Kind, TriggerSourceKindMembers);
                 Text(w, v.Source.SourceId);
             }
             CommandRef(w, v.Command);
             Time(w, v.Observed);
-            if (Present(w, v.Continuation.HasValue)) Enum(w, (int)v.Continuation.Value, 2);
+            if (Present(w, v.Continuation.HasValue)) Enum(w, (int)v.Continuation.Value, ContinuationKindMembers);
             Bool(w, v.Terminal);
-            if (Present(w, v.Requirement.HasValue)) Enum(w, (int)v.Requirement.Value, 2);
+            if (Present(w, v.Requirement.HasValue)) Enum(w, (int)v.Requirement.Value, EvidenceRequirementMembers);
             Array(w, v.Jobs.IsDefault, v.Jobs.IsDefault ? 0 : v.Jobs.Length);
             if (!v.Jobs.IsDefault) foreach (JobRef job in v.Jobs) JobReference(w, job);
             Text(w, v.FootageGapId);
@@ -898,20 +950,20 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         {
             if (!Present(r)) return null;
             string triggerId = Text(s, r);
-            var triggerClass = (TriggerClass)Enum(r, 6);
+            var triggerClass = (TriggerClass)Enum(r, TriggerClassMembers);
             TriggerSource source = null;
             if (Present(r))
             {
-                var kind = (TriggerSourceKind)Enum(r, 4);
+                var kind = (TriggerSourceKind)Enum(r, TriggerSourceKindMembers);
                 source = new TriggerSource(kind, Text(s, r));
             }
             CommandReference command = CommandRef(s, r);
             ObservationTime observed = Time(s, r);
             ContinuationKind? continuation = null;
-            if (Present(r)) continuation = (ContinuationKind)Enum(r, 2);
+            if (Present(r)) continuation = (ContinuationKind)Enum(r, ContinuationKindMembers);
             bool terminal = Bool(r);
             EvidenceRequirement? requirement = null;
-            if (Present(r)) requirement = (EvidenceRequirement)Enum(r, 2);
+            if (Present(r)) requirement = (EvidenceRequirement)Enum(r, EvidenceRequirementMembers);
             int count = Array(s, r);
             bool jobsMissing = count < 0;
             JobRef[] jobs = new JobRef[Math.Max(count, 0)];
@@ -929,8 +981,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (!Present(w, g != null)) continue;
                 Text(w, g.GapId);
                 Obligation(w, g.Obligation);
-                Enum(w, (int)g.Requirement, 2);
-                Enum(w, (int)g.Kind, 8);
+                Enum(w, (int)g.Requirement, EvidenceRequirementMembers);
+                Enum(w, (int)g.Kind, GapKindMembers);
                 Text(w, g.Stage);
                 Time(w, g.From);
                 Time(w, g.To);
@@ -948,8 +1000,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (!Present(r)) continue;
                 string gapId = Text(s, r);
                 EvidenceObligation obligation = Obligation(s, r);
-                var requirement = (EvidenceRequirement)Enum(r, 2);
-                var kind = (GapKind)Enum(r, 8);
+                var requirement = (EvidenceRequirement)Enum(r, EvidenceRequirementMembers);
+                var kind = (GapKind)Enum(r, GapKindMembers);
                 string stage = Text(s, r);
                 ObservationTime from = Time(s, r);
                 ObservationTime to = Time(s, r);
@@ -985,7 +1037,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(w, v != null)) return;
             Text(w, v.ExecutionId);
             Text(w, v.ProducerId);
-            Enum(w, (int)v.Source, 6);
+            Enum(w, (int)v.Source, EvidenceSourceKindMembers);
             w.Write(v.Generation);
         }
 
@@ -994,7 +1046,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(r)) return null;
             string executionId = Text(s, r);
             string producerId = Text(s, r);
-            var source = (EvidenceSourceKind)Enum(r, 6);
+            var source = (EvidenceSourceKind)Enum(r, EvidenceSourceKindMembers);
             return new ProducerRef(executionId, producerId, source, r.ReadInt64());
         }
 
@@ -1098,7 +1150,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                         if (Present(w, own.Process.Scope != null))
                         {
                             Text(w, own.Process.Scope.ScopeId);
-                            Enum(w, (int)own.Process.Scope.Kind, 2);
+                            Enum(w, (int)own.Process.Scope.Kind, OwnedScopeKindMembers);
                         }
                     }
                     Ratio(w, own.CpuPercentOfMachine);
@@ -1135,7 +1187,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     if (Present(r))
                     {
                         string scopeId = Text(s, r);
-                        scope = new OwnedScope(scopeId, (OwnedScopeKind)Enum(r, 2));
+                        scope = new OwnedScope(scopeId, (OwnedScopeKind)Enum(r, OwnedScopeKindMembers));
                     }
                     process = new ProcessRef(pid, start, scope);
                 }
@@ -1150,37 +1202,37 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         private static void Ratio(BinaryWriter w, Measured<double> v)
         {
-            Enum(w, (int)v.Disposition, 3);
+            Enum(w, (int)v.Disposition, DispositionMembers);
             w.Write(v.Value);
         }
 
         private static Measured<double> Ratio(BinaryReader r)
         {
-            var disposition = (Disposition)Enum(r, 3);
+            var disposition = (Disposition)Enum(r, DispositionMembers);
             return new Measured<double>(disposition, r.ReadDouble());
         }
 
         private static void Span(BinaryWriter w, Measured<TimeSpan> v)
         {
-            Enum(w, (int)v.Disposition, 3);
+            Enum(w, (int)v.Disposition, DispositionMembers);
             w.Write(v.Value.Ticks);
         }
 
         private static Measured<TimeSpan> Span(BinaryReader r)
         {
-            var disposition = (Disposition)Enum(r, 3);
+            var disposition = (Disposition)Enum(r, DispositionMembers);
             return new Measured<TimeSpan>(disposition, new TimeSpan(r.ReadInt64()));
         }
 
         private static void Count(BinaryWriter w, Measured<long> v)
         {
-            Enum(w, (int)v.Disposition, 3);
+            Enum(w, (int)v.Disposition, DispositionMembers);
             w.Write(v.Value);
         }
 
         private static Measured<long> Count(BinaryReader r)
         {
-            var disposition = (Disposition)Enum(r, 3);
+            var disposition = (Disposition)Enum(r, DispositionMembers);
             return new Measured<long>(disposition, r.ReadInt64());
         }
 
@@ -1191,10 +1243,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Bool(w, v.SourceKnown);
             w.Write(v.SourceTick);
             w.Write(v.ReceiptTick);
-            Enum(w, (int)v.UtcDisposition, 3);
+            Enum(w, (int)v.UtcDisposition, DispositionMembers);
             Moment(w, v.UtcBefore);
             Moment(w, v.UtcAfter);
-            Enum(w, (int)v.Shape, 2);
+            Enum(w, (int)v.Shape, TimeShapeMembers);
             w.Write(v.Precision.Ticks);
         }
 
@@ -1205,10 +1257,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             bool sourceKnown = Bool(r);
             long sourceTick = r.ReadInt64();
             long receiptTick = r.ReadInt64();
-            var utc = (Disposition)Enum(r, 3);
+            var utc = (Disposition)Enum(r, DispositionMembers);
             DateTimeOffset before = Moment(r);
             DateTimeOffset after = Moment(r);
-            var shape = (TimeShape)Enum(r, 2);
+            var shape = (TimeShape)Enum(r, TimeShapeMembers);
             return new ObservationTime(domain, sourceKnown, sourceTick, receiptTick, utc, before, after, shape, new TimeSpan(r.ReadInt64()));
         }
 

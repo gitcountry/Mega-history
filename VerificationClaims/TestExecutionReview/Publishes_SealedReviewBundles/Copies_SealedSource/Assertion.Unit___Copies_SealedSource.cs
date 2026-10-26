@@ -4,6 +4,7 @@ using System;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -49,9 +50,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Empty(tail.Begun);
         }
 
-        // [Constraint] Exactly the copied payloads are read, page by page from offset 0, and the series with the
-        //   sealed reference as Expected; the bundle holds the derived foundation, the series and those payloads, and
-        //   nothing else.
+        // [Constraint] Exactly the copied payloads are read, each asked for whole and paged from offset 0 only as the
+        //   source answers less, and the series with the sealed reference as Expected; the bundle holds the derived
+        //   foundation, the series and those payloads, and nothing else.
         [Fact]
         public void PublishReview_CopiesExactlyTheSealedReviewSource_AndCompletes()
         {
@@ -72,6 +73,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(new[] { "OpenSource", "ReadPayload", "ReadPayload", "ReadPayload", "ReadPayload", "ReadPayload", "ReadPayload", "ReadPayload", "ReadSeries", "ReadSeries", "ReadSeries" }, s.Evidence.Calls.ToArray());
                 Assert.Equal(SealedSourceValues.ManifestDigest, s.Evidence.Opened[0].ManifestDigest);
                 Assert.Equal(new long[] { 0, 3, 6, 9, 0, 3, 6 }, Offsets(s));
+                Assert.Equal(new long[] { 10, 7, 4, 1, 7, 4, 1 }, Asked(s));
                 Assert.Same(s.Manifest, Assert.Single(s.Projection.Derived));
                 Assert.Equal(new long[] { 0, 2, 4 }, new[] { s.Evidence.SeriesPages[0].FromIndex, s.Evidence.SeriesPages[1].FromIndex, s.Evidence.SeriesPages[2].FromIndex });
 
@@ -278,19 +280,25 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
-        // [Constraint] A pinned series confirmed missing or mismatched is SeriesUnreadable, with no payload named; the
-        //   published series read keeps it ExpectedDataMissing, while a Storage answer records nothing.
+        // [Constraint] A pinned series confirmed missing (ExpectedDataMissing) is SeriesUnreadable and one confirmed
+        //   changed (DigestMismatch) is SeriesMismatch, with no payload named; the durable record, its standing read and
+        //   the published series read keep lost apart from changed, while a Storage answer records nothing.
         [Fact]
-        public void PublishReview_RecordsAnUnreadablePinnedSeries_AndItsReasonSurvivesPublishedReads()
+        public void PublishReview_RecordsALostOrChangedPinnedSeries_AndItsReasonSurvivesPublishedReads()
         {
-            foreach (RetainedDataUnavailableReason reason in new[] { RetainedDataUnavailableReason.ExpectedDataMissing, RetainedDataUnavailableReason.DigestMismatch, RetainedDataUnavailableReason.Storage })
+            var answers = new[] { RetainedDataUnavailableReason.ExpectedDataMissing, RetainedDataUnavailableReason.DigestMismatch, RetainedDataUnavailableReason.Storage };
+            var recorded = new[] { PublicationFailureReason.SeriesUnreadable, PublicationFailureReason.SeriesMismatch };
+            for (int i = 0; i < answers.Length; i++)
             {
                 using (var s = new SourceCopy(true))
                 {
+                    RetainedDataUnavailableReason reason = answers[i];
                     s.SeriesScript = request => new SeriesAnswer(SeriesReadStatus.Unavailable, ImmutableArray<MachineSample>.Empty, 0, false, reason);
 
                     PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                    PublicationAnswer standing = s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None);
                     SeriesAnswer read = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, null, 0, 1, s.Cut()), CancellationToken.None);
+                    SeriesAnswer expected = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, s.Manifest.Series, 0, 1, s.Cut()), CancellationToken.None);
 
                     if (reason == RetainedDataUnavailableReason.Storage)
                     {
@@ -299,12 +307,50 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         continue;
                     }
                     Assert.Equal(PublicationStatus.Failed, result.Status);
-                    Assert.Equal(PublicationFailureReason.SeriesUnreadable, result.Failure.Reason);
+                    Assert.Equal(recorded[i], result.Failure.Reason);
                     Assert.Empty(result.Failure.Items);
-                    Assert.Equal(SeriesReadStatus.Unavailable, read.Status);
-                    Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, read.Unavailable);
-                    Assert.Empty(read.Samples);
+                    Assert.Equal(PublicationReadStatus.Failed, standing.Status);
+                    Assert.Equal(recorded[i], standing.Failure.Reason);
+                    Assert.Equal(recorded[i], ReviewBundleFormat.DecodeFailure(File.ReadAllBytes(Path.Combine(s.Root.Namespace(SealedSourceValues.ExecutionId), ".failure-record"))).Reason);
+                    foreach (SeriesAnswer answer in new[] { read, expected })
+                    {
+                        Assert.Equal(SeriesReadStatus.Unavailable, answer.Status);
+                        Assert.Equal(reason, answer.Unavailable);
+                        Assert.Empty(answer.Samples);
+                    }
                 }
+            }
+        }
+
+        // [Constraint] The recorded Reason is the first cause only: with payload a changed, payload e lost and the
+        //   series changed, the record is SourcePayloadMismatch over a and e; a's published read is DigestMismatch, while
+        //   e and the series, whose causes the record does not name, read as the failed bundle's ExpectedDataMissing.
+        [Fact]
+        public void PublishReview_RecordsOnlyTheFirstCause_AndInfersNoOtherItemsOrSeriesCause()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                s.PayloadScripts["a"] = request => new PayloadAnswer(PayloadStatus.Bytes, ImmutableArray.Create(new byte[request.MaxBytes]), request.Item.Length, request.Item.Sha256, RetainedDataUnavailableReason.None);
+                s.PayloadScripts["e"] = request => new PayloadAnswer(PayloadStatus.Missing, ImmutableArray<byte>.Empty, 0, null, RetainedDataUnavailableReason.None);
+                s.SeriesScript = request => new SeriesAnswer(SeriesReadStatus.Unavailable, ImmutableArray<MachineSample>.Empty, 0, false, RetainedDataUnavailableReason.DigestMismatch);
+
+                PublicationResult failed = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                PublicationAnswer standing = s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None);
+                PayloadAnswer first = Payload(s, s.A);
+                PayloadAnswer second = Payload(s, s.E);
+                SeriesAnswer series = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, null, 0, 1, s.Cut()), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Failed, failed.Status);
+                Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, failed.Failure.Reason);
+                Assert.Equal(2, failed.Failure.Items.Length);
+                ReviewBundleFormatUnitTest.SameReference(s.A, failed.Failure.Items[0]);
+                ReviewBundleFormatUnitTest.SameReference(s.E, failed.Failure.Items[1]);
+                Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, standing.Failure.Reason);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, first.Unavailable);
+                Assert.Equal(PayloadStatus.Unavailable, second.Status);
+                Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, second.Unavailable);
+                Assert.Equal(SeriesReadStatus.Unavailable, series.Status);
+                Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, series.Unavailable);
             }
         }
 
@@ -321,6 +367,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
+        // [Constraint] With no sealed series nothing is read or published for it; a read without Expected is Missing,
+        //   one with an Expected the seal does not name is DigestMismatch.
         [Fact]
         public void PublishReview_PublishesWithoutASeriesFile_WhenTheSealedSourceNamesNone_AndReadsAnswerMissing()
         {
@@ -335,7 +383,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.DoesNotContain("ReadSeries", s.Evidence.Calls);
                 Assert.Equal(SeriesReadStatus.Missing, none.Status);
                 Assert.Equal(SeriesReadStatus.Unavailable, expected.Status);
-                Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, expected.Unavailable);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, expected.Unavailable);
             }
         }
 
@@ -408,6 +456,191 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 s.PayloadScripts["a"] = request => { withdraw.Cancel(); return new PayloadAnswer(PayloadStatus.Cancelled, ImmutableArray<byte>.Empty, 0, null, RetainedDataUnavailableReason.None); };
                 Assert.Equal(PublicationStatus.Cancelled, s.Copy.PublishReview(s.Request(), withdraw.Token).Status);
                 Assert.Empty(s.Root.Entries());
+            }
+        }
+
+        // [Constraint] A namespace already holding another seal's bundle or failure record is Unavailable: the source
+        //   is not read, nothing is staged or recorded, and the namespace stays as it was; this seal's own bundle or
+        //   record left by another writer is Existing or Failed with that record.
+        [Fact]
+        public void PublishReview_AdoptsNoOtherSealsBundleOrFailureRecord()
+        {
+            const string other = "manifest-digest-2";
+            var cases = new[]
+            {
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Publish(w, s, FoundationOnly(s, other))), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Unavailable },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Record(w, s, Failure(other, PublicationFailureReason.SourcePayloadLost, s.A))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Unavailable },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Publish(w, s, FoundationOnly(s, SealedSourceValues.ManifestDigest))), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Existing },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Record(w, s, Failure(SealedSourceValues.ManifestDigest, PublicationFailureReason.SeriesMismatch))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Failed },
+            };
+            foreach (var c in cases)
+            {
+                using (var s = new SourceCopy(true))
+                {
+                    Compete(s, store => c.Write(store, s), c.Done);
+                    string[] before = s.Root.Entries();
+
+                    PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                    Assert.Equal(c.Status, result.Status);
+                    Assert.Empty(s.Evidence.Calls);
+                    Assert.Equal(new[] { "Read" }, s.Store.Calls.ToArray());
+                    Assert.Equal(before, s.Root.Entries());
+                    if (c.Status == PublicationStatus.Unavailable)
+                    {
+                        Assert.Null(result.Publication);
+                        Assert.Null(result.Failure);
+                    }
+                    if (c.Status == PublicationStatus.Existing) Assert.Equal(SealedSourceValues.ManifestDigest, result.Publication.ManifestDigest);
+                    if (c.Status == PublicationStatus.Failed) Assert.Equal(PublicationFailureReason.SeriesMismatch, result.Failure.Reason);
+                }
+            }
+        }
+
+        // [Constraint] A competitor's write placed between the standing read and this call's own write is settled by
+        //   the store and answered from the namespace read back: for the staging, an equal bundle is Existing with its
+        //   files, this seal's recorded failure Failed with that record, and another seal's record or bundle
+        //   Unavailable; for the failure write, an equal record is Failed, this seal's different record Failed with
+        //   the competitor's record, this seal's bundle Existing, and another seal's record or bundle Unavailable.
+        [Fact]
+        public void PublishReview_SettlesACompetitorsWrite_FromTheNamespaceReadBack()
+        {
+            const string other = "manifest-digest-2";
+            var stage = new[]
+            {
+                new { Write = (Func<PublicationStore, SourceCopy, ImmutableArray<StagedFile>, PublishOutcome>)((w, s, files) => Publish(w, s, files)), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Existing, Reason = (PublicationFailureReason?)null },
+                new { Write = (Func<PublicationStore, SourceCopy, ImmutableArray<StagedFile>, PublishOutcome>)((w, s, files) => Record(w, s, Failure(SealedSourceValues.ManifestDigest, PublicationFailureReason.SourcePayloadLost, s.E))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Failed, Reason = (PublicationFailureReason?)PublicationFailureReason.SourcePayloadLost },
+                new { Write = (Func<PublicationStore, SourceCopy, ImmutableArray<StagedFile>, PublishOutcome>)((w, s, files) => Record(w, s, Failure(other, PublicationFailureReason.SourcePayloadLost, s.E))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Unavailable, Reason = (PublicationFailureReason?)null },
+                new { Write = (Func<PublicationStore, SourceCopy, ImmutableArray<StagedFile>, PublishOutcome>)((w, s, files) => Publish(w, s, FoundationOnly(s, other))), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Unavailable, Reason = (PublicationFailureReason?)null },
+            };
+            foreach (var c in stage)
+            {
+                using (var s = new SourceCopy(true))
+                {
+                    s.Store.BeforeWrite = files => Compete(s, store => c.Write(store, s, files), c.Done);
+
+                    PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                    Assert.Equal(c.Status, result.Status);
+                    Assert.Equal("StageVerifyRename", s.Store.Calls[1]);
+                    Assert.Equal(c.Reason, result.Failure == null ? (PublicationFailureReason?)null : result.Failure.Reason);
+                    if (c.Status == PublicationStatus.Existing)
+                    {
+                        Assert.Equal(4, result.Publication.Files.Length);
+                        Assert.Equal(PublicationReadStatus.Found, s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None).Status);
+                    }
+                    else
+                    {
+                        Assert.Null(result.Publication);
+                        Assert.Equal("Read", s.Store.Calls[s.Store.Calls.Count - 1]);
+                    }
+                    if (c.Reason != null) ReviewBundleFormatUnitTest.SameReference(s.E, Assert.Single(result.Failure.Items));
+                }
+            }
+            var record = new[]
+            {
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Record(w, s, Failure(SealedSourceValues.ManifestDigest, PublicationFailureReason.SourcePayloadLost, s.A))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Failed, Reason = (PublicationFailureReason?)PublicationFailureReason.SourcePayloadLost },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Record(w, s, Failure(SealedSourceValues.ManifestDigest, PublicationFailureReason.SeriesMismatch))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Failed, Reason = (PublicationFailureReason?)PublicationFailureReason.SeriesMismatch },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Record(w, s, Failure(other, PublicationFailureReason.SourcePayloadLost, s.A))), Done = PublishOutcomeStatus.FailureRecorded, Status = PublicationStatus.Unavailable, Reason = (PublicationFailureReason?)null },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Publish(w, s, FoundationOnly(s, SealedSourceValues.ManifestDigest))), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Existing, Reason = (PublicationFailureReason?)null },
+                new { Write = (Func<PublicationStore, SourceCopy, PublishOutcome>)((w, s) => Publish(w, s, FoundationOnly(s, other))), Done = PublishOutcomeStatus.Published, Status = PublicationStatus.Unavailable, Reason = (PublicationFailureReason?)null },
+            };
+            foreach (var c in record)
+            {
+                using (var s = new SourceCopy(true))
+                {
+                    s.PayloadScripts["a"] = request => new PayloadAnswer(PayloadStatus.Missing, ImmutableArray<byte>.Empty, 0, null, RetainedDataUnavailableReason.None);
+                    s.Store.BeforeWrite = files => Compete(s, store => c.Write(store, s), c.Done);
+                    PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                    string[] competitor = s.Root.Entries();
+
+                    Assert.Equal(c.Status, result.Status);
+                    Assert.Equal("RecordFailure", s.Store.Calls[1]);
+                    Assert.Equal(c.Reason, result.Failure == null ? (PublicationFailureReason?)null : result.Failure.Reason);
+                    if (c.Status == PublicationStatus.Existing) Assert.Equal(SealedSourceValues.ManifestDigest, result.Publication.ManifestDigest);
+                    else Assert.Null(result.Publication);
+                    if (c.Done == PublishOutcomeStatus.Published) Assert.DoesNotContain(SealedSourceValues.ExecutionId + "/.failure-record", competitor);
+                }
+            }
+        }
+
+        // [Constraint] Bytes whose digest verified but which this format version cannot decode are definitive, never
+        //   transient: an undecodable foundation or failure record is Incomplete (publication, standing, foundation),
+        //   and the series or payload reads of such a bundle, or an undecodable series file, are DigestMismatch.
+        [Fact]
+        public void VerifiedButUndecodableFiles_AreIncompleteOrDigestMismatch_NeverStorage()
+        {
+            byte[] junk = { 1, 2, 3 };
+            using (var s = new SourceCopy(true))
+            {
+                Compete(s, store => Publish(store, s, ImmutableArray.Create(Staged(ReviewBundleFormat.FoundationPath, junk))), PublishOutcomeStatus.Published);
+
+                Assert.Equal(PublicationStatus.Incomplete, s.Copy.PublishReview(s.Request(), CancellationToken.None).Status);
+                Assert.Equal(PublicationReadStatus.Incomplete, s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None).Status);
+                Assert.Equal(PublicationReadStatus.Incomplete, s.Copy.ReadFoundation(s.ReadRequest(), CancellationToken.None).Status);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, null, 0, 1, s.Cut()), CancellationToken.None).Unavailable);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, Payload(s, s.A).Unavailable);
+                Assert.Empty(s.Evidence.Calls);
+            }
+            using (var s = new SourceCopy(true))
+            {
+                ImmutableArray<StagedFile> foundation = FoundationOnly(s, SealedSourceValues.ManifestDigest);
+                Compete(s, store => Publish(store, s, ImmutableArray.Create(foundation[0], Staged(ReviewBundleFormat.SeriesPath, junk))), PublishOutcomeStatus.Published);
+
+                SeriesAnswer series = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, null, 0, 1, s.Cut()), CancellationToken.None);
+
+                Assert.Equal(SeriesReadStatus.Unavailable, series.Status);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, series.Unavailable);
+                Assert.Equal(PublicationReadStatus.Found, s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None).Status);
+            }
+            using (var s = new SourceCopy(true))
+            {
+                Compete(s, store => Record(store, s, junk), PublishOutcomeStatus.FailureRecorded);
+
+                Assert.Equal(PublicationStatus.Incomplete, s.Copy.PublishReview(s.Request(), CancellationToken.None).Status);
+                Assert.Equal(PublicationReadStatus.Incomplete, s.Copy.ReadPublication(s.ReadRequest(), CancellationToken.None).Status);
+                Assert.Empty(s.Evidence.Calls);
+            }
+        }
+
+        // [Constraint] The payload read serves only the binding's execution (ASCII case aside) and the requested
+        //   inventory revision: an item naming another execution or revision with the same id, generation, length and
+        //   digest is Missing with no bytes; the same item spelled in another ASCII case is served.
+        [Fact]
+        public void ReadPublishedPayload_ServesOnlyTheBindingsExecutionAndTheRequestedRevision()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                PayloadAnswer otherExecution = Payload(s, new EvidenceReference("exec-2", s.A.ItemId, s.A.InventoryRevision, s.A.Generation, s.A.Length, s.A.Sha256));
+                PayloadAnswer otherRevision = Payload(s, new EvidenceReference(s.A.ExecutionId, s.A.ItemId, s.A.InventoryRevision + 1, s.A.Generation, s.A.Length, s.A.Sha256));
+                PayloadAnswer otherCase = Payload(s, new EvidenceReference("EXEC-1", s.A.ItemId, s.A.InventoryRevision, s.A.Generation, s.A.Length, s.A.Sha256));
+
+                Assert.Equal(PayloadStatus.Missing, otherExecution.Status);
+                Assert.Empty(otherExecution.Bytes);
+                Assert.Equal(PayloadStatus.Missing, otherRevision.Status);
+                Assert.Empty(otherRevision.Bytes);
+                Assert.Equal(PayloadStatus.Bytes, otherCase.Status);
+                Assert.Equal<byte>(SourceCopy.PayloadA, otherCase.Bytes);
+            }
+        }
+
+        // [Constraint] A source that answers each item whole is read once per copied payload, from offset 0 for its
+        //   whole length, and the bundle holds those exact bytes.
+        [Fact]
+        public void PublishReview_RequestsEachPayloadWholeInOneCall()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                s.PayloadPage = int.MaxValue;
+
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Completed, result.Status);
+                Assert.Equal(new long[] { 0, 0 }, Offsets(s));
+                Assert.Equal(new long[] { s.A.Length, s.E.Length }, Asked(s));
+                Assert.Equal(SourceCopy.PayloadE, File.ReadAllBytes(Path.Combine(s.Root.Namespace(SealedSourceValues.ExecutionId), "payloads", ReviewBundleFormat.PayloadPath(s.E).Substring(9))));
             }
         }
 
@@ -498,6 +731,49 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             var offsets = new long[s.Evidence.Payloads.Count];
             for (int i = 0; i < offsets.Length; i++) offsets[i] = s.Evidence.Payloads[i].Offset;
             return offsets;
+        }
+
+        private static long[] Asked(SourceCopy s)
+        {
+            var asked = new long[s.Evidence.Payloads.Count];
+            for (int i = 0; i < asked.Length; i++) asked[i] = s.Evidence.Payloads[i].MaxBytes;
+            return asked;
+        }
+
+        // [Constraint] a competitor's store over the same root, with its own tail and clock, so its writes land in
+        //   the namespace exactly where a case places them.
+        private static void Compete(SourceCopy s, Func<PublicationStore, PublishOutcome> write, PublishOutcomeStatus expected)
+        {
+            var clock = new SteppingClock();
+            var competitor = new PublicationStore(s.Root.Path, new ScriptedExecutionWriteTail(), clock);
+            Assert.Equal(expected, write(competitor).Status);
+        }
+
+        private static PublishOutcome Publish(PublicationStore store, SourceCopy s, ImmutableArray<StagedFile> files)
+        {
+            return store.StageVerifyRename(s.Request().Grant, SealedSourceValues.ExecutionId, files, new MonotonicCut(1000, TimeSpan.FromMinutes(1)), CancellationToken.None);
+        }
+
+        private static PublishOutcome Record(PublicationStore store, SourceCopy s, byte[] record)
+        {
+            return store.RecordFailure(s.Request().Grant, SealedSourceValues.ExecutionId, record, new MonotonicCut(1000, TimeSpan.FromMinutes(1)), CancellationToken.None);
+        }
+
+        // [Constraint] a bundle holding only a foundation derived for the given seal, as a competitor would publish it.
+        private static ImmutableArray<StagedFile> FoundationOnly(SourceCopy s, string manifestDigest)
+        {
+            byte[] foundation = ReviewBundleFormat.EncodeFoundation(SealedSourceValues.Foundation(manifestDigest, s.Manifest.Series, ImmutableArray<IndexEntry>.Empty));
+            return ImmutableArray.Create(Staged(ReviewBundleFormat.FoundationPath, foundation));
+        }
+
+        private static StagedFile Staged(string path, byte[] bytes)
+        {
+            return new StagedFile(path, ImmutableArray.Create(bytes), bytes.Length, ReviewBundleFormat.Sha256(bytes));
+        }
+
+        private static byte[] Failure(string manifestDigest, PublicationFailureReason reason, params EvidenceReference[] items)
+        {
+            return ReviewBundleFormat.EncodeFailure(new PublicationFailure(reason, ImmutableArray.Create(items), manifestDigest));
         }
     }
 }

@@ -427,6 +427,105 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
+        // [Constraint] An equal index is not enough for AlreadyPublished: with a file removed, shortened or changed at
+        //   the same length the namespace holds other files, so a retry and a failure write are both VerifyFailed and
+        //   nothing is written; the whole twin is AlreadyPublished for both.
+        [Fact]
+        public void Settle_AnswersAlreadyPublishedOnlyForAWholeBundle()
+        {
+            var damages = new Action<string>[]
+            {
+                space => File.Delete(Path.Combine(space, "items", "a.bin")),
+                space => File.WriteAllBytes(Path.Combine(space, "items", "a.bin"), new byte[] { 0, 1, 2 }),
+                space => File.WriteAllBytes(Path.Combine(space, "items", "a.bin"), new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8 }),
+                space => File.WriteAllBytes(Path.Combine(space, "foundation.bin"), Encoding.ASCII.GetBytes("foundation bytez")),
+            };
+            foreach (Action<string> damage in damages)
+            {
+                using (var root = new PublicationRoot())
+                {
+                    var clock = new SteppingClock();
+                    var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+                    store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+                    damage(root.Namespace("exec-1"));
+                    string[] damaged = root.Entries();
+
+                    PublishOutcome retry = store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+                    PublishOutcome failure = store.RecordFailure(Grant("exec-1"), "exec-1", new byte[] { 7 }, Cut(clock), CancellationToken.None);
+
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, retry.Status);
+                    Assert.True(retry.Files.IsEmpty);
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, failure.Status);
+                    Assert.Equal(damaged, root.Entries());
+                }
+            }
+            using (var root = new PublicationRoot())
+            {
+                var clock = new SteppingClock();
+                var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+                store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+
+                AssertTwoFiles(store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None).Files);
+                Assert.Equal(PublishOutcomeStatus.AlreadyPublished, store.RecordFailure(Grant("exec-1"), "exec-1", new byte[] { 7 }, Cut(clock), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] The settlement's verification is admitted like every native step: a lapse at each of the
+        //   retry's checks answers Expired, writes nothing and disposes the tail.
+        [Fact]
+        public void Settle_AnswersExpired_WhenTheCutLapsesAtAnyCheckOfItsVerification()
+        {
+            int retryReads;
+            using (var root = new PublicationRoot())
+            {
+                var clock = new SteppingClock();
+                var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+                store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+                int before = clock.Reads;
+                Assert.Equal(PublishOutcomeStatus.AlreadyPublished, store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None).Status);
+                retryReads = clock.Reads - before;
+            }
+            Assert.True(retryReads > 8);
+            for (int lapse = 1; lapse <= retryReads; lapse++)
+            {
+                using (var root = new PublicationRoot())
+                {
+                    var clock = new SteppingClock();
+                    var tail = new ScriptedExecutionWriteTail();
+                    var store = new PublicationStore(root.Path, tail, clock);
+                    store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+                    string[] published = root.Entries();
+                    clock.LapseAtRead = clock.Reads + lapse;
+
+                    PublishOutcome retry = store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+
+                    Assert.Equal(PublishOutcomeStatus.Expired, retry.Status);
+                    Assert.Equal(published, root.Entries());
+                    Assert.Equal(tail.Begun.Count, tail.Disposed);
+                }
+            }
+        }
+
+        // [Constraint] A file of several write chunks is staged from its immutable bytes chunk by chunk, read back
+        //   whole and published exactly.
+        [Fact]
+        public void StageVerifyRename_WritesAFileOfSeveralChunksExactly()
+        {
+            var large = new byte[2 * 81920 + 7];
+            for (int i = 0; i < large.Length; i++) large[i] = (byte)(i * 31 + i / 256);
+            using (var root = new PublicationRoot())
+            {
+                var clock = new SteppingClock();
+                var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+
+                PublishOutcome outcome = store.StageVerifyRename(Grant("exec-1"), "exec-1", ImmutableArray.Create(Staged("foundation.bin", Foundation), Staged("items/large.bin", large)), Cut(clock), CancellationToken.None);
+
+                Assert.Equal(PublishOutcomeStatus.Published, outcome.Status);
+                Assert.Equal(Sha(large), outcome.Files[1].Sha256);
+                Assert.Equal(large, File.ReadAllBytes(Path.Combine(root.Namespace("exec-1"), "items", "large.bin")));
+            }
+        }
+
         [Fact]
         public void ReadFile_ReadsBoundedPagesOfAPublishedFile_AndNothingElse()
         {
