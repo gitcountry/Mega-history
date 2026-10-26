@@ -6,7 +6,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     // [Constraint] Protocol: Begin(scope) once, before StartFrames hands this buffer to Operates_BrowserSessions as the
     //   sink: it fixes the exact execution, the frozen CaptureTerms and the live grant under which every temporary file
     //   operation holds an Enforces_SingleExecutionWriter write tail. Offers for another execution, or before Begin,
-    //   are counted discards.
+    //   are counted discards. A repeated Begin answers Existing only for the same fixed scope (FrameIdentity.SameScope:
+    //   binding, grant and frozen terms, equal copies included); another binding answers OtherExecution; a changed or
+    //   missing grant or terms for the same binding answers Unavailable and changes nothing. Protect and
+    //   NarrowToWindow answer Refused, never OverBound or AlreadyEnded, for input they do not admit (ProtectionStatus).
     // [Constraint] Protocol: one protection per admitted command: Open (from the line's arrival minus the lead-in,
     //   capped) -> Windowed -> ended exactly once: Released (success, or effect never authorized); Transferred
     //   (delivery Established); Abandoned (definitive refusal, never submitted, or displacement); Unresolved (delivery
@@ -37,7 +40,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         ProtectionAnswer Protect(FrameProtectionRequest request);
         // [Constraint] Precondition: `window` is this protection's established OnEnd window, inside From..From+Cap in
         //   From's clock domain. Windowed only then; any other window (outside, foreign-clock or unestablished) answers
-        //   Open and changes nothing. A later call answers Windowed with the first window and mark.
+        //   Open and changes nothing. A later call answers Windowed with the first window and mark. A handle this
+        //   buffer did not issue (the very object; another buffer's equal Identity is not it) answers Refused with no
+        //   protection, as End answers not ended and Read or ReadStill answer Unavailable.
         ProtectionAnswer NarrowToWindow(FrameProtection protection, FrameWindow window, long admittedThrough);
         ProtectionEndAnswer End(FrameProtection protection, ProtectionEnd end);
         BufferOccupancy Occupancy();

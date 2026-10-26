@@ -234,7 +234,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         // [Constraint] the directory is the whole binding's key: another storage root or activation with the same
         //   ExecutionId is another directory; an ExecutionId differing only in ASCII case is the same one.
         [Fact]
-        public void Calls_UseTheWholeBindingsKey_SoBindingsSharingAnExecutionIdNeverTouchEachOther()
+        public void Calls_IsolateBindingsSharingAnExecutionId_WhileItsAsciiCaseVariantsShareOneDirectory()
         {
             WriterGrant live = GrantFor(StorageIdentity, Execution, "activation-1");
             WriterGrant upper = GrantFor(StorageIdentity, Execution.ToUpperInvariant(), "activation-1");
@@ -258,12 +258,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void Write_ThatCompletesAfterItsCallerGaveUp_IsDeletedByItsWorker_AndReleasesItsReservation()
         {
-            var ledger = new FrameReservations();
+            var pool = new TemporaryFramePool();
             var clock = new CallerLapseClock(4);
-            var store = new TemporaryFrames(_root.Path, _tails, clock, ledger);
-            Assert.Equal(BufferBeginStatus.Begun, ledger.Begin(Scope(), 0, 1));
+            var store = new TemporaryFrames(_root.Path, _tails, clock, pool);
+            Assert.Equal(BufferBeginStatus.Begun, pool.Begin(Scope(), 0, 1));
             FrameOffer offer = Fresh(1, 1 * Second);
-            OfferPlan plan = ledger.Arrive(offer, FrameIdentity.Bind(offer.Jpeg), 0);
+            OfferPlan plan = pool.Arrive(offer, FrameIdentity.Bind(offer.Jpeg), 0);
             string file = Path.Combine(_root.Path, Key(), plan.FrameId + ".jpg");
             try
             {
@@ -272,8 +272,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(clock.WaitHeld(TimeSpan.Zero), "the worker never reached its post-open admission");
                 Assert.Equal(TemporaryStatus.Unfinished, written.Status);
                 Assert.True(File.Exists(file), "the held write had not opened its file");
-                Assert.Equal(Retention.Unestablished, ledger.Written(plan.FrameId, written.Status));
-                Assert.Equal(16, ledger.Occupancy().ReservedBytes);
+                Assert.Equal(Retention.Unestablished, pool.Written(plan.FrameId, written.Status));
+                Assert.Equal(16, pool.Occupancy().ReservedBytes);
             }
             finally
             {
@@ -281,7 +281,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
             Assert.True(_tails.WaitQuiet(TimeSpan.FromSeconds(15)), "the late write's tail was not disposed");
             Assert.False(clock.HoldTimedOut);
-            Assert.Equal(0, ledger.Occupancy().ReservedBytes);
+            Assert.Equal(0, pool.Occupancy().ReservedBytes);
             Assert.False(File.Exists(file));
         }
 

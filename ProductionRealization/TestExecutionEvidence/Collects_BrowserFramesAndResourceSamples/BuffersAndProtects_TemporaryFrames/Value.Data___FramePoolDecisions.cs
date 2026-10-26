@@ -1,5 +1,5 @@
-// ◆ The next storage step FrameReservations hands ProtectedFrameBuffer: an offer's eviction or write, a read's frames,
-//   the retirement removal.
+// ◆ The pool's decisions and answers: an offer's next storage step and settled retention, a physical completion's
+//   kind, a read's frames and the retirement removal.
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

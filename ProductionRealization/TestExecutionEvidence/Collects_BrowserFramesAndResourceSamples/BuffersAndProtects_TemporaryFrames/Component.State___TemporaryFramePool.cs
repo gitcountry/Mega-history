@@ -35,7 +35,34 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
     //   deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction; a late
     //   deletion that was never submitted is Dead again, deletable by a later eviction.
-    internal sealed class FrameReservations
+    // [Constraint] Owns: the memory of the unit's temporary frames: reservations, protection standing and eviction
+    //   order (the files themselves are TemporaryFrames' native work). Temporary cleanup of its own files is this
+    //   unit's duty; deleting accepted evidence is never (that is Maintains_EvidenceInventory's retention).
+    // [Constraint] Invariants: Arrive maps the offer's SessionRef to ObservedSession (its SessionId and Occurrence; no
+    //   browser type is kept) and assigns the next FrameId; an offer without a session keeps a null Session, an unknown
+    //   link that a session filter excludes and counts, never a guessed one. Preserve FrameOffer.Sequence on each
+    //   BufferedFrame, including its temporary index/read, with the unchanged original image/sample observation. Window
+    //   membership, leading missing extent, ReadStill nearest-before and inline TemporaryStorage loss use the
+    //   FrameOffer.Source represented SAMPLE point, never the image's older source timestamp; unknown image provenance
+    //   does not make a local sample point unknown. Every delivered Sequence advances processed standing after its own
+    //   store/refusal settles, including OverBound/WriteFailed. Retain one fixed TemporaryStorage loss summary
+    //   (count/source/receipt/causes), never a growing reason list. Foreign/pre-Begin offers affect neither this
+    //   summary nor this run. Narrowing remembers admittedThrough, not a frame membership snapshot. Read/ReadStill is
+    //   Pending until all sequences through that finite mark settled; exclude greater sequences from membership and
+    //   still selection even if they carry an older/held source timestamp. It needs no future/newer screenshot. First
+    //   established window Read freezes actual membership and existing missing intervals for identical retry. Later
+    //   source loss disclosure is independent: never silently mutate an accepted job. Losses is final after frame
+    //   retirement and before Finish, with no per-window loss ledger. JobWindow.Missing needs constant-size facts only,
+    //   never per-failure/run/frame-attached history: retain the actual local Begin reading with its established
+    //   mapping to the represented sample clock (never infer start from the first sample), a fixed eviction
+    //   extent/receipt bracket snapshotted at Protect, and one TemporaryStorage extent/receipt aggregate per un-ended
+    //   protection, seeded from the current fixed loss summary and folded with later possible member losses. Retain
+    //   original source endpoints, completeness and greatest folded Sequence so a crossing, unordered or possible
+    //   non-member contribution cannot become a known member loss. Protected and pending snapshots use the existing
+    //   MaxWindows budget. The first established Read freezes extents; final run-loss counts/causes remain in the
+    //   unchanged fixed summaries.
+    // [Constraint] Begin's reading and its domain: BeginReading.
+    internal sealed class TemporaryFramePool
     {
         private readonly object _gate = new object();
         private readonly List<Entry> _ring = new List<Entry>();
@@ -100,7 +127,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         // [Constraint] Unavailable: a scope that is incomplete, names a grant of another execution binding or a
         //   non-Live grant, or terms that bound nothing (a non-positive byte, frame, window or per-window frame bound,
-        //   or a negative reserve); also a first Begin after Finish closed the buffer.
+        //   or a negative reserve); also a first Begin after Finish closed the buffer, and a repeat for the same
+        //   binding whose grant or frozen terms differ or are missing, which changes nothing.
         internal BufferBeginStatus Begin(CaptureScope scope, long units, long precisionUnits)
         {
             lock (_gate)
@@ -108,7 +136,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (_scope != null)
                 {
                     if (scope == null || scope.Execution == null) return BufferBeginStatus.Unavailable;
-                    return FrameIdentity.SameExecution(_scope.Execution, scope.Execution) ? BufferBeginStatus.Existing : BufferBeginStatus.OtherExecution;
+                    if (!FrameIdentity.SameExecution(_scope.Execution, scope.Execution)) return BufferBeginStatus.OtherExecution;
+                    return FrameIdentity.SameScope(_scope, scope) ? BufferBeginStatus.Existing : BufferBeginStatus.Unavailable;
                 }
                 if (_closed || scope == null || scope.Execution == null || scope.Terms == null || scope.Grant == null || scope.Grant.Purpose != GrantPurpose.Live
                     || !FrameIdentity.SameExecution(scope.Execution, scope.Grant.Binding) || scope.Terms.EvidenceByteBound <= 0 || scope.Terms.MaxExecutionFrames <= 0
@@ -233,7 +262,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 ImmutableArray<FrameProtection> none = ImmutableArray<FrameProtection>.Empty;
                 if (_scope == null || _closed || request == null || request.Command == null || request.From == null || request.Cap < TimeSpan.Zero
-                    || !FrameIdentity.SameExecutionId(request.Command.ExecutionId, _scope.Execution.ExecutionId)) return new ProtectionAnswer(ProtectionStatus.OverBound, null, none);
+                    || request.Requirement != EvidenceRequirement.Required && request.Requirement != EvidenceRequirement.Optional
+                    || !FrameIdentity.SameExecutionId(request.Command.ExecutionId, _scope.Execution.ExecutionId)) return new ProtectionAnswer(ProtectionStatus.Refused, null, none);
                 Guard existing = ForCommand(request.Command);
                 if (existing != null)
                 {
@@ -303,7 +333,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 ImmutableArray<FrameProtection> none = ImmutableArray<FrameProtection>.Empty;
                 Guard guard = Find(protection);
-                if (guard == null || guard.Ended) return new ProtectionAnswer(ProtectionStatus.AlreadyEnded, guard == null ? protection : guard.Handle, none);
+                if (guard == null) return new ProtectionAnswer(ProtectionStatus.Refused, null, none);
+                if (guard.Ended) return new ProtectionAnswer(ProtectionStatus.AlreadyEnded, guard.Handle, none);
                 if (guard.Windowed) return new ProtectionAnswer(ProtectionStatus.Windowed, guard.Handle, none);
                 if (window == null || !Subset(guard, window)) return new ProtectionAnswer(ProtectionStatus.Open, guard.Handle, none);
                 guard.Windowed = true;
@@ -739,10 +770,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return SampleWindows.InsideSpan(window.To, from, guard.Cap);
         }
 
+        // [Constraint] a received handle is this buffer's only when it is the very object this buffer issued; its
+        //   Identity is a per-buffer ordinal that another buffer's handle can share.
         private Guard Find(FrameProtection protection)
         {
             if (protection == null) return null;
-            return Find(protection.Identity);
+            for (int i = 0; i < _guards.Count; i++) if (ReferenceEquals(_guards[i].Handle, protection)) return _guards[i];
+            return null;
         }
 
         private Guard Find(long identity)

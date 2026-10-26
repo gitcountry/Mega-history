@@ -1,4 +1,5 @@
-// ◆ The buffer's constant-size facts: its Begin reading, a fixed loss or eviction envelope and a stored frame's index.
+// ◆ The pool's constant-size observations: its Begin reading, a fixed loss or eviction envelope and a stored
+//   frame's index.
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;

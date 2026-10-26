@@ -24,13 +24,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan Span = TimeSpan.FromSeconds(100);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly ScriptedTemporaryFrames _store = new ScriptedTemporaryFrames();
-        private readonly FrameReservations _ledger = new FrameReservations();
+        private readonly TemporaryFramePool _pool = new TemporaryFramePool();
         private readonly ProtectedFrameBuffer _buffer;
         private long _t0;
 
         public BuffersAndProtects_TemporaryFramesUnitTest()
         {
-            _buffer = new ProtectedFrameBuffer(_store, _ledger, _clock);
+            _buffer = new ProtectedFrameBuffer(_store, _pool, _clock);
         }
 
         [Fact]
@@ -797,7 +797,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void Begin_ConvertsItsReadingFromTheClocksOwnFrequency()
         {
-            var buffer = new ProtectedFrameBuffer(_store, new FrameReservations(), new MillisecondClock(5000));
+            var buffer = new ProtectedFrameBuffer(_store, new TemporaryFramePool(), new MillisecondClock(5000));
             Assert.Equal(BufferBeginStatus.Begun, buffer.Begin(Scope()).Status);
             ProtectionAnswer opened = buffer.Protect(Request(1, 1 * Second, Span));
             buffer.Offer(Fresh(1, 6 * Second));
@@ -881,7 +881,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(BufferBeginStatus.Begun, _buffer.Begin(Scope()).Status);
             Assert.Equal(BufferBeginStatus.Existing, _buffer.Begin(Scope()).Status);
             Assert.Equal(BufferBeginStatus.OtherExecution, _buffer.Begin(Scope(null, "exec-other")).Status);
-            var unbegun = new ProtectedFrameBuffer(new ScriptedTemporaryFrames(), new FrameReservations(), _clock);
+            var unbegun = new ProtectedFrameBuffer(new ScriptedTemporaryFrames(), new TemporaryFramePool(), _clock);
             Assert.Equal(BufferFinishStatus.Removed, unbegun.Finish(Cut(), CancellationToken.None).Status);
             Assert.Equal(BufferBeginStatus.Unavailable, unbegun.Begin(Scope()).Status);
             Assert.Equal(SinkAnswer.Closed, unbegun.Offer(Fresh(1, _t0 + Second)));

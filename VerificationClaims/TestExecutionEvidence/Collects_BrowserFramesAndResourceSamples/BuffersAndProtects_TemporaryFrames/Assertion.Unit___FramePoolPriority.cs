@@ -15,19 +15,19 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     // [Constraint] Every frame is 16 bytes, so pool bounds below are written as frame counts times 16. Physical returns
-    //   are reported to the buffer's own FrameReservations the way the store's worker reports them.
+    //   are reported to the buffer's own TemporaryFramePool the way the store's worker reports them.
     public sealed class FramePoolPriorityUnitTest
     {
         private static readonly TimeSpan Span = TimeSpan.FromSeconds(100);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly ScriptedTemporaryFrames _store = new ScriptedTemporaryFrames();
-        private readonly FrameReservations _ledger = new FrameReservations();
+        private readonly TemporaryFramePool _pool = new TemporaryFramePool();
         private readonly ProtectedFrameBuffer _buffer;
         private long _t0;
 
         public FramePoolPriorityUnitTest()
         {
-            _buffer = new ProtectedFrameBuffer(_store, _ledger, _clock);
+            _buffer = new ProtectedFrameBuffer(_store, _pool, _clock);
         }
 
         [Fact]
@@ -284,7 +284,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
             Assert.Equal(16, _buffer.Occupancy().ReservedBytes);
 
-            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Write, TemporaryStatus.Done);
+            _pool.Completed(FrameIdentity.FrameId(1), CompletionKind.Write, TemporaryStatus.Done);
 
             Assert.Equal(0, _buffer.Occupancy().ReservedBytes);
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(2, _t0 + 2 * Second)));
@@ -298,7 +298,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             Begin(Terms(1000000, 2));
             _store.WriteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
-            _store.BeforeWriteAnswer = frameId => _ledger.Completed(frameId, CompletionKind.Write, TemporaryStatus.Done);
+            _store.BeforeWriteAnswer = frameId => _pool.Completed(frameId, CompletionKind.Write, TemporaryStatus.Done);
 
             Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(1, _t0 + 1 * Second)));
 
@@ -313,7 +313,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Begin(Terms(1000000, 2));
             _store.WriteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
             _buffer.Offer(Fresh(1, _t0 + 1 * Second));
-            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Write, TemporaryStatus.Failed);
+            _pool.Completed(FrameIdentity.FrameId(1), CompletionKind.Write, TemporaryStatus.Failed);
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
 
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
@@ -332,7 +332,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
 
-            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Done);
+            _pool.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Done);
 
             Assert.Equal(16, _buffer.Occupancy().ReservedBytes);
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
@@ -347,7 +347,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _buffer.Offer(Fresh(2, _t0 + 2 * Second));
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Unfinished);
             Assert.Equal(SinkAnswer.Unavailable, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
-            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Expired);
+            _pool.Completed(FrameIdentity.FrameId(1), CompletionKind.Delete, TemporaryStatus.Expired);
             _store.DeleteAnswers(FrameIdentity.FrameId(1), TemporaryStatus.Done);
 
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
@@ -368,7 +368,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(3, _t0 + 3 * Second)));
             Assert.DoesNotContain("Delete " + FrameIdentity.FrameId(1), _store.Calls);
 
-            _ledger.Completed(FrameIdentity.FrameId(1), CompletionKind.Read, TemporaryStatus.Done);
+            _pool.Completed(FrameIdentity.FrameId(1), CompletionKind.Read, TemporaryStatus.Done);
 
             Assert.Equal(SinkAnswer.Accepted, _buffer.Offer(Fresh(4, _t0 + 4 * Second)));
             Assert.Contains("Delete " + FrameIdentity.FrameId(1), _store.Calls);

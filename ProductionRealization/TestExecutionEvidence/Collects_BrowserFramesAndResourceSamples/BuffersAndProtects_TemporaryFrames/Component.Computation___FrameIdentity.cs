@@ -1,9 +1,10 @@
-// ◆ Frame ids, content bindings, execution identity and clock precision for the buffer.
+// ◆ Frame ids, content bindings and execution and scope identity for the buffer.
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
@@ -88,13 +89,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return ValueDigest.Of(ImmutableArray.Create("temporary-frames", binding.Root.Identity, new string(id), binding.ActivationId));
         }
 
-        // [Constraint] ObservedDuration's floor: never finer than max(1 unit, 1 / timestampFrequency), rounded up.
-        internal static long PrecisionUnits(long timestampFrequency)
+        // [Constraint] one fixed Begin scope: the same execution binding, the same grant in every field (binding,
+        //   holder, epoch, fence, purpose) and equal frozen CaptureTerms in every field; equal copies are one scope.
+        internal static bool SameScope(CaptureScope first, CaptureScope second)
         {
-            if (timestampFrequency <= 0) return 1;
-            long units = 10000000L / timestampFrequency;
-            if (10000000L % timestampFrequency != 0) units++;
-            return units < 1 ? 1 : units;
+            if (first == null || second == null || !SameExecution(first.Execution, second.Execution)) return false;
+            WriterGrant a = first.Grant, b = second.Grant;
+            if (a == null || b == null || !SameExecution(a.Binding, b.Binding) || !string.Equals(a.Holder, b.Holder) || a.Epoch != b.Epoch
+                || !string.Equals(a.Fence, b.Fence) || a.Purpose != b.Purpose) return false;
+            CaptureTerms x = first.Terms, y = second.Terms;
+            return x != null && y != null && x.FrameCadence == y.FrameCadence && x.FrameWidth == y.FrameWidth && x.FrameHeight == y.FrameHeight
+                && x.JpegQuality == y.JpegQuality && x.MaxJpegBytes == y.MaxJpegBytes && x.LeadIn == y.LeadIn && x.ActiveProtectionMaximum == y.ActiveProtectionMaximum
+                && x.MaxFramesPerWindow == y.MaxFramesPerWindow && x.MaxWindows == y.MaxWindows && x.MaxExecutionFrames == y.MaxExecutionFrames
+                && x.EvidenceByteBound == y.EvidenceByteBound && x.RequiredReserveBytes == y.RequiredReserveBytes && x.SampleCadence == y.SampleCadence
+                && x.MaxOwedRecords == y.MaxOwedRecords;
         }
     }
 }
