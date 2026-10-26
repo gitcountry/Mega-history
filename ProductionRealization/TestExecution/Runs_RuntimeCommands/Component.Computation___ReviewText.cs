@@ -146,7 +146,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         // [Constraint] A command line keeps its display prefix and ends with CommandFactText's exact fields
-        //   (REQ-022, REQ-038).
+        //   (REQ-022, REQ-038). The prefix writes AdmissionId raw, so only the appended admission token is exact:
+        //   a reader anchors on " execution " and never takes the identity from the prefix.
         private static string Timeline(TimelineEntry entry)
         {
             if (entry == null) return "none";

@@ -1,6 +1,7 @@
 // ◆ The exact, machine-readable text of one recorded command fact: meaning, timing, result and uncertainty.
 using System.Collections.Immutable;
 using System.Globalization;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
@@ -14,10 +15,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   lone unit for an unpaired surrogate. Empty is "", never none, and nothing is trimmed or normalized.
     //   Array: none is a missing array; [ ] is present and empty; otherwise [ item item ].
     //   A group is ( key value ... ).
-    //   Time: none, or the ObservationTimeText nine fields with the clock domain quoted as a string.
+    //   Time: the values of the keys started, effect-started and observed (in the fact, details, diagnostics, polls
+    //   and observations) are none, or the ObservationTimeText nine fields with the clock domain quoted as a string
+    //   (never null; an unknown domain is ""). No other key holds a time.
     //   Numbers are signed invariant decimals; TimeSpan values are Int64 ticks; an unmeasured duration is none.
-    //   Order: execution, admission, meaning, classification, started, issuance, result, uncertainty,
-    //   fact-observations, soft-failures. ProtectedInputDigest is not printed; it digests the protected input values.
+    //   Order: execution, admission, meaning, classification, started, admission-revision, issuance, result,
+    //   uncertainty, fact-observations, soft-failures. ProtectedInputDigest is not printed; it digests the protected
+    //   input values.
     internal static class CommandFactText
     {
         internal static string Format(CommandFact fact)
@@ -28,7 +32,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string text = " execution " + (reference == null ? "none" : Quote(reference.ExecutionId)) + " admission " + (reference == null ? "none" : Quote(reference.AdmissionId));
             text += " meaning " + Meaning(admission == null ? null : admission.Meaning);
             text += " classification " + (admission == null ? "none" : "" + admission.Classification) + " started " + (admission == null ? "none" : Time(admission.Started));
-            text += " issuance " + Issuance(fact.Issuance) + " result " + Result(fact.Result);
+            text += " admission-revision " + (admission == null ? "none" : Number(admission.Revision)) + " issuance " + Issuance(fact.Issuance) + " result " + Result(fact.Result);
             return text + " uncertainty " + fact.Uncertainty + " fact-observations " + Observations(fact.Observations) + " soft-failures " + Number(fact.SoftFailureCount);
         }
 
@@ -65,9 +69,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Details(ImmutableArray<CommandDetail> details)
         {
             if (details.IsDefault) return "none";
-            string text = "[";
-            for (int i = 0; i < details.Length; i++) text += " " + Detail(details[i]);
-            return text + " ]";
+            var items = new string[details.Length];
+            for (int i = 0; i < items.Length; i++) items[i] = Detail(details[i]);
+            return List(items);
         }
 
         private static string Detail(CommandDetail detail)
@@ -76,9 +80,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string text = "( id " + Quote(detail.Identity) + " parent " + Quote(detail.ParentIdentity) + " stage " + Quote(detail.Stage) + " observation " + detail.Observation +
                 " observed " + Time(detail.Observed) + " cells ";
             if (detail.Cells.IsDefault) return text + "none )";
-            text += "[";
-            for (int i = 0; i < detail.Cells.Length; i++) text += " " + Cell(detail.Cells[i]);
-            return text + " ] )";
+            var items = new string[detail.Cells.Length];
+            for (int i = 0; i < items.Length; i++) items[i] = Cell(detail.Cells[i]);
+            return text + List(items) + " )";
         }
 
         private static string Cell(ComparisonCell cell)
@@ -91,25 +95,25 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Diagnostics(ImmutableArray<ResultDiagnostic> diagnostics)
         {
             if (diagnostics.IsDefault) return "none";
-            string text = "[";
-            for (int i = 0; i < diagnostics.Length; i++)
+            var items = new string[diagnostics.Length];
+            for (int i = 0; i < items.Length; i++)
             {
                 ResultDiagnostic item = diagnostics[i];
-                text += " " + (item == null ? "none" : "( kind " + Quote(item.Kind) + " message " + Quote(item.Message) + " omitted-bytes " + Number(item.OmittedBytes) + " observed " + Time(item.Observed) + " )");
+                items[i] = item == null ? "none" : "( kind " + Quote(item.Kind) + " message " + Quote(item.Message) + " omitted-bytes " + Number(item.OmittedBytes) + " observed " + Time(item.Observed) + " )";
             }
-            return text + " ]";
+            return List(items);
         }
 
         private static string Polls(ImmutableArray<ResultPoll> polls)
         {
             if (polls.IsDefault) return "none";
-            string text = "[";
-            for (int i = 0; i < polls.Length; i++)
+            var items = new string[polls.Length];
+            for (int i = 0; i < items.Length; i++)
             {
                 ResultPoll item = polls[i];
-                text += " " + (item == null ? "none" : "( index " + Number(item.Index) + " satisfied " + Flag(item.Satisfied) + " observed " + Time(item.Observed) + " )");
+                items[i] = item == null ? "none" : "( index " + Number(item.Index) + " satisfied " + Flag(item.Satisfied) + " observed " + Time(item.Observed) + " )";
             }
-            return text + " ]";
+            return List(items);
         }
 
         private static string Session(ObservedSession session)
@@ -120,12 +124,31 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Strings(ImmutableArray<string> values)
         {
             if (values.IsDefault) return "none";
-            string text = "[";
-            for (int i = 0; i < values.Length; i++) text += " " + Quote(values[i]);
-            return text + " ]";
+            var items = new string[values.Length];
+            for (int i = 0; i < items.Length; i++) items[i] = Quote(values[i]);
+            return List(items);
         }
 
-        private static string Time(Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime time)
+        // [Constraint] One copy of the whole list into one array: concatenating item by item is quadratic in its size.
+        private static string List(string[] items)
+        {
+            int length = 3;
+            for (int i = 0; i < items.Length; i++) length += 1 + items[i].Length;
+            var buffer = new char[length];
+            int at = 0;
+            buffer[at++] = '[';
+            for (int i = 0; i < items.Length; i++)
+            {
+                buffer[at++] = ' ';
+                string item = items[i];
+                for (int k = 0; k < item.Length; k++) buffer[at++] = item[k];
+            }
+            buffer[at++] = ' ';
+            buffer[at++] = ']';
+            return new string(buffer);
+        }
+
+        private static string Time(ObservationTime time)
         {
             return time == null ? "none" : ObservationTimeText.Format(time, Quote(time.ClockDomain));
         }
@@ -177,7 +200,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new string(buffer);
         }
 
-        // [Constraint] The code point at the index when a high surrogate precedes a low one; otherwise the code unit.
         private static int CodePoint(string value, int index)
         {
             char first = value[index];

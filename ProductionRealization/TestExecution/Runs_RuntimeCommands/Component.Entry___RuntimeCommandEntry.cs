@@ -37,7 +37,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   terms are required where the root can kick. Live additionally requires browser image/positive viewport,
     //   frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Review requires its finite
     //   read budget; final wait requires output/retirement budgets and no read budget, since its request carries only
-    //   its own overall --timeout-seconds and poll, and extraction needs them too. All requested budgets are
+    //   its own overall --timeout-seconds and poll. Review evidence extraction additionally needs the output and
+    //   retirement budgets, which its other views leave optional. All requested budgets are
     //   positive finite ASCII decimal milliseconds, overflow checked; no sentinel or absent-value default.
     //   The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
     //   EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
