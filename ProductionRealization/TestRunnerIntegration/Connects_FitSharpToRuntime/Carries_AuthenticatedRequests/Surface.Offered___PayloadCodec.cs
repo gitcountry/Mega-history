@@ -36,8 +36,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   (malformed: never dispatched, never decoded with a default) for a payload over the ceiling, another version,
     //   another tag, a missing or truncated field, an invalid bool, presence, enum, count or offset, or trailing
     //   bytes; every string and list count is checked against the remaining bytes before anything is allocated for it.
-    //   No process-local MonotonicCut, TimeProvider timestamp, token, callback or capability is ever encoded: a request's cut and request id are not on the wire (the request id is the frame's
-    //   own; the receiving server supplies the cut it stamped at that frame's receipt).
+    //   No process-local MonotonicCut, TimeProvider timestamp, token, callback or capability is ever encoded: a
+    //   request's cut and request id are not on the wire (the request id is the frame's own; the receiving server
+    //   supplies the cut it stamped at that frame's receipt).
     public interface IPayloadCodec
     {
         // [Constraint] every RunActivationRequest field except Cut, Predecessor's ActivationAcknowledged an explicit

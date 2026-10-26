@@ -378,6 +378,41 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void AMalformedActivate_ClosesTheHost_SoEveryLaterActivateGetsTheSameRefusal_AndIsNeverDispatched()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Receive(Frame(ChannelFrameKind.Activate, "r1", Cut(PayloadVectors.ActivateAcknowledged, PayloadVectors.ActivateAcknowledgementOffset)), 5);
+            foreach (string id in new[] { "r2", "r3" })
+            {
+                QueuedReply later = h.Receive(Frame(ChannelFrameKind.Activate, id, PayloadVectors.ActivateAcknowledged), 6);
+                RunActivationAnswer answer = new PayloadCodec(4096).DecodeActivationAnswer(later.Reply.Payload);
+                Assert.Equal(RunActivationStatus.Refused, answer.Status);
+                Assert.Equal(RefusalExplanation.Invalid, answer.Refusal);
+            }
+            Assert.Empty(h.Run.Activations);
+            h.Run.LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            h.Receive(Frame(ChannelFrameKind.Execute, "r4", PayloadVectors.ExecuteTimeout), 7);
+            Assert.Single(h.Run.Lines);
+        }
+
+        [Fact]
+        public void ARefusalFromRunControl_ClosesTheHost_SoALaterWellFormedActivateGetsThatRefusal_NeverActivated()
+        {
+            var h = new Harness();
+            h.Serve();
+            var refusal = new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Foreign);
+            h.Run.ActivateAnswer = refusal;
+            h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
+            h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
+            QueuedReply later = h.Receive(Frame(ChannelFrameKind.Activate, "r2", PayloadVectors.ActivateUnacknowledged), 6);
+            RunActivationAnswer answer = new PayloadCodec(4096).DecodeActivationAnswer(later.Reply.Payload);
+            Assert.Equal(RunActivationStatus.Refused, answer.Status);
+            Assert.Equal(RefusalExplanation.Foreign, answer.Refusal);
+            Assert.Single(h.Run.Activations);
+        }
+
+        [Fact]
         public void ANullActivationAnswer_TakesTheUndeliveredCourse_WithoutFailingTheDispatch()
         {
             var h = new Harness();
