@@ -33,7 +33,18 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   readable after the data root is gone.
     internal sealed class VerifiedSourceCopy : IReviewPublication, IPublicationRead
     {
-        internal VerifiedSourceCopy(IEvidenceRead evidence, IProjectionRules projection, IPublicationStore store) { throw new NotImplementedException(); }
+        private readonly IEvidenceRead _evidence;
+        private readonly IProjectionRules _projection;
+        private readonly IPublicationStore _store;
+
+        internal VerifiedSourceCopy(IEvidenceRead evidence, IProjectionRules projection, IPublicationStore store)
+        {
+            _evidence = evidence;
+            _projection = projection;
+            _store = store;
+        }
+
+
         public PublicationResult PublishReview(PublishRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }

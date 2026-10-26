@@ -29,7 +29,19 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   changing the sealed source.
     internal sealed class ReviewRetrieval : IReviewRead
     {
-        internal ReviewRetrieval(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness) { throw new NotImplementedException(); }
+        private readonly IExecutionRead _history;
+        private readonly IEvidenceRead _evidence;
+        private readonly IPublicationRead _publication;
+        private readonly IReadinessRules _readiness;
+
+        internal ReviewRetrieval(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness)
+        {
+            _history = history;
+            _evidence = evidence;
+            _publication = publication;
+            _readiness = readiness;
+        }
+
         public ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }

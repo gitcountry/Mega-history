@@ -412,7 +412,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.Capture, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
             Assert.Null(none);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(_setup.Locator("waiting"), 1, EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
-            Assert.False(_setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
             Assert.Equal(EncodeStatus.Unfinished, session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
 
             _setup.Evidence.Release();
@@ -468,7 +468,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob job = _setup.Job("abandoned", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
             IEncodeSession session;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
-            Assert.False(_setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.Equal(EncodeStatus.Failed, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Failed, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
 
@@ -481,10 +481,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string outside = Path.Combine(_setup.Root, "outside.mp4");
             File.WriteAllText(outside, "not scratch");
 
-            Assert.True(_setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Removed, _setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.False(File.Exists(second.ScratchLocator));
-            Assert.True(_setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
-            Assert.False(_setup.Encoder.RemoveScratch(outside, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.AlreadyAbsent, _setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(outside, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.True(File.Exists(sibling));
             Assert.True(File.Exists(outside));
         }

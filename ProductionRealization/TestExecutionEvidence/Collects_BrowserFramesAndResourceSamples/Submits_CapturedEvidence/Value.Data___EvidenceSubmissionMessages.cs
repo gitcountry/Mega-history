@@ -1,4 +1,4 @@
-// ◆ Evidence submission messages: registration scope, window delivery and producer retirement answers.
+// ◆ The submission contract's values: the Begin scope and the submission, window delivery and retirement answers.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -15,8 +15,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   frozen activation.
     public sealed class SubmissionScope
     {
-        public SubmissionScope(ProducerRef producer, int maxOwedRecords, EvidenceRequirement samples, WriterGrant grant, System.TimeSpan sampleCadence, VideoSpecification video) { Producer = producer; MaxOwedRecords = maxOwedRecords; Samples = samples; Grant = grant; SampleCadence = sampleCadence; Video = video; }
-        public ProducerRef Producer { get; }
+        public SubmissionScope(ProducerRef frameProducer, ProducerRef resourceProducer, int maxOwedRecords, EvidenceRequirement samples, WriterGrant grant, System.TimeSpan sampleCadence, VideoSpecification video) { FrameProducer = frameProducer; ResourceProducer = resourceProducer; MaxOwedRecords = maxOwedRecords; Samples = samples; Grant = grant; SampleCadence = sampleCadence; Video = video; }
+        // [Constraint] the exact BrowserFrames producer established for this run's media (frames, stills, windows and
+        //   their gaps); null when the frozen terms request no frame-consuming evidence, and then nothing is submitted
+        //   or fenced for media.
+        public ProducerRef FrameProducer { get; }
+        // [Constraint] the exact ResourceSeries producer established for the O75 series (sample batches, their
+        //   BatchSequence and the resource-sampling gaps); always present when a scope exists. Both producers share
+        //   Grant; neither one's registration or retirement stands for the other.
+        public ProducerRef ResourceProducer { get; }
+        // [Constraint] one bound shared by every owed record of both producers.
         public int MaxOwedRecords { get; }
         public EvidenceRequirement Samples { get; }
         // [Constraint] the live grant fixed at Begin and the frozen cadence: the authority and per-batch cut of sample
@@ -26,15 +34,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] the frozen PolicyTerms.Video that every AcceptVideoWork of this run carries; null when the terms
         //   request no FailureVideo, and then no window is ever submitted as a job.
         public VideoSpecification Video { get; }
-    }
-
-    // [Constraint] one formed sample batch: its BatchSequence within the scope's ProducerRef and its frozen samples,
-    //   both sent unchanged by every delivery attempt as SamplesRequest.BatchSequence and SamplesRequest.Samples.
-    internal sealed class PendingBatch
-    {
-        internal PendingBatch(long batchSequence, ImmutableArray<MachineSample> samples) { BatchSequence = batchSequence; Samples = samples; }
-        internal long BatchSequence { get; }
-        internal ImmutableArray<MachineSample> Samples { get; }
     }
 
     public enum SubmissionStatus { Done, Owed, Refused, StaleAuthority, Expired }
