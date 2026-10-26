@@ -593,12 +593,40 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(UncertaintyKind.ProviderLost, outcomes[7].Uncertainty);
         }
 
+        // [Constraint] Root's audit filter (CO-1): CommandOutcome.ResultKind is the stored result's kind and absent
+        //   without one. An Admitted, Issued or Uncertain line projects null, never an invented Succeeded; each
+        //   Completed kind keeps its own; Stage and Uncertainty stay the stored ones.
+        [Fact]
+        public void Outcomes_CarryTheStoredResultKind_AndNoneForALineWithoutAResult()
+        {
+            ImmutableArray<CommandFact> lines = ImmutableArray.Create(
+                Line(1, CommandIntent.Navigate, CommandStage.Admitted, null, null),
+                Line(2, CommandIntent.Navigate, CommandStage.Issued, null, null),
+                Line(3, CommandIntent.Navigate, CommandStage.Uncertain, null, null, UncertaintyKind.DeliveryUnconfirmed),
+                Line(4, CommandIntent.Navigate, CommandStage.Completed, ObjectiveResultKind.Succeeded, null),
+                Line(5, CommandIntent.Navigate, CommandStage.Completed, ObjectiveResultKind.Failed, null),
+                Line(6, CommandIntent.Navigate, CommandStage.Completed, ObjectiveResultKind.WaitExpired, null),
+                Line(7, CommandIntent.VerifyProperty, CommandStage.Completed, ObjectiveResultKind.Unobservable, null));
+            var record = new HistoryRecord(_binding, 7, HistorySpecimen.Activation(_binding, "meaning-a", 7), lines, 7, ImmutableArray<LifecycleFact>.Empty, null, null);
+
+            ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
+
+            var expected = new ObjectiveResultKind?[] { null, null, null, ObjectiveResultKind.Succeeded, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Unobservable };
+            Assert.Equal(expected.Length, outcomes.Length);
+            for (int i = 0; i < outcomes.Length; i++)
+            {
+                Assert.Equal(expected[i], outcomes[i].ResultKind);
+                Assert.Equal(lines[i].Stage, outcomes[i].Stage);
+                Assert.Equal(lines[i].Uncertainty, outcomes[i].Uncertainty);
+            }
+        }
+
         private CommandFact Line(long sequence, CommandIntent intent, CommandStage stage, ObjectiveResultKind? kind, ObservedSession session, UncertaintyKind uncertainty = UncertaintyKind.None)
         {
             var meaning = new ProtectedCommandMeaning("line-" + sequence, (int)sequence, intent, "cmd", "target", "group", "main", "digest", WaitIntent.NotAWait, "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
-            ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, TimeSpan.Zero, HistorySpecimen.Time(6));
+            ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, new CommandObservations("code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, true, true, TimeSpan.Zero, HistorySpecimen.Time(6)));
             var admission = new CommandAdmission(new CommandReference(_binding.ExecutionId, "adm-" + sequence, sequence), meaning, EffectiveClassification.Blocking, HistorySpecimen.Time(8), sequence);
-            return new CommandFact(admission, stage, null, result, uncertainty, ContinuationKind.Continue, 0, sequence);
+            return new CommandFact(admission, stage, null, result, uncertainty, null, ContinuationKind.Continue, 0, sequence);
         }
     }
 }

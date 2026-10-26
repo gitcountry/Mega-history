@@ -31,10 +31,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 
         // [Constraint] the committed projection of one line: its reference is the stored one (execution exec-1 and
         //   admission adm-<sequence> unless a case gives its own), and endedSession and uncertainty are explicit
-        //   arguments to the CommandOutcome constructor, null and None by default only in this arrangement.
-        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind result = ObjectiveResultKind.Succeeded, int softFailureCount = 0, ObservedSession endedSession = null, UncertaintyKind uncertainty = UncertaintyKind.None, string executionId = "exec-1", string admissionId = null)
+        //   arguments to the CommandOutcome constructor, null and None by default only in this arrangement. A Completed
+        //   line's result kind is Succeeded unless a case gives one; a line at any other stage has none unless a case
+        //   gives one.
+        internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind? result = null, int softFailureCount = 0, ObservedSession endedSession = null, UncertaintyKind uncertainty = UncertaintyKind.None, string executionId = "exec-1", string admissionId = null)
         {
-            return new CommandOutcome(new CommandReference(executionId, admissionId ?? "adm-" + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), sequence), classification, stage, result, softFailureCount, endedSession, uncertainty);
+            return new CommandOutcome(new CommandReference(executionId, admissionId ?? "adm-" + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), sequence), classification, stage,
+                stage == CommandStage.Completed ? result ?? ObjectiveResultKind.Succeeded : result, softFailureCount, endedSession, uncertainty);
         }
 
         internal static CommandOutcomeView Commands(params CommandOutcome[] commands)
@@ -74,8 +77,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
 
         internal static ObjectiveResult Result(ObjectiveResultKind kind)
         {
-            return new ObjectiveResult(kind, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
-                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(5), TimeSpan.FromSeconds(1), Time(6));
+            return new ObjectiveResult(kind, new CommandObservations("code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Time(5), true, true, TimeSpan.FromSeconds(1), Time(6)));
         }
 
         internal static CommandAdmission Admission(long sequence, EffectiveClassification classification)

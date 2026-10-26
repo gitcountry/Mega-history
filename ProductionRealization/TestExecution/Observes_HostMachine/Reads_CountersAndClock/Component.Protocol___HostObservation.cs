@@ -77,11 +77,12 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
+        // [Constraint] no raw reading established: null, never a reading with a substituted timestamp or domain.
         public ClockReading ReadClock()
         {
             RawClock clock = _counters.ReadClock();
-            Disposition utc = ClockCoordinates.UtcUsable(clock) ? Disposition.Observed : Disposition.Unavailable;
-            return new ClockReading(utc, clock.UtcBefore, ClockCoordinates.Tick(clock, _time.TimestampFrequency), clock.ClockDomain ?? "");
+            if (clock == null) return null;
+            return new ClockReading(clock.Timestamp, ClockCoordinates.Finding(clock, _time.TimestampFrequency));
         }
 
         // [Constraint] exactly one row per requested process, in request order, each naming that exact process (PID and

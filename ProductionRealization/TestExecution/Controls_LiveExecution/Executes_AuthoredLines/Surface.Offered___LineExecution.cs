@@ -9,7 +9,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     {
         // [Constraint] Precondition: ExecutionLifecycle calls this only while Admitting, holding the live grant, one
         //   line at a time, and never after the execution deadline. The line's start time is the context's arrival
-        //   timestamp, taken before admission, and is the protection's start.
+        //   reading, taken before admission: its timestamp is the protection's start and its observation (Arrival) the
+        //   admission's Started.
         // [Constraint] the line's budget and its source are read once from LineStanding at the start of Run and govern
         //   this whole line; its one MonotonicCut is MonotonicCut(context.ArrivalTimestamp, that budget), stamped once
         //   and passed unchanged to every seam. A line that sets or resets the timeout runs under the budget in force

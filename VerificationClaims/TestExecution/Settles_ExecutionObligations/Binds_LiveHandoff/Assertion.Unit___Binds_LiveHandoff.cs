@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         //   closure or a command, each enough on its own to make the record inconsistent.
         private static ExecutionSnapshot NoActivation(bool withEvent, bool withClosure, bool withCommand)
         {
-            var commands = withCommand ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
+            var commands = withCommand ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), null, default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
             var events = withEvent ? ImmutableArray.Create(ReleaseFacts.Cleanup(ObservedEffect.Unknown, 2)) : ImmutableArray<LifecycleFact>.Empty;
             return new ExecutionSnapshot(null, 3, commands, events, null, withClosure ? ReleaseFacts.Closure() : null);
         }
