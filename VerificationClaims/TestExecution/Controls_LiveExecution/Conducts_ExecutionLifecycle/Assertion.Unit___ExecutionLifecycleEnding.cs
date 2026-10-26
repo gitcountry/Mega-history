@@ -284,6 +284,38 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] End while a line is still in progress: the stops are requested at the receipt without waiting
+        //   for the line, End answers Owed (TerminalOwed), and NormalEnd and RetireCapture follow only that line's
+        //   return and its settlement. The twin with no line in progress is the first case above.
+        [Fact]
+        public void End_WithALineInProgress_RequestsTheStopsAtOnce_AndRecordsNormalEndOnlyAfterTheLineReturns()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                Hold provider = rig.NewHold("provider");
+                rig.Lines.RunHold = provider;
+                CaseThread line = rig.Start(() => rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                Assert.True(provider.AwaitEntered());
+                int mark = rig.Journal.Mark();
+
+                EndAnswer owed = rig.Watched(() => rig.End());
+                string[] whileRunning = rig.Journal.Since(mark);
+                provider.Release();
+                Assert.True(line.Join(LifecycleRig.Watchdog));
+                rig.Wake();
+                EndAnswer reported = rig.End();
+
+                Assert.Equal(EndStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed }, owed.Blockers);
+                Assert.True(CallJournal.InOrder(whileRunning, StopOrder), string.Join(", ", whileRunning));
+                Assert.DoesNotContain("RecordLifecycle:normal-end", whileRunning);
+                Assert.DoesNotContain("RetireCapture", whileRunning);
+                AssertOrder(rig.Journal.Calls(), "RunReturned", "SettleOwed", "RecordLifecycle:normal-end", "RetireCapture");
+                Assert.Equal(EndStatus.TerminalReported, reported.Status);
+            }
+        }
+
         // [Constraint] A returned line whose result write failed leaves its result owed in the line unit, never in
         //   LineInProgress: End's terminal step runs SettleOwed itself (Owed: TerminalOwed and LineFactsOwed, nothing
         //   recorded), and once it answers None records the loss and then NormalEnd. Twin: settled at once, as the
