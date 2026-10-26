@@ -20,6 +20,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     {
         private const string Root = "D:\\owned-root";
         private const int FrameHeader = 56;
+        // [Constraint] the Version 3 digest of the canonical SealSpecimen.Manifest(session-9, occurrence 4), pinned
+        //   from this writer's output after Version 3 gained its Elapsed presence flag and its stage-governed command
+        //   shape: a regression pin for the new version, not evidence of its correctness. The independent placement
+        //   oracle is AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_..., beside it.
+        private const string V3Golden = "b1866d31a74a6680e39b8a835aa891a6a3515523779fbe515bd77ba3bd32f8bf";
         private static readonly ExecutionBinding Binding = InventorySpecimen.Binding(Root);
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
 
@@ -317,20 +322,31 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.NotEqual(digest, InventoryFormat.ManifestDigestOf(SealSpecimen.Manifest(executionId: "exec-2")));
         }
 
-        // [Constraint] the specimen's digests written out, one per format version: they pin each version's canonical
+        // [Constraint] the specimens' digests written out, one per format version: they pin each version's canonical
         //   bytes, the codec version and the ExecutionId written beside the shared body, so any change to them is a
-        //   reviewed format change. The Version 1 value is the one FREEZE 6b recorded, unchanged.
+        //   reviewed format change. The Version 1 value is the one FREEZE 6b recorded and the Version 2 value the one
+        //   the Version 2 writer gave, both of the manifest those writers were given (PreVersion3Manifest), unchanged
+        //   and blind to the command facts' own observations; that manifest's Uncertain-with-result tuple is no
+        //   Version 3 input. The Version 3 value is this writer's, of the canonical manifest, the first to cover them.
         [Fact]
         public void ManifestDigest_OfTheSpecimen_IsItsGoldenValue_UnderEachFormatVersion()
         {
             SourceManifest plain = SealSpecimen.Manifest();
             SourceManifest withSession = SealSpecimen.Manifest(session: new ObservedSession("session-9", 4));
+            SourceManifest withoutObservations = SealSpecimen.Manifest(session: new ObservedSession("session-9", 4), factObservations: false);
+            SourceManifest old = SealSpecimen.PreVersion3Manifest();
+            SourceManifest oldWithSession = SealSpecimen.PreVersion3Manifest(session: new ObservedSession("session-9", 4));
 
-            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(plain, 1));
-            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(withSession, 1));
-            Assert.Equal("88e1012315b52f1cc35b86e060c860d81c03692bb72ba7adacb96a3415715832", InventoryFormat.ManifestDigestOf(withSession));
+            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(old, 1));
+            Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(oldWithSession, 1));
+            Assert.Equal("88e1012315b52f1cc35b86e060c860d81c03692bb72ba7adacb96a3415715832", InventoryFormat.ManifestDigestOf(oldWithSession, 2));
+            Assert.Throws<ArgumentException>(() => InventoryFormat.ManifestDigestOf(oldWithSession, 3));
+            Assert.Equal(InventoryFormat.ManifestDigestOf(withSession, 2), InventoryFormat.ManifestDigestOf(withoutObservations, 2));
+            Assert.Equal(V3Golden, InventoryFormat.ManifestDigestOf(withSession));
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(withSession), InventoryFormat.ManifestDigestOf(withoutObservations));
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain), InventoryFormat.ManifestDigestOf(withSession));
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain, 1), InventoryFormat.ManifestDigestOf(plain));
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain, 2), InventoryFormat.ManifestDigestOf(plain));
         }
 
         [Fact]
@@ -350,31 +366,72 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(OldSealFrame.ManifestDigest, seal.ManifestDigest);
             Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 1));
             Assert.NotEqual(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 2));
-            Assert.Equal(SealFieldView.Of(SealSpecimen.Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
             Assert.All(seal.Execution.Events.Where(e => e != null), e => Assert.Null(e.Session));
-            Assert.Equal(2, BitConverter.ToInt32(next, 8));
+            Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(next, 8));
             Assert.Equal(InventoryFrameStatus.Valid, FoldAll(both).Status);
             Assert.Equal(OldSealFrame.ManifestDigest, FoldAll(both).Record.Seal.ManifestDigest);
         }
 
+        // [Constraint] the real Version 2 frame (Version2SealFrame, the Version 2 writer's bytes, not this writer's)
+        //   keeps its non-null Session exactly, reads every sealed command fact's own Observations as null (absent)
+        //   while the results keep every observation, and its stored digest still measures the same under Version 2.
+        //   Version 3 refuses to digest it: its Uncertain command with a result is no Version 3 input.
         [Fact]
         public void AVersion2SealFrame_KeepsANonNullSessionExactly_AndItsDigestMeasuresTheSame()
+        {
+            byte[] frame = Version2SealFrame.Bytes();
+
+            InventoryFold fold = FoldOne(frame);
+            SourceManifest seal = fold.Record.Seal;
+            ObservedSession kept = seal.Execution.Events[0].Session;
+
+            Assert.Equal(Version2SealFrame.Length, frame.Length);
+            Assert.Equal(2, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(Version2SealFrame.FrameDigest, InventoryFormat.FrameDigest(frame));
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4))), SealFieldView.Of(seal));
+            Assert.Equal("session-9", kept.SessionId);
+            Assert.Equal(4, kept.Occurrence);
+            Assert.Null(seal.Execution.Events[1].Session);
+            Assert.All(seal.Execution.Commands.Where(c => c != null), c => Assert.Null(c.Observations));
+            Assert.Equal(Version2SealFrame.ManifestDigest, seal.ManifestDigest);
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 2));
+            Assert.Throws<ArgumentException>(() => InventoryFormat.ManifestDigestOf(seal, 3));
+        }
+
+        // [Constraint] a Version 3 frame keeps every sealed command fact's own observations exactly (null, a missing
+        //   array, an observed empty one and a null element all distinct), appends after the real Version 2 frame
+        //   without touching it, and its digest measures the same under the version it was sealed with.
+        [Fact]
+        public void AVersion3SealFrame_KeepsSealedCommandObservationsExactly_AndFollowsAVersion2Frame()
         {
             SourceManifest seal = InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0, session: new ObservedSession("session-9", 4)), 1);
             var delta = new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
                 InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), SealSpecimen.Handoff(), seal, InventorySpecimen.None<CleanupDuty>());
             byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, delta, InventoryFormat.GenesisDigest);
+            byte[] old = Version2SealFrame.Bytes();
+            var cleanup = new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
+                InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), null, null, ImmutableArray.Create(InventorySpecimen.Duty(true)));
+            byte[] next = InventoryFormat.EncodeFrame(Binding, 2, cleanup, InventoryFormat.FrameDigest(old));
 
             InventoryFold fold = FoldOne(frame);
-            ObservedSession kept = fold.Record.Seal.Execution.Events[0].Session;
+            InventoryFold mixed = FoldAll(new List<byte[]> { old, next });
 
-            Assert.Equal(2, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(3, BitConverter.ToInt32(frame, 8));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
-            Assert.Equal("session-9", kept.SessionId);
-            Assert.Equal(4, kept.Occurrence);
-            Assert.Null(fold.Record.Seal.Execution.Events[1].Session);
-            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal));
+            Assert.Null(fold.Record.Seal.Execution.Commands[0].Observations);
+            Assert.Equal(TimeSpan.FromTicks(123456789), fold.Record.Seal.Execution.Commands[0].Result.Observations.Elapsed);
+            Assert.NotNull(fold.Record.Seal.Execution.Commands[1].Observations);
+            Assert.Null(fold.Record.Seal.Execution.Commands[1].Result);
+            Assert.True(fold.Record.Seal.Execution.Commands[1].Observations.Diagnostics.IsDefault);
+            Assert.Null(fold.Record.Seal.Execution.Commands[1].Observations.Elapsed);
+            Assert.False(fold.Record.Seal.Execution.Commands[1].Observations.Details.IsDefault);
+            Assert.Null(fold.Record.Seal.Execution.Commands[2].Observations);
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, 3));
+            Assert.Equal(InventoryFrameStatus.Valid, mixed.Status);
+            Assert.Equal(Version2SealFrame.ManifestDigest, mixed.Record.Seal.ManifestDigest);
         }
 
         [Fact]
@@ -558,37 +615,42 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private const string BindingBytes = "01 01 01 02000000 5200 3A00 01 01000000 6500 01 01000000 6100";
 
         [Fact]
-        public void TheVersion1FrameOfAnEmptyDelta_StillFoldsFromItsLiteralBytes_AndTheWriterEmitsTheSameBodyAtVersion2()
+        public void TheVersion1FrameOfAnEmptyDelta_StillFoldsFromItsLiteralBytes_AndTheWriterEmitsTheSameBodyAtEachLaterVersion()
         {
             var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
             string body = BindingBytes + " 01 00000000 01 00000000 01 00000000 01 00000000 00000000 01 00000000 00 00 01 00000000";
             byte[] literal = WithDigest(Hex("454E56494E46524D 01000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] literal2 = WithDigest(Hex("454E56494E46524D 02000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+            byte[] literal3 = WithDigest(Hex("454E56494E46524D 03000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
 
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal2, encoded);
+            Assert.Equal(literal3, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal2, new InventoryHead(1, literal2.Length, InventoryFormat.FrameDigest(literal2)), binding).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal3, new InventoryHead(1, literal3.Length, InventoryFormat.FrameDigest(literal3)), binding).Status);
         }
 
         [Fact]
-        public void TheVersion1Head_StillDecodesFromItsLiteralBytes_AndTheWriterEmitsTheSameHeadAtVersion2()
+        public void TheVersion1Head_StillDecodesFromItsLiteralBytes_AndTheWriterEmitsTheSameHeadAtEachLaterVersion()
         {
             var binding = new ExecutionBinding(new StorageRoot("R:"), "e", "a");
             string tail = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
             byte[] literal = WithDigest(Hex("454E564948454144 01000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] literal2 = WithDigest(Hex("454E564948454144 02000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            byte[] literal3 = WithDigest(Hex("454E564948454144 03000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
 
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
             HeadDecoding decoded2 = InventoryFormat.DecodeHead(literal2, binding);
+            HeadDecoding decoded3 = InventoryFormat.DecodeHead(literal3, binding);
 
-            Assert.Equal(literal2, encoded);
+            Assert.Equal(literal3, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
             Assert.Equal(InventoryFrameStatus.Valid, decoded2.Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 03000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, decoded3.Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 04000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
         }
 
         [Fact]
@@ -635,6 +697,202 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(InventoryRevision.Apply(once, Binding, 2, sameEnd));
             Assert.Null(InventoryRevision.Apply(once, Binding, 2, badDigest));
             Assert.Null(InventoryRevision.Apply(null, Binding, 1, InventorySpecimen.Delta()).Series);
+        }
+
+        // [Constraint] an oracle for where Version 3 places its additions in a seal, independent of this writer and of
+        //   V3Golden: Version 3 bodies are derived from the real Version 2 frame's body (Version2SealFrame, its stored
+        //   manifest digest kept as written) by the documented changes alone, located from the old bytes. Its first
+        //   command is an Uncertain one with a result, a tuple Version 3 refuses, so its two canonical forms are
+        //   derived from it. The Completed form changes only the 4-byte Stage, gains a presence byte at the result's
+        //   Elapsed (01 before the ticks, or 00 in their place when absent) and a 00 after the Uncertainty for its
+        //   absent block. The Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block,
+        //   or 01 and the result's old sequence with its presence byte at Elapsed's place. The sparse Admitted command
+        //   after it (its flag, a null admission, its Stage, a null issuance and a null result before its
+        //   Uncertainty) gains a 00 block. A presence byte other than 00 or 01 at any of these places, or a Stage
+        //   changed to one that does not carry the payload or to no stage at all, is Corrupt once the frame digest is
+        //   made consistent again.
+        [Fact]
+        public void AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_WithTheElapsedFlagAndCommandBlocksAtTheirPlaces()
+        {
+            byte[] old = SealBody(Version2SealFrame.Bytes());
+            SourceManifest manifest = SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4));
+            CommandFact tuple = manifest.Execution.Commands[0];
+            CommandFact sparse = manifest.Execution.Commands[1];
+            CommandObservations kept = tuple.Result.Observations;
+            int stage = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Stage), Flag(true), Text(tuple.Issuance.AttemptId)));
+            int elapsed = OnlyIndex(old, Int64Bytes(kept.Elapsed.Value.Ticks));
+            int block = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Uncertainty), Int32Bytes((int)tuple.Continuation), Int32Bytes(tuple.SoftFailureCount), Int64Bytes(tuple.Revision))) + 4;
+            int sequence = OnlyIndex(old, Concat(Flag(true), Int32Bytes((int)tuple.Result.Kind), Flag(kept.EffectObserved), Flag(kept.CompletionObserved), Text(kept.ProviderCode))) + 5;
+            int result = sequence - 5;
+            int sparseStart = block + 4 + 4 + 8;
+            int sparseBlock = sparseStart + 1 + 1 + 4 + 1 + 1 + 4;
+            Assert.True(stage < result && elapsed > sequence && elapsed < block - 4, "the Stage precedes the result, whose Elapsed lies before the Uncertainty");
+            Assert.Equal(Concat(Flag(true), Flag(false), Int32Bytes((int)sparse.Stage), Flag(false), Flag(false), Int32Bytes((int)sparse.Uncertainty)), Slice(old, sparseStart, sparseBlock));
+            byte[] before = Slice(old, sequence, elapsed);
+            byte[] ticks = Slice(old, elapsed, elapsed + 8);
+            byte[] after = Slice(old, elapsed + 8, block - 4);
+            byte[] uncertainty = Slice(old, block - 4, block);
+            byte[] rest = Concat(Slice(old, block, sparseBlock), Flag(false), Slice(old, sparseBlock, old.Length));
+            byte[] completedHead = Concat(Slice(old, 0, stage), Int32Bytes((int)CommandStage.Completed), Slice(old, stage + 4, elapsed));
+            byte[] uncertainHead = Concat(Slice(old, 0, result), Flag(false), uncertainty);
+            CommandFact completed = Shaped(tuple, CommandStage.Completed, tuple.Result, null);
+            CommandFact uncertain = Shaped(tuple, CommandStage.Uncertain, null, kept);
+
+            Assert.Equal(Concat(completedHead, Flag(true), ticks, after, uncertainty, Flag(false), rest), SealBody(SealFrame(WithFirstCommand(manifest, completed))));
+            Assert.Equal(Concat(completedHead, Flag(false), after, uncertainty, Flag(false), rest),
+                SealBody(SealFrame(WithFirstCommand(manifest, Shaped(tuple, CommandStage.Completed, new ObjectiveResult(tuple.Result.Kind, WithElapsed(kept, null)), null)))));
+            Assert.Equal(Concat(uncertainHead, Flag(false), rest), SealBody(SealFrame(WithFirstCommand(manifest, Shaped(tuple, CommandStage.Uncertain, null, null)))));
+            Assert.Equal(Concat(uncertainHead, Flag(true), before, Flag(true), ticks, after, rest), SealBody(SealFrame(WithFirstCommand(manifest, uncertain))));
+            Assert.Equal(Concat(uncertainHead, Flag(true), before, Flag(false), after, rest),
+                SealBody(SealFrame(WithFirstCommand(manifest, Shaped(tuple, CommandStage.Uncertain, null, WithElapsed(kept, null))))));
+            Assert.Throws<ArgumentException>(() => SealFrame(manifest));
+
+            byte[] completedFrame = SealFrame(WithFirstCommand(manifest, completed));
+            byte[] uncertainFrame = SealFrame(WithFirstCommand(manifest, uncertain));
+            int sparsePresence = uncertainHead.Length + 1 + before.Length + 1 + 8 + after.Length + (sparseBlock - block);
+            var presences = new[]
+            {
+                Tuple.Create(completedFrame, elapsed), Tuple.Create(completedFrame, block + 1), Tuple.Create(uncertainFrame, uncertainHead.Length),
+                Tuple.Create(uncertainFrame, uncertainHead.Length + 1 + before.Length), Tuple.Create(uncertainFrame, sparsePresence),
+            };
+            foreach (Tuple<byte[], int> presence in presences)
+            {
+                Assert.Equal(3, BitConverter.ToInt32(presence.Item1, 8));
+                Assert.Equal(InventoryFrameStatus.Valid, FoldOne(presence.Item1).Status);
+                Assert.True(presence.Item1[FrameHeader + presence.Item2] <= 1, "a presence byte sits at " + presence.Item2);
+                byte[] damaged = (byte[])presence.Item1.Clone();
+                damaged[FrameHeader + presence.Item2] = 2;
+                Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(damaged)).Status);
+            }
+            foreach (Tuple<byte[], CommandStage> changed in new[]
+            {
+                Tuple.Create(completedFrame, CommandStage.Uncertain), Tuple.Create(completedFrame, CommandStage.Issued), Tuple.Create(completedFrame, CommandStage.Admitted),
+                Tuple.Create(uncertainFrame, CommandStage.Completed), Tuple.Create(uncertainFrame, CommandStage.Issued), Tuple.Create(uncertainFrame, CommandStage.Admitted),
+                Tuple.Create(completedFrame, (CommandStage)4), Tuple.Create(uncertainFrame, (CommandStage)4),
+            })
+            {
+                byte[] damaged = (byte[])changed.Item1.Clone();
+                Array.Copy(Int32Bytes((int)changed.Item2), 0, damaged, FrameHeader + stage, 4);
+                Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(damaged)).Status);
+            }
+        }
+
+        // [Constraint] Root's discriminant and stage-closure rulings for the seal: a Version 3 write or digest refuses
+        //   each command whose payload its stage does not carry (Completed without its result or with its own
+        //   observations; Uncertain with a result; Admitted or Issued with either) and each stage value that names no
+        //   command stage, even with empty payloads, as invalid input. The canonical manifest and its empty Admitted
+        //   and Issued neighbours seal, digest and fold.
+        [Fact]
+        public void AVersion3Seal_RefusesACommandWhosePayloadItsStageDoesNotCarry()
+        {
+            SourceManifest manifest = SealSpecimen.Manifest();
+            CommandFact c = manifest.Execution.Commands[0];
+            CommandFact u = manifest.Execution.Commands[1];
+            var contradictory = new[]
+            {
+                Shaped(c, CommandStage.Completed, null, null), Shaped(c, CommandStage.Completed, c.Result, u.Observations),
+                Shaped(u, CommandStage.Uncertain, c.Result, u.Observations), Shaped(u, CommandStage.Uncertain, c.Result, null),
+                Shaped(u, CommandStage.Issued, null, u.Observations), Shaped(u, CommandStage.Issued, c.Result, null),
+                Shaped(u, CommandStage.Admitted, null, u.Observations), Shaped(u, CommandStage.Admitted, c.Result, null),
+                Shaped(u, (CommandStage)4, null, null), Shaped(u, (CommandStage)(-1), null, null), Shaped(u, (CommandStage)int.MaxValue, null, null),
+            };
+
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(SealFrame(manifest)).Status);
+            foreach (CommandFact fact in contradictory)
+            {
+                SourceManifest invalid = WithFirstCommand(manifest, fact);
+                Assert.Throws<ArgumentException>(() => SealFrame(invalid));
+                Assert.Throws<ArgumentException>(() => InventoryFormat.ManifestDigestOf(invalid));
+            }
+            foreach (CommandStage empty in new[] { CommandStage.Admitted, CommandStage.Issued })
+            {
+                SourceManifest valid = WithFirstCommand(manifest, Shaped(u, empty, null, null));
+                InventoryFold fold = FoldOne(SealFrame(valid));
+                Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+                Assert.Equal(empty, fold.Record.Seal.Execution.Commands[0].Stage);
+                Assert.Matches("^[0-9a-f]{64}$", InventoryFormat.ManifestDigestOf(valid));
+            }
+        }
+
+        // [Constraint] the seal frame Version2SealFrame was written from, at this writer's version: revision 1 of
+        //   Binding chained to the genesis digest, with SealSpecimen.Handoff() and `seal`.
+        private static byte[] SealFrame(SourceManifest seal)
+        {
+            var delta = new InventoryDelta(InventorySpecimen.None<ProducerSummary>(), InventorySpecimen.None<ItemSummary>(), InventorySpecimen.None<ItemQualification>(),
+                InventorySpecimen.None<EvidenceGap>(), 0, InventorySpecimen.None<JobSummary>(), SealSpecimen.Handoff(), seal, InventorySpecimen.None<CleanupDuty>());
+            return InventoryFormat.EncodeFrame(Binding, 1, delta, InventoryFormat.GenesisDigest);
+        }
+
+        // [Constraint] a frame's body: after the FrameHeader bytes (whose last 4 give its length), before the 32-byte
+        //   frame digest.
+        private static byte[] SealBody(byte[] frame)
+        {
+            Assert.Equal(frame.Length - FrameHeader - 32, BitConverter.ToInt32(frame, FrameHeader - 4));
+            return Slice(frame, FrameHeader, frame.Length - 32);
+        }
+
+        // [Constraint] the manifest with `fact` as its first sealed command; every other value is the same.
+        private static SourceManifest WithFirstCommand(SourceManifest m, CommandFact fact)
+        {
+            SealedExecution e = m.Execution;
+            var execution = new SealedExecution(e.HistoryRevision, e.ExternalReferences, e.Terminal, e.Commands.SetItem(0, fact), e.Events);
+            return new SourceManifest(m.ExecutionId, m.ManifestDigest, m.InventoryRevision, m.Entries, m.Jobs, m.Triggers, m.Policy, m.Series, m.Completeness, m.Gaps, execution);
+        }
+
+        // [Constraint] the command with `stage`, `result` and its own `observations` in place of its own; every other
+        //   field is the same value.
+        private static CommandFact Shaped(CommandFact f, CommandStage stage, ObjectiveResult result, CommandObservations observations)
+        {
+            return new CommandFact(f.Admission, stage, f.Issuance, result, f.Uncertainty, observations, f.Continuation, f.SoftFailureCount, f.Revision);
+        }
+
+        private static CommandObservations WithElapsed(CommandObservations o, TimeSpan? elapsed)
+        {
+            return new CommandObservations(o.ProviderCode, o.Details, o.Diagnostics, o.DiagnosticsCollection, o.Polls, o.Session, o.EffectStarted, o.EffectObserved, o.CompletionObserved, elapsed, o.Observed);
+        }
+
+        // [Constraint] the offset of the one occurrence of `pattern`; a pattern found elsewhere too fails the case.
+        private static int OnlyIndex(byte[] bytes, byte[] pattern)
+        {
+            int found = -1;
+            int count = 0;
+            for (int i = 0; i + pattern.Length <= bytes.Length; i++)
+            {
+                int j = 0;
+                while (j < pattern.Length && bytes[i + j] == pattern[j]) j++;
+                if (j == pattern.Length) { found = i; count++; }
+            }
+            Assert.Equal(1, count);
+            return found;
+        }
+
+        private static byte[] Slice(byte[] bytes, int from, int to)
+        {
+            byte[] part = new byte[to - from];
+            Array.Copy(bytes, from, part, 0, part.Length);
+            return part;
+        }
+
+        private static byte[] Concat(params byte[][] parts)
+        {
+            var all = new List<byte>();
+            foreach (byte[] part in parts) all.AddRange(part);
+            return all.ToArray();
+        }
+
+        private static byte[] Flag(bool value) { return new[] { value ? (byte)1 : (byte)0 }; }
+
+        private static byte[] Int32Bytes(int value) { return BitConverter.GetBytes(value); }
+
+        private static byte[] Int64Bytes(long value) { return BitConverter.GetBytes(value); }
+
+        // [Constraint] text as written: its presence flag, its 4-byte length, then its UTF-16 code units, low byte
+        //   first.
+        private static byte[] Text(string value)
+        {
+            var bytes = new List<byte>(Concat(Flag(true), Int32Bytes(value.Length)));
+            foreach (char c in value) { bytes.Add((byte)c); bytes.Add((byte)(c >> 8)); }
+            return bytes.ToArray();
         }
     }
 }

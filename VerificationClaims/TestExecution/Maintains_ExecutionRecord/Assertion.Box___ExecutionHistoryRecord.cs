@@ -77,7 +77,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
             CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
             Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
-            UncertaintyAnswer uncertain = offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, "attempt-1", UncertaintyKind.DeliveryUnconfirmed, _setup.Cut()), CancellationToken.None);
+            UncertaintyAnswer uncertain = offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, "attempt-1", UncertaintyKind.DeliveryUnconfirmed, null, _setup.Cut()), CancellationToken.None);
             Assert.Equal(ResultStatus.Accepted, uncertain.Status);
             Assert.Equal(CommandStage.Uncertain, uncertain.Fact.Stage);
             ResultAnswer late = offer.History.RecordCommandResult(new ResultRequest(grant, command, "attempt-1", ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None);
@@ -396,7 +396,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         private UncertaintyAnswer MarkUncertain(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind)
         {
-            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, _setup.Cut()), CancellationToken.None);
+            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, null, _setup.Cut()), CancellationToken.None);
         }
 
         private static LifecycleFact LossNaming(string identity, CommandReference command)
@@ -492,6 +492,235 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 Assert.Equal(TerminalOutcome.Interrupted, elected.Terminal.Outcome);
                 Assert.Equal("loss-named", elected.Terminal.Basis.FactId);
             }
+        }
+
+        // [Constraint] decision 4 through the real record owner: an Admitted state-changing line whose budget lapsed
+        //   before issuance commits Completed Failed with no attempt or issuance, blocks at once (a Blocking Failed
+        //   elects Failed), retries exactly, and is read back unchanged by a fresh composition. A claimed success, a
+        //   reported start, or an issuance that already landed is refused with nothing committed. The completed line
+        //   gains no effect permission: its Blocking Failed elected the terminal in the same revision, so an issue is
+        //   Refused(Closed) here. The Completed-stage guard behind that (Refused(Invalid) with an open cut) is not
+        //   reachable through the real record, whose classification makes every state-changing line Blocking
+        //   (REQ-023); the rule case Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect
+        //   pins it.
+        [Fact]
+        public void HistoryRecord_CompletesAPreIssuanceFailure_WithNoIssuance_AndRefusesItsNeighbours()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-preissue", out binding, out grant);
+            CommandReference lapsed = Admit(offer, grant, ExecutionRecordSpecimen.Navigate("line-1", 1));
+            CommandReference claimed = Admit(offer, grant, ExecutionRecordSpecimen.Navigate("line-2", 2));
+            ProtectedCommandMeaning landedMeaning = ExecutionRecordSpecimen.Navigate("line-3", 3);
+            CommandReference landed = Admit(offer, grant, landedMeaning);
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, landed, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(landedMeaning), _setup.Cut()), CancellationToken.None).Status);
+            SortedDictionary<string, byte[]> before = _setup.HistoryFiles();
+
+            ResultAnswer success = Complete(offer, grant, claimed, null, new ObjectiveResult(ObjectiveResultKind.Succeeded, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false).Observations));
+            ResultAnswer started = Complete(offer, grant, claimed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, true));
+            ResultAnswer afterIssuance = Complete(offer, grant, landed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false));
+
+            Assert.Equal(RefusalExplanation.Invalid, success.Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, started.Refusal);
+            Assert.Equal(RefusalExplanation.Foreign, afterIssuance.Refusal);
+            AssertUnchanged(before, _setup.HistoryFiles());
+
+            ResultAnswer failed = Complete(offer, grant, lapsed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false));
+
+            Assert.Equal(ResultStatus.Accepted, failed.Status);
+            Assert.Equal(CommandStage.Completed, failed.Receipt.Fact.Stage);
+            Assert.Null(failed.Receipt.Fact.Issuance);
+            Assert.Equal(ObjectiveResultKind.Failed, failed.Receipt.Fact.Result.Kind);
+            Assert.Equal(ContinuationKind.Stop, failed.Receipt.Continuation);
+            Assert.True(failed.Receipt.TerminalElected);
+            Assert.Equal(TerminalOutcome.Failed, failed.Receipt.Terminal.Outcome);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+            Assert.Equal(ResultStatus.Existing, Complete(offer, grant, lapsed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false)).Status);
+            Assert.Equal(RefusalExplanation.Conflict, Complete(offer, grant, lapsed, null, ExecutionRecordSpecimen.PreIssuanceFailure(5001, false)).Refusal);
+            Assert.Equal(RefusalExplanation.Foreign, Complete(offer, grant, lapsed, "attempt-9", ExecutionRecordSpecimen.PreIssuanceFailure(5000, false)).Refusal);
+            IssueResult afterCompletion = offer.Effects.AuthorizeEffect(new IssueRequest(grant, lapsed, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(ExecutionRecordSpecimen.Navigate("line-1", 1)), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, afterCompletion.Status);
+            Assert.Equal(RefusalExplanation.Closed, afterCompletion.Refusal);
+            Assert.Null(afterCompletion.Issuance);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandFact stored = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == lapsed.Sequence);
+            Assert.Equal(CommandStage.Completed, stored.Stage);
+            Assert.Null(stored.Issuance);
+            Assert.Null(stored.Observations);
+            Assert.Equal(ObjectiveResultKind.Failed, stored.Result.Kind);
+            AssertSameObservations(ExecutionRecordSpecimen.PreIssuanceFailure(5000, false).Observations, stored.Result.Observations);
+            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == claimed.Sequence).Stage);
+            Assert.Equal("attempt-1", read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == landed.Sequence).Issuance.AttemptId);
+            Assert.Equal(TerminalOutcome.Failed, read.Snapshot.Terminal.Outcome);
+        }
+
+        // [Constraint] decisions 5 and 6 through the real record and its codec: an issued line's uncertainty and a
+        //   read-only line's returned unknown response (CompletionUnobserved, no attempt or issuance) keep their
+        //   observations, retry exactly (also from a fresh composition comparing against the decoded record, a null
+        //   poll element included) and refuse a changed payload; a read-only line with no returned response is refused
+        //   and stays Admitted. A fresh composition reads every observation back unchanged (a missing array still
+        //   missing), and a normal end whose only unfinished line is such a read-only unknown elects Failed, not
+        //   Interrupted: the kept response claims no loss.
+        [Fact]
+        public void HistoryRecord_KeepsReturnedObservationsWithUncertainty_AndReadsThemBack_WithoutClaimingLoss()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-observed", out binding, out grant);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 1);
+            CommandReference navigate = Admit(offer, grant, meaning);
+            CommandReference verify = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-2", 2, CommandIntent.VerifyProperty, WaitIntent.NotAWait));
+            CommandReference silent = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-3", 3, CommandIntent.VerifyCollection, WaitIntent.NotAWait));
+            Assert.Equal(IssueStatus.FreshIssued, offer.Effects.AuthorizeEffect(new IssueRequest(grant, navigate, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
+
+            UncertaintyAnswer issued = Uncertain(offer, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("issued", 6000));
+            UncertaintyAnswer readOnly = Uncertain(offer, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000));
+            Assert.Equal(ResultStatus.Accepted, issued.Status);
+            Assert.Equal(ResultStatus.Accepted, readOnly.Status);
+            Assert.Null(readOnly.Fact.Issuance);
+            Assert.Null(readOnly.Fact.Result);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            Assert.Equal(ResultStatus.Existing, Uncertain(offer, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("issued", 6000)).Status);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(offer, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("issued", 6001)).Refusal);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(offer, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, null).Refusal);
+            Assert.Equal(ResultStatus.Existing, Uncertain(offer, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Status);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(offer, grant, verify, null, UncertaintyKind.ProviderLost, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, Uncertain(offer, grant, silent, null, UncertaintyKind.CompletionUnobserved, null).Refusal);
+            ExecutionRecordOffer fresh = _setup.Compose();
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, navigate, "attempt-1", UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("issued", 6000)).Status);
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Status);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7001)).Refusal);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandFact storedIssued = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == navigate.Sequence);
+            CommandFact storedReadOnly = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
+            CommandFact storedSilent = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == silent.Sequence);
+            Assert.Equal(UncertaintyKind.CompletionUnobserved, storedIssued.Uncertainty);
+            AssertSameObservations(ExecutionRecordSpecimen.Observations("issued", 6000), storedIssued.Observations);
+            Assert.True(storedIssued.Observations.Details.IsDefault);
+            Assert.False(storedIssued.Observations.Diagnostics.IsDefault);
+            Assert.Equal(CommandStage.Uncertain, storedReadOnly.Stage);
+            Assert.Equal(UncertaintyKind.CompletionUnobserved, storedReadOnly.Uncertainty);
+            Assert.Null(storedReadOnly.Issuance);
+            Assert.Null(storedReadOnly.Result);
+            AssertSameObservations(ExecutionRecordSpecimen.Observations("withdrawn", 7000), storedReadOnly.Observations);
+            Assert.Equal(CommandStage.Admitted, storedSilent.Stage);
+            Assert.Null(storedSilent.Observations);
+
+            ExecutionBinding aloneBinding;
+            WriterGrant aloneGrant;
+            ExecutionRecordOffer alone = Started("inv-withdrawn", out aloneBinding, out aloneGrant);
+            CommandReference wait = Admit(alone, aloneGrant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.WaitCondition, WaitIntent.Neutral));
+            Assert.Equal(ResultStatus.Accepted, Uncertain(alone, aloneGrant, wait, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7000)).Status);
+            LifecycleAnswer end = alone.History.RecordLifecycle(new LifecycleRequest(aloneGrant, ExecutionRecordSpecimen.Fact("normal-end", LifecycleFactKind.NormalEnd, ObservedEffect.None, 8000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
+        }
+
+        // [Constraint] Root's elapsed ruling through the real record and codec: a returned unknown response with no
+        //   closing observation keeps Elapsed absent beside its full diagnostics, provider code, start and flags, while
+        //   a measured zero stays a zero; each retries exactly from a fresh composition over the decoded record, and
+        //   the other's elapsed is a Conflict, never an equal retry.
+        [Fact]
+        public void HistoryRecord_KeepsAnUnclosedResponsesAbsentElapsed_DistinctFromAMeasuredZero()
+        {
+            ExecutionBinding binding;
+            WriterGrant grant;
+            ExecutionRecordOffer offer = Started("inv-elapsed", out binding, out grant);
+            CommandReference unclosed = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-1", 1, CommandIntent.VerifyProperty, WaitIntent.NotAWait));
+            CommandReference zero = Admit(offer, grant, ExecutionRecordSpecimen.Line("line-2", 2, CommandIntent.VerifyCollection, WaitIntent.NotAWait));
+
+            Assert.Equal(ResultStatus.Accepted, Uncertain(offer, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero)).Status);
+            Assert.Equal(ResultStatus.Accepted, Uncertain(offer, grant, zero, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero)).Status);
+            SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
+
+            ExecutionRecordOffer fresh = _setup.Compose();
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero)).Status);
+            Assert.Equal(ResultStatus.Existing, Uncertain(fresh, grant, zero, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero)).Status);
+            CommandObservations u = ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero);
+            var unclosedWithZero = new CommandObservations(u.ProviderCode, u.Details, u.Diagnostics, u.DiagnosticsCollection, u.Polls, u.Session, u.EffectStarted, u.EffectObserved, u.CompletionObserved, TimeSpan.Zero, u.Observed);
+            CommandObservations z = ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero);
+            var zeroWithAbsent = new CommandObservations(z.ProviderCode, z.Details, z.Diagnostics, z.DiagnosticsCollection, z.Polls, z.Session, z.EffectStarted, z.EffectObserved, z.CompletionObserved, null, z.Observed);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, unclosed, null, UncertaintyKind.CompletionUnobserved, unclosedWithZero).Refusal);
+            Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, zero, null, UncertaintyKind.CompletionUnobserved, zeroWithAbsent).Refusal);
+            AssertUnchanged(committed, _setup.HistoryFiles());
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandObservations storedUnclosed = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == unclosed.Sequence).Observations;
+            CommandObservations storedZero = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == zero.Sequence).Observations;
+            Assert.Null(storedUnclosed.Elapsed);
+            Assert.Null(storedUnclosed.Observed);
+            Assert.Equal("reply-9000", storedUnclosed.ProviderCode);
+            Assert.Equal("kept-9000", storedUnclosed.Diagnostics.Single().Message);
+            Assert.Equal(3, storedUnclosed.Diagnostics.Single().OmittedBytes);
+            Assert.Equal(DiagnosticsCollection.Observed, storedUnclosed.DiagnosticsCollection);
+            Assert.Equal(ExecutionRecordSpecimen.Time(9000).ReceiptTick, storedUnclosed.EffectStarted.ReceiptTick);
+            Assert.True(storedUnclosed.EffectObserved);
+            Assert.True(storedUnclosed.CompletionObserved);
+            Assert.Equal(TimeSpan.Zero, storedZero.Elapsed);
+            Assert.NotNull(storedZero.Observed);
+            AssertSameObservations(ExecutionRecordSpecimen.Returned(9000, false, TimeSpan.Zero), storedUnclosed);
+            AssertSameObservations(ExecutionRecordSpecimen.Returned(9100, true, TimeSpan.Zero), storedZero);
+        }
+
+        private ResultAnswer Complete(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, ObjectiveResult result)
+        {
+            return offer.History.RecordCommandResult(new ResultRequest(grant, command, attemptId, result, _setup.Cut()), CancellationToken.None);
+        }
+
+        private UncertaintyAnswer Uncertain(ExecutionRecordOffer offer, WriterGrant grant, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations)
+        {
+            return offer.History.RecordCommandUncertainty(new UncertaintyRequest(grant, command, attemptId, kind, observations, _setup.Cut()), CancellationToken.None);
+        }
+
+        private static void AssertSameObservations(CommandObservations expected, CommandObservations actual)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expected.ProviderCode, actual.ProviderCode);
+            Assert.Equal(expected.Details.IsDefault, actual.Details.IsDefault);
+            Assert.Equal(expected.Details.IsDefault ? 0 : expected.Details.Length, actual.Details.IsDefault ? 0 : actual.Details.Length);
+            Assert.Equal(expected.Diagnostics.IsDefault, actual.Diagnostics.IsDefault);
+            Assert.Equal(expected.Diagnostics.IsDefault ? 0 : expected.Diagnostics.Length, actual.Diagnostics.IsDefault ? 0 : actual.Diagnostics.Length);
+            Assert.Equal(expected.DiagnosticsCollection, actual.DiagnosticsCollection);
+            Assert.Equal(expected.Polls.IsDefault, actual.Polls.IsDefault);
+            Assert.Equal(expected.Polls.IsDefault ? 0 : expected.Polls.Length, actual.Polls.IsDefault ? 0 : actual.Polls.Length);
+            for (int i = 0; !expected.Polls.IsDefault && i < expected.Polls.Length; i++)
+            {
+                Assert.Equal(expected.Polls[i] == null, actual.Polls[i] == null);
+                if (expected.Polls[i] == null) continue;
+                Assert.Equal(expected.Polls[i].Index, actual.Polls[i].Index);
+                Assert.Equal(expected.Polls[i].Satisfied, actual.Polls[i].Satisfied);
+                AssertSameTime(expected.Polls[i].Observed, actual.Polls[i].Observed);
+            }
+            Assert.Equal(expected.Session == null, actual.Session == null);
+            if (expected.Session != null)
+            {
+                Assert.Equal(expected.Session.SessionId, actual.Session.SessionId);
+                Assert.Equal(expected.Session.Occurrence, actual.Session.Occurrence);
+            }
+            AssertSameTime(expected.EffectStarted, actual.EffectStarted);
+            Assert.Equal(expected.EffectObserved, actual.EffectObserved);
+            Assert.Equal(expected.CompletionObserved, actual.CompletionObserved);
+            Assert.Equal(expected.Elapsed, actual.Elapsed);
+            AssertSameTime(expected.Observed, actual.Observed);
+        }
+
+        private static void AssertSameTime(Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime expected, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime actual)
+        {
+            Assert.Equal(expected == null, actual == null);
+            if (expected == null) return;
+            Assert.Equal(expected.ClockDomain, actual.ClockDomain);
+            Assert.Equal(expected.SourceKnown, actual.SourceKnown);
+            Assert.Equal(expected.SourceTick, actual.SourceTick);
+            Assert.Equal(expected.ReceiptTick, actual.ReceiptTick);
+            Assert.Equal(expected.UtcDisposition, actual.UtcDisposition);
+            Assert.Equal(expected.UtcBefore, actual.UtcBefore);
+            Assert.Equal(expected.UtcAfter, actual.UtcAfter);
+            Assert.Equal(expected.Shape, actual.Shape);
+            Assert.Equal(expected.Precision, actual.Precision);
         }
     }
 }

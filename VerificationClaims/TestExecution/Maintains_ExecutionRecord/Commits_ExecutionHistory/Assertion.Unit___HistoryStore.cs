@@ -87,11 +87,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(head, read.Head));
             HistoryFold fold = ReadAll(fresh, binding, read.Head);
             Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
-            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, 7)), HistoryFieldView.Of(fold.Record));
+            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(fold.Record));
             Assert.Equal(new[] { "head", "log" }, Array.ConvertAll(Directory.GetFiles(Folder(binding)), Path.GetFileName).OrderBy());
             Assert.Equal(head.EndOffset, new FileInfo(LogPath(binding)).Length);
             Assert.Equal(0, _tail.Held);
-            Assert.Equal(7, _tail.Disposals);
+            Assert.Equal(HistorySpecimen.FullRevision, _tail.Disposals);
         }
 
         [Fact]
@@ -575,9 +575,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, binding).Status);
         }
 
-        // [Constraint] LifecycleFact.Session survives real storage: committed through the store as a version 2 revision
-        //   and read back by a fresh store and fold with its exact id and occurrence, distinct from the closure target;
-        //   a fact with no Session stays null. The log's frames and head are version 2.
+        // [Constraint] LifecycleFact.Session survives real storage: committed through the store as a current-version
+        //   revision and read back by a fresh store and fold with its exact id and occurrence, distinct from the
+        //   closure target; a fact with no Session stays null. The log's frames and head carry the written Version.
         [Fact]
         public void ReadAll_KeepsAFactsSession_ThroughRealStorageAndAFreshStore()
         {
@@ -598,8 +598,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(2, fold.Record.Events[0].Session.Occurrence);
             Assert.Equal("main", fold.Record.Events[0].ClosureTarget.SessionId);
             Assert.Null(fold.Record.Events[1].Session);
-            Assert.Equal(2, BitConverter.ToInt32(File.ReadAllBytes(LogPath(binding)), 8));
-            Assert.Equal(2, BitConverter.ToInt32(File.ReadAllBytes(HeadPath(binding)), 8));
+            Assert.Equal(HistoryFormat.Version, BitConverter.ToInt32(File.ReadAllBytes(LogPath(binding)), 8));
+            Assert.Equal(HistoryFormat.Version, BitConverter.ToInt32(File.ReadAllBytes(HeadPath(binding)), 8));
             Assert.True(HistoryFormat.SameHead(head, read.Head));
         }
     }

@@ -40,7 +40,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
     //   necessary loss. No time order, closure flag or caller assertion supplies any of them.
     public sealed class CommandOutcome
     {
-        public CommandOutcome(CommandReference reference, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, ObservedSession endedSession, UncertaintyKind uncertainty)
+        public CommandOutcome(CommandReference reference, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind? resultKind, int softFailureCount, ObservedSession endedSession, UncertaintyKind uncertainty)
         { Reference = reference; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndedSession = endedSession; Uncertainty = uncertainty; }
         public CommandReference Reference { get; }
         public long Sequence { get { return Reference.Sequence; } }
@@ -49,13 +49,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   Uncertain. A generic unavailability, local configuration or an auxiliary exit is never ProviderLost.
         public UncertaintyKind Uncertainty { get; }
         // [Constraint] non-null exactly for an authored EndSession line that is Completed with a Succeeded result whose
-        //   answer identified its session: that exact session id and occurrence (ObjectiveResult.Session), with the
+        //   answer identified its session: that exact session id and occurrence (CommandObservations.Session), with the
         //   line's Sequence as its provenance. Null for every other line, including a failed, unobservable or still
         //   unfinished EndSession.
         public ObservedSession EndedSession { get; }
         public EffectiveClassification Classification { get; }
         public CommandStage Stage { get; }
-        public ObjectiveResultKind ResultKind { get; }
+        // [Constraint] the committed result's kind, exactly as stored; null when the command has no result (Admitted,
+        //   Issued or Uncertain), never an invented success. Stage stays the authority: every rule reads a kind only
+        //   for a Completed line.
+        public ObjectiveResultKind? ResultKind { get; }
         public int SoftFailureCount { get; }
     }
 

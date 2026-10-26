@@ -191,7 +191,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 Loaded loaded = Load(binding, request.Grant, request.Cut, cancellation);
                 if (loaded.Record == null) return new UncertaintyAnswer(Result(loaded.Failure), null, loaded.Refusal);
                 HistoryRecord record = loaded.Record;
-                CommandDecision decision = _commands.MarkUncertain(HistoryRevision.Commands(record), request.Command, request.AttemptId, request.Kind);
+                CommandDecision decision = _commands.MarkUncertain(HistoryRevision.Commands(record), request.Command, request.AttemptId, request.Kind, request.Observations);
                 if (decision.Kind == DecisionKind.NoChange) return new UncertaintyAnswer(Own(loaded, decision.Existing.Revision) ? ResultStatus.Accepted : ResultStatus.Existing, decision.Existing, RefusalExplanation.None);
                 if (decision.Kind != DecisionKind.Proposed) return new UncertaintyAnswer(ResultStatus.Refused, null, decision.Refusal);
                 long revision = record.Revision + 1;

@@ -60,7 +60,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //   (ObservedDuration).
         internal long Timestamp { get; }
         internal DateTimeOffset UtcAfter { get; }
-        // [Constraint] the producing clock context's domain of Timestamp.
+        // [Constraint] the producing clock context's domain of Timestamp; null or empty when that context is not
+        //   established, passed on unchanged.
         internal string ClockDomain { get; }
     }
 }
