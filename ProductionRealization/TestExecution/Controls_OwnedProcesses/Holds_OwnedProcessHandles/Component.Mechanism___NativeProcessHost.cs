@@ -1,5 +1,6 @@
-// ◆ CreateProcess with inheritance disabled (an explicit list of newly created stdio pipes is owed); pins handles and
-//   closes each only in Release; decides nothing. No Process.Start shortcut stands in for Create.
+// ◆ CreateProcess with inheritance disabled (an explicit list of newly created stdio pipes is owed), on request inside
+//   a fresh owned Job; pins handles and closes each only at its port exit; decides nothing. No Process.Start shortcut
+//   stands in for Create.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,15 +24,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //     closes regardless);
     //   - Pin: the open, then the start-time read through that handle;
     //   - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
-    //   - ObserveExit: the zero-timeout poll, then the exit-code read.
+    //   - ObserveExit: the zero-timeout poll, then the exit-code read;
+    //   - CreateContained: Create's checks, with two more before CreateProcess: before the Job is created and before
+    //     its limits are set (the Job-list attribute is formatted in this process's memory and submits nothing);
+    //   - ObserveMembers: the opening reading, the listing, each member's open, its membership read and its
+    //     start-time read, then the closing reading;
+    //   - TerminateContainment: TerminateJobObject, then each accounting reading and each pause between readings.
     // [Constraint] When the check before Create's start-time read fails, the process is Created with a null StartTime
     //   and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
     // [Constraint] Stop and OwnedPipes stay owed. OwnedProcesses.Launch and Intervene refuse them Unsupported before
     //   any native call; should one reach this host, Terminate(Stop) and Create(OwnedPipes) answer Failed with
     //   ERROR_NOT_SUPPORTED and submit nothing.
-    // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes and TerminateProcess are
-    //   synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits here are
-    //   bounded by it.
+    // [Constraint] Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes, TerminateProcess and the Job
+    //   calls are synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits
+    //   here are bounded by it.
+    // [Constraint] A contained course never throws past a resource it issued: a fault after the Job or a member pin
+    //   was made (an allocation failure) closes them before it is thrown, and closing the Job kills a root already
+    //   created inside it, so a fault leaves nothing issued and nothing running uncontained.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -54,6 +63,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   is established for it, so no OS cause is claimed. Zero is never an observed Win32 failure code.
         private const int NoEstablishedCode = 0;
         private const int ErrorInvalidParameter = 87;
+        private const int ErrorMoreData = 234;
+        private const uint ExtendedStartupInfoPresent = 0x00080000;
+        private const uint KillOnJobClose = 0x00002000;
+        private const int JobBasicAccounting = 1;
+        private const int JobBasicProcessIdList = 3;
+        private const int JobExtendedLimits = 9;
+        private const int ProcThreadAttributeJobList = 0x0002000D;
+        // [Constraint] The pause between two accounting readings while TerminateContainment awaits emptiness.
+        private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
 
         private readonly TimeProvider _time;
 
@@ -166,6 +184,338 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new NativeSelf(NativeSelfStatus.Observed, pid, StartTimeFrom(creation), 0);
         }
 
+        // [Constraint] The Job is created unnamed with default security (a non-inheritable handle), gets kill-on-close
+        //   and no breakaway limit before any process exists, and reaches CreateProcess only as its Job-list attribute
+        //   (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later). Until both capabilities are issued
+        //   the Job is this call's own temporary: every other course closes it, which kills a root created in it.
+        public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
+            if (stopped != null) return stopped;
+            if (spec.Stdio != StdioInheritance.Disabled) return ContainedFailed(ErrorNotSupported);
+            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment)) return ContainedFailed(ErrorInvalidParameter);
+            string environment = null;
+            if (!spec.Environment.IsEmpty)
+            {
+                stopped = ContainedNotSubmitted(Ended(cut, cancellation));
+                if (stopped != null) return stopped;
+                List<KeyValuePair<string, string>> inherited = ReadEnvironment();
+                if (inherited == null) return ContainedFailed(NoEstablishedCode);
+                environment = Overlaid(inherited, spec.Environment);
+            }
+            StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
+            if (commandLine == null) return ContainedFailed(ErrorInvalidParameter);
+            stopped = ContainedNotSubmitted(Ended(cut, cancellation));
+            if (stopped != null) return stopped;
+            SafeWaitHandle job = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
+            int error = Marshal.GetLastWin32Error();
+            SafeWaitHandle process = null;
+            NativeContainedLaunch issued = null;
+            try
+            {
+                if (job.IsInvalid) return ContainedFailed(error);
+                stopped = ContainedNotSubmitted(Ended(cut, cancellation));
+                if (stopped != null) return stopped;
+                var limits = new ExtendedLimitInformation();
+                limits.BasicLimitInformation.LimitFlags = KillOnJobClose;
+                if (!SetInformationJobObject(job, JobExtendedLimits, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation)))) return ContainedFailed(Marshal.GetLastWin32Error());
+                stopped = ContainedNotSubmitted(Ended(cut, cancellation));
+                if (stopped != null) return stopped;
+                ProcessInformation created;
+                if (!StartInJob(job, spec.Image, commandLine, environment, out created, out error)) return ContainedFailed(error);
+                CloseHandle(created.hThread);
+                process = new SafeWaitHandle(created.hProcess, true);
+                DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(process) : null;
+                issued = new NativeContainedLaunch(NativeLaunchStatus.Created, new ContainmentJob(job), new PinnedProcess(created.dwProcessId, startTime, process), 0);
+                return issued;
+            }
+            finally
+            {
+                if (issued == null)
+                {
+                    job.Dispose();
+                    if (process != null) process.Dispose();
+                }
+            }
+        }
+
+        // [Constraint] A listed pid equal to an open held pin's pid is that same process, since the held handle keeps
+        //   its pid from reuse; a held pin is never opened again, re-pinned or released here.
+        public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = Ended(cut, cancellation);
+            if (end != CutEnd.None) return Membership(MembershipStopped(end), ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, 0);
+            if (held.IsDefault || !Open(held)) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, ErrorInvalidParameter);
+            if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, ErrorInvalidHandle);
+            var pins = new List<PinnedProcess>();
+            NativeMembership answer = null;
+            try
+            {
+                int error;
+                JobAccounting before = Accounting(containment.Handle, out error);
+                if (before == null) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, null, null, error);
+                end = Ended(cut, cancellation);
+                if (end != CutEnd.None) return Membership(MembershipStopped(end), ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, before, null, 0);
+                int[] listed = ProcessIds(containment.Handle, out error);
+                if (listed == null) return Membership(NativeMembershipStatus.Failed, ImmutableArray<PinnedProcess>.Empty, 0, 0, 0, 0, 0, before, null, error);
+                int holding = 0, gone = 0, outside = 0, unestablished = 0;
+                foreach (int pid in listed)
+                {
+                    if (Holds(held, pid))
+                    {
+                        holding++;
+                        continue;
+                    }
+                    if (end == CutEnd.None) end = Ended(cut, cancellation);
+                    if (end != CutEnd.None)
+                    {
+                        unestablished++;
+                        continue;
+                    }
+                    PinnedProcess pin;
+                    MemberRead read = PinMember(containment.Handle, pid, cut, cancellation, out pin);
+                    if (read == MemberRead.Pinned) pins.Add(pin);
+                    else if (read == MemberRead.Gone) gone++;
+                    else if (read == MemberRead.Outside) outside++;
+                    else unestablished++;
+                    if (read == MemberRead.Stopped) end = Ended(cut, cancellation);
+                }
+                JobAccounting after = null;
+                error = 0;
+                if (end == CutEnd.None) end = Ended(cut, cancellation);
+                if (end == CutEnd.None) after = Accounting(containment.Handle, out error);
+                MembershipCoverage coverage = end == CutEnd.None && after != null && unestablished == 0 ? MembershipCoverage.Partial : MembershipCoverage.Unknown;
+                NativeMembershipStatus status = end == CutEnd.None ? NativeMembershipStatus.Observed : MembershipStopped(end);
+                answer = new NativeMembership(status, pins.ToImmutableArray(), listed.Length, holding, gone, outside, unestablished, before, after, coverage, error, _time.GetUtcNow());
+                return answer;
+            }
+            finally
+            {
+                if (answer == null)
+                {
+                    foreach (PinnedProcess pin in pins) pin.Handle.Dispose();
+                }
+            }
+        }
+
+        // [Constraint] Readings are taken only after TerminateJobObject succeeded; a refused termination answers
+        //   Failed with its error and takes no reading.
+        public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = Ended(cut, cancellation);
+            if (end != CutEnd.None) return Ending(EndStopped(end), null, 0);
+            if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return Ending(ContainmentEndStatus.Failed, null, ErrorInvalidHandle);
+            if (!TerminateJobObject(containment.Handle, KillExitCode)) return Ending(ContainmentEndStatus.Failed, null, Marshal.GetLastWin32Error());
+            JobAccounting last = null;
+            while (true)
+            {
+                end = Ended(cut, cancellation);
+                if (end != CutEnd.None) return Ending(EndStopped(end), last, 0);
+                int error;
+                JobAccounting reading = Accounting(containment.Handle, out error);
+                if (reading == null) return Ending(ContainmentEndStatus.Failed, last, error);
+                last = reading;
+                if (reading.ActiveProcesses == 0) return Ending(ContainmentEndStatus.Empty, last, 0);
+                end = Ended(cut, cancellation);
+                if (end != CutEnd.None) return Ending(EndStopped(end), last, 0);
+                Pause(containment.Handle, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
+            }
+        }
+
+        public void ReleaseContainment(ContainmentJob containment)
+        {
+            containment.Handle.Dispose();
+        }
+
+        // [Constraint] The Job-list attribute is formatted in this process's memory, holding the Job handle referenced
+        //   until CreateProcess returned; CreateProcess is the only submission here. No stdio is inherited, as for
+        //   Create.
+        private static bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, out ProcessInformation created, out int error)
+        {
+            created = default(ProcessInformation);
+            error = 0;
+            IntPtr size = IntPtr.Zero;
+            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+            if (size == IntPtr.Zero)
+            {
+                error = Marshal.GetLastWin32Error();
+                return false;
+            }
+            IntPtr attributes = IntPtr.Zero, jobList = IntPtr.Zero, block = IntPtr.Zero;
+            bool initialized = false, jobHeld = false;
+            try
+            {
+                attributes = Marshal.AllocHGlobal(size);
+                if (!InitializeProcThreadAttributeList(attributes, 1, 0, ref size))
+                {
+                    error = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                initialized = true;
+                jobList = Marshal.AllocHGlobal(IntPtr.Size);
+                job.DangerousAddRef(ref jobHeld);
+                Marshal.WriteIntPtr(jobList, job.DangerousGetHandle());
+                if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)ProcThreadAttributeJobList, jobList, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero))
+                {
+                    error = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                var startup = new StartupInfoEx();
+                startup.StartupInfo.cb = Marshal.SizeOf(typeof(StartupInfoEx));
+                startup.AttributeList = attributes;
+                if (environment != null) block = Marshal.StringToHGlobalUni(environment);
+                bool started = CreateProcessInJob(image, commandLine, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | (environment == null ? 0 : CreateUnicodeEnvironment), block, null, ref startup, out created);
+                error = started ? 0 : Marshal.GetLastWin32Error();
+                return started;
+            }
+            finally
+            {
+                if (block != IntPtr.Zero) Marshal.FreeHGlobal(block);
+                if (initialized) DeleteProcThreadAttributeList(attributes);
+                if (attributes != IntPtr.Zero) Marshal.FreeHGlobal(attributes);
+                if (jobList != IntPtr.Zero) Marshal.FreeHGlobal(jobList);
+                if (jobHeld) job.DangerousRelease();
+            }
+        }
+
+        private enum MemberRead { Pinned, Gone, Outside, Unestablished, Stopped }
+
+        // [Constraint] One listed pid: open with Pin's control rights, confirm membership of this Job through that
+        //   handle, then read the start time through it; each step behind its own check. ERROR_INVALID_PARAMETER from
+        //   the open means no process has that pid now (Gone). Anything not pinned is closed here.
+        private MemberRead PinMember(SafeWaitHandle job, int pid, MonotonicCut cut, CancellationToken cancellation, out PinnedProcess pin)
+        {
+            pin = null;
+            IntPtr opened = OpenProcess(Synchronize | ProcessQueryLimitedInformation | ProcessTerminate, false, pid);
+            if (opened == IntPtr.Zero) return Marshal.GetLastWin32Error() == ErrorInvalidParameter ? MemberRead.Gone : MemberRead.Unestablished;
+            var handle = new SafeWaitHandle(opened, true);
+            bool kept = false;
+            try
+            {
+                if (Ended(cut, cancellation) != CutEnd.None) return MemberRead.Stopped;
+                bool member;
+                if (!IsProcessInJob(handle, job, out member)) return MemberRead.Unestablished;
+                if (!member) return MemberRead.Outside;
+                if (Ended(cut, cancellation) != CutEnd.None) return MemberRead.Stopped;
+                DateTimeOffset? startTime = StartTimeOf(handle);
+                if (startTime == null) return MemberRead.Unestablished;
+                pin = new PinnedProcess(pid, startTime, handle);
+                kept = true;
+                return MemberRead.Pinned;
+            }
+            finally
+            {
+                if (!kept) handle.Dispose();
+            }
+        }
+
+        private static bool Open(ImmutableArray<PinnedProcess> held)
+        {
+            foreach (PinnedProcess pin in held)
+            {
+                if (pin == null || pin.Handle == null || pin.Handle.IsClosed || pin.Handle.IsInvalid) return false;
+            }
+            return true;
+        }
+
+        private static bool Holds(ImmutableArray<PinnedProcess> held, int pid)
+        {
+            foreach (PinnedProcess pin in held)
+            {
+                if (pin.Pid == pid) return true;
+            }
+            return false;
+        }
+
+        // [Constraint] Null with the Win32 error when the reading is refused.
+        private static JobAccounting Accounting(SafeWaitHandle job, out int error)
+        {
+            var accounting = new BasicAccountingInformation();
+            if (!QueryInformationJobObject(job, JobBasicAccounting, ref accounting, (uint)Marshal.SizeOf(typeof(BasicAccountingInformation)), IntPtr.Zero))
+            {
+                error = Marshal.GetLastWin32Error();
+                return null;
+            }
+            error = 0;
+            return new JobAccounting(unchecked((int)accounting.TotalProcesses), unchecked((int)accounting.ActiveProcesses));
+        }
+
+        // [Constraint] One complete listing of the Job's own pids: two counts, then the identifiers; the buffer grows
+        //   while the assigned count exceeds what was listed, at most eight times. Null with the Win32 error otherwise
+        //   (ERROR_MORE_DATA when the listing never fitted).
+        private static int[] ProcessIds(SafeWaitHandle job, out int error)
+        {
+            int capacity = 32;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int size = 8 + IntPtr.Size * capacity;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(job, JobBasicProcessIdList, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        error = Marshal.GetLastWin32Error();
+                        if (error != ErrorMoreData) return null;
+                    }
+                    int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
+                    if (listed < assigned)
+                    {
+                        capacity = assigned + 32;
+                        continue;
+                    }
+                    var ids = new int[listed];
+                    for (int at = 0; at < listed; at++) ids[at] = unchecked((int)Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64());
+                    error = 0;
+                    return ids;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            error = ErrorMoreData;
+            return null;
+        }
+
+        // [Constraint] At most the poll interval and never past the cut's remaining time, as one wait on the Job object
+        //   that also wakes early on the caller's withdrawal. Whatever wakes it, the next reading decides.
+        private static void Pause(SafeWaitHandle job, TimeSpan remaining, CancellationToken cancellation)
+        {
+            WaitForExit(job, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
+        }
+
+        private static NativeContainedLaunch ContainedNotSubmitted(CutEnd end)
+        {
+            if (end == CutEnd.None) return null;
+            return new NativeContainedLaunch(end == CutEnd.Expired ? NativeLaunchStatus.Expired : NativeLaunchStatus.Cancelled, null, null, 0);
+        }
+
+        private static NativeContainedLaunch ContainedFailed(int error)
+        {
+            return new NativeContainedLaunch(NativeLaunchStatus.Failed, null, null, error);
+        }
+
+        private static NativeMembershipStatus MembershipStopped(CutEnd end)
+        {
+            return end == CutEnd.Expired ? NativeMembershipStatus.Expired : NativeMembershipStatus.Cancelled;
+        }
+
+        private static ContainmentEndStatus EndStopped(CutEnd end)
+        {
+            return end == CutEnd.Expired ? ContainmentEndStatus.Expired : ContainmentEndStatus.Cancelled;
+        }
+
+        // [Constraint] An answer of a round that did not run to its end: coverage Unknown.
+        private NativeMembership Membership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> pinned, int listed, int held, int gone, int outside, int unestablished, JobAccounting before, JobAccounting after, int error)
+        {
+            return new NativeMembership(status, pinned, listed, held, gone, outside, unestablished, before, after, MembershipCoverage.Unknown, error, _time.GetUtcNow());
+        }
+
+        private NativeContainmentEnd Ending(ContainmentEndStatus status, JobAccounting last, int error)
+        {
+            return new NativeContainmentEnd(status, last, error, _time.GetUtcNow());
+        }
+
         private NativeExitOutcome Observe(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
@@ -181,8 +531,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Outcome(NativeExitStatus.Exited, unchecked((int)code));
         }
 
-        // [Constraint] One wait on the process object and, when the token can be cancelled, its wait handle; both are
-        //   referenced for the wait's duration so neither closes under it.
+        // [Constraint] One wait on the process object (or, for Pause, the Job object) and, when the token can be
+        //   cancelled, its wait handle; both are referenced for the wait's duration so neither closes under it.
         private static uint WaitForExit(SafeWaitHandle process, TimeSpan remaining, CancellationToken cancellation)
         {
             double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
@@ -359,6 +709,76 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             public IntPtr hProcess, hThread;
             public int dwProcessId, dwThreadId;
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StartupInfoEx
+        {
+            public StartupInfo StartupInfo;
+            public IntPtr AttributeList;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BasicLimitInformation
+        {
+            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass, SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IoCounters
+        {
+            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ExtendedLimitInformation
+        {
+            public BasicLimitInformation BasicLimitInformation;
+            public IoCounters IoInfo;
+            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BasicAccountingInformation
+        {
+            public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
+            public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcessInJob(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, ref StartupInfoEx startupInfo, out ProcessInformation processInformation);
+
+        // [Constraint] The name argument is always null: the Job is never named, so no other process can open it.
+        [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
+        private static extern SafeWaitHandle CreateJobObject(IntPtr securityAttributes, IntPtr name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetInformationJobObject(SafeWaitHandle job, int informationClass, ref ExtendedLimitInformation information, uint length);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(SafeWaitHandle job, int informationClass, ref BasicAccountingInformation information, uint length, IntPtr returned);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(SafeWaitHandle job, int informationClass, IntPtr information, uint length, IntPtr returned);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateJobObject(SafeWaitHandle job, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool IsProcessInJob(SafeWaitHandle process, SafeWaitHandle job, out bool result);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool InitializeProcThreadAttributeList(IntPtr attributeList, int attributeCount, int flags, ref IntPtr size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool UpdateProcThreadAttribute(IntPtr attributeList, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previousValue, IntPtr returnSize);
+
+        [DllImport("kernel32.dll")]
+        private static extern void DeleteProcThreadAttributeList(IntPtr attributeList);
 
         [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateProcess(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, ref StartupInfo startupInfo, out ProcessInformation processInformation);

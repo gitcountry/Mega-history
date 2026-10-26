@@ -1,5 +1,6 @@
-// ◆ The compiled children the real cases start, and their owned roots: a worker, an inheritance probe and a launcher
-//   that drives the actual host or protocol from inside an owned Job. No outcome is scripted here.
+// ◆ The compiled children the real cases start, and their owned roots: a worker, a tree worker with a real grandchild,
+//   an inheritance probe and a launcher that drives the actual host or protocol from inside an owned Job. No outcome
+//   is scripted here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,9 +21,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
     //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
     //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
+    // [Constraint] A tree worker's first act records the accounting of the Job it is immediately in (FirstJob), before
+    //   it creates anything; it then starts one ordinary worker in its root's grandchild folder (its own real
+    //   descendant), publishes like a worker, and on its own release releases that grandchild before exiting with 29.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
+        internal const string GrandchildFolder = "grandchild";
+        private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
 
         // [Constraint] This test executable by its fixed assembly name in the folder it runs from; a child started from
@@ -35,6 +41,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static int Run(string[] args)
         {
             if (args.Length == 2 && args[0] == "worker") return ChildRoot.PublishThenAwaitRelease(args[1], WorkerExitCode);
+            if (args.Length == 2 && args[0] == "tree-worker") return TreeWorker(args[1]);
             if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
             if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
@@ -46,6 +53,70 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static NativeLaunchSpec WorkerSpec(string workerRoot)
         {
             return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        // [Constraint] The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
+        internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
+        {
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        internal static string GrandchildOf(string treeRoot)
+        {
+            return Path.Combine(treeRoot, GrandchildFolder);
+        }
+
+        // [Constraint] The tree worker's first-act record, waited for at most the publication bound; null when it never
+        //   appeared. "job <total> <active>" is its immediate Job's accounting at that act; "none <error>" means the
+        //   reading was refused (no Job, or none readable).
+        internal static string ReadFirstJob(string treeRoot)
+        {
+            string path = Path.Combine(treeRoot, FirstJobFile);
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed < Published)
+            {
+                if (File.Exists(path)) return File.ReadAllText(path);
+                Thread.Sleep(20);
+            }
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        internal static bool FirstJobRecorded(string treeRoot)
+        {
+            return File.Exists(Path.Combine(treeRoot, FirstJobFile));
+        }
+
+        // [Constraint] Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
+        internal static void ReleaseGrandchild(string treeRoot)
+        {
+            string folder = GrandchildOf(treeRoot);
+            string release = Path.Combine(folder, "release");
+            if (Directory.Exists(folder) && !File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        // [Constraint] This process's immediate Job, as the tree worker reads its own: "job <total> <active>", or
+        //   "none <error>".
+        internal static string ImmediateJob()
+        {
+            var accounting = new JobAccountingInformation();
+            if (!QueryInformationJobObject(IntPtr.Zero, 1, ref accounting, (uint)Marshal.SizeOf(typeof(JobAccountingInformation)), IntPtr.Zero))
+                return "none " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+            return "job " + accounting.TotalProcesses.ToString(CultureInfo.InvariantCulture) + " " + accounting.ActiveProcesses.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static int TreeWorker(string root)
+        {
+            string staged = Path.Combine(root, FirstJobFile + ".tmp");
+            File.WriteAllText(staged, ImmediateJob());
+            File.Move(staged, Path.Combine(root, FirstJobFile));
+            string grandchild = GrandchildOf(root);
+            Directory.CreateDirectory(grandchild);
+            using (Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
+            {
+            }
+            int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
+            ReleaseGrandchild(root);
+            return code;
         }
 
         // [Constraint] Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
@@ -266,6 +337,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JobAccountingInformation
+        {
+            public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
+            public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+        }
+
+        // [Constraint] A null Job handle reads the Job the calling process is immediately in.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, ref JobAccountingInformation information, uint length, IntPtr returned);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:
