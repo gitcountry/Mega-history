@@ -12,18 +12,41 @@ namespace Mega.Tests.ProductGoals
     {
         internal const string Executable = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
         private readonly string _root;
+        private readonly List<string> _publicationRoots = new List<string>();
         private int _runs;
 
         // [Constraint] dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
-        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder.
+        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
+        //   a short folder of the platform temp path, never under the case folder: a sealed-source staging path adds
+        //   213 characters to the root and a Windows file path holds 259, so a long root can never publish.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
             _root = Path.Combine(Path.GetTempPath(), "mega-rc-" + Guid.NewGuid().ToString("N"));
             DataRoot = Path.Combine(_root, dataRootLeaf);
-            PublicationRoot = Path.Combine(_root, "publication");
             Directory.CreateDirectory(Path.Combine(DataRoot, ".frames"));
-            Directory.CreateDirectory(PublicationRoot);
+            PublicationRoot = PublicationRootOfLength(Path.GetTempPath().TrimEnd('\\').Length + 1 + 8);
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
+        }
+
+        // [Constraint] Creates one new, empty publication-root folder directly under the platform temp path whose full
+        //   path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
+        //   room for a name of at least one character; a longer temp path fails the case rather than shortening it.
+        internal string PublicationRootOfLength(int length)
+        {
+            string parent = Path.GetTempPath().TrimEnd('\\');
+            int leaf = length - parent.Length - 1;
+            if (leaf < 1) throw new InvalidOperationException("the platform temp path " + parent + " leaves no room for a " + length + "-character root");
+            string name = (Guid.NewGuid().ToString("N") + new string('p', leaf)).Substring(0, leaf);
+            string path = Path.Combine(parent, name);
+            Directory.CreateDirectory(path);
+            _publicationRoots.Add(path);
+            return path;
+        }
+
+        // [Constraint] A new absolute path of at most the budget that does not exist, under the platform temp path.
+        internal string AbsentShortPath()
+        {
+            return Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
         }
 
         internal string DataRoot { get; }
@@ -94,6 +117,7 @@ namespace Mega.Tests.ProductGoals
 
         public void Dispose()
         {
+            foreach (string path in _publicationRoots) if (Directory.Exists(path)) Directory.Delete(path, true);
             if (Directory.Exists(_root)) Directory.Delete(_root, true);
         }
     }

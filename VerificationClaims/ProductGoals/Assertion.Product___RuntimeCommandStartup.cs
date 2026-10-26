@@ -217,6 +217,7 @@ namespace Mega.Tests.ProductGoals
             using (var command = new ShippingRuntimeCommand("data"))
             {
                 string missingDirectory = Path.Combine(command.Root, "absent");
+                string absentPublication = command.AbsentShortPath();
                 foreach (KeyValuePair<string, string> setting in new[]
                 {
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "data"),
@@ -224,7 +225,7 @@ namespace Mega.Tests.ProductGoals
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", command.DataRoot + "\\.\\"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "\\\\localhost\\c$\\mega"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", missingDirectory),
-                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", missingDirectory),
+                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", absentPublication),
                     new KeyValuePair<string, string>("MEGA_RUNTIME_EXECUTABLE", command.DataRoot),
                     new KeyValuePair<string, string>("MEGA_BROWSER_EXECUTABLE", Path.Combine(command.Root, "absent.exe")),
                     new KeyValuePair<string, string>("MEGA_EVIDENCE_SETTINGS", "evidence.json"),
@@ -240,6 +241,7 @@ namespace Mega.Tests.ProductGoals
                 noFrames["MEGA_DATA_ROOT"] = bare;
                 AssertRefused(command, noFrames, "startup path Invalid for MEGA_DATA_ROOT\\.frames", "endpoint-a", "1", "1", Digest);
                 Assert.False(Directory.Exists(missingDirectory));
+                Assert.False(Directory.Exists(absentPublication));
                 Assert.Empty(Directory.GetFileSystemEntries(bare));
 
                 // [Constraint] The evidence settings file does not exist: it is a location, not a startup gate.
