@@ -12,7 +12,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     // [Constraint] Which paths each mode admits, in this order: DataRoot (a physical existing directory for the
     //   producing modes Live, SharedWorker and Recovery; its canonical text only for Review and FinalWait), its
     //   DataRootLayout.FramesChild (existing directory, Live and SharedWorker: the capture owner never creates it),
-    //   PublicationRoot (existing directory, every mode), RuntimeExecutable (existing file, producing modes),
+    //   PublicationRoot (existing directory, every mode), RuntimeExecutable (existing file, Live and Recovery),
     //   BrowserExecutable (existing file, Live) and EvidenceSettings (canonical text only, Live). A physical path is
     //   canonical (LocalPathText), on a fixed, removable or RAM drive that no substitution redirects, and neither it
     //   nor an ancestor is a reparse point. Absence observed beneath a reachable parent, a wrong kind or a bad shape
@@ -44,7 +44,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 status = Physical(requested.PublicationRoot, true, cut, cancellation);
                 setting = RuntimeDeployment.PublicationRootSetting;
             }
-            if (status == StartupPathStatus.Valid && producing)
+            if (status == StartupPathStatus.Valid && (mode == RuntimeMode.Live || mode == RuntimeMode.Recovery))
             {
                 status = Physical(requested.RuntimeExecutable, false, cut, cancellation);
                 setting = RuntimeDeployment.RuntimeExecutableSetting;

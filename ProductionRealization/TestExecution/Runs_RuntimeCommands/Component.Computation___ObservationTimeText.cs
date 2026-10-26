@@ -19,7 +19,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (fields == null || start < 0 || fields.Length - start < FieldCount) return null;
             string domain = fields[start];
             string known = fields[start + 1];
-            long? sourceTick = Signed(fields[start + 2]), receiptTick = Signed(fields[start + 3]), precision = Signed(fields[start + 8]);
+            long? sourceTick = OperatorArgumentText.Signed(fields[start + 2]), receiptTick = OperatorArgumentText.Signed(fields[start + 3]), precision = OperatorArgumentText.Signed(fields[start + 8]);
             DateTimeOffset? before = Instant(fields[start + 5]), after = Instant(fields[start + 6]);
             string disposition = fields[start + 4], shape = fields[start + 7];
             if (string.IsNullOrEmpty(domain) || (known != "true" && known != "false") || !sourceTick.HasValue || !receiptTick.HasValue || !precision.HasValue || !before.HasValue || !after.HasValue) return null;
@@ -37,25 +37,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return time.ClockDomain + " " + (time.SourceKnown ? "true" : "false") + " " + time.SourceTick.ToString(CultureInfo.InvariantCulture) + " " +
                 time.ReceiptTick.ToString(CultureInfo.InvariantCulture) + " " + time.UtcDisposition + " " + Instant(time.UtcBefore) + " " +
                 Instant(time.UtcAfter) + " " + time.Shape + " " + time.Precision.Ticks.ToString(CultureInfo.InvariantCulture);
-        }
-
-        // [Constraint] An optional '-' then ASCII digits; a value beyond Int64 is null, never wrapped.
-        internal static long? Signed(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return null;
-            bool negative = text[0] == '-';
-            int first = negative ? 1 : 0;
-            if (first == text.Length) return null;
-            long value = 0;
-            for (int i = first; i < text.Length; i++)
-            {
-                char c = text[i];
-                if (c < '0' || c > '9') return null;
-                int digit = c - '0';
-                if (negative ? value < (long.MinValue + digit) / 10 : value > (long.MaxValue - digit) / 10) return null;
-                value = negative ? value * 10 - digit : value * 10 + digit;
-            }
-            return value;
         }
 
         private static string Instant(DateTimeOffset value)

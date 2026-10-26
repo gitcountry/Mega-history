@@ -30,6 +30,36 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return !string.IsNullOrEmpty(name) && SafeSegment(name, 0, name.Length);
         }
 
+        // [Constraint] An operator output path splits at its last '\': the directory before it (the bare drive root
+        //   keeps its '\') and the leaf after it. A noncanonical directory-plus-SafeLeaf has no split.
+        internal static string DirectoryOf(string path)
+        {
+            int split = Split(path);
+            if (split < 0) return null;
+            return split == 2 ? Slice(path, 0, 3) : Slice(path, 0, split);
+        }
+
+        internal static string LeafOf(string path)
+        {
+            int split = Split(path);
+            return split < 0 ? null : Slice(path, split + 1, path.Length - split - 1);
+        }
+
+        private static string Slice(string text, int start, int length)
+        {
+            var copy = new char[length];
+            for (int i = 0; i < length; i++) copy[i] = text[start + i];
+            return new string(copy);
+        }
+
+        private static int Split(string path)
+        {
+            if (!Canonical(path) || path.Length == 3) return -1;
+            int split = path.Length - 1;
+            while (path[split] != '\\') split--;
+            return split;
+        }
+
         private static bool SafeSegment(string text, int start, int length)
         {
             if (length <= 0) return false;

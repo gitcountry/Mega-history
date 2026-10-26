@@ -1,7 +1,6 @@
 // ◆ The offline review views' operator text: typed status, readiness, finality, the applied selection and the rows.
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Security.Cryptography;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -110,28 +109,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (answer == null) return "evidence: no answer" + Line;
             return "evidence: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line +
                 "returned bytes: " + Number(answer.Bytes.IsDefault ? 0 : answer.Bytes.Length) + ", sha256 " + Text(answer.Sha256) + Line;
-        }
-
-        // [Constraint] Lowercase hex SHA-256 of exactly these bytes; null for a missing (default) array.
-        internal static string Sha256(ImmutableArray<byte> bytes)
-        {
-            if (bytes.IsDefault) return null;
-            var copy = new byte[bytes.Length];
-            for (int i = 0; i < copy.Length; i++) copy[i] = bytes[i];
-            byte[] digest;
-            using (var sha = new SHA256Managed()) digest = sha.ComputeHash(copy);
-            var hex = new char[digest.Length * 2];
-            for (int i = 0; i < digest.Length; i++)
-            {
-                hex[i * 2] = Hex(digest[i] >> 4);
-                hex[i * 2 + 1] = Hex(digest[i] & 15);
-            }
-            return new string(hex);
-        }
-
-        private static char Hex(int nibble)
-        {
-            return (char)(nibble < 10 ? '0' + nibble : 'a' + nibble - 10);
         }
 
         private static string Readiness(Readiness readiness)

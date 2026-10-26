@@ -1,5 +1,5 @@
 // ◆ Product cases for the shipping runtime command EXE: startup refusals, the live host's owned exit without a peer,
-//   final-wait reports and offline review (its locate is red until the review reader's owed body lands).
+//   final-wait create-new reports and empty-root offline locate; other review positives remain unproved.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -90,8 +90,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Red until the review reader's owed LocateExecutions lands. A read-only locate over an empty,
-        //   provisioned data root, with every optional review budget unset, ends with a successful read.
+        // [Constraint] A real read-only locate over an empty provisioned data root succeeds, including the largest
+        //   permitted ExecutionId selector and every optional review budget unset; no published-record read is proved.
         [Fact]
         public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
         {
@@ -104,6 +104,43 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0, run.Describe());
                 Assert.Contains("items: 0", run.Output);
                 Assert.Contains("continuation: none", run.Output);
+                CommandRun boundary = command.Run(environment, RefusalBoundMs, "--mega-review", "locate", "--execution", "A" + new string('x', 92) + "_9z", "--max-items", "20", "--max-bytes", "1048576");
+                Assert.True(boundary.Launch.NormalCompletion && boundary.Launch.SingleProcess && boundary.Launch.ExitCode == 0, boundary.Describe());
+                Assert.Contains("items: 0", boundary.Output);
+            }
+        }
+
+        [Fact]
+        public void RuntimeCommand_RefusesMalformedExecutionIds_BeforeAnyRecoveryDispatchWaitOrRead()
+        {
+            using (var command = new ShippingRuntimeCommand("data"))
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string report = Path.Combine(command.Root, "invalid-id.txt");
+                foreach (string id in new[] { "../x", "x/y", ".x", "x.", "CON", "nul.txt", "COM0", "LPT9.log", new string('a', 97) })
+                {
+                    AssertRefused(command, environment, "valid ExecutionId", "--mega-recover", id, "activation-1");
+                    AssertRefused(command, environment, "valid ExecutionId", "--mega-shared-worker", command.DataRoot, id, "activation-1");
+                    AssertRefused(command, environment, "valid EXECUTION", "--mega-final-wait", "--report-file", report, "--execution", id, "activation-1");
+                    AssertRefused(command, environment, "valid ExecutionId", "--mega-review", "locate", "--execution", id, "--max-items", "1", "--max-bytes", "1000");
+                    AssertRefused(command, environment, "valid ExecutionId", "--mega-review", "overview", "--execution", id, "activation-1");
+                }
+                Assert.False(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")));
+                Assert.False(File.Exists(report));
+            }
+        }
+
+        [Fact]
+        public void RuntimeCommand_RefusesMalformedOutputPaths_BeforeTheWaitOrEvidenceRead()
+        {
+            using (var command = new ShippingRuntimeCommand("data"))
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                foreach (string path in new[] { "relative.txt", command.Root + "\\", "C:\\", Path.Combine(command.Root, "NUL.txt"), Path.Combine(command.Root, "tail.") })
+                {
+                    AssertRefused(command, environment, "--report-file must be an absolute local directory and file name", "--mega-final-wait", "--report-file", path, "--execution", "execution-1", "activation-1", "--timeout-seconds", "86400");
+                    AssertRefused(command, environment, "--out-file must be an absolute local directory and file name", "--mega-review", "evidence", "--execution", "execution-1", "activation-1", "--item-id", "item-1", "--inventory-revision", "0", "--generation", "generation-1", "--length", "1", "--sha256", new string('a', 64), "--offset", "0", "--max-bytes", "1", "--out-file", path);
+                }
             }
         }
 
@@ -219,8 +256,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Red until the final-wait reader's owed WaitForFinalization lands; its expected outcome is
-        //   IFinalWait's empty-selection rule (0) and OperatorEntry's create-new report.
+        // [Constraint] The shipping final wait applies IFinalWait's empty-selection rule (0), writes a new report,
+        //   and refuses an existing name without changing its bytes.
         [Fact]
         public void FinalWait_WritesANewReportAndRefusesToOverwriteIt_WhenTheSelectionIsExplicitlyEmpty()
         {

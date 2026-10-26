@@ -31,14 +31,25 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (!Unsigned(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], out ticks) || ticks > DateTime.MaxValue.Ticks) return Refuse("runner start is not representable UTC ticks in invariant decimal");
                 if (!LowerHex64(digest)) return Refuse("authentication digest is not 64 lowercase hex characters");
                 var runner = new ProcessRef((int)pid, new DateTimeOffset(ticks, TimeSpan.Zero), null);
-                Guid context = RuntimeHostComposition.CreateClockContextSource().Acquire();
-                LiveHostOffer root = RuntimeHostComposition.CreateLiveHost(Live(deployment, endpoint, context, time));
-                IProcessExit exit = RuntimeHostComposition.CreateLiveExit(root, time, deployment.RetirementBudget, Report);
+                LiveHostOffer root;
+                IProcessExit exit;
+                try
+                {
+                    Guid context = RuntimeHostComposition.CreateClockContextSource().Acquire();
+                    root = RuntimeHostComposition.CreateLiveHost(Live(deployment, endpoint, context, time));
+                    exit = RuntimeHostComposition.CreateLiveExit(root, time, deployment.RetirementBudget, Report);
+                }
+                catch (Exception) { return Refuse("live construction threw before serving admission"); }
                 ServeAnswer served = ServeAnswer.Unavailable;
                 try
                 {
                     served = root.Server.StartServing(new ServeRequest(runner, digest), CancellationToken.None);
                     Report("live host serving answer " + served);
+                }
+                catch (Exception)
+                {
+                    served = ServeAnswer.Unavailable;
+                    Report("live host StartServing threw; exit 1 after retirement");
                 }
                 finally { exit.AwaitRetired(); }
                 return served == ServeAnswer.Serving ? 0 : 1;

@@ -1,4 +1,5 @@
-// ◆ The fixed runtime children of the configured data root that live hosts and shared workers both use.
+// ◆ The fixed children of the configured data root: frames, video scratch, browser profiles and the video and dispatch
+//   exclusions, each derived by the root that composes its owner.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class DataRootLayout

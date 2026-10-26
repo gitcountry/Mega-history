@@ -31,12 +31,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 if (arguments.Length != 4 || arguments[0] != WorkerLaunchTerms.SharedWorkerMode) return Refuse("shared worker takes exactly the mode, root, execution and activation");
                 if (arguments[1].Length == 0 || arguments[2].Length == 0 || arguments[3].Length == 0) return Refuse("shared worker root, execution and activation must be nonempty");
+                if (!OperatorArgumentText.ExecutionId(arguments[2])) return Refuse("shared worker EXECUTION is not a valid ExecutionId");
                 if (!string.Equals(arguments[1], deployment.DataRoot)) return Refuse("shared worker root differs from " + RuntimeDeployment.DataRootSetting);
                 var root = new StorageRoot(deployment.DataRoot);
                 var kicked = new ExecutionBinding(root, arguments[2], arguments[3]);
-                Guid context = RuntimeHostComposition.CreateClockContextSource().Acquire();
-                SharedWorkerOffer worker = RuntimeHostComposition.CreateSharedWorker(Obligations(deployment, root, context, time));
-                IProcessExit exit = RuntimeHostComposition.CreateSharedWorkerExit(worker, time, deployment.RetirementBudget, Report);
+                SharedWorkerOffer worker;
+                IProcessExit exit;
+                try
+                {
+                    Guid context = RuntimeHostComposition.CreateClockContextSource().Acquire();
+                    worker = RuntimeHostComposition.CreateSharedWorker(Obligations(deployment, root, context, time));
+                    exit = RuntimeHostComposition.CreateSharedWorkerExit(worker, time, deployment.RetirementBudget, Report);
+                }
+                catch (Exception) { return Refuse("shared-worker construction threw before dispatch admission"); }
                 int code = 1;
                 try
                 {
@@ -49,6 +56,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         if (summary.Exit == DispatchExit.Idle || summary.Exit == DispatchExit.WaiterAlreadyPresent) code = 0;
                     }
                 }
+                catch (Exception) { Report("shared worker dispatch threw; exit 1 after retirement"); }
                 finally { exit.AwaitRetired(); }
                 return code;
             }

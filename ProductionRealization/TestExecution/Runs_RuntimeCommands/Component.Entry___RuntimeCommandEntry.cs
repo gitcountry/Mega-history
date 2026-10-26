@@ -54,9 +54,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   Arrange each root's process-exit owner, and operator-output retirement before any CreateNew. Normal/error
     //   exits preserve the primary answer but do not let the process exit while a constructed owner remains Owed.
     //   Read roots have no native box retirement; their actual operator-output I/O has its own physical-tail course.
-    // [Constraint] Kicking roots: the shared worker and recovery read the same mode-required settings as the live
-    //   host's kick (RuntimeExecutable, WorkerLaunchBudget, RetirementBudget), since their composition holds the
-    //   same owned-process and obligation owners; the worker never kicks.
+    // [Constraint] Throws: pre-admission deployment/root construction failures visibly refuse with 2. Each helper
+    //   catches its primary operation's failure and then runs its arranged physical exit; retirement is never caught
+    //   as a completed exit. Console reporting is best effort and cannot interrupt an owned retirement.
     internal static partial class RuntimeCommandEntry
     {
         // [Constraint] Private filesystem-admission budget; admitted storage can overrun under A32. This is neither
@@ -81,7 +81,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 refusal = OperatorEntry.Refusal(arguments);
                 if (refusal != null) return Refuse(refusal);
             }
-            RuntimeDeployment deployment = ReadDeployment(mode, RuntimeHostComposition.CreateStartupPaths(time), time);
+            RuntimeDeployment deployment;
+            try { deployment = ReadDeployment(mode, RuntimeHostComposition.CreateStartupPaths(time), time); }
+            catch (Exception) { return Refuse("deployment construction or validation threw before root admission"); }
             if (deployment == null) return Refused;
             switch (mode)
             {
@@ -96,7 +98,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths, TimeProvider time)
         {
             bool live = mode == RuntimeMode.Live, worker = mode == RuntimeMode.SharedWorker, recovery = mode == RuntimeMode.Recovery;
-            bool review = mode == RuntimeMode.Review, wait = mode == RuntimeMode.FinalWait, kicks = live || worker || recovery;
+            bool review = mode == RuntimeMode.Review, wait = mode == RuntimeMode.FinalWait, kicks = live || recovery;
             string refusal = null;
             string dataRoot = Text(RuntimeDeployment.DataRootSetting, Need.Required, ref refusal);
             string publicationRoot = Text(RuntimeDeployment.PublicationRootSetting, Need.Required, ref refusal);
@@ -110,7 +112,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             TimeSpan launch = Budget(RuntimeDeployment.WorkerLaunchBudgetSetting, kicks ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan reconciliation = Budget(RuntimeDeployment.ReconciliationBudgetSetting, worker ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan waiter = Budget(RuntimeDeployment.WorkerWaiterBudgetSetting, worker ? Need.Required : Need.Ignored, ref refusal);
-            TimeSpan retirement = Budget(RuntimeDeployment.RetirementBudgetSetting, kicks || wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
+            TimeSpan retirement = Budget(RuntimeDeployment.RetirementBudgetSetting, kicks || worker || wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
             TimeSpan read = Budget(RuntimeDeployment.ReadBudgetSetting, review || wait ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan output = Budget(RuntimeDeployment.OutputBudgetSetting, wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
             if (refusal != null)
@@ -147,11 +149,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         private static int FinalWait(string[] arguments, RuntimeDeployment deployment, TimeProvider time)
         {
-            var options = new ReadEntryOptions(Records(deployment, new StorageRoot(deployment.DataRoot), time), time);
-            IOperatorOutputFile output = RuntimeHostComposition.CreateOperatorOutput(options);
-            IProcessExit exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
+            IOperatorOutputFile output;
+            IProcessExit exit;
+            Mega.TestExecutionReview.Serves_ReviewReads.IFinalWait wait;
+            try
+            {
+                var options = new ReadEntryOptions(Records(deployment, new StorageRoot(deployment.DataRoot), time), time);
+                output = RuntimeHostComposition.CreateOperatorOutput(options);
+                wait = RuntimeHostComposition.CreateFinalWait(options);
+                exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
+            }
+            catch (Exception) { return Refuse("final-wait construction threw before output admission"); }
             int code = Refused;
-            try { code = OperatorEntry.RunFinalWait(RuntimeHostComposition.CreateFinalWait(options), output, arguments, deployment, time); }
+            try { code = OperatorEntry.RunFinalWait(wait, output, arguments, deployment, time); }
+            catch (Exception) { Report("final-wait operation or output threw; exit 2 after output retirement"); }
             finally { exit.AwaitRetired(); }
             return code;
         }
@@ -272,12 +283,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         private static void Report(string text)
         {
-            Console.WriteLine("mega: " + text);
+            try { Console.WriteLine("mega: " + text); }
+            catch (Exception) { }
         }
 
         private static int Refuse(string reason)
         {
-            Console.WriteLine("mega: refused: " + reason);
+            Report("refused: " + reason);
             return Refused;
         }
     }

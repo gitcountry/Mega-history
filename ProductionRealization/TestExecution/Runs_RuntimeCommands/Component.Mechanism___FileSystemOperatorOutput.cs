@@ -12,9 +12,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     // [Constraint] Native course of the one admitted write, each step preceded by the elapsed-first check of the
     //   original cut and by closure: destination queries (drive kind, drive substitution, every ancestor's attributes),
     //   a CreateNew open with write-through, writes in steps of at most StepBytes, a durable flush, then close. A file
-    //   this call created but did not finish writing and closing is deleted by this call before it answers; a
-    //   finished, closed file is kept even when the answer is not Written. An existing name is AlreadyExists and is
-    //   never opened for writing. The work runs on the caller's thread, so a returned CreateNew has no native tail.
+    //   this call created but did not finish writing/closing has cleanup attempted before the answer; failed close or
+    //   deletion stays owned and Retire retries it before reporting Retired. A finished, closed file is kept even when
+    //   the answer is not Written. An existing name is AlreadyExists and is never opened for writing.
+    // [Workaround] Final-name creation is not atomic publication: abrupt process/power loss may leave a truncated
+    //   file under that name; a later CreateNew still refuses it as AlreadyExists.
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
         private const int StepBytes = 64 * 1024;
@@ -28,6 +30,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _admitted;
         private bool _closed;
         private bool _acting;
+        private FileStream _stream;
+        private string _partialPath;
 
         internal FileSystemOperatorOutput(TimeProvider time) { _time = time; }
 
@@ -67,7 +71,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     TimeSpan remaining = cut.Remaining(elapsed);
                     Monitor.Wait(_gate, MonotonicCut.ArmInterval(remaining < RetireWake ? remaining : RetireWake));
                 }
-                return OperatorOutputRetire.Retired;
+                return CleanupPartial() ? OperatorOutputRetire.Retired : OperatorOutputRetire.Owed;
             }
         }
 
@@ -77,35 +81,52 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (refused.HasValue) return Final(cut, cancellation, refused.Value);
             string path = directory[directory.Length - 1] == '\\' ? directory + fileName : directory + "\\" + fileName;
             if (Stopped(cut, cancellation)) return Final(cut, cancellation, OperatorOutputWrite.Unavailable);
-            FileStream stream;
-            try { stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough); }
+            try { _stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough); }
             catch (IOException failure) when (failure.HResult == FileExists || failure.HResult == AlreadyExists) { return Final(cut, cancellation, OperatorOutputWrite.AlreadyExists); }
             catch (Exception failure) when (Storage(failure)) { return Final(cut, cancellation, OperatorOutputWrite.Unavailable); }
+            _partialPath = path;
             OperatorOutputWrite outcome = OperatorOutputWrite.Unavailable;
-            bool finished = false;
             try
             {
                 bool stopped = false;
                 for (int offset = 0; offset < content.Length && !stopped; offset += StepBytes)
                 {
                     stopped = Stopped(cut, cancellation);
-                    if (!stopped) stream.Write(content, offset, Math.Min(StepBytes, content.Length - offset));
+                    if (!stopped) _stream.Write(content, offset, Math.Min(StepBytes, content.Length - offset));
                 }
                 if (!stopped && !Stopped(cut, cancellation))
                 {
-                    stream.Flush(true);
-                    stream.Dispose();
-                    finished = true;
+                    _stream.Flush(true);
+                    _stream.Dispose();
+                    _stream = null;
+                    _partialPath = null;
                     if (!Closing()) outcome = OperatorOutputWrite.Written;
                 }
             }
             catch (Exception failure) when (Storage(failure)) { outcome = OperatorOutputWrite.Unavailable; }
-            if (!finished)
-            {
-                try { stream.Dispose(); } catch (Exception failure) when (Storage(failure)) { }
-                try { File.Delete(path); } catch (Exception failure) when (Storage(failure)) { }
-            }
+            finally { CleanupPartial(); }
             return Final(cut, cancellation, outcome);
+        }
+
+        // [Constraint] Called by the acting write or, after it joined, under Retire's gate. A failed close or deletion
+        //   retains its actual resource/duty for the next retirement attempt; no exception can discard that owner.
+        private bool CleanupPartial()
+        {
+            try
+            {
+                if (_stream != null)
+                {
+                    _stream.Dispose();
+                    _stream = null;
+                }
+                if (_partialPath != null)
+                {
+                    File.Delete(_partialPath);
+                    _partialPath = null;
+                }
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         // [Constraint] null when the destination directory is admitted; otherwise the refusal or stop.

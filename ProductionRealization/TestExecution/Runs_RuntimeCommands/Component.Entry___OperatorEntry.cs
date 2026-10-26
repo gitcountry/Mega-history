@@ -20,8 +20,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   verdict. Report output overwrites nothing. The routine's observation is bounded by wait plus output cuts;
         //   Main retains output retirement before actual process exit, also on failed/partial/late output setup.
         //   This read root has no process/video/qualification box retirement; output I/O is a distinct owned tail.
-        // [Constraint] --report-file splits at its last '\': the text before it is the directory (the bare drive root
-        //   keeps its '\'), the text after it the leaf; flags may appear in any order after the mode token.
+        // [Constraint] --report-file has LocalPathText's canonical directory-plus-leaf shape at grammar time;
+        //   CreateNew still admits the physical destination. Each EXECUTION is a valid ExecutionId. Flags may appear
+        //   in any order after the mode token. A throwing WaitForFinalization is reported and exits 2 with no report.
         private static class OperatorEntry
         {
             private const string ReportFileFlag = "--report-file";
@@ -42,7 +43,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 string refusal = Parse(arguments, new StorageRoot(deployment.DataRoot), out command);
                 if (refusal != null) return Refuse(refusal);
                 var request = new FinalWaitRequest(command.Selection, new TimeSpan(command.TimeoutSeconds * TimeSpan.TicksPerSecond), Milliseconds(command.PollMilliseconds));
-                FinalWaitAnswer answer = wait.WaitForFinalization(request, CancellationToken.None);
+                FinalWaitAnswer answer;
+                try { answer = wait.WaitForFinalization(request, CancellationToken.None); }
+                catch (Exception)
+                {
+                    Report("final wait threw; no report written");
+                    return Refused;
+                }
                 string report = FinalWaitReport.Render(command.Selection, answer);
                 Console.WriteLine(report);
                 var cut = Stamp(time, deployment.OutputBudget);
@@ -69,7 +76,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     }
                     else if (flag == ExecutionFlag)
                     {
-                        if (i + 2 >= arguments.Length || arguments[i + 1].Length == 0 || arguments[i + 2].Length == 0) return ExecutionFlag + " needs a nonempty EXECUTION and ACTIVATION";
+                        if (i + 2 >= arguments.Length || !OperatorArgumentText.ExecutionId(arguments[i + 1]) || arguments[i + 2].Length == 0) return ExecutionFlag + " needs a valid EXECUTION and a nonempty ACTIVATION";
                         listed[count++] = new ExecutionBinding(root, arguments[i + 1], arguments[i + 2]);
                         i += 2;
                     }
@@ -88,9 +95,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 long timeoutSeconds = 600, pollMilliseconds = 1000;
                 if (timeout != null && (!Decimal(timeout, out timeoutSeconds) || timeoutSeconds > 86400)) return TimeoutFlag + " accepts 0 through 86400";
                 if (poll != null && (!Decimal(poll, out pollMilliseconds) || pollMilliseconds < 50 || pollMilliseconds > 10000)) return PollFlag + " accepts 50 through 10000";
-                int split = reportFile.LastIndexOf('\\');
-                string directory = split < 0 ? "" : split == 2 && reportFile.Length > 2 && reportFile[1] == ':' ? reportFile.Substring(0, 3) : reportFile.Substring(0, split);
-                string leaf = split < 0 ? reportFile : reportFile.Substring(split + 1);
+                string directory = LocalPathText.DirectoryOf(reportFile), leaf = LocalPathText.LeafOf(reportFile);
+                if (directory == null || leaf == null) return ReportFileFlag + " must be an absolute local directory and file name";
                 var selection = new ExecutionBinding[count];
                 for (int k = 0; k < count; k++) selection[k] = listed[k];
                 command = new FinalWaitCommand(ImmutableArray.Create(selection), directory, leaf, timeoutSeconds, pollMilliseconds);

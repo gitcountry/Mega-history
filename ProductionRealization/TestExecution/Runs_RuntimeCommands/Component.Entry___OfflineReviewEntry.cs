@@ -46,8 +46,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   Main retains actual output retirement, including validation-query and failed/partial/late write tails.
         // [Constraint] Digest-checked: a Bytes answer whose Sha256 is the requested item's, at most --max-bytes long,
         //   and, when it is the whole item from offset 0, whose own SHA-256 is that digest; any other answer is
-        //   exit 1 with nothing written. Flags may appear in any order after VIEW; --out-file splits as
-        //   OperatorEntry's report.
+        //   exit 1 with nothing written. Flags may appear in any order after VIEW; --out-file has the same text-only
+        //   shape check as OperatorEntry's report, and every EXECUTION is a valid ExecutionId, both before any read.
+        // [Constraint] A Partial locate is a completed non-success (1); a read that throws is reported and is 1.
         private static class OfflineReviewEntry
         {
             private const long MaxEvidenceBytes = 23592960;
@@ -105,6 +106,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (!locate)
                 {
                     if (counts[Execution] == 0) return Refuse(view + " needs --execution EXECUTION ACTIVATION");
+                    if (!OperatorArgumentText.ExecutionId(values[Execution][0])) return Refuse("--execution EXECUTION is not a valid ExecutionId");
                     binding = new ExecutionBinding(root, values[Execution][0], values[Execution][1]);
                 }
                 if (view == "evidence") return Evidence(values, counts, binding, deployment, time);
@@ -113,6 +115,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 {
                     int maxItems;
                     long maxBytes;
+                    if (counts[Execution] > 0 && !OperatorArgumentText.ExecutionId(values[Execution][0])) return Refuse("--execution ID is not a valid ExecutionId");
                     if (!Int32Value(values, counts, MaxItems, 1, 20, out maxItems)) return Refuse("--max-items accepts 1 through 20");
                     if (!Int64Value(values, counts, MaxBytes, 1, long.MaxValue, out maxBytes)) return Refuse("--max-bytes accepts a positive Int64");
                     var selector = new ExecutionSelector(One(values, Execution), new ExternalReferences(One(values, RunFlag), One(values, Test), One(values, Attempt)));
@@ -125,16 +128,24 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                             return Refuse("a resumed page needs --after-key, --from-start true|false and --clean-so-far true|false together");
                         continuation = new CatalogContinuation(root, selector, One(values, AfterKey), maxItems, maxBytes, fromStart, cleanSoFar);
                     }
-                    review = RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time));
-                    LocateAnswer located = review.Locate.LocateExecutions(new LocateRequest(root, selector, maxItems, maxBytes, continuation, Stamp(time, deployment.ReadBudget)), CancellationToken.None);
-                    Console.WriteLine(ReviewText.Locate(located));
-                    return located != null && (located.Status == LocateStatus.Page || located.Status == LocateStatus.Partial) ? 0 : 1;
+                    review = ConstructReview(deployment, root, time);
+                    if (review == null) return Refused;
+                    LocateAnswer located;
+                    try { located = review.Locate.LocateExecutions(new LocateRequest(root, selector, maxItems, maxBytes, continuation, Stamp(time, deployment.ReadBudget)), CancellationToken.None); }
+                    catch (Exception) { return ReadThrew(); }
+                    try { Console.WriteLine(ReviewText.Locate(located)); }
+                    catch (Exception) { return Refuse("review rendering or output threw"); }
+                    return located != null && located.Status == LocateStatus.Page ? 0 : 1;
                 }
                 if (view == "overview")
                 {
-                    review = RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time));
-                    ReviewAnswer opened = review.Review.OpenReview(new OpenReviewRequest(binding, Stamp(time, deployment.ReadBudget)), CancellationToken.None);
-                    Console.WriteLine(ReviewText.Overview(opened));
+                    review = ConstructReview(deployment, root, time);
+                    if (review == null) return Refused;
+                    ReviewAnswer opened;
+                    try { opened = review.Review.OpenReview(new OpenReviewRequest(binding, Stamp(time, deployment.ReadBudget)), CancellationToken.None); }
+                    catch (Exception) { return ReadThrew(); }
+                    try { Console.WriteLine(ReviewText.Overview(opened)); }
+                    catch (Exception) { return Refuse("review rendering or output threw"); }
                     return opened != null && opened.Status == ReviewStatus.Found ? 0 : 1;
                 }
                 if (view == "rows")
@@ -144,9 +155,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     ReviewFilter filter;
                     string refusal = Filter(values, counts, out filter);
                     if (refusal != null) return Refuse(refusal);
-                    review = RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time));
-                    ReviewSlice slice = review.Review.ReadReview(new ReadReviewRequest(binding, filter, maxItems, One(values, After), Stamp(time, deployment.ReadBudget)), CancellationToken.None);
-                    Console.WriteLine(ReviewText.Slice(slice));
+                    review = ConstructReview(deployment, root, time);
+                    if (review == null) return Refused;
+                    ReviewSlice slice;
+                    try { slice = review.Review.ReadReview(new ReadReviewRequest(binding, filter, maxItems, One(values, After), Stamp(time, deployment.ReadBudget)), CancellationToken.None); }
+                    catch (Exception) { return ReadThrew(); }
+                    try { Console.WriteLine(ReviewText.Slice(slice)); }
+                    catch (Exception) { return Refuse("review rendering or output threw"); }
                     return slice != null && slice.Status == ReviewStatus.Found ? 0 : 1;
                 }
                 long fromIndex;
@@ -163,9 +178,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         return Refuse("a published series needs --series-count, --series-sha256 and --series-revision together");
                     expected = new SampleSeriesReference(seriesCount, One(values, SeriesSha), seriesRevision);
                 }
-                review = RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time));
-                SeriesAnswer page = review.Review.ReadSeries(new ReadSeriesRequest(binding, expected, fromIndex, seriesItems, Stamp(time, deployment.ReadBudget)), CancellationToken.None);
-                Console.WriteLine(ReviewText.SeriesPage(page, fromIndex));
+                review = ConstructReview(deployment, root, time);
+                if (review == null) return Refused;
+                SeriesAnswer page;
+                try { page = review.Review.ReadSeries(new ReadSeriesRequest(binding, expected, fromIndex, seriesItems, Stamp(time, deployment.ReadBudget)), CancellationToken.None); }
+                catch (Exception) { return ReadThrew(); }
+                try { Console.WriteLine(ReviewText.SeriesPage(page, fromIndex)); }
+                catch (Exception) { return Refuse("review rendering or output threw"); }
                 return page != null && page.Status == SeriesReadStatus.Read ? 0 : 1;
             }
 
@@ -180,23 +199,32 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (!Int64Value(values, counts, Offset, 0, long.MaxValue, out offset)) return Refuse("--offset accepts a nonnegative Int64");
                 if (!Int64Value(values, counts, MaxBytes, 1, MaxEvidenceBytes, out maxBytes)) return Refuse("--max-bytes accepts 1 through 23592960");
                 string outFile = One(values, OutFile);
-                int split = outFile.LastIndexOf('\\');
-                string directory = split < 0 ? "" : split == 2 && outFile[1] == ':' ? outFile.Substring(0, 3) : outFile.Substring(0, split);
-                string leaf = split < 0 ? outFile : outFile.Substring(split + 1);
+                string directory = LocalPathText.DirectoryOf(outFile), leaf = LocalPathText.LeafOf(outFile);
+                if (directory == null || leaf == null) return Refuse("--out-file must be an absolute local directory and file name");
                 string sha = One(values, Sha);
                 var item = new EvidenceReference(binding.ExecutionId, One(values, ItemId), revision, One(values, Generation), length, sha);
-                var options = new ReadEntryOptions(Records(deployment, binding.Root, time), time);
-                IOperatorOutputFile output = RuntimeHostComposition.CreateOperatorOutput(options);
-                IProcessExit exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
+                IOperatorOutputFile output;
+                IProcessExit exit;
+                OfflineReviewOffer review;
+                try
+                {
+                    var options = new ReadEntryOptions(Records(deployment, binding.Root, time), time);
+                    output = RuntimeHostComposition.CreateOperatorOutput(options);
+                    review = RuntimeHostComposition.CreateOfflineReview(options);
+                    exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
+                }
+                catch (Exception) { return Refuse("evidence construction threw before read/output admission"); }
                 int code = Refused;
                 try
                 {
-                    OfflineReviewOffer review = RuntimeHostComposition.CreateOfflineReview(options);
-                    ReviewEvidenceAnswer answer = review.Review.ReadEvidence(new ReviewEvidenceRequest(binding, item, offset, maxBytes, Stamp(time, deployment.ReadBudget)), CancellationToken.None);
-                    Console.WriteLine(ReviewText.Evidence(answer));
+                    ReviewEvidenceAnswer answer;
+                    try { answer = review.Review.ReadEvidence(new ReviewEvidenceRequest(binding, item, offset, maxBytes, Stamp(time, deployment.ReadBudget)), CancellationToken.None); }
+                    catch (Exception) { return ReadThrew(); }
+                    try { Console.WriteLine(ReviewText.Evidence(answer)); }
+                    catch (Exception) { return Refuse("review rendering or output threw"); }
                     if (answer == null || answer.Status != PayloadStatus.Bytes || answer.Bytes.IsDefault || answer.Bytes.Length > maxBytes || answer.Sha256 != sha)
                         code = 1;
-                    else if (offset == 0 && answer.Bytes.Length == length && ReviewText.Sha256(answer.Bytes) != sha)
+                    else if (offset == 0 && answer.Bytes.Length == length && !ExtractedEvidenceDigest.Matches(answer.Bytes, sha))
                     {
                         Report("returned bytes do not match the item digest; nothing written");
                         code = 1;
@@ -209,15 +237,32 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         code = written == OperatorOutputWrite.Written ? 0 : Refuse("evidence output not written: " + written);
                     }
                 }
+                catch (Exception) { Report("evidence operation or output threw; exit 2 after output retirement"); }
                 finally { exit.AwaitRetired(); }
                 return code;
+            }
+
+            private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+            {
+                try { return RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time)); }
+                catch (Exception)
+                {
+                    Refuse("review construction threw before read admission");
+                    return null;
+                }
+            }
+
+            private static int ReadThrew()
+            {
+                Report("review read threw; no answer to render");
+                return 1;
             }
 
             private static string Filter(string[][] values, int[] counts, out ReviewFilter filter)
             {
                 filter = null;
-                long? fromText = counts[FromSequence] > 0 ? ObservationTimeText.Signed(One(values, FromSequence)) : 0;
-                long? toText = counts[ToSequence] > 0 ? ObservationTimeText.Signed(One(values, ToSequence)) : long.MaxValue;
+                long? fromText = counts[FromSequence] > 0 ? OperatorArgumentText.Signed(One(values, FromSequence)) : 0;
+                long? toText = counts[ToSequence] > 0 ? OperatorArgumentText.Signed(One(values, ToSequence)) : long.MaxValue;
                 if (!fromText.HasValue) return "--from-sequence accepts an Int64";
                 if (!toText.HasValue) return "--to-sequence accepts an Int64";
                 long from = fromText.Value, to = toText.Value;
@@ -282,7 +327,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             private static bool Int64Value(string[][] values, int[] counts, int flag, long minimum, long maximum, out long value)
             {
                 value = 0;
-                long? parsed = counts[flag] > 0 ? ObservationTimeText.Signed(One(values, flag)) : null;
+                long? parsed = counts[flag] > 0 ? OperatorArgumentText.Signed(One(values, flag)) : null;
                 if (parsed.HasValue) value = parsed.Value;
                 return parsed.HasValue && value >= minimum && value <= maximum;
             }
