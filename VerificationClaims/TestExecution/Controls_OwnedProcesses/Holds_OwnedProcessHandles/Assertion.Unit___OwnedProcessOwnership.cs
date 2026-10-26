@@ -90,6 +90,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Terminate"));
         }
 
+        // [Constraint] The scope cleanup contains a throwing port: the claims stay held and owed (the caller is
+        //   answered Owed with both references, no exception), and a later attempt settles both.
         [Fact]
         public void Retire_PortFailureDoesNotStrandOtherClaims_AndRetrySettlesBoth()
         {
@@ -97,7 +99,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
             o.Host.OnTerminate = (process, cut, token) => { throw new InvalidOperationException("port failed"); };
 
-            Assert.Throws<InvalidOperationException>(() => o.Retire());
+            RetireOwnedResult failing = o.Retire();
+            Assert.Equal(RetireOwnedStatus.Owed, failing.Status);
+            Assert.Equal(2, failing.StillOwned.Length);
+            Assert.Empty(o.Host.Released);
 
             o.Host.OnTerminate = null;
             RetireOwnedResult retried = o.Retire();
@@ -192,7 +197,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(ExitPinRelease.Owed, passive);
             Assert.Equal(InterventionStatus.Unknown, intervened);
             Assert.Equal(0, releasedDuringUse);
-            Assert.Equal(1, o.Host.Count("Terminate"));
+            Assert.Equal(1, o.Host.Count("AwaitExit"));
+            Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Equal(0, o.Host.Count("ObserveExit"));
             Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
@@ -448,14 +454,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] Retire checks the caller's cut before each Kill: a lapse inside the first Kill leaves the second
-        //   entry unkilled, both claims return unreleased, and the answer is Expired with both references.
+        // [Constraint] Replaces the old Retire-only oracle that no kill follows the caller's cut (Root's retirement
+        //   decision): the caller's cut bounds only its wait. Both stops are requested before any exit is awaited, a
+        //   lapse of the caller's cut during the first wait ends only the caller's wait (Expired, both references
+        //   still owned and unreleased), and the cleanup goes on: a later Retire finds both released once.
         [Fact]
-        public void Retire_LapseDuringOneKill_SkipsTheNextKill_AndAnswersExpiredWithBothListed()
+        public void Retire_LapseDuringTheWait_StillRequestsEveryStop_AndAnswersExpiredWithBothListed()
         {
             var o = new ControlledOwnedProcesses();
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
-            o.Host.OnTerminate = (process, cut, token) =>
+            o.Host.OnAwaitExit = (process, cut, token) =>
             {
                 o.Lapse();
                 return ScriptedProcessHost.StillRunning();
@@ -465,9 +473,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             Assert.Equal(RetireOwnedStatus.Expired, expired.Status);
             Assert.Equal(2, expired.StillOwned.Length);
-            Assert.Equal(1, o.Host.Count("Terminate"));
             Assert.Empty(o.Host.Released);
-            o.Host.OnTerminate = null;
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.True(o.Host.Count("RequestKill", first.Process.Pid) >= 1, "no stop was requested for the first member");
+            Assert.True(o.Host.Count("RequestKill", second.Process.Pid) >= 1, "no stop was requested for the second member");
+            string[] native = o.Host.Calls.Select(call => call.Name).Where(name => name == "RequestKill" || name == "AwaitExit").ToArray();
+            Assert.Equal(new[] { "RequestKill", "RequestKill" }, native.Take(2).ToArray());
+            o.Host.OnAwaitExit = null;
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(1, o.Host.Count("Release", first.Process.Pid));
             Assert.Equal(1, o.Host.Count("Release", second.Process.Pid));

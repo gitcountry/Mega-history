@@ -43,24 +43,27 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   Unsupported for the owed InterventionKind.Stop, StdioInheritance.OwnedPipes and (until its course lands in
     //   this unit) ProcessContainment.OwnedJob, RetiredScope for a launch or registration into a scope whose
     //   retirement closed it.
-    // [Constraint] Kill is the only intervention. Intervene and Retire act through the claimed entry's retained
-    //   capability; Retire and ReleaseExited release a pin only after the port answered Exited for it, and Intervene
-    //   never releases. ExitObserved carries the port's observation instant as a UTC point with no clock domain (this
-    //   box names no producing clock), so it orders nothing by itself.
+    // [Constraint] Kill is the only intervention. Intervene acts through the claimed entry's retained capability under
+    //   the caller's cut and never releases; Retire's stops and releases are the cleanup activity's (IScopeCleanup),
+    //   and it and ReleaseExited release a pin only after the port answered Exited for it. ExitObserved carries the
+    //   port's observation instant as a UTC point with no clock domain (this box names no producing clock), so it
+    //   orders nothing by itself.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         private readonly IProcessHost _host;
         private readonly IAcquisitionSlot _slot;
+        private readonly IScopeCleanup _cleanup;
         private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
         private readonly string _independentImage;
 
-        // [Constraint] the composed form: the slot and this Protocol share the one registry; independentImage null
-        //   means every independent launch is Refused.
-        internal OwnedProcesses(IProcessHost host, IAcquisitionSlot slot, OwnedProcessRegistry registry, TimeProvider time, string independentImage)
+        // [Constraint] the composed form: the slot, the cleanup activity and this Protocol share the one registry;
+        //   independentImage null means every independent launch is Refused.
+        internal OwnedProcesses(IProcessHost host, IAcquisitionSlot slot, IScopeCleanup cleanup, OwnedProcessRegistry registry, TimeProvider time, string independentImage)
         {
             _host = host;
             _slot = slot;
+            _cleanup = cleanup;
             _registry = registry;
             _time = time;
             _independentImage = independentImage;
@@ -296,38 +299,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Intervention(status, status == InterventionStatus.Observed ? exited : null, OwnedRefusal.None);
         }
 
-        // [Constraint] Closes the scope's admission, claims every entry holding a capability, kills each through it and
-        //   releases it only on an observed exit; every claim is returned even when the port throws. The ledger then
-        //   says Retired or Owed (with the established references), decided elapsed first, then cancellation.
+        // [Constraint] Order: refusal of an invalid request; then, whatever the caller's cut or token, closing the
+        //   scope's admission and claiming its entries (registry), and handing those claims and the scope to the
+        //   cleanup activity as one irrevocable request (IScopeCleanup.Request); only then the caller's bounded wait
+        //   (AwaitSettled), and the ledger read deciding Retired or Owed with the established references, elapsed
+        //   first, then cancellation. Every stop, exit observation and Release is the cleanup activity's, under its
+        //   own budgets; this call never kills.
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidScope(request.Scope)) return new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty);
             ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(request.Scope);
-            int finished = 0;
-            try
-            {
-                foreach (PinnedProcess claim in claims)
-                {
-                    bool released = false;
-                    try
-                    {
-                        if (Ended(request.Cut, cancellation) == CutEnd.None && _host.Terminate(claim, InterventionKind.Kill, request.Cut, cancellation).Status == NativeExitStatus.Exited)
-                        {
-                            _host.Release(claim);
-                            released = true;
-                        }
-                    }
-                    finally
-                    {
-                        _registry.FinishRetirement(claim, released);
-                        finished++;
-                    }
-                }
-            }
-            finally
-            {
-                for (int at = finished; at < claims.Length; at++) _registry.FinishRetirement(claims[at], false);
-            }
+            _cleanup.Request(request.Scope, claims);
+            _cleanup.AwaitSettled(request.Scope, request.Cut, cancellation);
             RetireOwnedResult ledger = _registry.ReadRetirement(request.Scope);
             CutEnd end = Ended(request.Cut, cancellation);
             if (end == CutEnd.Expired) return new RetireOwnedResult(RetireOwnedStatus.Expired, ledger.StillOwned);

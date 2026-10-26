@@ -24,6 +24,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //     closes regardless);
     //   - Pin: the open, then the start-time read through that handle;
     //   - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
+    //   - RequestKill: TerminateProcess, then (only when refused) the poll's reads;
+    //   - AwaitExit: the bounded wait, then the exit-code read;
     //   - ObserveExit: the zero-timeout poll, then the exit-code read;
     //   - CreateContained: on entry, before the environment read (only with an overlay), before the Job is created,
     //     before its limits are set, then after the Job-list setup and immediately before CreateProcess, then before
@@ -276,6 +278,30 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         public NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             return Observe(process, cut, cancellation);
+        }
+
+        public NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = Ended(cut, cancellation);
+            if (end != CutEnd.None) return Stopped(end);
+            if (process.Handle.IsClosed || process.Handle.IsInvalid) return Outcome(NativeExitStatus.Failed, ErrorInvalidHandle);
+            if (TerminateProcess(process.Handle, KillExitCode)) return Outcome(NativeExitStatus.StillRunning, 0);
+            int refused = Marshal.GetLastWin32Error();
+            NativeExitOutcome already = Observe(process, cut, cancellation);
+            return already.Status == NativeExitStatus.StillRunning ? Outcome(NativeExitStatus.Failed, refused) : already;
+        }
+
+        // [Constraint] Checks: the wait, then the exit-code read after an observed signal.
+        public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = Ended(cut, cancellation);
+            if (end != CutEnd.None) return Stopped(end);
+            if (process.Handle.IsClosed || process.Handle.IsInvalid) return Outcome(NativeExitStatus.Failed, ErrorInvalidHandle);
+            uint waited = WaitForExit(process.Handle, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
+            if (waited == WaitFailed) return Outcome(NativeExitStatus.Failed, Marshal.GetLastWin32Error());
+            if (waited == WaitObject0) return Observe(process, cut, cancellation);
+            end = Ended(cut, cancellation);
+            return end != CutEnd.None ? Stopped(end) : Outcome(NativeExitStatus.StillRunning, 0);
         }
 
         public void Release(PinnedProcess process)

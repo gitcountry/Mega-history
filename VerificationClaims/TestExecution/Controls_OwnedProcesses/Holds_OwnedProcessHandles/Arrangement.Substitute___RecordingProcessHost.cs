@@ -42,8 +42,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal IReadOnlyList<MonotonicCut> ObservedCuts { get { lock (_gate) return _observedCuts.ToArray(); } }
 
         // [Constraint] The names of the native-effect calls in the order they were made: Create, Terminate,
-        //   ObserveExit, Release, CreateContained, TerminateContainment and ReleaseContainment (Pin, ObserveMembers,
-        //   SettleUnissued and ObserveSelf are forwarded but not listed).
+        //   ObserveExit, RequestKill, AwaitExit, Release, CreateContained, TerminateContainment and ReleaseContainment
+        //   (Pin, ObserveMembers, SettleUnissued and ObserveSelf are forwarded but not listed).
         internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
 
         public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
@@ -78,6 +78,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 _order.Add("ObserveExit");
             }
             return _inner.ObserveExit(process, cut, cancellation);
+        }
+
+        public NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("RequestKill");
+            return _inner.RequestKill(process, cut, cancellation);
+        }
+
+        public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("AwaitExit");
+            return _inner.AwaitExit(process, cut, cancellation);
         }
 
         public void Release(PinnedProcess process)

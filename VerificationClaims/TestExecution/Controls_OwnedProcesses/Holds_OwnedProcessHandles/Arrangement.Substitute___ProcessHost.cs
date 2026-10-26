@@ -13,7 +13,9 @@ using Microsoft.Win32.SafeHandles;
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf,
-    //   Terminate gives Exited, ObserveExit gives StillRunning, ObserveSelf gives SelfPid with SelfStart. A script runs
+    //   Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
+    //   answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
+    //   SelfPid with SelfStart. A script runs
     //   inside the port call, after the call is recorded, so it can move a test clock, cancel a test token or call the
     //   unit under test again, exactly while that native call is in flight. Calls arrive from the slot's activity and
     //   from callers, so the records are kept under one lock and read as snapshots.
@@ -54,6 +56,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal Func<int, MonotonicCut, CancellationToken, PinnedProcess> OnPin { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnTerminate { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnObserveExit { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnRequestKill { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnAwaitExit { get; set; }
         internal Action<PinnedProcess> OnRelease { get; set; }
         internal Func<NativeSelf> OnObserveSelf { get; set; }
         internal Func<NativeLaunchSpec, MonotonicCut, CancellationToken, NativeContainedLaunch> OnCreateContained { get; set; }
@@ -139,6 +143,20 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Record(new Call("ObserveExit", process.Pid, cut, cancellation));
             var script = OnObserveExit;
             return script != null ? script(process, cut, cancellation) : StillRunning();
+        }
+
+        public NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("RequestKill", process.Pid, cut, cancellation));
+            var script = OnRequestKill;
+            return script != null ? script(process, cut, cancellation) : StillRunning();
+        }
+
+        public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("AwaitExit", process.Pid, cut, cancellation));
+            var script = OnAwaitExit ?? OnTerminate;
+            return script != null ? script(process, cut, cancellation) : Exited();
         }
 
         public void Release(PinnedProcess process)

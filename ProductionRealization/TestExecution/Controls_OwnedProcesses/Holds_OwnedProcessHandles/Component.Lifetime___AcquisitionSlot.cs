@@ -24,6 +24,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly IProcessHost _host;
         private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
+        private readonly IScopeCleanup _cleanup;
         private readonly object _gate = new object();
         private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
         // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
@@ -37,11 +38,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private long _wakes;
         private Course _course;
 
-        internal AcquisitionSlot(IProcessHost host, OwnedProcessRegistry registry, TimeProvider time)
+        internal AcquisitionSlot(IProcessHost host, OwnedProcessRegistry registry, TimeProvider time, IScopeCleanup cleanup)
         {
             _host = host;
             _registry = registry;
             _time = time;
+            _cleanup = cleanup;
         }
 
         public AcquisitionStart BeginCreate(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
@@ -173,33 +175,39 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
         //   (each faulted owned creation it kept killed again and observed exited before its handle closed), and only
         //   while no temporary pin whose Release threw is held; Owed otherwise. Only that Settled ends the
-        //   reservations held for those creations; a later Retire tries again. A result delivered before closure is
-        //   its caller's, and that caller's own retirement covers what it then does.
+        //   reservations held for those creations; a later Retire tries again. Then the scope-cleanup activity's own
+        //   root retirement (IScopeCleanup.Retire) must answer Retired under the same cut, else Owed. A result
+        //   delivered before closure is its caller's, and that caller's own retirement covers what it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
+            bool started;
             lock (_gate)
             {
                 _closed = true;
                 _wakes++;
                 Monitor.PulseAll(_gate);
-                if (_activity == null && !_creating) return Unreleased();
+                started = _activity != null || _creating;
             }
-            if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-            lock (_gate) activity = _activity;
-            if (activity != null)
+            if (started)
             {
-                TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+                if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+                lock (_gate) activity = _activity;
+                if (activity != null)
+                {
+                    TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+                    if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+                }
+                if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+                Reservation[] settled;
+                lock (_gate)
+                {
+                    settled = _unsettled.ToArray();
+                    _unsettled.Clear();
+                }
+                foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
             }
-            if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-            Reservation[] settled;
-            lock (_gate)
-            {
-                settled = _unsettled.ToArray();
-                _unsettled.Clear();
-            }
-            foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
+            if (_cleanup.Retire(cut, cancellation) != AcquisitionRetirementStatus.Retired) return AcquisitionRetirementStatus.Owed;
             lock (_gate) return Unreleased();
         }
 

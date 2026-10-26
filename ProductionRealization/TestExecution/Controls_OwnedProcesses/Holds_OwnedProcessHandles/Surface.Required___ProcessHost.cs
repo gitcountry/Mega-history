@@ -40,6 +40,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   says nothing about the next instant. It never closes, replaces or reopens the handle.
         NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] A stop request only: one TerminateProcess (exit code 137) through the retained handle, never a
+        //   wait, so a caller can request every stop before any wait. Expired / Cancelled before submission (elapsed
+        //   first). StillRunning once submitted: a returned request is never an observed exit. When refused, one
+        //   instant poll: Exited with the exit code when the process had already ended, else Failed with the refusal's
+        //   Win32 error. Never by pid; never closes the handle.
+        NativeExitOutcome RequestKill(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Awaits the pinned process's exit for at most the cut's remaining time, waking early on the
+        //   caller's withdrawal, and kills nothing. Exited (with the exit code read under a passing check) only after
+        //   the handle was observed signalled; otherwise the stop (Expired, Cancelled, elapsed first), StillRunning, or
+        //   Failed with the Win32 error when the handle cannot be waited on. Never closes the handle.
+        NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] the exit of the capability this port issued. Closes the pinned handle only, at once and without
         //   waiting; it is never evidence that the process exited, and once released the pid may be reused, so that
         //   PinnedProcess is never used again. Called exactly once per PinnedProcess, by its current owner (see
