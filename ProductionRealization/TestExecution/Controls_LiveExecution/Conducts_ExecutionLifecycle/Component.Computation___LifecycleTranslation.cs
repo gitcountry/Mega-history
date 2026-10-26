@@ -73,9 +73,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] the deadline course's intervention as D2's Intervene answered it: its observation when it
-        //   carried one, otherwise the lapse at which the stop was requested; NothingOutstanding records no fact.
+        //   carried one, otherwise the lapse at which the stop was requested; NothingOutstanding records no fact. No
+        //   answer (Intervene threw or answered nothing) is an Unknown effect at the lapse, never "nothing to stop".
         internal static LifecycleFact Intervention(BrowserInterveneAnswer answer, ObservationTime lapse)
         {
+            if (answer == null) return Own(InterventionIdentity, LifecycleFactKind.Intervention, ObservedEffect.Unknown, TerminalDeliveryStanding.None, lapse, lapse);
             ObservationTime observed = answer.Observed ?? lapse;
             return Own(InterventionIdentity, LifecycleFactKind.Intervention, Effect(answer.Status), TerminalDeliveryStanding.None, observed, lapse);
         }
@@ -150,10 +152,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] Intervene's answer in StopStanding's declared vocabulary (its home: Value.Data___RunControl):
-        //   Observed, Failed or Unknown as answered; Requested before an answer and for NothingOutstanding.
+        //   Observed, Failed or Unknown as answered; Requested for NothingOutstanding; Unknown when there is no answer
+        //   (Intervene threw or answered nothing), since a request was not established.
         internal static StopStanding Stop(BrowserInterveneAnswer answer)
         {
-            if (answer == null) return StopStanding.Requested;
+            if (answer == null) return StopStanding.Unknown;
             switch (answer.Status)
             {
                 case BrowserInterveneStatus.Observed: return StopStanding.Observed;
@@ -207,6 +210,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             for (int i = 0; i < blockers.Length; i++) grown[i] = blockers[i];
             grown[blockers.Length] = added;
             return ImmutableArray.Create(grown);
+        }
+
+        // [Constraint] `blockers` with each of `added` once more, in order (unchanged when already named).
+        internal static ImmutableArray<ReleaseBlocker> With(ImmutableArray<ReleaseBlocker> blockers, ImmutableArray<ReleaseBlocker> added)
+        {
+            if (added.IsDefault) return blockers;
+            foreach (ReleaseBlocker blocker in added) blockers = With(blockers, blocker);
+            return blockers;
         }
 
         // [Constraint] the handoff's blockers in the release vocabulary, each named once and in a fixed order;

@@ -443,9 +443,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         internal IScriptStop Stop { get { lock (_gate) return _stop; } }
 
-        // [Constraint] the runner's Execute request outstanding from its arrival to its return, the one a timeout
-        //   notice answers: held only while no other request is outstanding (a concurrent Execute never replaces
-        //   the request actually blocked); DropRequest clears only that same request.
+        // [Constraint] the runner's Execute request outstanding while its line is being admitted or runs, the one a
+        //   timeout notice answers: held only while no other request is outstanding (a concurrent Execute never
+        //   replaces the request actually blocked); DropRequest clears only that same request.
         internal bool TryHoldRequest(string requestId)
         {
             lock (_gate)

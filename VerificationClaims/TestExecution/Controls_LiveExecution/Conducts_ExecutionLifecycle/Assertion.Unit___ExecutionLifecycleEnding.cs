@@ -470,9 +470,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
         //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
         //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
-        //   Cleanup recorded, while the course holds before step 5: no Delivery fact, and close, handoff and release
-        //   stay held (LineFactRefused). Twin: a refused result
-        //   holds NormalEnd itself (the case above).
+        //   Cleanup recorded and the TerminalDelivery fact recorded (it does not depend on line facts), while the
+        //   close step's own settlement check holds close, handoff and release (LineFactRefused). Twin: a refused
+        //   result holds NormalEnd itself (the case above).
         [Fact]
         public void ParticipantOnlyRefusal_RefusesNewWork_LetsTheNormalEndElect_AndHoldsCloseHandoffAndRelease()
         {
@@ -495,7 +495,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(rig.Record.FactIndex("loss:1") < rig.Record.FactIndex(LifecycleTranslation.NormalEndIdentity));
                 Assert.Single(rig.Capture.RetireRequests);
                 Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
-                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Equal(TerminalDeliveryStanding.Delivered, rig.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
                 Assert.Empty(rig.Record.CloseRequests);
                 Assert.Empty(rig.Obligations.HandoffRequests);
                 Assert.Empty(rig.Authority.ReleaseRequests);
@@ -651,9 +651,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] Root's window ruling 3: once the Deadline terminal is durable, no line is in progress and step 2
         //   has run SettleOwed, a definitive refusal does not gate RetireCapture (actual basis, class and the lapse
-        //   cutoff) or the Cleanup fact; the course then holds before step 5 (no Delivery fact), so recording close,
-        //   handoff and release stay held on LineFactRefused. Twin: a transient Owed retires no capture, keeping the
-        //   frozen endpoints and joins.
+        //   cutoff), the Cleanup fact or the TerminalDelivery fact; the close step's own settlement check then holds
+        //   recording close, handoff and release on LineFactRefused. Twin: a transient Owed retires no capture, keeping
+        //   the frozen endpoints and joins.
         [Fact]
         public void RefusedLineFact_AfterADurableDeadline_StillRetiresCapture_AndHoldsCloseHandoffAndRelease()
         {
@@ -678,7 +678,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TriggerClass.ExecutionTimeout, retired.TerminalClass);
                 Assert.Same(refused.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.TerminalBoundary);
                 Assert.Equal(ObservedEffect.Observed, refused.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
-                Assert.Null(refused.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Equal(TerminalDeliveryStanding.Delivered, refused.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
                 Assert.Empty(refused.Record.CloseRequests);
                 Assert.Empty(refused.Obligations.HandoffRequests);
                 Assert.Empty(refused.Authority.ReleaseRequests);
@@ -692,7 +692,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] A collaborator throwing inside an ending attempt leaves that step owed with its frozen fact
         //   (End answers Owed, nothing escapes the caller) and the next wake-up records it; a throwing Intervene in the
-        //   deadline callback skips only itself: every other stop, the timeout notice (Stop Requested) and D4 follow.
+        //   deadline callback skips only itself: every other stop, the timeout notice (Stop Unknown) and D4 follow.
         [Fact]
         public void CollaboratorExceptions_LeaveTheStepOwed_AndSkipOnlyTheThrowingStopRequest()
         {
@@ -715,9 +715,39 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(2, sends.Length);
                 Assert.Same(sends[0].Fact, sends[1].Fact);
                 AssertOrder(deadline.Journal.Calls(), "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned", "AnswerTimeout", "RecordLifecycle:deadline");
-                Assert.Equal(StopStanding.Requested, Assert.Single(deadline.Stop.Requests).Notice.Stop);
-                Assert.Null(deadline.Record.Fact(LifecycleTranslation.InterventionIdentity));
+                Assert.Equal(StopStanding.Unknown, Assert.Single(deadline.Stop.Requests).Notice.Stop);
+                Assert.Equal(ObservedEffect.Unknown, deadline.Record.Fact(LifecycleTranslation.InterventionIdentity).Effect);
                 Assert.NotNull(deadline.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+            }
+        }
+
+        // [Constraint] An Intervene that throws in D2 establishes neither a request nor an answer, so the timeout
+        //   notice says Unknown and D4 records the Intervention fact with an Unknown effect at the lapse, after the
+        //   Deadline.
+        //   Twin: Intervene's NothingOutstanding claims only Requested in the notice and records no Intervention fact.
+        [Fact]
+        public void Deadline_WhenInterveneThrows_NoticesUnknown_AndRecordsAnUnknownIntervention()
+        {
+            using (var thrown = new LifecycleRig())
+            using (var nothing = new LifecycleRig())
+            {
+                thrown.Admit();
+                nothing.Admit();
+                thrown.Browser.InterveneThrows = true;
+                nothing.Browser.InterveneStatus = BrowserInterveneStatus.NothingOutstanding;
+
+                thrown.Lapse();
+                nothing.Lapse();
+
+                Assert.Equal(StopStanding.Unknown, Assert.Single(thrown.Stop.Requests).Notice.Stop);
+                LifecycleFact intervention = thrown.Record.Fact(LifecycleTranslation.InterventionIdentity);
+                LifecycleFact lapse = thrown.Record.Fact(LifecycleTranslation.DeadlineIdentity);
+                Assert.Equal(ObservedEffect.Unknown, intervention.Effect);
+                Assert.Equal(lapse.Observed.ReceiptTick, intervention.Observed.ReceiptTick);
+                Assert.True(thrown.Record.FactIndex(LifecycleTranslation.DeadlineIdentity) < thrown.Record.FactIndex(LifecycleTranslation.InterventionIdentity));
+                Assert.Equal(StopStanding.Requested, Assert.Single(nothing.Stop.Requests).Notice.Stop);
+                Assert.Null(nothing.Record.Fact(LifecycleTranslation.InterventionIdentity));
+                Assert.NotNull(nothing.Record.Fact(LifecycleTranslation.DeadlineIdentity));
             }
         }
 

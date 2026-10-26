@@ -204,10 +204,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it and the
-        //   record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. The
-        //   browser's Owed gates no later step (Root's B1 containment course (c)): delivery and closure proceed, it is
-        //   reported as BrowserOwed, and only the handoff owner's own Owed answer holds release. Twin: a browser that
-        //   never retires still releases once the handoff binds, with its Cleanup recorded Unknown.
+        //   record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. No
+        //   lifecycle step waits on the browser (Root's B1 containment course (c)): delivery and closure proceed and it
+        //   is reported as BrowserOwed, while release is held by the handoff owner, which answers Owed
+        //   (CleanupNotObserved) as its contract says while cleanup is unobserved. Twin: a browser that never retires
+        //   keeps release held by that same contract-valid answer, with its Cleanup recorded Unknown.
         [Fact]
         public void Cleanup_NotObserved_IsReDrivenEachAttempt_AndRecordedOncePerChange()
         {
@@ -217,9 +218,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 rig.Admit();
                 stuck.Admit();
                 rig.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
-                stuck.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
+                stuck.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
                 var notObserved = new LiveHandoffAnswer(LiveHandoffStatus.Owed, null, ImmutableArray.Create(HandoffBlocker.CleanupNotObserved));
                 rig.Obligations.QueueHandoff(notObserved, notObserved);
+                stuck.Obligations.QueueHandoff(notObserved, notObserved, notObserved, notObserved, notObserved, notObserved);
 
                 EndAnswer end = rig.End();
                 ReleaseAnswer owed = rig.AwaitRelease(end.Terminal.Identity);
@@ -227,7 +229,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 rig.Wake();
                 ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
                 EndAnswer stuckEnd = stuck.End();
-                ReleaseAnswer stuckReleased = stuck.AwaitRelease(stuckEnd.Terminal.Identity);
+                stuck.AwaitRelease(stuckEnd.Terminal.Identity);
+                stuck.Wake();
+                ReleaseAnswer stuckHeld = stuck.AwaitRelease(stuckEnd.Terminal.Identity);
 
                 Assert.Equal(EndStatus.TerminalReported, end.Status);
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
@@ -239,7 +243,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(2)).Effect);
                 Assert.Null(rig.Record.Fact(LifecycleTranslation.CleanupIdentity(3)));
                 Assert.Equal(ReleaseStatus.Released, released.Status);
-                Assert.Equal(ReleaseStatus.Released, stuckReleased.Status);
+                Assert.Equal(ReleaseStatus.Owed, stuckHeld.Status);
+                Assert.Equal(new[] { ReleaseBlocker.CleanupNotObserved, ReleaseBlocker.HandoffOwed, ReleaseBlocker.BrowserOwed }, stuckHeld.Blockers);
+                Assert.Empty(stuck.Authority.ReleaseRequests);
+                Assert.NotEmpty(stuck.Obligations.HandoffRequests);
+                Assert.Single(stuck.Record.CloseRequests);
+                Assert.NotNull(stuck.Record.Fact(LifecycleTranslation.DeliveryIdentity));
                 Assert.Equal(ObservedEffect.Unknown, stuck.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
                 Assert.Null(stuck.Record.Fact(LifecycleTranslation.CleanupIdentity(2)));
             }

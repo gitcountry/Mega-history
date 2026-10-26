@@ -126,11 +126,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         // [Constraint] REQ-021: no unobserved stop is reported as successful; NothingOutstanding observed nothing to
-        //   stop and claims only Requested.
+        //   stop and claims only Requested; no answer at all (Intervene threw) is Unknown, recorded as an Unknown
+        //   intervention at the lapse, never as nothing to stop.
         [Fact]
         public void Stop_StatesIntervenesOwnStanding_AndClaimsNoStopWhenNothingWasOutstanding()
         {
-            Assert.Equal(StopStanding.Requested, LifecycleTranslation.Stop(null));
+            ObservationTime lapse = Time("d", 7);
+            LifecycleFact unanswered = LifecycleTranslation.Intervention(null, lapse);
+            Assert.Equal(StopStanding.Unknown, LifecycleTranslation.Stop(null));
+            Assert.Equal(ObservedEffect.Unknown, unanswered.Effect);
+            Assert.Same(lapse, unanswered.Observed);
             Assert.Equal(StopStanding.Observed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Observed, Time("d", 1))));
             Assert.Equal(StopStanding.Failed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, Time("d", 1))));
             Assert.Equal(StopStanding.Unknown, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, null)));

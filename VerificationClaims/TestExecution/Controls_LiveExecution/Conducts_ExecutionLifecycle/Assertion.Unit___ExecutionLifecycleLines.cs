@@ -411,6 +411,60 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] The review's R5 race, made deterministic: an Execute that arrived before another line began and
+        //   resumes while that line runs takes the free slot, finds the running line under it and is refused
+        //   (LineRunning) with no entry step: it settles nothing, reads no boundary, records no loss and leaves the
+        //   running line's request id, which the timeout notice then names. Twin: an Execute refused at entry drops its
+        //   id under the slot, so a later notice names none.
+        [Fact]
+        public void Execute_ArrivingBeforeAnotherLineBegan_IsRefusedUnderTheSlot_AndLeavesTheRunningLinesRequestId()
+        {
+            using (var rig = new LifecycleRig())
+            using (var owed = new LifecycleRig())
+            {
+                rig.Admit();
+                owed.Admit();
+                Hold arrival = rig.NewHold("arrival");
+                Hold provider = rig.NewHold("provider");
+                LineAnswer late = null;
+                CaseThread second = rig.Start(() =>
+                {
+                    int me = Thread.CurrentThread.ManagedThreadId;
+                    rig.Clock.BeforeReading = () =>
+                    {
+                        if (Thread.CurrentThread.ManagedThreadId != me) return;
+                        rig.Clock.BeforeReading = null;
+                        arrival.Pass();
+                    };
+                    late = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                });
+                Assert.True(arrival.AwaitEntered());
+                rig.Lines.RunHold = provider;
+                CaseThread first = rig.Start(() => rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                Assert.True(provider.AwaitEntered());
+                rig.Browser.Publish(BrowserLossKind.ControlDisconnected, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+                int mark = rig.Journal.Mark();
+
+                arrival.Release();
+                Assert.True(second.Join(LifecycleRig.Watchdog));
+                string[] lateCalls = rig.Journal.Since(mark);
+                rig.Lapse();
+                provider.Release();
+                Assert.True(first.Join(LifecycleRig.Watchdog));
+                owed.Lines.QueueSettle(OwedLineFacts.Owed);
+                LineAnswer held = owed.Run.Execute(owed.Line("line-3"), CancellationToken.None);
+                owed.Lapse();
+
+                Assert.Equal(LineStatus.Refused, late.Status);
+                Assert.Empty(lateCalls);
+                Assert.Single(rig.Lines.Contexts);
+                Assert.Equal("line-1", Assert.Single(rig.Stop.Requests).RequestId);
+                Assert.True(rig.Record.FactIndex(LifecycleTranslation.DeadlineIdentity) < rig.Record.FactIndex("loss:1"));
+                Assert.Equal(LineStatus.Refused, held.Status);
+                Assert.Null(Assert.Single(owed.Stop.Requests).RequestId);
+            }
+        }
+
         // [Constraint] Execute's entry steps run within the held execution cut (the run's own bound), not an ending
         //   attempt's fixed bound.
         [Fact]

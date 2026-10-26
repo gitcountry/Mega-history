@@ -232,10 +232,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     // [Constraint] Protocol: Ending course, shared by the normal end, the deadline and an established loss once the
     //   Stop order's step 2 has been requested; each step needs its predecessors established and is re-read from
     //   current standing on retry, except that a definitive line-fact refusal at step 2 does not gate the physical
-    //   steps 3 and 4 (it holds step 5 onward). Re-drive capture and browser retirement on later attempts; no
-    //   handoff or release before capture and owned processes are Retired (a browser retirement still Owed is
-    //   reported and re-driven but gates no step, terminal or release: step 4); this never creates a sibling
-    //   construction edge:
+    //   steps 3 to 5 (step 6's own settlement check holds close, handoff and release). Re-drive capture and browser
+    //   retirement on later attempts; no handoff or release before capture and owned processes are Retired. No step
+    //   of this course waits on a browser retirement still Owed (it is reported and re-driven: step 4), but release
+    //   is still held by the handoff owner while cleanup is unobserved; this never creates a sibling construction
+    //   edge:
     //   1 terminal durable (normal end: as Normal end above; deadline: D4; loss: its election) 2 late facts: SettleOwed
     //   again, then the losses received after the receipt or the lapse (append) 3 RetireCapture, once no authored line
     //   is in progress, so that line's frozen closing boundary is admitted first (terminal boundary = the frozen
@@ -419,16 +420,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             ClockReading arrival = _observation.ReadClock();
-            if (_standing.LineInProgress) return Refused(LineRunning);
-            bool held = _standing.TryHoldRequest(request.RequestId);
-            try
-            {
-                return Line(request, arrival, cancellation);
-            }
-            finally
-            {
-                if (held) _standing.DropRequest(request.RequestId);
-            }
+            return Line(request, arrival, cancellation);
         }
 
         public ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation)
@@ -721,7 +713,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] one authored line: the arrival reading first, then the phase and the lapse at that reading
         //   (elapsed first; a lapsed arrival enters D1 itself and answers the terminal), then the entry steps under
-        //   the slot, then the line outside it, and on its return the ending it may be holding is nudged.
+        //   the slot, then the line outside it, and on its return the ending it may be holding is nudged. One line at a
+        //   time: the running-line check is made only under the slot, where it is stable (TryBeginLine happens only
+        //   there), so an Execute arriving before or during another line runs no entry step and is refused
+        //   (LineRunning). The request id is held only by the Execute that passed that check and is being admitted,
+        //   from there until its line ends; it is dropped under the slot when that Execute is refused, so another
+        //   Execute never holds, replaces or clears the id a timeout notice names.
         private LineAnswer Line(ExecuteRequest request, ClockReading arrival, CancellationToken cancellation)
         {
             StartupStanding held = _standing.Startup;
@@ -739,16 +736,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (!_standing.TryBeginLifecycleAttempt()) return Refused(AttemptBusy);
             var attempt = new Attempt(execution, cancellation);
-            LineAnswer refused;
+            bool holds = false;
+            LineAnswer refused = null;
             try
             {
-                refused = Entry(held, attempt);
-                if (refused == null && execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp)))
+                if (_standing.LineInProgress) refused = Refused(LineRunning);
+                else
                 {
-                    EnterDeadline(EndingCut(), CancellationToken.None);
-                    refused = Ended();
+                    holds = _standing.TryHoldRequest(request.RequestId);
+                    refused = Entry(held, attempt);
+                    if (refused == null && execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp)))
+                    {
+                        EnterDeadline(EndingCut(), CancellationToken.None);
+                        refused = Ended();
+                    }
+                    if (refused == null && !_standing.TryBeginLine()) refused = _standing.Phase == RunPhase.Admitting ? Refused(NotAdmitting) : Ended();
                 }
-                if (refused == null && !_standing.TryBeginLine()) refused = _standing.Phase == RunPhase.Admitting ? Refused(NotAdmitting) : Ended();
             }
             catch (Exception)
             {
@@ -756,6 +759,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             finally
             {
+                if (refused != null && holds) _standing.DropRequest(request.RequestId);
                 Finish(attempt);
             }
             if (refused != null) return refused;
@@ -773,6 +777,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             finally
             {
+                if (holds) _standing.DropRequest(request.RequestId);
                 _standing.EndLine();
                 RunPhase after = _standing.Phase;
                 if (after == RunPhase.Ending || after == RunPhase.Abandoning) Nudge();
@@ -831,7 +836,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] D1 to D3 (A34), slotless and storage-free: TryEnterDeadline, the timer retired within `cut`
         //   (at once from inside its own callback), the Stop order's step 2 with the lapse as cutoff (D2), then the
-        //   timeout notice (D3) naming the outstanding Execute request. False when D1 did not latch now.
+        //   timeout notice (D3) naming the outstanding Execute request, its stop Unknown when Intervene threw or
+        //   answered nothing. False when D1 did not latch now.
         private bool EnterDeadline(MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_standing.TryEnterDeadline()) return false;
@@ -1020,30 +1026,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_standing.Fenced) FencedCourse(held, attempt);
         }
 
-        // [Constraint] durable facts and physical cleanup stay separate: once the terminal is durable and step 2 has
-        //   run SettleOwed with no line in progress, a definitive refusal (LineFactRefused) no longer gates step 3's
-        //   RetireCapture with the actual basis, class and cutoff, nor step 4; it then holds the course before step 5,
-        //   so recording close, handoff and release stay held. A transient Owed holds before step 3, keeping the frozen
-        //   endpoints and the admitted-call joins unraced.
+        // [Constraint] durable facts and physical cleanup stay separate (Root's window ruling 3): once the terminal is
+        //   durable and step 2 has run SettleOwed with no line in progress, a definitive refusal (Refused or
+        //   RefusedParticipantOnly) no longer gates step 3's RetireCapture with the actual basis, class and cutoff,
+        //   step 4 or step 5's TerminalDelivery fact (which does not depend on line facts); step 6's own settlement
+        //   check then holds recording close, and so handoff and release, on LineFactRefused. A transient Owed holds
+        //   before step 3, keeping the frozen endpoints and the admitted-call joins unraced; losses still owed after
+        //   the terminal hold before step 5, keeping their order.
         private bool Course(StartupStanding held, Attempt attempt)
         {
             if (!TerminalStep(held, attempt)) return false;
             LateStanding late = LateFacts(held, attempt);
             if (late == LateStanding.Owed) return false;
+            ImmutableArray<ReleaseBlocker> lateBlockers = attempt.Blockers;
             bool retired = Retirement(held, attempt);
             bool cleaned = CleanupStep(held, attempt, retired);
-            if (late == LateStanding.Refused)
-            {
-                attempt.Blockers = cleaned ? ImmutableArray.Create(ReleaseBlocker.LineFactRefused) : LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.LineFactRefused);
-                return false;
-            }
             if (late == LateStanding.LossesOwed)
             {
-                attempt.Blockers = cleaned ? ImmutableArray.Create(ReleaseBlocker.WritersOwed) : LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.WritersOwed);
+                attempt.Blockers = cleaned ? lateBlockers : LifecycleTranslation.With(attempt.Blockers, lateBlockers);
                 return false;
             }
-            if (!cleaned) return false;
-            if (!DeliveryStep(held, attempt)) return false;
+            bool refused = late == LateStanding.Refused;
+            if (!cleaned || !DeliveryStep(held, attempt))
+            {
+                if (refused) attempt.Blockers = LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.LineFactRefused);
+                return false;
+            }
             if (!CloseStep(held, attempt)) return false;
             if (!HandoffStep(held, attempt)) return false;
             if (!ReleaseStep(held, attempt)) return false;
@@ -1104,7 +1112,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] D4 under the slot: before ActivationDurable, one ReadExecution decides (this tenure's frozen
         //   activation: the normal course; another epoch: Abandon(OtherTenure); none: Abandon(NothingDurable);
-        //   anything unread: owed); then the Deadline fact (electing Failed) and the intervention fact.
+        //   anything unread: owed); then the Deadline fact (electing Failed) and, once D2's own Intervene has settled,
+        //   the intervention fact: none for NothingOutstanding, Unknown when Intervene threw or answered nothing.
         private bool DeadlineStep(StartupStanding held, Attempt attempt)
         {
             if (!_standing.Recorded(LifecycleTranslation.DeadlineIdentity))
@@ -1144,7 +1153,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     return false;
                 }
                 BrowserInterveneAnswer intervened = _standing.DeadlineIntervention;
-                if (intervened != null && intervened.Status != BrowserInterveneStatus.NothingOutstanding)
+                if (intervened == null || intervened.Status != BrowserInterveneStatus.NothingOutstanding)
                 {
                     LifecycleFact intervention = _standing.Freeze(LifecycleTranslation.Intervention(intervened, Cutoff(held)));
                     if (!RecordFact(held, intervention, attempt))
@@ -1163,7 +1172,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] step 2: SettleOwed again once no line is in progress (a line still running settles at step
         //   6), then every loss read after the terminal's own, appended in order. A transient Owed answers Owed and
         //   records no loss; a definitive refusal, Participant-only included, still records the losses (the line owner
-        //   sends the values after a refused one) and answers Refused; an owed loss record answers LossesOwed.
+        //   sends the values after a refused one) and answers Refused; an owed loss record answers LossesOwed, naming
+        //   LineFactRefused too when the line facts were refused.
         private LateStanding LateFacts(StartupStanding held, Attempt attempt)
         {
             bool refused = false;
@@ -1181,7 +1191,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!ReadLosses(held, attempt, LossOrder.AfterTerminal, null) || !RecordLosses(held, attempt, false, out elected))
             {
                 attempt.Blockers = refused ? ImmutableArray.Create(ReleaseBlocker.LineFactRefused, ReleaseBlocker.WritersOwed) : ImmutableArray.Create(ReleaseBlocker.WritersOwed);
-                return refused ? LateStanding.Refused : LateStanding.LossesOwed;
+                return LateStanding.LossesOwed;
             }
             return refused ? LateStanding.Refused : LateStanding.Settled;
         }
@@ -1190,7 +1200,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   course uses it: None settled; Owed transient; Refused a definitive refusal of the result or uncertainty
         //   (it holds the normal terminal); RefusedParticipantOnly every other promised fact established and only a
         //   Participant refused (Root's B/C decision 1), so the normal terminal is evaluated while admission, close,
-        //   handoff and release stay held. It is never read as None, and a value appended later holds as Refused.
+        //   handoff and release stay held. It is never read as None, and a value appended later holds as Refused. The
+        //   course relies on the owner's declared precedence: Owed while any value is still owed, even beside a value
+        //   refused for good; Refused, then RefusedParticipantOnly, only once nothing is owed. So a refusal never
+        //   stands for an unsettled closing boundary, and step 3 may retire capture after one (Root's window ruling 3).
         private LineFacts Settle(Attempt attempt)
         {
             switch (_lines.SettleOwed(attempt.Cut, attempt.Cancellation))
@@ -1261,11 +1274,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] step 4: one Cleanup fact per change of effect (Observed once capture, browser and owned
         //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable. The later
-        //   steps need capture and owned processes Retired and the fact for the current effect durable. A browser
-        //   retirement still Owed holds none of them, nor the terminal or release: under Root's B1 containment course
-        //   (c) RetireBrowser stays Owed after any real Chrome launch until containment exists (PageLifecycle's
-        //   reviewed contract), so it stays reported honestly (BrowserOwed, Cleanup Unknown) and is re-driven each
-        //   attempt.
+        //   steps need capture and owned processes Retired and the fact for the current effect durable. The lifecycle
+        //   itself gates nothing on RetireBrowser: under Root's B1 containment course (c) it stays Owed after any real
+        //   Chrome launch until containment exists (PageLifecycle's reviewed contract), so it stays reported honestly
+        //   (BrowserOwed, Cleanup Unknown) and is re-driven each attempt. Release is still held: ILiveHandoff binds
+        //   only once cleanup is observed from durable facts, so while Cleanup is Unknown the handoff owner answers
+        //   Owed (CleanupNotObserved) and release waits until the browser retirement is established or Root changes
+        //   that rule.
         private bool CleanupStep(StartupStanding held, Attempt attempt, bool retired)
         {
             ObservedEffect effect = retired ? ObservedEffect.Observed : ObservedEffect.Unknown;
@@ -1423,9 +1438,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ReleaseStep(_standing.Startup, attempt);
         }
 
-        // [Constraint] a fenced ending writes nothing more: once owned processes are Retired (a browser retirement
-        //   still Owed holds nothing, as at step 4), the timer is retired, the stale grant released and the later
-        //   writer kicked.
+        // [Constraint] a fenced ending writes nothing more: once owned processes are Retired the timer is retired, the
+        //   stale grant released and the later writer kicked. It offers no handoff, so a browser retirement still Owed
+        //   holds nothing here; a stale grant's release is not a next-test release.
         private void FencedCourse(StartupStanding held, Attempt attempt)
         {
             if (!_standing.Has(EndingStep.ProcessesRetired))
