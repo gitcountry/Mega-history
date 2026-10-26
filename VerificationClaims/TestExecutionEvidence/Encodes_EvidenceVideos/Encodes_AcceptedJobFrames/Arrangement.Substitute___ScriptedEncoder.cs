@@ -37,6 +37,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] Runs inside Begin before its answer, so a case can see what was recorded by then.
         internal Action OnBegin { get; set; }
 
+        // [Constraint] Runs inside Abandon before its answer.
+        internal Action OnAbandon { get; set; }
+
+        // [Constraint] Thrown once by the next EncodeFor (then cleared), as a fault escaping the encoder port.
+        internal Exception SliceFault { get; set; }
+
+        // [Constraint] Answered by DecodeBack before Decoded or the matching default, one per call.
+        internal Queue<DecodeBackOutcome> DecodeAnswers { get; } = new Queue<DecodeBackOutcome>();
+
         internal string[] Calls()
         {
             lock (_gate) return _calls.ToArray();
@@ -76,6 +85,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
             Log("DecodeBack");
+            if (DecodeAnswers.Count > 0) return DecodeAnswers.Dequeue();
             if (Decoded != null) return Decoded;
             EncodeJob job;
             lock (_gate) job = _begun[_begun.Count - 1];
@@ -122,6 +132,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             public EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 _owner.Log("EncodeFor");
+                Exception fault = _owner.SliceFault;
+                if (fault != null)
+                {
+                    _owner.SliceFault = null;
+                    throw fault;
+                }
                 if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _total);
                 EncodeStatus answer = _owner.SliceAnswers.Count > 0 ? _owner.SliceAnswers.Dequeue() : EncodeStatus.Started;
                 if (answer == EncodeStatus.Failed) _ended = new EncodeOutcome(EncodeStatus.Failed, Locator, _owner.Failure);
@@ -145,6 +161,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             public EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation)
             {
                 _owner.Log("Abandon");
+                if (_owner.OnAbandon != null) _owner.OnAbandon();
                 if (_ended != null) return _ended;
                 EncodeStatus answer = _owner.AbandonAnswers.Count > 0 ? _owner.AbandonAnswers.Dequeue() : EncodeStatus.Abandoned;
                 if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(EncodeStatus.Abandoned, Locator, null);

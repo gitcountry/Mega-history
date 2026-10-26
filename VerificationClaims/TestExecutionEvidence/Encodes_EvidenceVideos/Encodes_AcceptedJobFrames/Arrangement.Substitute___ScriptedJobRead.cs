@@ -20,6 +20,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal EvidenceReadStatus Status { get; set; } = EvidenceReadStatus.Found;
 
+        // [Constraint] Thrown once by the next ReadEvidence (then cleared), as a fault escaping the read port.
+        internal Exception Fault { get; set; }
+
         internal int Reads
         {
             get { lock (_gate) return _reads; }
@@ -45,6 +48,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             lock (_gate)
             {
                 _reads++;
+                Exception fault = Fault;
+                Fault = null;
+                if (fault != null) throw fault;
                 if (Status != EvidenceReadStatus.Found) return new EvidenceAnswer(Status, null, EvidenceRefusal.None);
                 var snapshot = new EvidenceSnapshot(3, EvidenceStage.Open, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty, null, ImmutableArray.CreateRange(_jobs), null, null, Completeness.Unknown, ImmutableArray<string>.Empty, ImmutableArray.CreateRange(_open));
                 return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);

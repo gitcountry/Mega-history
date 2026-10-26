@@ -1,7 +1,7 @@
 // ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
 //   on it, the encode job and session the encoder returned, the encoder exclusion it holds, the last caller answer and
 //   why a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
-//   last machine sample and its retirement.
+//   last machine sample, its attempt ordinals and its retirement.
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

@@ -53,7 +53,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   process's identity from IOwnedProcessRead's Self) before the first Processing submit, and resend it verbatim on
     //   an unknown reply. A same-job call while the EncodeJobSlot holds the job resumes it and opens no attempt. An
     //   absent Self (this host's identity unreadable at that read) freezes no opening: the attempt defers like an
-    //   unreadable sample (Pending, ResourcesUnknown) and opens on a later call.
+    //   unreadable sample (Pending, ResourcesUnknown) and opens on a later call. An absent clock reading freezes no
+    //   opening either, and records nothing: ReadClock's contract issues no new effect without a reading, so the
+    //   call only answers Pending(ResourcesUnknown); the same holds for an Irrecoverable observation (Unavailable).
+    // [Constraint] Protocol: Exceptions: an exception from a received port propagates unchanged, and the slot is left
+    //   owned: once this attempt holds an encode job (Begin was reached) the slot keeps the job, any session and the
+    //   exclusion, and the next call for the job resumes them; before that no native encode activity exists for the
+    //   attempt, so the slot and any exclusion it took are released.
     // [Constraint] Protocol: Session steps: EncodingAttempt owns its EncodeJobSlot (created in its constructor) and
     //   performs the effect sequence itself: Claim (InCall, OtherJob and Retiring answer Busy), IEncoder.Begin, Hold,
     //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
@@ -75,7 +81,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly TimeProvider _time;
         private readonly EncodeJobSlot _slot = new EncodeJobSlot();
 
-        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string sampleRoot, TimeProvider time)
+        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time)
         {
             _admission = admission;
             _jobs = jobs;
@@ -84,20 +90,27 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _encoder = encoder;
             _observation = observation;
             _owned = owned;
-            _scratchRoot = sampleRoot;
+            _scratchRoot = scratchRoot;
             _time = time;
         }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Job == null || request.Grant == null || request.Grant.Binding == null || request.Job.ExecutionId == null || request.Job.JobId == null) return Plain(VideoProcessingStatus.Refused);
-            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId, StringComparison.OrdinalIgnoreCase)) return Plain(VideoProcessingStatus.Refused);
+            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId)) return Plain(VideoProcessingStatus.Refused);
             VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
             if (ended.HasValue) return Plain(ended.Value);
             SlotClaim claim = _slot.Claim(request.Job);
-            if (claim == SlotClaim.SameJob) return Resume(request, cancellation);
-            if (claim != SlotClaim.Free) return Busy();
-            return Open(request, cancellation);
+            if (claim != SlotClaim.Free && claim != SlotClaim.SameJob) return Busy();
+            try
+            {
+                return claim == SlotClaim.SameJob ? Resume(request, cancellation) : Open(request, cancellation);
+            }
+            catch
+            {
+                Escaped(request.Job);
+                throw;
+            }
         }
 
         // [Constraint] Protocol: mark retiring (a later ProcessVideo answers Busy and the job stays Pending), then ask
@@ -169,22 +182,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] A call for the job the slot holds: the terms are read again for the between-slice decisions; a
         //   session that Begin has not yet returned is asked for again with the same encode job (the same key resumes
-        //   it), otherwise the held session continues from the state its last call left.
+        //   it); a session whose last noted answer was Finalized decodes its output again directly; otherwise the held
+        //   session continues from the state its last call left. A held job without an encode job started nothing
+        //   native, so it is released (Busy) and the next call opens afresh.
         private VideoProcessingAnswer Resume(ProcessVideoRequest request, CancellationToken cancellation)
         {
             JobRef job = request.Job;
             EncodeJob encode = _slot.HeldEncode(job);
-            if (encode == null)
-            {
-                _slot.Leave(job);
-                return Busy();
-            }
+            if (encode == null) return Done(job, Busy());
             AdmissionTerms admission;
             CaptureTerms capture;
             VideoProcessingStatus? unread = Terms(request, cancellation, out admission, out capture);
             if (unread.HasValue) return Keep(job, Plain(unread.Value));
             IEncodeSession session = _slot.HeldSession(job);
             if (session == null) return Begin(request, encode, admission, cancellation);
+            if (_slot.LastAnswer(job) == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             return Slices(request, encode, session, admission, cancellation);
         }
 
@@ -445,6 +457,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _slot.Release(job);
             if (held != null) _admission.Release(held);
             return answer;
+        }
+
+        // [Constraint] An exception left this call: with an encode job held the attempt may own a session or an acting
+        //   native call, so the slot keeps everything for the next call; without one nothing native was started, so the
+        //   attempt ends as by Done.
+        private void Escaped(JobRef job)
+        {
+            if (_slot.HeldEncode(job) != null) _slot.Leave(job);
+            else Done(job, null);
         }
 
         // [Constraint] Ends the call while the slot keeps holding the job, its session and exclusion for resumption.
