@@ -26,6 +26,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private const int MoveReplaceExisting = 0x1;
         private const int MoveWriteThrough = 0x8;
         private const int MaxIdLength = 96;
+        // [Constraint] a mechanism value, not a product limit: the slice in which adopted bytes are copied and hashed.
+        private const int CopyBufferBytes = 81920;
 
         private readonly StorageRoot _root;
         private readonly IExecutionWriteTail _writeTail;
@@ -159,10 +161,101 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return AfterPayload(cut, cancellation, read);
         }
 
-        public StoreOutcome AdoptScratch(WriterGrant grant, ExecutionBinding binding, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
+        public StoreOutcome AdoptScratch(WriterGrant grant, ExecutionBinding binding, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            Paths paths = Locate(binding);
+            if (paths == null || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) || !Canonical(generation) || string.IsNullOrEmpty(scratchLocator) || !Path.IsPathRooted(scratchLocator)
+                || expected == null || expected.Length < 0 || !InventoryFormat.ValidDigest(expected.Sha256)) return Outcome(StoreOutcomeStatus.NotSubmitted, generation, false);
+            IWriteTail admitted;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out admitted);
+            if (admission == BeginTailStatus.Stale) return Outcome(StoreOutcomeStatus.Stale, generation, false);
+            if (admission != BeginTailStatus.Admitted) return Outcome(StoreOutcomeStatus.Closed, generation, false);
+            try
+            {
+                return AdoptUnderTail(paths, generation, scratchLocator, expected, cut, cancellation);
+            }
+            finally
+            {
+                // [Constraint] every native call above, the temporary's removal included, has returned.
+                admitted.Dispose();
+            }
+        }
+
+        public StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            Paths paths = Locate(binding);
+            if (paths == null || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) || !Canonical(generation)) return Outcome(StoreOutcomeStatus.NotSubmitted, generation, false);
+            IWriteTail admitted;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out admitted);
+            if (admission == BeginTailStatus.Stale) return Outcome(StoreOutcomeStatus.Stale, generation, false);
+            if (admission != BeginTailStatus.Admitted) return Outcome(StoreOutcomeStatus.Closed, generation, false);
+            try
+            {
+                return DeleteUnderTail(paths, generation, cut, cancellation);
+            }
+            finally
+            {
+                // [Constraint] the delete and its absence re-read have returned.
+                admitted.Dispose();
+            }
+        }
+
+        // [Constraint] the same admitted removal as DeletePayload (DeleteUnderTail): Committed only after the delete
+        //   returned and a re-read found no name, AlreadyAbsent when none was found first. The store cannot see the
+        //   record, so the caller's precondition (no committed item names `generation`) is what makes it safe.
+        public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            Paths paths = Locate(binding);
+            if (paths == null || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) || !Canonical(generation)) return Outcome(StoreOutcomeStatus.NotSubmitted, generation, false);
+            IWriteTail admitted;
+            BeginTailStatus admission = _writeTail.BeginTail(new BeginTailRequest(grant), out admitted);
+            if (admission == BeginTailStatus.Stale) return Outcome(StoreOutcomeStatus.Stale, generation, false);
+            if (admission != BeginTailStatus.Admitted) return Outcome(StoreOutcomeStatus.Closed, generation, false);
+            try
+            {
+                return DeleteUnderTail(paths, generation, cut, cancellation);
+            }
+            finally
+            {
+                // [Constraint] the delete and its absence re-read have returned.
+                admitted.Dispose();
+            }
+        }
+
+        // [Constraint] the canonical names of the files directly in this execution's payloads directory (payload
+        //   generations and their temporaries), in ordinal order; another name, or a directory, is not this store's
+        //   write and is not listed. Read with the names; Absent (empty) only when the directory is observed missing
+        //   beneath this store's existing root; Unavailable for a root that is not an existing directory, a failed
+        //   listing or a withdrawal; Expired when the cut lapsed by the end of the call. No other path is read.
+        public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null) return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
+            if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);
+            if (!RootIsDirectory(paths.Root)) return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty));
+            if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);
+            string[] files;
+            try { files = Directory.GetFiles(paths.Payloads); }
+            catch (DirectoryNotFoundException)
+            {
+                StoredPayloadStatus missing = RootIsDirectory(paths.Root) ? StoredPayloadStatus.Absent : StoredPayloadStatus.Unavailable;
+                return AfterWrites(cut, cancellation, new StoredWrites(missing, ImmutableArray<string>.Empty));
+            }
+            catch (IOException) { return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty)); }
+            catch (UnauthorizedAccessException) { return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty)); }
+            var names = new List<string>();
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileName(files[i]);
+                if (Canonical(name)) names.Add(name);
+            }
+            names.Sort(StringComparer.Ordinal);
+            return AfterWrites(cut, cancellation, new StoredWrites(StoredPayloadStatus.Read, ImmutableArray.CreateRange(names)));
+        }
+
         public InventoryCommitStatus AppendSeries(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, long acceptedEnd, byte[] record, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return InventoryCommitStatus.NotPublished;
@@ -379,6 +472,157 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
         }
 
+        // [Constraint] the producer's scratch is opened for reading with writers excluded and copied to an owned
+        //   temporary, which is flushed and then read back whole and hashed: Committed only when that copy has exactly
+        //   `expected`'s length and SHA-256 and the rename published it (or, after a failed rename, a re-read found the
+        //   name holding exactly that content). A source or copy of another length or digest is BindingMismatch; a
+        //   missing, held or unreadable source, or a fault, Unavailable; a lapse NotPublished. The temporary is removed
+        //   on every unpublished path or reported CleanupOwed; the scratch file itself is never changed.
+        private StoreOutcome AdoptUnderTail(Paths paths, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string target = Path.Combine(paths.Payloads, generation);
+            string temporary = target + ".tmp";
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            if (!RootIsDirectory(paths.Root)) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            try { Directory.CreateDirectory(paths.Payloads); }
+            catch (IOException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, false); }
+            catch (UnauthorizedAccessException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, false); }
+            bool late = false;
+            bool different = false;
+            try
+            {
+                if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+                using (var source = new FileStream(scratchLocator, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferBytes))
+                {
+                    if (source.Length != expected.Length) return Mismatch(generation, false, cut, cancellation);
+                    if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+                    using (var copy = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferBytes, FileOptions.WriteThrough))
+                    {
+                        byte[] buffer = new byte[CopyBufferBytes];
+                        long total = 0;
+                        while (true)
+                        {
+                            if (End(cut, cancellation) != CutEnd.None) { late = true; break; }
+                            int read = source.Read(buffer, 0, buffer.Length);
+                            if (read == 0) break;
+                            total += read;
+                            if (total > expected.Length) { different = true; break; }
+                            copy.Write(buffer, 0, read);
+                        }
+                        if (!late && !different && total != expected.Length) different = true;
+                        if (!late && !different)
+                        {
+                            if (End(cut, cancellation) != CutEnd.None) late = true;
+                            else copy.Flush(true);
+                        }
+                    }
+                }
+            }
+            catch (IOException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary)); }
+            catch (UnauthorizedAccessException) { return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary)); }
+            if (late) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
+            if (different) return Mismatch(generation, !RemoveTemporary(temporary), cut, cancellation);
+            ContentVerdict copied = Holds(temporary, expected, cut, cancellation);
+            if (copied == ContentVerdict.Late) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
+            if (copied == ContentVerdict.Different) return Mismatch(generation, !RemoveTemporary(temporary), cut, cancellation);
+            if (copied != ContentVerdict.Same) return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, !RemoveTemporary(temporary));
+            if (MoveFileExW(temporary, target, MoveReplaceExisting | MoveWriteThrough)) return Outcome(StoreOutcomeStatus.Committed, generation, false);
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.EndedUnestablished, generation, true);
+            if (Holds(target, expected, cut, cancellation) == ContentVerdict.Same) return Outcome(StoreOutcomeStatus.Committed, generation, !RemoveTemporary(temporary));
+            return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
+        }
+
+        // [Constraint] Committed only when the payload file was deleted and a re-read beneath the existing root then
+        //   found no such name; AlreadyAbsent when the first observation found none. A root that is not an existing
+        //   directory, or a first observation that fails, is Unavailable before any delete; a lapse before the delete
+        //   NotPublished. A failed delete, a name still found (a delete pending behind an open reader included), a
+        //   failed re-read or a lapse after the delete is EndedUnestablished: bytes stay charged, the deletion owed.
+        private StoreOutcome DeleteUnderTail(Paths paths, string generation, MonotonicCut cut, CancellationToken cancellation)
+        {
+            string target = Path.Combine(paths.Payloads, generation);
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            if (!RootIsDirectory(paths.Root)) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            bool? present = Present(target);
+            if (present == false) return Outcome(StoreOutcomeStatus.AlreadyAbsent, generation, false);
+            if (present == null) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
+            try { File.Delete(target); }
+            catch (IOException) { return Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false); }
+            catch (UnauthorizedAccessException) { return Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false); }
+            if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false);
+            bool? remaining = Present(target);
+            return remaining == false && RootIsDirectory(paths.Root) ? Outcome(StoreOutcomeStatus.Committed, generation, false) : Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false);
+        }
+
+        // [Constraint] an observed mismatch classified elapsed-first at its actual end: NotPublished once the cut
+        //   lapsed or was withdrawn, BindingMismatch otherwise; nothing was published either way.
+        private StoreOutcome Mismatch(string generation, bool cleanupOwed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return Outcome(End(cut, cancellation) != CutEnd.None ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.BindingMismatch, generation, cleanupOwed);
+        }
+
+        // [Constraint] true when the name exists, false only when the observation established that it does not (the
+        //   file or its directory not found), null when the observation failed.
+        private static bool? Present(string path)
+        {
+            try
+            {
+                File.GetAttributes(path);
+                return true;
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        private enum ContentVerdict { Same, Different, Unreadable, Late }
+
+        // [Constraint] the whole file read and hashed in bounded slices with the cut checked between them: Same only
+        //   for exactly `expected`'s length and lowercase SHA-256 hex.
+        private ContentVerdict Holds(string path, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
+        {
+            try
+            {
+                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, CopyBufferBytes))
+                using (var sha = new SHA256Managed())
+                {
+                    if (file.Length != expected.Length) return ContentVerdict.Different;
+                    byte[] buffer = new byte[CopyBufferBytes];
+                    long total = 0;
+                    while (true)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None) return ContentVerdict.Late;
+                        int read = file.Read(buffer, 0, buffer.Length);
+                        if (read == 0) break;
+                        total += read;
+                        if (total > expected.Length) return ContentVerdict.Different;
+                        sha.TransformBlock(buffer, 0, read, null, 0);
+                    }
+                    if (total != expected.Length) return ContentVerdict.Different;
+                    sha.TransformFinalBlock(buffer, 0, 0);
+                    return string.Equals(Hex(sha.Hash), expected.Sha256) ? ContentVerdict.Same : ContentVerdict.Different;
+                }
+            }
+            catch (IOException) { return ContentVerdict.Unreadable; }
+            catch (UnauthorizedAccessException) { return ContentVerdict.Unreadable; }
+        }
+
+        private static string Hex(byte[] bytes)
+        {
+            const string Digits = "0123456789abcdef";
+            char[] text = new char[bytes.Length * 2];
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                text[2 * i] = Digits[bytes[i] >> 4];
+                text[2 * i + 1] = Digits[bytes[i] & 0xF];
+            }
+            return new string(text);
+        }
+
         // [Constraint] owned cleanup after a lapse or failure: true once the temporary is established absent.
         private static bool RemoveTemporary(string temporary)
         {
@@ -531,6 +775,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private StoredPayload AfterPayload(MonotonicCut cut, CancellationToken cancellation, StoredPayload read)
         {
             return End(cut, cancellation) == CutEnd.None ? read : LatePayload(cut, cancellation);
+        }
+
+        private StoredWrites LateWrites(MonotonicCut cut, CancellationToken cancellation)
+        {
+            return new StoredWrites(End(cut, cancellation) == CutEnd.Expired ? StoredPayloadStatus.Expired : StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
+        }
+
+        private StoredWrites AfterWrites(MonotonicCut cut, CancellationToken cancellation, StoredWrites listed)
+        {
+            return End(cut, cancellation) == CutEnd.None ? listed : LateWrites(cut, cancellation);
         }
 
         private static InventoryCommit Answer(InventoryCommitStatus status) { return new InventoryCommit(status, null); }

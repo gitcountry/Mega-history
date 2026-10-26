@@ -65,9 +65,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
     //   Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
     //   confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
-    //   history/policy. Proposed commits one manifest. No other box is called while this gate is held except the
-    //   existing brief write-tail admission. This is not an atomic latest-of-two-boxes snapshot. Seal is written once;
-    //   later cleanup/retirement/progress never changes it.
+    //   history/policy. Proposed sweeps leftovers (Sweep), then commits one manifest. No other box is called while
+    //   this gate is held except the existing brief write-tail admission. This is not an atomic latest-of-two-boxes
+    //   snapshot. Seal is written once; later cleanup/retirement/progress never changes it.
     // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
     //   derives from it alone.
     // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound handoff
@@ -125,8 +125,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   deleted and the answer stays Uncertain.
     // [Constraint] Lifetime: Cleanup duties (CleanupOwed, unreferenced writes) are bound to write identities; never a
     //   file another item references. A crash loses the in-memory duty list; the seal step lists only this execution's
-    //   payload directory and removes write identities no committed item names before sealing. Collection immutability
-    //   is not assumed: InventoryCommitter relies only on its own snapshot.
+    //   payload directory and removes write identities no committed item names before sealing (Sweep): only once a
+    //   manifest is proposed, when the bound handoff and terminal jobs let no payload-bearing item commit again (not
+    //   because of the gate, which other compositions and activations do not share), and a removal it cannot
+    //   establish leaves that unnamed file without blocking the seal.
+    //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
         // [Constraint] a mechanism value, not a product limit: the most log bytes one region read asks for while
@@ -137,6 +140,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private readonly IExecutionRead _history;
         private readonly IRepresentationQualification _qualification;
         private readonly IIntakeRules _intake;
+        private readonly IJobRules _jobs;
+        private readonly IRetentionRules _retention;
         private readonly IObligationRules _obligations;
         private readonly IInventoryStore _store;
         private readonly TimeProvider _time;
@@ -150,6 +155,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             _history = history;
             _qualification = qualification;
             _intake = intake;
+            _jobs = jobs;
+            _retention = retention;
             _obligations = obligations;
             _store = store;
             _time = time;
@@ -461,9 +468,291 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         private static SamplesAnswer SamplesOf(AcceptStatus status, int recorded, EvidenceRefusal refusal) { return new SamplesAnswer(status, recorded, refusal); }
-        public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        // [Constraint] Protocol: AcceptVideoWork: while this activation's frozen terms are not yet held, a JobId the
+        //   current record already holds is decided first under the own gate without a history read (equal content
+        //   Existing, other content Refused(Conflict)). Otherwise the frozen terms come from FrozenPolicy and, under
+        //   the gate, IJobRules.Accept decides on current facts; Proposed commits the job and its new window gaps in
+        //   one revision. A read-only Existing classifies the original cut elapsed-first at the answer.
+        public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.JobId)) return JobOf(AcceptStatus.Refused, null, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            Outcome late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return JobOf(AcceptStatusOf(late), null, EvidenceRefusal.None);
+            if (_terms.Find(binding) == null)
+            {
+                JobAnswer recorded = AdmitJob(request, binding, null, true, cancellation);
+                if (recorded != null) return recorded;
+            }
+            AcceptStatus failed;
+            FrozenPolicyResolution policy = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            if (policy == null) return JobOf(failed, null, EvidenceRefusal.None);
+            return AdmitJob(request, binding, policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null, false, cancellation);
+        }
+
+        // [Constraint] under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
+        //   recorded job) unless the record already holds request.JobId.
+        private JobAnswer AdmitJob(JobRequest request, ExecutionBinding binding, PolicyTerms terms, bool recordedOnly, CancellationToken cancellation)
+        {
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return JobOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return JobOf(AcceptStatusOf(loaded.Failure), null, loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                if (recordedOnly && FindJob(record, request.JobId) == null) return null;
+                JobDecision decision = _jobs.Accept(JobViewOf(record), terms, request);
+                if (decision.Kind == JobDecisionKind.Refused) return JobOf(AcceptStatus.Refused, null, decision.Refusal);
+                JobSummary job = decision.Proposal.Job;
+                if (decision.Kind == JobDecisionKind.NoChange)
+                {
+                    Outcome late = Late(request.Cut, cancellation);
+                    return late == Outcome.Done ? JobOf(AcceptStatus.Existing, job.Job, EvidenceRefusal.None) : JobOf(AcceptStatusOf(late), null, EvidenceRefusal.None);
+                }
+                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), decision.Proposal.NewGaps, 0, ImmutableArray.Create(job), null, null, ImmutableArray<CleanupDuty>.Empty);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                return written == Outcome.Done ? JobOf(AcceptStatus.Accepted, job.Job, EvidenceRefusal.None) : JobOf(AcceptStatusOf(written), null, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        // [Constraint] Protocol: RecordWorkProgress: IJobRules.Progress decides under the own gate on the current
+        //   record and Proposed commits one revision (a first Processing with its EncoderScratch duty). Completed
+        //   follows the candidate protocol: step 0 recognizes the recorded verified output by its binding alone (no
+        //   qualification, no scratch read); otherwise, before the gate, the scratch file is qualified as MP4 v1
+        //   against the candidate binding and the frozen video bounds (Width, Height, MaxVideoBytes), and under the
+        //   gate AdoptScratch(expected = the qualified binding) precedes the one commit of the output item, its
+        //   qualification identity and the job. An adoption BindingMismatch is Refused(QualificationRefused,
+        //   BindingMismatch) and commits nothing.
+        public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || request.Job == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
+            ExecutionBinding binding = request.Grant.Binding;
+            Outcome late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            if (request.Kind != ProgressKind.Completed) return Progress(request, binding, null, false, cancellation);
+            VideoCandidate candidate = request.Candidate;
+            if (candidate == null || candidate.Binding == null || string.IsNullOrEmpty(candidate.ScratchLocator)) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
+            ProgressAnswer recorded = Progress(request, binding, null, true, cancellation);
+            if (recorded != null) return recorded;
+            AcceptStatus failed;
+            FrozenPolicyResolution policy = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            if (policy == null) return ProgressOf(failed, null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            VideoSpecification video = policy.Kind == FrozenPolicyKind.Resolved && policy.Terms != null ? policy.Terms.Video : null;
+            if (video == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
+            var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), candidate.ScratchLocator), RepresentationKind.Mp4, RepresentationRules.Mp4V1Version,
+                RepresentationRules.Mp4V1RuleId, new ProducerBinding(candidate.Binding.Length, candidate.Binding.Sha256), new RepresentationBounds(video.MaxVideoBytes, video.Width, video.Height), request.Cut);
+            QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
+            late = Late(request.Cut, cancellation);
+            if (late != Outcome.Done) return ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            if (result == null) return ProgressOf(AcceptStatus.Unavailable, null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            if (result.Status == QualificationStatus.Refused) return ProgressOf(AcceptStatus.Refused, null, RejectionOf(result.Refusal), EvidenceRefusal.QualificationRefused, 0);
+            if (result.Status != QualificationStatus.Qualified) return ProgressOf(QualificationFailure(result.Status), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            QualifiedRepresentation qualified = result.Qualified;
+            if (qualified == null || qualified.Kind != RepresentationKind.Mp4 || qualified.Length != candidate.Binding.Length || !string.Equals(qualified.Sha256, candidate.Binding.Sha256)
+                || !string.Equals(qualified.RuleId, RepresentationRules.Mp4V1RuleId)) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.BindingMismatch, EvidenceRefusal.QualificationRefused, 0);
+            return Progress(request, binding, qualified, false, cancellation);
+        }
+
+        // [Constraint] under the own gate, IJobRules.Progress on the current record; with `recordedOnly` (Completed
+        //   step 0) only a NoChange answers, anything else is null and the full path continues. Existing carries the
+        //   recorded verified output and, for Processing, the recorded attempt's number.
+        private ProgressAnswer Progress(ProgressRequest request, ExecutionBinding binding, QualifiedRepresentation qualified, bool recordedOnly, CancellationToken cancellation)
+        {
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return ProgressOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return ProgressOf(AcceptStatusOf(loaded.Failure), null, CandidateRejection.None, loaded.Refusal, 0);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                JobDecision decision = _jobs.Progress(JobViewOf(record), request, qualified);
+                if (recordedOnly && decision.Kind != JobDecisionKind.NoChange) return null;
+                if (decision.Kind == JobDecisionKind.Refused) return ProgressOf(AcceptStatus.Refused, null, decision.Rejection, decision.Refusal, 0);
+                JobSummary job = decision.Proposal.Job;
+                if (decision.Kind == JobDecisionKind.NoChange)
+                {
+                    Outcome late = Late(request.Cut, cancellation);
+                    return late == Outcome.Done ? ProgressOf(AcceptStatus.Existing, job.VerifiedOutput, CandidateRejection.None, EvidenceRefusal.None, AttemptNumberOf(job, request))
+                        : ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                }
+                ItemSummary output = decision.Proposal.Output;
+                ImmutableArray<ItemQualification> identity = Qualifications();
+                if (output != null)
+                {
+                    StoreOutcome adopted = _store.AdoptScratch(request.Grant, binding, output.Item.Generation, request.Candidate.ScratchLocator, new ContentBinding(qualified.Length, qualified.Sha256), request.Cut, cancellation);
+                    if (adopted.Status == StoreOutcomeStatus.BindingMismatch) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.BindingMismatch, EvidenceRefusal.QualificationRefused, 0);
+                    if (adopted.Status != StoreOutcomeStatus.Committed) return ProgressOf(AcceptStatusOf(PayloadFailure(adopted.Status, request.Cut, cancellation)), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                    identity = ImmutableArray.Create(new ItemQualification(output.Item.ItemId, CandidateKind.Mp4, qualified.RuleId));
+                }
+                ImmutableArray<CleanupDuty> duties = decision.Proposal.ScratchDuty == null ? ImmutableArray<CleanupDuty>.Empty : ImmutableArray.Create(decision.Proposal.ScratchDuty);
+                var delta = new InventoryDelta(Producers(), output == null ? Items() : ImmutableArray.Create(output), identity, Gaps(), 0, ImmutableArray.Create(job), null, null, duties);
+                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                if (written != Outcome.Done) return ProgressOf(AcceptStatusOf(written), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                return ProgressOf(AcceptStatus.Accepted, job.VerifiedOutput, CandidateRejection.None, EvidenceRefusal.None, AttemptNumberOf(job, request));
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        // [Constraint] Protocol: RetireInputs, under the own gate for the whole operation and the original cut:
+        //   IRetentionRules.Decide on the current record (a refusal answers Refused). Inputs whose deletion is already
+        //   established answer Retired with no write; Kept inputs are never touched. Eligible inputs not yet marked are
+        //   marked in one commit before any delete, so no new use or job can pin bytes that may go and a seal reads a
+        //   confirmed absence of a marked input as Retired. Then the store deletes each marked payload and
+        //   IRetentionRules.ConfirmDeletion judges its observation (Committed or AlreadyAbsent is Absent, anything else
+        //   Unknown); one commit establishes every confirmed deletion. Retired only when every requested input's
+        //   deletion is established, otherwise Partial with Kept and DeletionOwed. A mark or confirmation commit that
+        //   does not land answers its own status (Uncertain, StaleAuthority, Unavailable, Expired, Cancelled), a stale
+        //   delete StaleAuthority and a lapse Expired or Cancelled, never Retired; a later call converges.
+        public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation)
+        {
+            if (request == null || !ValidGrant(request.Grant) || request.Job == null || request.VerifiedOutput == null || request.Inputs.IsDefault) return RetireOf(RetireInputsStatus.Refused, EvidenceRefusal.Invalid);
+            ExecutionBinding binding = request.Grant.Binding;
+            if (!_gate.Enter(binding, request.Cut, cancellation)) return RetireOf(RetireStatusOf(Lapse(request.Cut, cancellation)), EvidenceRefusal.None);
+            try
+            {
+                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                if (loaded.Failure != Outcome.Done) return RetireOf(RetireStatusOf(loaded.Failure), loaded.Refusal);
+                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
+                RetentionDecision decision = _retention.Decide(RetentionViewOf(record), request.Job, request.VerifiedOutput, request.Inputs);
+                if (decision.Proposal == null) return RetireOf(RetireInputsStatus.Refused, decision.Refusal);
+                ImmutableArray<EvidenceReference> eligible = decision.Proposal.Marked;
+                EvidenceReference[] retired = new EvidenceReference[0];
+                for (int i = 0; i < decision.Proposal.Established.Length; i++) retired = Append(retired, decision.Proposal.Established[i]);
+                ItemSummary[] marks = new ItemSummary[0];
+                for (int i = 0; i < eligible.Length; i++)
+                {
+                    ItemSummary item = FindItem(record, eligible[i]);
+                    if (item != null && !item.RetirementMarked) marks = Append(marks, new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, true, false));
+                }
+                if (marks.Length > 0)
+                {
+                    Outcome marked = Commit(request.Grant, binding, loaded, Delta(Producers(), ImmutableArray.Create(marks), Qualifications(), Gaps()), request.Cut, cancellation);
+                    if (marked != Outcome.Done) return RetireOf(RetireStatusOf(marked), EvidenceRefusal.None);
+                    loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                    if (loaded.Failure != Outcome.Done) return RetireOf(RetireStatusOf(loaded.Failure), loaded.Refusal);
+                    record = loaded.Record ?? InventoryRevision.Empty(binding);
+                }
+                RetentionView view = RetentionViewOf(record);
+                ItemSummary[] deleted = new ItemSummary[0];
+                EvidenceReference[] owed = new EvidenceReference[0];
+                for (int i = 0; i < eligible.Length; i++)
+                {
+                    StoreOutcome removal = _store.DeletePayload(request.Grant, binding, eligible[i].Generation, request.Cut, cancellation);
+                    if (removal.Status == StoreOutcomeStatus.Stale || removal.Status == StoreOutcomeStatus.Closed) return RetireOf(RetireInputsStatus.StaleAuthority, EvidenceRefusal.None);
+                    Outcome lapse = Late(request.Cut, cancellation);
+                    if (lapse != Outcome.Done) return RetireOf(RetireStatusOf(lapse), EvidenceRefusal.None);
+                    bool absent = removal.Status == StoreOutcomeStatus.Committed || removal.Status == StoreOutcomeStatus.AlreadyAbsent;
+                    RetentionDecision confirmed = _retention.ConfirmDeletion(view, new RemovalObservation(eligible[i], absent ? RemovalStatus.Absent : RemovalStatus.Unknown, record.Revision));
+                    if (confirmed.Proposal == null) return RetireOf(RetireInputsStatus.Refused, confirmed.Refusal);
+                    for (int e = 0; e < confirmed.Proposal.Established.Length; e++)
+                    {
+                        ItemSummary item = FindItem(record, confirmed.Proposal.Established[e]);
+                        if (item != null && !item.DeletionEstablished) deleted = Append(deleted, new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, true, true));
+                        retired = Append(retired, confirmed.Proposal.Established[e]);
+                    }
+                    for (int m = 0; m < confirmed.Proposal.Marked.Length; m++) owed = Append(owed, confirmed.Proposal.Marked[m]);
+                }
+                Outcome end = deleted.Length > 0 ? Commit(request.Grant, binding, loaded, Delta(Producers(), ImmutableArray.Create(deleted), Qualifications(), Gaps()), request.Cut, cancellation)
+                    : Late(request.Cut, cancellation);
+                if (end != Outcome.Done) return RetireOf(RetireStatusOf(end), EvidenceRefusal.None);
+                RetireInputsStatus status = owed.Length == 0 && decision.Kept.Length == 0 ? RetireInputsStatus.Retired : RetireInputsStatus.Partial;
+                return new RetireInputsAnswer(status, ImmutableArray.Create(retired), ImmutableArray.Create(owed), decision.Kept, EvidenceRefusal.None);
+            }
+            finally
+            {
+                _gate.Exit(binding);
+            }
+        }
+
+        // [Constraint] the activation's frozen policy: FrozenTerms, else one IExecutionRead read of this binding,
+        //   remembered once Found with a policy. Null, with `failed` set, when the cut lapsed (Expired or Cancelled) or
+        //   no Found snapshot gave a policy (HistoryFailure); never re-resolved.
+        private FrozenPolicyResolution FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out AcceptStatus failed)
+        {
+            failed = AcceptStatus.Unavailable;
+            FrozenPolicyResolution policy = _terms.Find(binding);
+            if (policy != null) return policy;
+            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, cut), cancellation);
+            Outcome late = Late(cut, cancellation);
+            if (late != Outcome.Done)
+            {
+                failed = AcceptStatusOf(late);
+                return null;
+            }
+            if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null || read.Snapshot.Activation.Policy == null)
+            {
+                failed = HistoryFailure(read);
+                return null;
+            }
+            _terms.Remember(binding, read.Snapshot.Activation.Policy);
+            return read.Snapshot.Activation.Policy;
+        }
+
+        // [Constraint] the record as the job rules see it, under the execution id spelled as recorded.
+        private static JobView JobViewOf(InventoryRecord record)
+        {
+            return new JobView(record.Binding.ExecutionId, record.Revision, record.Items, record.Producers, record.Jobs, record.Gaps, record.Handoff != null, record.Cleanup);
+        }
+
+        private static RetentionView RetentionViewOf(InventoryRecord record)
+        {
+            return new RetentionView(record.Binding.ExecutionId, record.Revision, record.Items, record.Jobs, record.Producers);
+        }
+
+        private static JobSummary FindJob(InventoryRecord record, string jobId)
+        {
+            for (int i = 0; i < record.Jobs.Length; i++) if (string.Equals(record.Jobs[i].Job.JobId, jobId)) return record.Jobs[i];
+            return null;
+        }
+
+        // [Constraint] the duty's job is recorded Completed or Irrecoverable; a missing job is not terminal.
+        private static bool JobTerminal(InventoryRecord record, JobRef job)
+        {
+            JobSummary recorded = job == null ? null : FindJob(record, job.JobId);
+            return recorded != null && (recorded.Disposition == JobDisposition.Completed || recorded.Disposition == JobDisposition.Irrecoverable);
+        }
+
+        private static int AttemptNumberOf(JobSummary job, ProgressRequest request)
+        {
+            return request.Kind == ProgressKind.Processing && job.Attempts != null && job.Attempts.Latest != null ? job.Attempts.Latest.Number : 0;
+        }
+
+        private static T[] Append<T>(T[] values, T value)
+        {
+            T[] copy = new T[values.Length + 1];
+            for (int i = 0; i < values.Length; i++) copy[i] = values[i];
+            copy[values.Length] = value;
+            return copy;
+        }
+
+        private static JobAnswer JobOf(AcceptStatus status, JobRef job, EvidenceRefusal refusal) { return new JobAnswer(status, job, refusal); }
+
+        private static ProgressAnswer ProgressOf(AcceptStatus status, EvidenceReference output, CandidateRejection rejection, EvidenceRefusal refusal, int attempt) { return new ProgressAnswer(status, output, rejection, refusal, attempt); }
+
+        private static RetireInputsAnswer RetireOf(RetireInputsStatus status, EvidenceRefusal refusal)
+        {
+            return new RetireInputsAnswer(status, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, refusal);
+        }
+
+        private static RetireInputsStatus RetireStatusOf(Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case Outcome.Uncertain: return RetireInputsStatus.Uncertain;
+                case Outcome.Stale: return RetireInputsStatus.StaleAuthority;
+                case Outcome.Expired: return RetireInputsStatus.Expired;
+                case Outcome.Cancelled: return RetireInputsStatus.Cancelled;
+                case Outcome.Refused: return RetireInputsStatus.Refused;
+                default: return RetireInputsStatus.Unavailable;
+            }
+        }
+
         public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.TerminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Invalid);
@@ -551,6 +840,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
                 SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record), checks, series, execution, activation.Settings, activation.Policy);
                 if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
+                Sweep(request.Grant, binding, record, request.Cut, cancellation);
+                late = Late(request.Cut, cancellation);
+                if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
                 SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
                 var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
@@ -575,6 +867,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (duty == null) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
                 if (duty.Done) return new CleanupAnswer(CleanupStatus.Existing, EvidenceRefusal.None);
                 if (request.Outcome == CleanupOutcome.Remaining) return new CleanupAnswer(CleanupStatus.Owed, EvidenceRefusal.None);
+                if (duty.Kind == CleanupKind.EncoderScratch && !JobTerminal(loaded.Record, duty.Job)) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
                 var closed = new CleanupDuty(duty.DutyId, duty.Kind, duty.Job, duty.Locator, true);
                 var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray.Create(closed));
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
@@ -1114,6 +1407,35 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 _gate.Exit(binding);
             }
+        }
+
+        // [Constraint] the seal's sweep of leftovers (Lifetime): every write identity ListWrites finds in this
+        //   execution's payloads directory that no committed item's Generation names, a temporary included, is removed
+        //   through RemoveUnreferenced. The gate is per composition and activation, so it does not exclude another
+        //   writer; safety rests instead on when the sweep runs. It runs only once SealReadiness proposes, so `record`
+        //   (folded at the published head) has a bound handoff, every job terminal and every producer retired. From
+        //   that state no payload-bearing item can commit again: intake refuses after the handoff, Completed needs a
+        //   non-terminal job, and terminal dispositions never revert. A writer that loaded an earlier head fails its
+        //   commit on the head conflict, so its payload never becomes named. Each removal takes the grant's write tail,
+        //   so a superseded grant removes nothing (Stale). It never blocks the seal: a listing or removal that is not
+        //   established leaves that file, which no committed item names and no reader opens. It stops at a lapse or
+        //   withdrawal; the caller then answers it.
+        private void Sweep(WriterGrant grant, ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
+        {
+            StoredWrites listed = _store.ListWrites(binding, cut, cancellation);
+            if (listed == null || listed.Status != StoredPayloadStatus.Read) return;
+            for (int i = 0; i < listed.WriteIdentities.Length; i++)
+            {
+                if (Named(record, listed.WriteIdentities[i])) continue;
+                if (Late(cut, cancellation) != Outcome.Done) return;
+                _store.RemoveUnreferenced(grant, binding, listed.WriteIdentities[i], cut, cancellation);
+            }
+        }
+
+        private static bool Named(InventoryRecord record, string generation)
+        {
+            for (int i = 0; i < record.Items.Length; i++) if (record.Items[i].Item != null && string.Equals(record.Items[i].Item.Generation, generation)) return true;
+            return false;
         }
 
         // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot

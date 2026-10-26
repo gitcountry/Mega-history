@@ -1,5 +1,6 @@
 // ◆ Real-file unit cases for InventoryStore on an owned root: commits published by the head, restart reads, absence,
-//   unpublished and damaged bytes, admission, payload writes and reads, lapses at each check, stalls and independence.
+//   unpublished and damaged bytes, admission, payload writes, adoption, deletion, listing, unreferenced removal and
+//   reads, lapses at each check, stalls and independence.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -966,6 +967,384 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(StoredSeriesStatus.Absent, absent.Status);
             Assert.Equal(StoredSeriesStatus.Corrupt, shorter.Status);
             Assert.Equal(3, new FileInfo(SeriesPath(binding)).Length);
+        }
+
+        private string Scratch(byte[] bytes)
+        {
+            string folder = Path.Combine(_root.Path, "scratch");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "out-" + Guid.NewGuid().ToString("N") + ".mp4");
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        private static Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding Bound(byte[] bytes)
+        {
+            return new Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding(bytes.Length, InventoryFormat.Sha256Hex(bytes));
+        }
+
+        private static readonly byte[] Video = { 0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 1, 2, 3, 4 };
+
+        [Fact]
+        public void AdoptScratch_PublishesAnExactCopyUnderTheGeneration_AndLeavesTheScratchUnchanged()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome adopted = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            StoredPayload read = NewStore().ReadPayload(binding, "item-2-r5", 0, 1000, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, adopted.Status);
+            Assert.Equal("item-2-r5", adopted.WriteIdentity);
+            Assert.False(adopted.CleanupOwed);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+            Assert.Equal(Video, read.Bytes);
+            Assert.False(File.Exists(target + ".tmp"));
+            Assert.Equal(Video, File.ReadAllBytes(scratch));
+            Assert.Equal(1, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AdoptScratch_IsBindingMismatchAndPublishesNothing_WhenTheScratchIsNotTheQualifiedBytes()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] changed = (byte[])Video.Clone();
+            changed[15] = 9;
+            string sameLength = Scratch(changed);
+            string longer = Scratch(new byte[Video.Length + 1]);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome digest = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome length = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, digest.Status);
+            Assert.False(digest.CleanupOwed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, length.Status);
+            Assert.False(File.Exists(target));
+            Assert.False(File.Exists(target + ".tmp"));
+            Assert.Equal(changed, File.ReadAllBytes(sameLength));
+        }
+
+        [Fact]
+        public void AdoptScratch_IsUnavailableAndPublishesNothing_ForAMissingScratch_OrOneAWriterStillHolds()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome missing = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", Path.Combine(_root.Path, "scratch", "absent.mp4"), Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome held;
+            using (new FileStream(scratch, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+            {
+                held = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            }
+            StoreOutcome released = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Unavailable, missing.Status);
+            Assert.Equal(StoreOutcomeStatus.Unavailable, held.Status);
+            Assert.False(held.CleanupOwed);
+            Assert.Equal(StoreOutcomeStatus.Committed, released.Status);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+        }
+
+        // [Constraint] the adoption's elapsed checks in order: entry; before the root probe; before the payload folder;
+        //   before the scratch open; before the temporary open; before each slice read (two for these bytes); before
+        //   the flush; before each read-back slice (two); before the rename.
+        [Fact]
+        public void AdoptScratch_RemovesItsTemporaryAndPublishesNothing_WhenTheCutLapsesAtAnyCheckBeforeTheRename()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+            for (int k = 0; k < 11; k++)
+            {
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), ZeroCut(), CancellationToken.None);
+
+                Assert.True(StoreOutcomeStatus.NotPublished == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.False(lapsed.CleanupOwed);
+                Assert.False(File.Exists(target));
+                Assert.False(File.Exists(target + ".tmp"));
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(11)).AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        // [Constraint] a mismatch is classified at its actual end: the length mismatch after the fourth check (entry,
+        //   root probe, payload folder, scratch open), the digest mismatch after the tenth (the read-back's second).
+        [Fact]
+        public void AdoptScratch_AnswersAMismatchFoundAfterTheCutLapsed_NotPublished_AndBindingMismatchJustBefore()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] changed = (byte[])Video.Clone();
+            changed[15] = 9;
+            string sameLength = Scratch(changed);
+            string longer = Scratch(new byte[Video.Length + 1]);
+
+            StoreOutcomeStatus lengthLapsed = NewStore(new LapsingClock(4)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus lengthInTime = NewStore(new LapsingClock(5)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestLapsed = NewStore(new LapsingClock(10)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestInTime = NewStore(new LapsingClock(11)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+
+            Assert.Equal(StoreOutcomeStatus.NotPublished, lengthLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, lengthInTime);
+            Assert.Equal(StoreOutcomeStatus.NotPublished, digestLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, digestInTime);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5")));
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5") + ".tmp"));
+        }
+
+        [Fact]
+        public void AdoptScratchAndDeletePayload_ChangeNothing_WhenAdmissionRefusesOrTheRequestIsInadmissible()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            int begun = _tail.Begun;
+
+            StoreOutcome relative = store.AdoptScratch(Grant(binding), binding, "item-2-r5", "scratch\\out.mp4", Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome badDigest = store.AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, new Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding(Video.Length, "ABC"), Cut(), CancellationToken.None);
+            StoreOutcome badName = store.DeletePayload(Grant(binding), binding, "..\\head", Cut(), CancellationToken.None);
+            int afterInadmissible = _tail.Begun;
+            _tail.Answer = BeginTailStatus.Stale;
+            StoreOutcome staleAdopt = store.AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome staleDelete = store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Closed;
+            StoreOutcome closedDelete = store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, relative.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badDigest.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badName.Status);
+            Assert.Equal(begun, afterInadmissible);
+            Assert.Equal(StoreOutcomeStatus.Stale, staleAdopt.Status);
+            Assert.Equal(StoreOutcomeStatus.Stale, staleDelete.Status);
+            Assert.Equal(StoreOutcomeStatus.Closed, closedDelete.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5")));
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void DeletePayload_IsCommittedOnlyAfterTheReReadFindsNoName_AndAnAbsentPayloadIsAlreadyAbsent()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+            StoreOutcome deleted = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            StoreOutcome again = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            StoreOutcome neverWritten = NewStore().DeletePayload(Grant(binding), Binding("exec-2"), "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, deleted.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, again.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, neverWritten.Status);
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, NewStore().DeletePayload(Grant(Binding("exec-2")), Binding("exec-2"), "item-1-r1", Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void DeletePayload_IsUnestablishedAndKeepsTheBytes_WhileAReaderHoldsThePayloadWithoutDeleteSharing()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            string target = PayloadPath(binding, "item-1-r1");
+
+            StoreOutcome held;
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                held = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            }
+            bool keptWhileHeld = File.Exists(target);
+            StoreOutcome released = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.EndedUnestablished, held.Status);
+            Assert.True(keptWhileHeld);
+            Assert.Equal(StoreOutcomeStatus.Committed, released.Status);
+            Assert.False(File.Exists(target));
+        }
+
+        [Fact]
+        public void DeletePayload_IsUnavailableAndDeletesNothing_BeneathARootThatIsNotThere()
+        {
+            string missingRoot = Path.Combine(_root.Path, "gone");
+            var binding = InventorySpecimen.Binding(missingRoot, "exec-1");
+            var store = new InventoryStore(new StorageRoot(missingRoot), _tail, _clock);
+
+            Assert.Equal(StoreOutcomeStatus.Unavailable, store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None).Status);
+            Assert.False(Directory.Exists(missingRoot));
+        }
+
+        // [Constraint] the deletion's elapsed checks in order: entry; before the root probe; before the first presence
+        //   observation; before the delete; after the delete, before the absence re-read.
+        [Fact]
+        public void DeletePayload_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
+        {
+            ExecutionBinding binding = Binding();
+            string target = PayloadPath(binding, "item-1-r1");
+            for (int k = 0; k < 5; k++)
+            {
+                if (!File.Exists(target)) Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).DeletePayload(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None);
+
+                StoreOutcomeStatus expected = k < 4 ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.EndedUnestablished;
+                Assert.True(expected == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.True((k < 4) == File.Exists(target), "k=" + k + " payload");
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(5)).DeletePayload(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ListWrites_ListsThisExecutionsPayloadsAndTemporaries_InOrdinalOrder_AndNothingElse()
+        {
+            ExecutionBinding binding = Binding();
+            ExecutionBinding other = Binding("exec-2");
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-2-r4", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-10-r9", ImmutableArray.Create<byte>(2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(other), other, "item-7-r1", ImmutableArray.Create<byte>(3), Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(PayloadPath(binding, "item-3-r5.tmp"), new byte[] { 4 });
+            File.WriteAllBytes(PayloadPath(binding, "Not Ours.bin"), new byte[] { 5 });
+            Directory.CreateDirectory(PayloadPath(binding, "nested"));
+            File.WriteAllBytes(Path.Combine(Folder(binding), "stray"), new byte[] { 6 });
+            int begun = _tail.Begun;
+
+            StoredWrites listed = NewStore().ListWrites(binding, Cut(), CancellationToken.None);
+            StoredWrites otherListed = NewStore().ListWrites(other, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredPayloadStatus.Read, listed.Status);
+            Assert.Equal(new[] { "item-10-r9", "item-2-r4", "item-3-r5.tmp" }, listed.WriteIdentities);
+            Assert.Equal(new[] { "item-7-r1" }, otherListed.WriteIdentities);
+            Assert.Equal(begun, _tail.Begun);
+        }
+
+        [Fact]
+        public void ListWrites_IsAbsentAndEmptyOnlyBeneathAnExistingRoot_AndUnavailableWithoutItOrForAnotherRoot()
+        {
+            ExecutionBinding binding = Binding();
+            string missingRoot = Path.Combine(_root.Path, "gone");
+            var gone = new InventoryStore(new StorageRoot(missingRoot), _tail, _clock);
+
+            StoredWrites never = NewStore().ListWrites(binding, Cut(), CancellationToken.None);
+            StoredWrites rootless = gone.ListWrites(InventorySpecimen.Binding(missingRoot, "exec-1"), Cut(), CancellationToken.None);
+            StoredWrites foreign = NewStore().ListWrites(InventorySpecimen.Binding(missingRoot, "exec-1"), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredPayloadStatus.Absent, never.Status);
+            Assert.Empty(never.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, rootless.Status);
+            Assert.Empty(rootless.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, foreign.Status);
+            Assert.False(Directory.Exists(missingRoot));
+        }
+
+        // [Constraint] the listing's elapsed checks in order: entry; after the root probe, before the listing; at the
+        //   end. A lapse at any of them is Expired with no names; a withdrawal is Unavailable.
+        [Fact]
+        public void ListWrites_AnswersExpiredWithNoNames_AtEveryCheck_AndUnavailableForAWithdrawal()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None).Status);
+            for (int k = 0; k < 3; k++)
+            {
+                StoredWrites lapsed = NewStore(new LapsingClock(k)).ListWrites(binding, ZeroCut(), CancellationToken.None);
+                Assert.True(lapsed.Status == StoredPayloadStatus.Expired, "k=" + k + " answered " + lapsed.Status);
+                Assert.Empty(lapsed.WriteIdentities);
+            }
+            StoredWrites whole = NewStore(new LapsingClock(3)).ListWrites(binding, ZeroCut(), CancellationToken.None);
+            StoredWrites withdrawn;
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                withdrawn = NewStore().ListWrites(binding, Cut(), cancelled.Token);
+            }
+
+            Assert.Equal(StoredPayloadStatus.Read, whole.Status);
+            Assert.Equal(new[] { "item-1-r1" }, whole.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, withdrawn.Status);
+        }
+
+        [Fact]
+        public void RemoveUnreferenced_IsCommittedOnlyAfterTheReReadFindsNoName_AndTouchesNoOtherFile()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-2-r2", ImmutableArray.Create<byte>(3), Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(PayloadPath(binding, "item-3-r3.tmp"), new byte[] { 4 });
+
+            StoreOutcome removed = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-2-r2", Cut(), CancellationToken.None);
+            StoreOutcome temporary = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-3-r3.tmp", Cut(), CancellationToken.None);
+            StoreOutcome again = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-2-r2", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, removed.Status);
+            Assert.Equal("item-2-r2", removed.WriteIdentity);
+            Assert.Equal(StoreOutcomeStatus.Committed, temporary.Status);
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, again.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r2")));
+            Assert.False(File.Exists(PayloadPath(binding, "item-3-r3.tmp")));
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(new[] { "item-1-r1" }, NewStore().ListWrites(binding, Cut(), CancellationToken.None).WriteIdentities);
+            Assert.Equal(5, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void RemoveUnreferenced_KeepsTheBytes_WhileAReaderHoldsThem_WhenAdmissionRefuses_OrForAnInadmissibleName()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            string target = PayloadPath(binding, "item-1-r1");
+
+            StoreOutcome held;
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                held = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            }
+            int begun = _tail.Begun;
+            StoreOutcome badName = NewStore().RemoveUnreferenced(Grant(binding), binding, "..\\head", Cut(), CancellationToken.None);
+            StoreOutcome otherGrant = NewStore().RemoveUnreferenced(Grant(Binding("exec-2")), binding, "item-1-r1", Cut(), CancellationToken.None);
+            int afterInadmissible = _tail.Begun;
+            _tail.Answer = BeginTailStatus.Stale;
+            StoreOutcome stale = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Closed;
+            StoreOutcome closed = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.EndedUnestablished, held.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badName.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, otherGrant.Status);
+            Assert.Equal(begun, afterInadmissible);
+            Assert.Equal(StoreOutcomeStatus.Stale, stale.Status);
+            Assert.Equal(StoreOutcomeStatus.Closed, closed.Status);
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(target));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        // [Constraint] the removal's elapsed checks, those of DeletePayload in order: entry; before the root probe;
+        //   before the first presence observation; before the delete; after the delete, before the absence re-read.
+        [Fact]
+        public void RemoveUnreferenced_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
+        {
+            ExecutionBinding binding = Binding();
+            string target = PayloadPath(binding, "item-1-r1");
+            for (int k = 0; k < 5; k++)
+            {
+                if (!File.Exists(target)) Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).RemoveUnreferenced(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None);
+
+                StoreOutcomeStatus expected = k < 4 ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.EndedUnestablished;
+                Assert.True(expected == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.True((k < 4) == File.Exists(target), "k=" + k + " payload");
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(5)).RemoveUnreferenced(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
         }
     }
 }
