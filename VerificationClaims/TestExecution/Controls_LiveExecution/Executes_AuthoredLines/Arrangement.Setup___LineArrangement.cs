@@ -6,7 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    internal sealed class ScriptedLineProtocol
+    internal sealed class LineArrangement
     {
         internal readonly CallLog Log = new CallLog();
         internal readonly FakeTimeProvider Time = new FakeTimeProvider();
@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal readonly RecordingCapture Capture;
         internal readonly AuthoredLineProtocol Protocol;
 
-        internal ScriptedLineProtocol()
+        internal LineArrangement()
         {
             Record = new ScriptedRecord(Log);
             Browser = new ScriptedBrowser(Log);

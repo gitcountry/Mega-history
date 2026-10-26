@@ -22,7 +22,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_RefusesAMalformedLine_BeforeAdmissionWithNoCall()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             var malformed = new AuthoredLine("a-1", 1, "click", CommandIntent.ActivateTarget, WaitIntent.Neutral, null, "#go", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("click"), "");
 
             LineAnswer answer = arrangement.Run(malformed);
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_StampsOneCutFromArrival_AndPassesItUnchangedToEverySeam()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             LineContext context = arrangement.Arrive();
             arrangement.Time.Advance(TimeSpan.FromSeconds(3));
             AuthoredLine line = LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "typed value");
@@ -84,7 +84,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_GivesTheRecordTheExactAuthoredMeaning()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             AuthoredLine line = LineInputs.Line("a-17", CommandIntent.SelectOption, " #Menu ", " Option B");
 
             arrangement.Run(line);
@@ -113,7 +113,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_AnswersExpiredWithoutAdmission_WhenItsArrivalBudgetAlreadyLapsed()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             LineContext late = arrangement.Arrive();
             arrangement.Time.Advance(TimeSpan.FromSeconds(10));
             AuthoredLine line = LineInputs.Line("a-1", CommandIntent.Navigate, "https://site/start", "");
@@ -130,7 +130,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_AnswersCancelledWithoutAdmission_WhenWithdrawnBeforeAdmission()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             using (var withdrawal = new CancellationTokenSource())
             {
                 withdrawal.Cancel();
@@ -145,7 +145,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_AnswersTheAdmissionsOwnRefusal_AndOpensNoProtection()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Expired, null, RefusalExplanation.None);
             Assert.Equal(LineStatus.Expired, arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", "")).Status);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Refused, null, RefusalExplanation.CommandLimitReached);
@@ -161,7 +161,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void SetAndReset_GovernLaterLinesOnly_EachLineKeepingItsArrivalBudget()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
 
             arrangement.Run(LineInputs.SetTimeout("s-1", TimeSpan.FromMilliseconds(100)));
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
@@ -195,7 +195,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void SetOutsideTheRange_RecordsAFailure_WithoutBrowserCall_AndKeepsTheSetting()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Run(LineInputs.SetTimeout("s-1", TimeSpan.FromMilliseconds(100)));
 
             LineAnswer below = arrangement.Run(LineInputs.SetTimeout("s-2", TimeSpan.FromMilliseconds(99)));
@@ -229,7 +229,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Run_MapsAConcludedOperationsObservations_FieldByField()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             EffectFacts facts = LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Succeeded, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
             arrangement.Browser.OnPerform = request => facts;
 
@@ -264,7 +264,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Elapsed_IsNull_WhenNoClosingObservationWasObtained()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.FreshIssued, 0, true, null);
 
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
@@ -278,7 +278,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Elapsed_KeepsAMeasuredZero_WhenTheClosingObservationEqualsArrival()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Succeeded, IssueStatus.FreshIssued, 0, true, LineInputs.At(LineInputs.ArrivalTick));
 
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
@@ -293,7 +293,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Elapsed_IsNull_WhenTheArrivalDomainIsUnestablished()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             ObservationTime unestablished = LineInputs.Unestablished(LineInputs.ArrivalTick);
             LineContext context = LineInputs.Context(arrangement.Time.GetTimestamp(), unestablished);
 
@@ -321,7 +321,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private static UncertaintyRequest IssuedUnknown(long endedByLoss, bool delivered)
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, endedByLoss, delivered, LineInputs.At(6000));
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
@@ -340,7 +340,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ConcludedOperation_RecordsItsConclusion_EvenWithALossNamed()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.FreshIssued, 4, true, LineInputs.At(6000));
 
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
@@ -357,7 +357,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void UnissuedStateChangingAnswer_RecordsNothing_AndClosesItsProtectionNotPerformed()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Cancelled, null, null, 0, false, LineInputs.At(2000));
             LineAnswer withdrawn = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.NotStarted, null, IssueStatus.Uncertain, 0, false, LineInputs.At(2000));
@@ -378,7 +378,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void VerificationEndedByLoss_RecordsUnobservable_KeepingItsEvidence()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             EffectFacts facts = LineInputs.Effect(EffectStatus.CompletionUnknown, null, null, 2, false, LineInputs.At(6000));
             arrangement.Browser.OnPerform = request => facts;
 
@@ -399,7 +399,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, end.TriggerClass);
             Assert.Equal(LineStatus.FailedContinue, answer.Status);
 
-            var twin = new ScriptedLineProtocol();
+            var twin = new LineArrangement();
             twin.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, null, 0, false, LineInputs.At(6000));
             twin.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "expected"));
             Assert.Empty(twin.Record.Results);
@@ -414,7 +414,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Waits_MapTheirLossAndExpiry_ByWaitIntent()
         {
-            var lost = new ScriptedLineProtocol();
+            var lost = new LineArrangement();
             lost.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, null, 3, false, LineInputs.At(6000));
             lost.Run(LineInputs.Wait("w-1", WaitIntent.Neutral));
             Assert.Empty(lost.Record.Results);
@@ -423,14 +423,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(providerLost.AttemptId);
             Assert.Equal("provider-7", providerLost.Observations.ProviderCode);
 
-            var expired = new ScriptedLineProtocol();
+            var expired = new LineArrangement();
             expired.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.WaitExpired, null, 0, false, LineInputs.At(6000));
             LineAnswer neutral = expired.Run(LineInputs.Wait("w-2", WaitIntent.Neutral));
             Assert.Equal(LineStatus.Neutral, neutral.Status);
             Assert.Equal(ObjectiveResultKind.WaitExpired, Assert.Single(expired.Record.Results).Result.Kind);
             Assert.Equal(BoundaryPhase.EndSucceeded, expired.Capture.Boundaries[1].Phase);
 
-            var verification = new ScriptedLineProtocol();
+            var verification = new LineArrangement();
             verification.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, null, 3, false, LineInputs.At(6000));
             verification.Run(LineInputs.Wait("w-3", WaitIntent.Verification));
             Assert.Equal(ObjectiveResultKind.Unobservable, Assert.Single(verification.Record.Results).Result.Kind);
@@ -442,7 +442,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ReadOnlyWithdrawal_KeepsItsReturnedObservations_AsCompletionUnobserved()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Cancelled, null, null, 0, false, LineInputs.At(3000));
 
             LineAnswer answer = arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
@@ -461,7 +461,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ReadOnlyLines_PollAtTheTwentyMillisecondInterval_AndAreAskedOnce()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, null, 0, false, LineInputs.At(6000));
 
             arrangement.Run(LineInputs.Wait("w-1", WaitIntent.Verification));
@@ -481,7 +481,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void EstablishSession_RecordsParticipantsOnceBeforeTheResult_AndMakesTheSessionCurrent()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             SessionRef session = LineInputs.Session(1);
             var members = ImmutableArray.Create(LineInputs.Member(41, 1), LineInputs.Member(42, 2), LineInputs.Member(41, 1));
             arrangement.Browser.OnEstablish = request => LineInputs.Established(session, members, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
@@ -521,7 +521,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void EstablishSession_RecordsAFailedAnswersAssociation_WithoutACurrentSession()
         {
-            var failed = new ScriptedLineProtocol();
+            var failed = new LineArrangement();
             failed.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), ImmutableArray<ProcessRef>.Empty, SessionStatus.Failed, IssueStatus.FreshIssued, 0, false);
             LineAnswer answer = failed.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             failed.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
@@ -532,7 +532,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("", failed.Record.Admits[1].Meaning.SessionId);
             Assert.Null(failed.Browser.Performs[0].Session);
 
-            var anonymous = new ScriptedLineProtocol();
+            var anonymous = new LineArrangement();
             anonymous.Browser.OnEstablish = request => LineInputs.Established(null, ImmutableArray<ProcessRef>.Empty, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
             anonymous.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             anonymous.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
@@ -546,7 +546,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void EstablishSession_EndedByALoss_RecordsProviderLost_AndAnExpiryRecordsFailed()
         {
-            var lost = new ScriptedLineProtocol();
+            var lost = new LineArrangement();
             lost.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), ImmutableArray<ProcessRef>.Empty, SessionStatus.Unknown, IssueStatus.FreshIssued, 5, false);
             LineAnswer answer = lost.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             lost.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
@@ -557,12 +557,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("session-1", uncertain.Observations.Session.SessionId);
             Assert.Null(lost.Browser.Performs[0].Session);
 
-            var attributed = new ScriptedLineProtocol();
+            var attributed = new LineArrangement();
             attributed.Browser.OnEstablish = lost.Browser.OnEstablish;
             attributed.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             Assert.Same(attributed.Record.LastAdmission.Reference, attributed.Protocol.AttributedCommand(5));
 
-            var expired = new ScriptedLineProtocol();
+            var expired = new LineArrangement();
             expired.Browser.OnEstablish = request => LineInputs.Established(null, ImmutableArray<ProcessRef>.Empty, SessionStatus.Expired, null, 0, false);
             expired.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             ResultRequest failed = Assert.Single(expired.Record.Results);
@@ -573,7 +573,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void EstablishSession_RecordsNothing_WhenItsIssuanceWasNotFresh()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), ImmutableArray<ProcessRef>.Empty, SessionStatus.NotStarted, IssueStatus.StaleAuthority, 0, false);
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
@@ -589,7 +589,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void EndSession_TakesItsSessionFromTheRequest_AndOnlyEndedClearsIt()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             arrangement.Browser.OnEnd = request => LineInputs.Ended(SessionEndStatus.Failed, IssueStatus.FreshIssued);
             LineAnswer failed = arrangement.Run(LineInputs.Line("x-1", CommandIntent.EndSession, "", ""));
@@ -614,7 +614,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void RetriedLine_AsksForTheSameAttempt_AndRecordsNothingForANonFreshIssuance()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             AuthoredLine line = LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", "");
             arrangement.Run(line);
             CommandAdmission first = arrangement.Record.LastAdmission;
@@ -635,7 +635,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         public void Run_AnswersFromTheDurableReceipt()
         {
             var terminal = new TerminalSnapshot("t-1", TerminalOutcome.Failed, 1, 101, LineInputs.At(7000), new TerminalBasis(BasisKind.Command, "adm-1"));
-            var stopped = new ScriptedLineProtocol();
+            var stopped = new LineArrangement();
             stopped.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
             stopped.Record.OnResult = request => ScriptedRecord.Receipt(ContinuationKind.Stop, terminal);
             LineAnswer answer = stopped.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
@@ -645,7 +645,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(ContinuationKind.Stop, answer.Continuation);
             Assert.Equal(TriggerClass.BlockingFailure, stopped.Capture.Boundaries[1].TriggerClass);
 
-            var soft = new ScriptedLineProtocol();
+            var soft = new LineArrangement();
             soft.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
             LineAnswer continued = soft.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
             Assert.Equal(LineStatus.FailedContinue, continued.Status);
@@ -653,7 +653,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(continued.Terminal);
             Assert.Equal(TriggerClass.ContinuedFailure, soft.Capture.Boundaries[1].TriggerClass);
 
-            var threshold = new ScriptedLineProtocol();
+            var threshold = new LineArrangement();
             threshold.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
             threshold.Record.OnResult = request => ScriptedRecord.Receipt(ContinuationKind.Stop, terminal);
             threshold.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
@@ -673,7 +673,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void SettleOwed_AnswersNone_WithoutACall_WhenNothingIsHeld()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
 
             Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
@@ -689,7 +689,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void OwedResult_IsResentWithItsExactValues_UnderEachLaterCut_ThenSettles()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Record.OnResult = request => ScriptedRecord.Status(ResultStatus.Unavailable);
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
@@ -733,7 +733,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void SettleOwed_StopsAtAnOwedParticipant_ButSendsPastARefusedOne()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             var members = ImmutableArray.Create(LineInputs.Member(41, 1), LineInputs.Member(42, 2));
             arrangement.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), members, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
             arrangement.Record.OnLifecycle = request => new LifecycleAnswer(LifecycleStatus.Unavailable, null, null, 0, RefusalExplanation.None);
@@ -766,7 +766,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ForeignPreIssuanceResult_IsReadBack_AndRecordedUnderTheOriginalAttemptOnlyWhenIssued()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Record.OnResult = request => request.AttemptId == null ? ScriptedRecord.Refused(RefusalExplanation.Foreign) : ScriptedRecord.Receipt(ContinuationKind.Stop, null);
             string asked = null;
             arrangement.Record.OnRead = request => ScriptedRecord.Holding(arrangement.Record.LastAdmission, CommandStage.Issued, asked);
@@ -806,9 +806,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             foreach (ResultRequest result in foreignReference.Record.Results) Assert.Null(result.AttemptId);
         }
 
-        private static ScriptedLineProtocol ForeignReadBack(Func<CommandAdmission, ReadExecutionResult> read)
+        private static LineArrangement ForeignReadBack(Func<CommandAdmission, ReadExecutionResult> read)
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
             arrangement.Record.OnResult = request => ScriptedRecord.Refused(RefusalExplanation.Foreign);
             arrangement.Record.OnRead = request => read(arrangement.Record.LastAdmission);
@@ -829,7 +829,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void UnsettledReadBack_StaysOwed_AndSettlesUnderTheLaterCallsCut()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             string asked = null;
             arrangement.Browser.OnPerform = request =>
             {
@@ -868,7 +868,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void AttributedCommand_IsNullWhileInProgress_ThenNamesTheReturnedLine()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 4, true, LineInputs.At(6000));
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
             CommandReference first = arrangement.Record.LastAdmission.Reference;
@@ -910,7 +910,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void HeldOperation_LeavesNothingOwedYet_AndItsWithdrawalIsTheCallersToken()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 0, false, LineInputs.At(6000));
             using (var withdrawal = new CancellationTokenSource())
             using (var hold = new Rendezvous())
@@ -941,7 +941,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ConcurrentSettleOwed_WhileRunHoldsItsFrozenFacts_SendsNothing()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             OwedLineFacts during;
             LineAnswer answer;
             using (var hold = new Rendezvous())
@@ -970,7 +970,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void RefusedUncertainty_IsKeptAndReported_AndItsBoundaryStillCloses()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.CompletionUnknown, null, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
             arrangement.Record.OnUncertainty = request => new UncertaintyAnswer(ResultStatus.Refused, null, RefusalExplanation.Conflict);
 
@@ -990,7 +990,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ThrowingOperation_ReachesTheCaller_FreezingNothing_AndLeavesTheUnitUsable()
         {
-            var arrangement = new ScriptedLineProtocol();
+            var arrangement = new LineArrangement();
             var failure = new InvalidOperationException("provider defect");
             arrangement.Browser.OnPerform = request => { throw failure; };
 
