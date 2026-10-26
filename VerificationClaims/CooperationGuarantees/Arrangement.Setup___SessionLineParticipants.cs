@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -38,6 +39,8 @@ namespace Mega.Tests.CooperationGuarantees
         private Exception _serverFailure;
         private Process _rootHandle;
         private ProcessRef _rootProcess;
+        private bool _acquireUnanswered;
+        private bool _browserRetired, _framesRetired, _processesRetired, _writerReleased;
 
         internal IHostObservation Host { get; private set; }
         internal SingleExecutionWriterOffer Writer { get; private set; }
@@ -48,6 +51,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal OwnedProcessesOffer Owned { get; private set; }
         internal BrowserSessionsOffer Browser { get; private set; }
         internal string PageUrl { get; private set; }
+        internal string OwnedRoot { get { return _root; } }
         internal int EffectCount { get { lock (_gate) return _effects.Count; } }
         internal string[] Effects { get { lock (_gate) return _effects.ToArray(); } }
 
@@ -68,7 +72,9 @@ namespace Mega.Tests.CooperationGuarantees
             Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System), Writer.WriteTail);
             string invocation = "native-gate-" + Guid.NewGuid().ToString("N");
             Binding = Record.Activation.BindInvocation(invocation);
+            _acquireUnanswered = true;
             AcquireResult acquired = Writer.Authority.Acquire(new AcquireRequest(Binding, "session-line-owner", GrantPurpose.Live, Cut()), CancellationToken.None);
+            _acquireUnanswered = false;
             Grant = acquired.Grant;
             if (acquired.Status != AcquireStatus.Acquired || Grant == null) throw new InvalidOperationException("real authority acquisition answered " + acquired.Status);
             ClockReading observed = Reading();
@@ -197,37 +203,53 @@ namespace Mega.Tests.CooperationGuarantees
 
         // [Constraint] Every product owner must establish its own exit. Errors are returned for the assertion to
         //   combine with its primary failure; no cleanup error, Owed tail or failed root removal is swallowed.
+        //   The owned roots hold the writer's durable record and the browser profiles: they are removed only after
+        //   the browser and process owners are joined, the listener activity has joined, and the real authority
+        //   answered Released with zero acting for the grant (or no grant was ever held). Any other writer release
+        //   answer leaves the roots in place and reports them. A repeated call re-attempts only the owners that have
+        //   not yet been established, with its own writer release budget.
         internal Exception Cleanup()
         {
+            return Cleanup(LineBudget);
+        }
+
+        internal Exception Cleanup(TimeSpan writerReleaseBudget)
+        {
             var failures = new List<Exception>();
-            bool browserJoined = Browser == null, processesJoined = Owned == null;
             if (Browser != null)
             {
-                try
+                if (!_browserRetired)
                 {
-                    DateTime end = DateTime.UtcNow + Watchdog;
-                    BrowserRetireAnswer retired;
-                    do
+                    try
                     {
-                        retired = Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, Scope, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(5))), CancellationToken.None);
-                    } while (retired.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < end);
-                    if (retired.Status != BrowserRetireStatus.Retired || retired.PageUsesActing != 0 || retired.OutstandingOperations != 0 || !retired.StillOwned.IsEmpty) throw new InvalidOperationException("browser cleanup remains " + retired.Status);
-                    browserJoined = true;
+                        DateTime end = DateTime.UtcNow + Watchdog;
+                        BrowserRetireAnswer retired;
+                        do
+                        {
+                            retired = Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, Scope, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(5))), CancellationToken.None);
+                        } while (retired.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < end);
+                        if (retired.Status != BrowserRetireStatus.Retired || retired.PageUsesActing != 0 || retired.OutstandingOperations != 0 || !retired.StillOwned.IsEmpty) throw new InvalidOperationException("browser cleanup remains " + retired.Status);
+                        _browserRetired = true;
+                    }
+                    catch (Exception failure) { failures.Add(failure); }
                 }
-                catch (Exception failure) { failures.Add(failure); }
-                try
+                if (!_framesRetired)
                 {
-                    ClockReading cutoff = Host.ReadClock();
-                    if (Browser.Frames.RetireFrames(new RetireFramesRequest(Binding, cutoff == null ? null : cutoff.Observed)).Status != FrameRetireStatus.Retired) throw new InvalidOperationException("the unconfigured frame owner remains owed");
+                    try
+                    {
+                        ClockReading cutoff = Host.ReadClock();
+                        if (Browser.Frames.RetireFrames(new RetireFramesRequest(Binding, cutoff == null ? null : cutoff.Observed)).Status != FrameRetireStatus.Retired) throw new InvalidOperationException("the unconfigured frame owner remains owed");
+                        _framesRetired = true;
+                    }
+                    catch (Exception failure) { failures.Add(failure); }
                 }
-                catch (Exception failure) { failures.Add(failure); }
             }
-            if (Owned != null)
+            if (Owned != null && !_processesRetired)
             {
                 try
                 {
                     if (Owned.Retirement.Retire(Cut(), CancellationToken.None) != AcquisitionRetirementStatus.Retired) throw new InvalidOperationException("owned-process activity cleanup remains owed");
-                    processesJoined = true;
+                    _processesRetired = true;
                 }
                 catch (Exception failure) { failures.Add(failure); }
             }
@@ -242,16 +264,19 @@ namespace Mega.Tests.CooperationGuarantees
                 catch (Exception failure) { failures.Add(failure); }
                 try { _rootHandle.Dispose(); }
                 catch (Exception failure) { failures.Add(failure); }
+                _rootHandle = null;
             }
-            if (Grant != null)
+            if (Grant != null && !_writerReleased)
             {
                 try
                 {
-                    ReleaseResult released = Writer.Authority.Release(new ReleaseRequest(Grant, Cut()), CancellationToken.None);
-                    if (released.Status != AuthorityReleaseStatus.Released || released.Acting != 0) throw new InvalidOperationException("writer cleanup answered " + released.Status);
+                    ReleaseResult released = Writer.Authority.Release(new ReleaseRequest(Grant, new MonotonicCut(TimeProvider.System.GetTimestamp(), writerReleaseBudget)), CancellationToken.None);
+                    if (released.Status != AuthorityReleaseStatus.Released || released.Acting != 0) throw new InvalidOperationException("writer cleanup answered " + released.Status + " with " + released.Acting.ToString(CultureInfo.InvariantCulture) + " acting");
+                    _writerReleased = true;
                 }
                 catch (Exception failure) { failures.Add(failure); }
             }
+            bool writerFree = _writerReleased || (Grant == null && !_acquireUnanswered);
             try
             {
                 lock (_gate)
@@ -266,7 +291,8 @@ namespace Mega.Tests.CooperationGuarantees
             bool serverJoined = !_serverStarted || _server.Join(Watchdog);
             if (!serverJoined) failures.Add(new InvalidOperationException("HTTP witness activity did not join"));
             if (_serverFailure != null) failures.Add(new InvalidOperationException("HTTP witness failed", _serverFailure));
-            for (int attempt = 0; browserJoined && processesJoined && serverJoined && attempt < 40 && Directory.Exists(_root); attempt++)
+            bool browserJoined = Browser == null || _browserRetired, processesJoined = Owned == null || _processesRetired;
+            for (int attempt = 0; browserJoined && processesJoined && serverJoined && writerFree && attempt < 40 && Directory.Exists(_root); attempt++)
             {
                 try { Directory.Delete(_root, true); }
                 catch (IOException) { Thread.Sleep(50); }
@@ -274,6 +300,19 @@ namespace Mega.Tests.CooperationGuarantees
             }
             if (Directory.Exists(_root)) failures.Add(new InvalidOperationException("owned session-line roots remain: " + _root));
             return failures.Count == 0 ? null : new AggregateException("session-line cooperation cleanup failed", failures);
+        }
+
+        // [Constraint] A cleanup failure never replaces the primary failure: both are kept in one aggregate.
+        internal static Exception Combine(Exception primary, Exception cleanup)
+        {
+            if (primary != null && cleanup != null) return new AggregateException("cooperation assertion and cleanup failed", primary, cleanup);
+            return primary ?? cleanup;
+        }
+
+        internal static void Conclude(Exception primary, Exception cleanup)
+        {
+            Exception failure = Combine(primary, cleanup);
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 }

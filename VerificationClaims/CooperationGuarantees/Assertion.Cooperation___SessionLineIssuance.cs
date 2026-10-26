@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -91,10 +90,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(new[] { "/effect?button=act" }, participants.Effects);
             }
             catch (Exception failure) { primary = failure; }
-            Exception cleanup = participants.Cleanup();
-            if (primary != null && cleanup != null) throw new AggregateException("cooperation assertion and cleanup failed", primary, cleanup);
-            if (cleanup != null) throw cleanup;
-            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            SessionLineParticipants.Conclude(primary, participants.Cleanup());
         }
 
         private static ExecutionSnapshot Read(SessionLineParticipants participants)
