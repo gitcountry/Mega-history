@@ -58,11 +58,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
     //   protection already opened stays admitted until RetireCapture closes ending admission; its window and still use
     //   its own frozen Observed, clamped to the cutoff, so a late completion of admitted work keeps its endpoint and no
-    //   frame after the cutoff enters it. On every exit after admission, a finally returns any protection claim and
-    //   removes the call's own Start publication entry before ExitBoundary, after the call's actual work returns,
-    //   including an A32 store tail. The cut remains the original cut; a timer answer alone never drops ownership.
-    //   Owed start steps retried inside this call are covered by the same reservation. No external call is under the
-    //   gate.
+    //   frame after the cutoff enters it. Every such time (Start, ending, cutoff) enters as its frame-membership
+    //   coordinate (Represented), so a receipt-only host reading windows the frames it protects. On every exit after
+    //   admission, a finally returns any protection claim and removes the call's own Start publication entry before
+    //   ExitBoundary, after the call's actual work returns, including an A32 store tail. The cut remains the original
+    //   cut; a timer answer alone never drops ownership. Owed start steps retried inside this call are covered by the
+    //   same reservation. No external call is under the gate.
     // [Constraint] Protocol: per admitted CommandRef: Start protects any still/video use that can apply, at their
     //   strongest frozen buffering priority. No use => no protection. OverBound records that use's CaptureMissing gap;
     //   Required may displace Optional protections, which are already Abandoned and owe gaps, never Required ones.
@@ -469,7 +470,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             EvidenceRequirement? priority = FrameUses.Priority(facts.Terms, request.Verification);
             if (!priority.HasValue) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
-            ProtectionSpec spec = _windows.OnStart(facts.Terms.Capture, request.LineTimeout, request.Observed);
+            ProtectionSpec spec = _windows.OnStart(facts.Terms.Capture, request.LineTimeout, Represented(request.Observed));
             Drain();
             publication = _standing.Publishing(request.Command);
             ProtectionAnswer answer = _protection.Protect(new FrameProtectionRequest(request.Command, spec.From, spec.Cap, priority.Value));
@@ -503,7 +504,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private BoundaryAnswer Close(CaptureFacts facts, BoundaryRequest request, CancellationToken cancellation)
         {
             CommandReference command = request.Command;
-            ObservationTime endpoint = Clamp(request.Observed);
+            ObservationTime endpoint = Clamp(Represented(request.Observed));
             EvidenceObligation still = FrameUses.Still(facts.Terms, request.Verification, request.Phase, request.TriggerClass);
             EvidenceObligation video = request.Phase == BoundaryPhase.EndFailed ? FrameUses.Video(facts.Terms, request.TriggerClass) : null;
             Drain();
@@ -671,7 +672,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _standing.EndedOpen(protection, ProtectionEnd.Unresolved, false);
                 return;
             }
-            ObservationTime cutoff = _standing.Cutoff;
+            ObservationTime cutoff = Represented(_standing.Cutoff);
             WindowDecision decision = _windows.OnEnd(facts.Terms.Capture, new ProtectionSpec(protection.From, protection.Cap), BoundaryPhase.EndFailed, cutoff);
             if (decision == null || decision.Kind != WindowDecisionKind.Window)
             {
@@ -695,7 +696,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (request.Terminal != null && request.Terminal.Basis != null)
             {
                 EvidenceObligation video = FrameUses.Video(facts.Terms, request.TerminalClass);
-                if (video != null) RecordUse(facts, video, unprotected.Command, unprotected.Kind, unprotected.Stage, null, _standing.Cutoff, request.Cut, cancellation);
+                if (video != null) RecordUse(facts, video, unprotected.Command, unprotected.Kind, unprotected.Stage, null, Represented(_standing.Cutoff), request.Cut, cancellation);
             }
             _standing.RemoveUnprotected(unprotected.Command);
         }
@@ -759,13 +760,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             _submission.RecordGap(facts.Grant, facts.FrameProducer, CaptureRecords.UseGap(facts.Grant.Binding.ExecutionId, use, command, kind, stage, from, to), cut, cancellation);
         }
 
-        // [Constraint] a frozen Observed clamped to the latched cutoff: an endpoint ordered after it becomes the
-        //   cutoff; an unordered or earlier one stays.
+        // [Constraint] a frozen Observed (already Represented) clamped to the latched cutoff's represented point: an
+        //   endpoint ordered after it becomes that point; an unordered or earlier one stays.
         private ObservationTime Clamp(ObservationTime observed)
         {
-            ObservationTime cutoff = _standing.Cutoff;
+            ObservationTime cutoff = Represented(_standing.Cutoff);
             if (observed == null || cutoff == null || !_standing.CutoffLatched) return observed;
             return ObservedOrder.Compare(observed, cutoff) == OccurrenceOrder.After ? cutoff : observed;
+        }
+
+        // [Constraint] the frame-membership coordinate of a boundary, Start or ending observation or of the latched
+        //   cutoff, in the buffer's represented-point convention for frames (SampleWindows.SamplePoint): the
+        //   reading's own receipt tick as a represented point (SourceKnown, SourceTick = ReceiptTick) in the same
+        //   clock domain, keeping its precision, shape and UTC knowledge. It invents no browser occurrence time, UTC
+        //   or cross-domain relation, and a reading with no domain stays as it is (unestablished). Every protection
+        //   start, window end, clamp and capture gap extent uses this one coordinate, so a receipt-only host reading
+        //   (SourceKnown false) is comparable with the frames it protects; the original observation is not changed,
+        //   and the latched cutoff itself (handed to the frame source) stays the original.
+        private static ObservationTime Represented(ObservationTime time)
+        {
+            if (time == null || string.IsNullOrEmpty(time.ClockDomain)) return time;
+            return new ObservationTime(time.ClockDomain, true, time.ReceiptTick, time.ReceiptTick, time.UtcDisposition, time.UtcBefore, time.UtcAfter, time.Shape, time.Precision);
         }
 
         private RetireCaptureAnswer Owe(CaptureOwedStage owed, int acting)

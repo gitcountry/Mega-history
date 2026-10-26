@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -71,6 +72,92 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 JobWindow window = Assert.Single(Assert.Single(rig.Inventory.JobsSnapshot()).Windows);
                 Assert.Equal(At(16).SourceTick, window.To.SourceTick);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick, At(15).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+            }
+        }
+
+        // [Constraint] the frames of OpenLine, with the line's Start (12 s) and EndFailed (16 s) given as receipt-only
+        //   host readings in the frames' clock domain, as the real line path passes them: the failed line's window is
+        //   narrowed and delivered as one job from 2 s through 16 s holding the frames sampled inside it, with no gap.
+        [Fact]
+        public void RecordCommandBoundary_DeliversTheFailedWindow_WhenItsBoundariesAreReceiptOnlyHostReadings()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-h", 11);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
+                Assert.Equal(BoundaryStatus.Protected, rig.Boundary(failed, BoundaryPhase.Start, null, Received(12), false).Status);
+                rig.Stream.Offer(At(13));
+                rig.Stream.Offer(At(15));
+
+                BoundaryAnswer ended = rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, Received(16), false);
+
+                Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                JobWindow window = Assert.Single(Assert.Single(rig.Inventory.JobsSnapshot()).Windows);
+                Assert.Equal(At(2).ReceiptTick, window.From.ReceiptTick);
+                Assert.Equal(At(16).ReceiptTick, window.To.ReceiptTick);
+                Assert.Equal(Domain, window.To.ClockDomain);
+                Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick, At(15).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+            }
+        }
+
+        // [Constraint] the same open line with the Start and the retirement's source cutoff (14 s) as receipt-only host
+        //   readings: an established failure terminal windows the open protection at the cutoff into one job from 2 s
+        //   through 14 s under the terminal's trigger, while the frame source still receives the original cutoff
+        //   reading unchanged (receipt-only).
+        [Fact]
+        public void RetireCapture_WindowsTheOpenProtectionAtTheCutoff_WhenTheStartAndCutoffAreReceiptOnlyHostReadings()
+        {
+            using (var rig = new CaptureRig())
+            {
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
+                Assert.Equal(BoundaryStatus.Protected, rig.Boundary(Command("cmd-i", 12), BoundaryPhase.Start, null, Received(12), false).Status);
+                rig.Stream.Offer(At(13));
+                rig.Stream.Offer(At(15));
+
+                RetireCaptureAnswer answer = rig.Retire(Terminal(TerminalOutcome.Failed, BasisKind.Lifecycle, "deadline-1", 14), TriggerClass.ExecutionTimeout, Received(14));
+
+                Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
+                Assert.Equal(1, answer.WindowsTransferred);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                JobRequest job = Assert.Single(rig.Inventory.JobsSnapshot());
+                Assert.Equal(TriggerId("Lifecycle", "deadline-1"), job.TriggerId);
+                JobWindow window = Assert.Single(job.Windows);
+                Assert.Equal(At(2).ReceiptTick, window.From.ReceiptTick);
+                Assert.Equal(At(14).ReceiptTick, window.To.ReceiptTick);
+                Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+                ObservationTime handed = Assert.Single(rig.Stream.RetireCutoffs);
+                Assert.False(handed.SourceKnown);
+                Assert.Equal(Received(14).ReceiptTick, handed.ReceiptTick);
+                Assert.False(rig.TemporaryFilesRemain());
+            }
+        }
+
+        // [Constraint] the unknown-domain control: the same failed line with receipt-only readings that carry no clock
+        //   domain gets no invented coordinate: its window stays unestablished, recorded as the footage use's Degraded
+        //   window-unestablished gap, with no job.
+        [Fact]
+        public void RecordCommandBoundary_RecordsAnUnestablishedWindow_WhenItsReceiptOnlyReadingsHaveNoClockDomain()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-j", 13);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
+                rig.Boundary(failed, BoundaryPhase.Start, null, Received(12, ""), false);
+                rig.Stream.Offer(At(13));
+
+                BoundaryAnswer ended = rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, Received(16, ""), false);
+
+                Assert.Equal(BoundaryStatus.WindowAbandoned, ended.Status);
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.Degraded, gap.Kind);
+                Assert.Equal("window-unestablished", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+                Assert.False(gap.To.SourceKnown);
             }
         }
 

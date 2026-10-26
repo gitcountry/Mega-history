@@ -48,7 +48,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal BoundaryAnswer Boundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, double seconds, bool verification)
         {
-            var request = new BoundaryRequest(CaptureValues.Grant, command, phase, triggerClass, verification, TimeSpan.FromSeconds(30), CaptureValues.At(seconds), CaptureValues.Cut());
+            return Boundary(command, phase, triggerClass, CaptureValues.At(seconds), verification);
+        }
+
+        internal BoundaryAnswer Boundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, ObservationTime observed, bool verification)
+        {
+            var request = new BoundaryRequest(CaptureValues.Grant, command, phase, triggerClass, verification, TimeSpan.FromSeconds(30), observed, CaptureValues.Cut());
             return Control.RecordCommandBoundary(request, CancellationToken.None);
         }
 
@@ -59,7 +64,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal RetireCaptureAnswer Retire(TerminalSnapshot terminal, TriggerClass? terminalClass, double cutoffSeconds)
         {
-            return Control.RetireCapture(new RetireCaptureRequest(CaptureValues.Grant, CaptureValues.At(cutoffSeconds), terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
+            return Retire(terminal, terminalClass, CaptureValues.At(cutoffSeconds));
+        }
+
+        internal RetireCaptureAnswer Retire(TerminalSnapshot terminal, TriggerClass? terminalClass, ObservationTime cutoff)
+        {
+            return Control.RetireCapture(new RetireCaptureRequest(CaptureValues.Grant, cutoff, terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
         }
 
         // [Constraint] changes one byte of every stored frame file under this arrangement's own temporary root, so the
