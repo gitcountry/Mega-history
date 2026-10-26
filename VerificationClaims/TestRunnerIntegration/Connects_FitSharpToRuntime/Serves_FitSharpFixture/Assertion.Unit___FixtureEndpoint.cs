@@ -674,6 +674,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Activate_RefusedByTheRuntime_NamesTheRefusalExplanation_InTheVisibleMessage_AndNoneAddsNothing()
+        {
+            foreach (var shape in new[]
+            {
+                Tuple.Create(RefusalExplanation.Invalid, "the runtime refused the activation: Invalid"),
+                Tuple.Create(RefusalExplanation.Conflict, "the runtime refused the activation: Conflict"),
+                Tuple.Create(RefusalExplanation.None, "the runtime refused the activation")
+            })
+            {
+                var c = new Case();
+                c.Start();
+                c.Answer(new RunActivationAnswer(RunActivationStatus.Refused, null, null, shape.Item1));
+                ScriptActivateAnswer answer = c.Activate("inv-1", "99999");
+                Assert.Equal(ScriptActivateStatus.Refused, answer.Status);
+                Assert.Equal(shape.Item2, answer.Message);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
+            }
+        }
+
+        [Fact]
         public void Activate_AnsweredUndelivered_StaysUnknown_NeverRetriedOrAcknowledged_AndOnlyTheRetireFrameFollows()
         {
             var c = new Case();

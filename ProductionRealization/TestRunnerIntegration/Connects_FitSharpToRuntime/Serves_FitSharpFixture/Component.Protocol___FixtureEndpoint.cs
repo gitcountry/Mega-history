@@ -56,7 +56,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   bound; the startup-failure exit then runs. An Undelivered reply or a malformed answer keeps the activation unknown: it
     //   answers Failed, is never retried and never acknowledged, and the gate stays closed (by invocation id unless an
     //   earlier answer named the binding). A reply refused before dispatch
-    //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed.
+    //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed. A runtime
+    //   Refused answers Refused and names its RefusalExplanation in the message.
     // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
     //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
     //   false when the gate was open (never this fixture's own invocation), otherwise the earlier predecessor it held,
@@ -287,7 +288,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     decided = true;
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
                         : answer.Status == RunActivationStatus.Cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Failed;
-                    message = answer.Status == RunActivationStatus.Refused ? "the runtime refused the activation" : "the runtime did not activate";
+                    message = answer.Status == RunActivationStatus.Refused ? RefusedMessage(answer.Refusal) : "the runtime did not activate";
                     break;
                 }
                 outcome = ReplyFailure(reply.Status);
@@ -501,6 +502,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (status == ChannelReplyStatus.Cancelled) return ScriptEndStatus.Cancelled;
             if (status == ChannelReplyStatus.Disconnected) return ScriptEndStatus.RuntimeGone;
             return ScriptEndStatus.ReleaseOwed;
+        }
+
+        // [Constraint] the runtime's Refused answer keeps its RefusalExplanation in the visible message (for example
+        //   Invalid for an out-of-range override), so the runner can see why; None adds nothing.
+        private static string RefusedMessage(RefusalExplanation refusal)
+        {
+            return refusal == RefusalExplanation.None ? "the runtime refused the activation" : "the runtime refused the activation: " + refusal;
         }
 
         private static string ReplyMessage(ChannelReplyStatus status)
