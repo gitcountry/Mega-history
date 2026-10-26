@@ -132,7 +132,6 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("acknowledged"),
                     FixtureEntryCase.Step("text"),
                     FixtureEntryCase.Step("execution"),
-                    FixtureEntryCase.Step("finalization"),
                     FixtureEntryCase.Step("end"),
                     FixtureEntryCase.Step("dispose"));
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
@@ -140,10 +139,29 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("false", run.Steps[1].Value);
                 Assert.Equal("Mega (not activated)", run.Steps[2].Value);
                 Assert.Equal(Refusal, run.Steps[3].ExceptionType);
-                Assert.Equal("System.NotImplementedException", run.Steps[4].ExceptionType);
-                Assert.Equal(Refusal, run.Steps[5].ExceptionType);
-                Assert.StartsWith("Mega end did not release: ReleaseOwed", run.Steps[5].Message);
-                Assert.True(run.Steps[6].Returned, run.Describe());
+                Assert.Equal("Mega has no activated execution on this fixture.", run.Steps[3].Message);
+                Assert.Equal(Refusal, run.Steps[4].ExceptionType);
+                Assert.StartsWith("Mega end did not release: ReleaseOwed", run.Steps[4].Message);
+                Assert.True(run.Steps[5].Returned, run.Describe());
+            }
+        }
+
+        [Fact]
+        public void FixtureEntryFinalizationIdentity_RefusesVisiblyAsUnsupported_OnEveryCall()
+        {
+            using (var entry = new FixtureEntryCase())
+            {
+                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("finalization"),
+                    FixtureEntryCase.Step("finalization"));
+                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                foreach (StepOutcome outcome in new[] { run.Steps[1], run.Steps[2] })
+                {
+                    Assert.Equal(Refusal, outcome.ExceptionType);
+                    Assert.Null(outcome.Parameter);
+                    Assert.Equal("FinalizationIdentity is not supported by this fixture; finalization runs separately from release.", outcome.Message);
+                }
             }
         }
 

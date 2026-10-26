@@ -27,6 +27,7 @@ namespace Mega.Automation.RunnerIntegration
         internal const string RetireBudgetSetting = "MEGA_FIXTURE_RETIRE_TIMEOUT_MS";
         private const int MaxFrameBytesBound = 65536;
         private const string EndpointPrefix = "Mega.Fixture.";
+        private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
 
         private readonly FixtureBudgets _budgets;
         private readonly ILaunchSecrets _secrets;
@@ -150,11 +151,14 @@ namespace Mega.Automation.RunnerIntegration
             return text;
         }
 
-        // [Constraint] owed: no contract yet supplies a finalization identity or its producer. It never answers the
-        //   execution identity or any other identity in its place.
+        // [Constraint] Unsupported: this fixture does not offer the legacy finalization lookup and always throws
+        //   exactly UnsupportedFinalization. Finalization runs off the release path (REQ-017) and this fixture observes
+        //   none of it, so the refusal claims neither that a finalization exists nor that it does not. It never answers
+        //   the execution identity or any other identity in its place, and End never waits for sealing. A company
+        //   script that calls this member is an uncommissioned compatibility gap.
         public string FinalizationIdentity()
         {
-            throw new NotImplementedException();
+            throw new ArgumentException(UnsupportedFinalization);
         }
 
         // [Constraint] Returns the row answer's Message (it begins with the exact line status) only when Passed;
