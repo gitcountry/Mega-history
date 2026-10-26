@@ -31,11 +31,15 @@ namespace Mega.Tests.ProductGoals
         //   recovery-watch Job root) kicks the shared worker, which reconciles as the later writer, encodes the job,
         //   seals and publishes.
         // [Constraint] Oracle:
-        //   - the final wait reads Published;
+        //   - the final wait reads Published. That needs the bound handoff, and the later writer binds it only after
+        //     it recorded its recovered Cleanup Observed (an Unknown one stops its attempt owed). So the participants
+        //     that ended with the killed host were established absent, never left Unknown;
         //   - the sealed rows hold that job Completed with a verified output and exactly the three authored commands;
         //   - the spine carries a terminal;
         //   - the recovery Job ran the worker to exit 0 and never a Chrome process: recovery replays no browser
-        //     effect.
+        //     effect;
+        //   - a repeated exact recovery is admitted, its worker exits 0 without a Chrome process, and the sealed
+        //     rows and final overview read back byte for byte unchanged: nothing is replayed or appended.
         [Fact]
         public void RecoverAcceptedEvidence_CompletesInReplacementRuntime_WhenNamedRuntimeKilledBeforeEncoding()
         {
@@ -92,6 +96,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("final: true", overview.Output);
             Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
             Assert.DoesNotContain(", terminal none,", overview.Output);
+
+            WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), live.CompleteEnvironment(), RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+            Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
+            WatchedMember repeated = again.Members.Single(m => m.StartedImage);
+            Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
+            Assert.DoesNotContain(again.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.Equal(rows.Output, live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100").Output);
+            Assert.Equal(overview.Output, live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId).Output);
         }
 
         // [Constraint] shared-worker startup over the actual executable with a literal vector whose root holds a space.
