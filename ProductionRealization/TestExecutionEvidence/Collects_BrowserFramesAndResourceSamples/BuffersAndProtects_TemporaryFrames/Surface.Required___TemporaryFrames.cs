@@ -1,6 +1,5 @@
-// ◆ Execution-owned temporary frame storage under <temporary root>/<execution id>; every operation holds an
+// ◆ Execution-owned temporary frame storage under <temporary root>/<binding key>; every operation holds an
 //   Enforces_SingleExecutionWriter write tail until its native call returns.
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -10,25 +9,47 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     // [Constraint] Precondition: every call names the grant it acts under; the Adapter begins a write tail with it
     //   before the native call (NotAdmitted when Enforces_SingleExecutionWriter answers Stale or Closed) and disposes
-    //   it only after the native call has returned. Unfinished: the caller's cut lapsed while the native call still
-    //   acts; its tail stays registered.
-    // [Constraint] Precondition: the directory is the grant's execution id under the configured root; no other path is
-    //   ever touched.
+    //   it only after the native call has returned. Unfinished: the caller's cut lapsed, or the caller withdrew, while
+    //   the native call still acts; its tail stays registered until it returns.
+    // [Constraint] Completion report: for a Write, Read or Delete answered Unfinished, once its native call returns and
+    //   still under its tail, the store finishes it (a late Write deletes its own file) and reports the actual return
+    //   once to the buffer's FrameReservations (Completed: Done or AlreadyAbsent when the file's absence is
+    //   established; for a Delete, Expired, Cancelled or NotAdmitted when it was never submitted; otherwise Failed),
+    //   before disposing the tail; no later caller is needed. The later writer's view has no buffer and reports none.
+    // [Constraint] Precondition: the directory is the grant binding's key (FrameIdentity.BindingKey: root identity,
+    //   ExecutionId by its ASCII-case rule and ActivationId) under the configured root, and the same key keys acting
+    //   calls; live, recovery and removal calls derive it from the grant they act under. No other path is ever
+    //   touched: only that one directory segment is ever created (never the root), and an execution directory that
+    //   is a reparse point is refused (Failed, or Unavailable for RemoveExecution); a directory swapped in between
+    //   that check and the native call is a platform limit this does not exclude.
+    // [Constraint] Expired and Cancelled from Write and Read: the cut lapsed or the caller withdrew before a native
+    //   step, and this call's file does not exist (never created, or created and its deletion established); from
+    //   Delete: the deletion was not submitted and the file is unchanged.
+    //   A native call that returned is answered as established (Done, AlreadyAbsent, Failed), even when it returned
+    //   after the cut. Failed: the call returned failure and may have left this frame's file in any state; only a
+    //   later established deletion releases it. AlreadyAbsent is only a successful observation of absence beneath
+    //   the reachable root.
     internal interface ITemporaryFrames
     {
-        TemporaryOutcome Write(TemporaryTenure tenure, string frameId, ImmutableArray<byte> jpeg, MonotonicCut cut, CancellationToken cancellation);
-        TemporaryRead Read(TemporaryTenure tenure, string frameId, MonotonicCut cut, CancellationToken cancellation);
-        TemporaryOutcome Delete(TemporaryTenure tenure, string frameId, MonotonicCut cut, CancellationToken cancellation);
-        DirectoryRemoval RemoveExecution(TemporaryTenure tenure, MonotonicCut cut, CancellationToken cancellation);
+        TemporaryOutcome Write(WriterGrant grant, string frameId, ImmutableArray<byte> jpeg, MonotonicCut cut, CancellationToken cancellation);
+        TemporaryRead Read(WriterGrant grant, string frameId, MonotonicCut cut, CancellationToken cancellation);
+        TemporaryOutcome Delete(WriterGrant grant, string frameId, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Validates the grant first (NotAdmitted at once), waits within the cut until no other native
+        //   call of this store acts for the execution, then deletes the directory's files and the directory, never
+        //   recursing into a subdirectory: Removed, or AlreadyAbsent when the directory is absent beneath the
+        //   reachable root; Incomplete with the entries left; Unavailable when the root is unreachable or the
+        //   directory cannot be listed. Expired or Cancelled may follow deletions already completed. RemainingFiles
+        //   counts only what this call's own completed listing or deletions observed. StillActing: this store's native
+        //   calls for the execution that had not returned when it answered, itself included when Unfinished.
+        DirectoryRemoval RemoveExecution(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] Begins and at once disposes one write tail with no native work: Done when admitted, NotAdmitted
+        //   otherwise. It validates the whole grant against the authority without acting under it.
+        TemporaryOutcome HoldsTenure(WriterGrant grant);
     }
 
-    internal sealed class TemporaryTenure
-    {
-        internal TemporaryTenure(WriterGrant grant) { Grant = grant; }
-        internal WriterGrant Grant { get; }
-    }
-
-    internal enum TemporaryStatus { Done, AlreadyAbsent, Failed, Unfinished, NotAdmitted, Expired }
+    internal enum TemporaryStatus { Done, AlreadyAbsent, Failed, Unfinished, NotAdmitted, Expired, Cancelled }
 
     internal sealed class TemporaryOutcome
     {
@@ -43,12 +64,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         internal byte[] Bytes { get; }
     }
 
-    internal enum DirectoryRemovalStatus { Removed, AlreadyAbsent, Incomplete, Unfinished, NotAdmitted, Unavailable, Expired }
+    internal enum DirectoryRemovalStatus { Removed, AlreadyAbsent, Incomplete, Unfinished, NotAdmitted, Unavailable, Expired, Cancelled }
 
     internal sealed class DirectoryRemoval
     {
-        internal DirectoryRemoval(DirectoryRemovalStatus status, int remainingFiles) { Status = status; RemainingFiles = remainingFiles; }
+        internal DirectoryRemoval(DirectoryRemovalStatus status, int remainingFiles, int stillActing) { Status = status; RemainingFiles = remainingFiles; StillActing = stillActing; }
         internal DirectoryRemovalStatus Status { get; }
         internal int RemainingFiles { get; }
+        internal int StillActing { get; }
     }
 }
