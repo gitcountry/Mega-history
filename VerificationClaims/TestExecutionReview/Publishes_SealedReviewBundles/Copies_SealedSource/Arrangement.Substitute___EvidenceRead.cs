@@ -1,5 +1,5 @@
-// ◆ Recording IEvidenceRead for the source copy: every read is recorded and refused, so construction cases see any
-//   call.
+// ◆ Scripted IEvidenceRead for the source copy: each read answers from its case's script and is recorded in order;
+//   an unscripted read throws, so a case never passes on a read it did not arrange.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,19 +7,44 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    internal sealed class RecordingEvidenceRead : IEvidenceRead
+    internal sealed class ScriptedEvidenceRead : IEvidenceRead
     {
         internal readonly List<string> Calls = new List<string>();
+        internal readonly List<OpenSourceRequest> Opened = new List<OpenSourceRequest>();
+        internal readonly List<PayloadRequest> Payloads = new List<PayloadRequest>();
+        internal readonly List<ReadSeriesRequest> SeriesPages = new List<ReadSeriesRequest>();
+        internal Func<OpenSourceRequest, SourceAnswer> OnOpenSource;
+        internal Func<PayloadRequest, PayloadAnswer> OnReadPayload;
+        internal Func<ReadSeriesRequest, SeriesAnswer> OnReadSeries;
 
-        public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation) { return Refuse<EvidenceAnswer>("ReadEvidence"); }
-        public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { return Refuse<SeriesAnswer>("ReadSeries"); }
-        public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { return Refuse<SourceAnswer>("OpenSource"); }
-        public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation) { return Refuse<PayloadAnswer>("ReadPayload"); }
-
-        private T Refuse<T>(string name)
+        public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
         {
-            Calls.Add(name);
-            throw new InvalidOperationException(name + " was not arranged.");
+            Calls.Add("ReadEvidence");
+            throw new InvalidOperationException("ReadEvidence was not arranged.");
+        }
+
+        public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
+        {
+            Calls.Add("ReadSeries");
+            SeriesPages.Add(request);
+            if (OnReadSeries == null) throw new InvalidOperationException("ReadSeries was not arranged.");
+            return OnReadSeries(request);
+        }
+
+        public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation)
+        {
+            Calls.Add("OpenSource");
+            Opened.Add(request);
+            if (OnOpenSource == null) throw new InvalidOperationException("OpenSource was not arranged.");
+            return OnOpenSource(request);
+        }
+
+        public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
+        {
+            Calls.Add("ReadPayload");
+            Payloads.Add(request);
+            if (OnReadPayload == null) throw new InvalidOperationException("ReadPayload was not arranged.");
+            return OnReadPayload(request);
         }
     }
 }
