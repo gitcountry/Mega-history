@@ -284,6 +284,23 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        // [Constraint] The final wait reads no read budget: its request carries only its own overall timeout and poll,
+        //   so an absent MEGA_OPERATOR_READ_TIMEOUT_MS does not stop it, while a review view still refuses (above).
+        [Fact]
+        public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
+        {
+            using (var command = new ShippingRuntimeCommand("data"))
+            {
+                string report = Path.Combine(command.Root, "no-read-budget.txt");
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                environment.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
+                CommandRun run = command.Run(environment, RefusalBoundMs, "--mega-final-wait", "--empty", "--timeout-seconds", "0", "--poll-ms", "50", "--report-file", report);
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0, run.Describe());
+                Assert.DoesNotContain("mega: refused:", run.Output);
+                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+            }
+        }
+
         // [Constraint] IFinalWait: a selected binding a complete clean catalog traversal does not list is NotIndexed,
         //   exit 2. The report is still a new file that renders that readiness; 2 here is not a refusal.
         [Fact]
