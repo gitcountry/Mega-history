@@ -91,8 +91,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             for (int i = 0; i < existing.Index.Length; i++)
             {
                 Entry entry = existing.Index[i];
-                byte[] kept;
-                Check check = CheckFile(Path.Combine(space, Native(entry.Path)), entry.Length, entry.Sha256, i == 0, out kept, cut, cancellation);
+                byte[] kept = null;
+                string file = Path.Combine(space, Native(entry.Path));
+                Check check = i == 0 ? CheckFile(file, entry.Length, entry.Sha256, true, out kept, cut, cancellation) : CheckLength(file, entry.Length, cut, cancellation);
                 if (check == Check.Mismatch) return ReadAnswer(PublishedReadStatus.Incomplete);
                 if (check == Check.Ended) return ReadAnswer(ReadEnded(cut, cancellation) ?? PublishedReadStatus.Unavailable);
                 if (check != Check.Match) return ReadAnswer(PublishedReadStatus.Unavailable);
@@ -380,6 +381,28 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             }
         }
 
+        // [Constraint] Match for a file of exactly the recorded length; Mismatch when it is established not found or
+        //   of another length; any other failure Unreadable. Its content is not read.
+        private Check CheckLength(string file, long length, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (Ended(cut, cancellation) != null) return Check.Ended;
+            try
+            {
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    return stream.Length == length ? Check.Match : Check.Mismatch;
+                }
+            }
+            catch (Exception failure) when (failure is FileNotFoundException || failure is DirectoryNotFoundException)
+            {
+                return Check.Mismatch;
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            {
+                return Check.Unreadable;
+            }
+        }
+
         // [Constraint] owned cleanup, run also after the cut; a failure leaves the staging directory behind, which no
         //   read ever takes for a namespace.
         private static void RemoveOwn(string staging)
@@ -436,9 +459,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             for (int i = 0; i < files.Length; i++)
             {
                 StagedFile file = files[i];
-                if (file == null || file.Bytes == null || !UsablePath(file.RelativePath) || !seen.Add(file.RelativePath.ToLowerInvariant())) return default(ImmutableArray<Entry>);
-                if (file.ExpectedLength != file.Bytes.LongLength || !string.Equals(Sha256Of(file.Bytes), file.ExpectedSha256, StringComparison.Ordinal)) return default(ImmutableArray<Entry>);
-                entries[i] = new Entry(file.RelativePath, file.Bytes.LongLength, file.ExpectedSha256, file.Bytes);
+                if (file == null || file.Bytes.IsDefault || !UsablePath(file.RelativePath) || !seen.Add(file.RelativePath.ToLowerInvariant())) return default(ImmutableArray<Entry>);
+                var bytes = new byte[file.Bytes.Length];
+                file.Bytes.CopyTo(bytes);
+                if (file.ExpectedLength != bytes.LongLength || !string.Equals(Sha256Of(bytes), file.ExpectedSha256, StringComparison.Ordinal)) return default(ImmutableArray<Entry>);
+                entries[i] = new Entry(file.RelativePath, bytes.LongLength, file.ExpectedSha256, bytes);
             }
             return ImmutableArray.Create(entries);
         }

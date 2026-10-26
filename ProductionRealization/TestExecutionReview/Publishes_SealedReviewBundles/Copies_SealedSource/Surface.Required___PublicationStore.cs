@@ -20,10 +20,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         //   - EndedUnestablished: the rename's effect could not be observed; publication is unknown, not absent;
         //   - Unavailable or Expired: nothing was published (a withdrawn call is Unavailable).
         PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Found only when every recorded file re-reads with its recorded length and digest, Foundation
-        //   then being the first file whole; Failed with the recorded failure; Absent only when the namespace is
-        //   established not found beneath a present root; Incomplete when it exists but is not a whole bundle or a
-        //   file is missing or changed; Unavailable when a read failed or was withdrawn; Expired once the cut lapsed.
+        // [Constraint] Found only when the index parses, the foundation (the first file) re-reads whole with its
+        //   recorded length and digest, and every other recorded file exists with its recorded length; their content
+        //   is verified by the reader of each file (ReadFile), so a same-length change surfaces there, not here.
+        //   Failed with the recorded failure; Absent only when the namespace is established not found beneath a
+        //   present root; Incomplete when it exists but is not a whole bundle, the foundation changed, or another
+        //   file is missing or of another length; Unavailable when a read failed or was withdrawn; Expired once the
+        //   cut lapsed.
         PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] writes the failure record into the execution's namespace once (an equal retry is Existing);
         //   Recorded only when confirmed durable, Uncertain otherwise; never over a published bundle. As statuses:
@@ -35,15 +38,6 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         //   its end; null when it could not be read, the call ended, or the namespace is not a published bundle. The
         //   bytes are unverified: the caller checks them against the file's PublishedFile.
         byte[] ReadFile(string executionId, string relativePath, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
-    }
-
-    internal sealed class StagedFile
-    {
-        internal StagedFile(string relativePath, byte[] bytes, long expectedLength, string expectedSha256) { RelativePath = relativePath; Bytes = bytes; ExpectedLength = expectedLength; ExpectedSha256 = expectedSha256; }
-        internal string RelativePath { get; }
-        internal byte[] Bytes { get; }
-        internal long ExpectedLength { get; }
-        internal string ExpectedSha256 { get; }
     }
 
     internal enum PublishOutcomeStatus { Published, AlreadyPublished, FailureRecorded, VerifyFailed, Stale, Closed, EndedUnestablished, Unavailable, Expired }

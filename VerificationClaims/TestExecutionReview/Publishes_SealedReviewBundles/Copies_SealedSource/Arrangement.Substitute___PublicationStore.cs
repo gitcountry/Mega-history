@@ -1,5 +1,5 @@
-// ◆ Recording IPublicationStore for VerifiedSourceCopy: every operation is recorded and refused, so construction
-//   cases see any call.
+// ◆ Scripted IPublicationStore for VerifiedSourceCopy: each operation answers from its case's script, or from the
+//   real store it wraps, and is recorded; an operation with neither throws.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,19 +10,46 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    internal sealed class RecordingPublicationStore : IPublicationStore
+    internal sealed class ScriptedPublicationStore : IPublicationStore
     {
+        private readonly IPublicationStore _inner;
+
+        internal ScriptedPublicationStore(IPublicationStore inner) { _inner = inner; }
+
         internal readonly List<string> Calls = new List<string>();
+        internal Func<ImmutableArray<StagedFile>, PublishOutcome> OnStage;
+        internal Func<byte[], PublishOutcome> OnRecordFailure;
 
-        public PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation) { return Refuse<PublishOutcome>("StageVerifyRename"); }
-        public PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation) { return Refuse<PublishedRead>("Read"); }
-        public PublishOutcome RecordFailure(WriterGrant grant, string executionId, byte[] failureRecord, MonotonicCut cut, CancellationToken cancellation) { return Refuse<PublishOutcome>("RecordFailure"); }
-        public byte[] ReadFile(string executionId, string relativePath, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation) { return Refuse<byte[]>("ReadFile"); }
-
-        private T Refuse<T>(string name)
+        public PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation)
         {
-            Calls.Add(name);
-            throw new InvalidOperationException(name + " was not arranged.");
+            Calls.Add("StageVerifyRename");
+            if (OnStage != null) return OnStage(files);
+            return Inner("StageVerifyRename").StageVerifyRename(grant, executionId, files, cut, cancellation);
+        }
+
+        public PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Calls.Add("Read");
+            return Inner("Read").Read(executionId, cut, cancellation);
+        }
+
+        public PublishOutcome RecordFailure(WriterGrant grant, string executionId, byte[] failureRecord, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Calls.Add("RecordFailure");
+            if (OnRecordFailure != null) return OnRecordFailure(failureRecord);
+            return Inner("RecordFailure").RecordFailure(grant, executionId, failureRecord, cut, cancellation);
+        }
+
+        public byte[] ReadFile(string executionId, string relativePath, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Calls.Add("ReadFile");
+            return Inner("ReadFile").ReadFile(executionId, relativePath, offset, maxBytes, cut, cancellation);
+        }
+
+        private IPublicationStore Inner(string name)
+        {
+            if (_inner == null) throw new InvalidOperationException(name + " was not arranged.");
+            return _inner;
         }
     }
 }

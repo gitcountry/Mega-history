@@ -36,7 +36,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         // [Constraint] The namespace holds exactly the staged files and the literal index; the tail is open during
-        //   every admission check of the native work and disposed once after it.
+        //   every admission check of the native work and disposed once after it. One check precedes each native
+        //   submission: admission and the namespace and root queries (3), the root check and staging directory (2),
+        //   per file its open, write and flush (9) and the items directory (1), each read-back open and its two reads
+        //   (9), and the rename (1): 25 for these two files and the index.
         [Fact]
         public void StageVerifyRename_PublishesTheWholeNamespace_UnderOneTail_AndReadFindsItWithTheFoundation()
         {
@@ -61,7 +64,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(1, tail.Disposed);
                 Assert.Equal(0, tail.Open);
                 Assert.Equal(0, checksWithoutTail);
-                Assert.True(clock.Reads > 20);
+                Assert.Equal(25, clock.Reads);
 
                 PublishedRead read = store.Read("EXEC-1", Cut(clock), CancellationToken.None);
                 Assert.Equal(PublishedReadStatus.Found, read.Status);
@@ -221,9 +224,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 var tail = new ScriptedExecutionWriteTail();
                 var clock = new SteppingClock();
                 var store = new PublicationStore(root.Path, tail, clock);
-                StagedFile wrongDigest = new StagedFile("a.bin", Payload, Payload.Length, Sha(Foundation));
-                StagedFile wrongLength = new StagedFile("a.bin", Payload, Payload.Length + 1, Sha(Payload));
-                StagedFile upperDigest = new StagedFile("a.bin", Payload, Payload.Length, Sha(Payload).ToUpperInvariant());
+                StagedFile wrongDigest = new StagedFile("a.bin", ImmutableArray.Create(Payload), Payload.Length, Sha(Foundation));
+                StagedFile wrongLength = new StagedFile("a.bin", ImmutableArray.Create(Payload), Payload.Length + 1, Sha(Payload));
+                StagedFile upperDigest = new StagedFile("a.bin", ImmutableArray.Create(Payload), Payload.Length, Sha(Payload).ToUpperInvariant());
                 string longest = new string('s', 100);
                 var refused = new[]
                 {
@@ -296,14 +299,15 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Equal(PublishedReadStatus.Unavailable, new PublicationStore("relative\\root", tail, clock).Read("exec-1", Cut(clock), CancellationToken.None).Status);
         }
 
-        // [Constraint] Read re-verifies the bundle: a changed, removed or unindexed file makes it Incomplete, never
-        //   Found and never Absent.
+        // [Constraint] Read re-verifies the index and the foundation's content and every other file's presence and
+        //   length: a changed foundation, a removed, shortened or unindexed file makes it Incomplete, never Found and
+        //   never Absent. A same-length change of another file is left to that file's reader (IPublicationStore.Read).
         [Fact]
         public void Read_AnswersIncomplete_WhenAPublishedFileChangesOrDisappears()
         {
             var damages = new Action<string>[]
             {
-                space => File.WriteAllBytes(Path.Combine(space, "items", "a.bin"), new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8 }),
+                space => File.WriteAllBytes(Path.Combine(space, "foundation.bin"), Encoding.ASCII.GetBytes("foundation bytez")),
                 space => File.WriteAllBytes(Path.Combine(space, "items", "a.bin"), new byte[] { 0, 1, 2 }),
                 space => File.Delete(Path.Combine(space, "items", "a.bin")),
                 space => File.Delete(Path.Combine(space, ".bundle-index")),
@@ -324,6 +328,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     Assert.True(read.Files.IsEmpty);
                     Assert.Null(read.Foundation);
                 }
+            }
+            using (var root = new PublicationRoot())
+            {
+                var clock = new SteppingClock();
+                var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+                store.StageVerifyRename(Grant("exec-1"), "exec-1", TwoFiles(), Cut(clock), CancellationToken.None);
+                File.WriteAllBytes(Path.Combine(root.Namespace("exec-1"), "items", "a.bin"), new byte[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8 });
+
+                Assert.Equal(PublishedReadStatus.Found, store.Read("exec-1", Cut(clock), CancellationToken.None).Status);
+                Assert.Equal(new byte[] { 8, 8 }, store.ReadFile("exec-1", "items/a.bin", 8, 2, Cut(clock), CancellationToken.None));
             }
         }
 
@@ -456,7 +470,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
         private static StagedFile Staged(string path, byte[] bytes)
         {
-            return new StagedFile(path, bytes, bytes.Length, Sha(bytes));
+            return new StagedFile(path, ImmutableArray.Create(bytes), bytes.Length, Sha(bytes));
         }
 
         private static WriterGrant Grant(string executionId)
