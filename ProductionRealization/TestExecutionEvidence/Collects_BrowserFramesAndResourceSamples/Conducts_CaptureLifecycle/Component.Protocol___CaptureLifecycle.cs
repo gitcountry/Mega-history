@@ -461,7 +461,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   handle; Protect's own Displaced are owned the same way. This call's publication is reserved immediately
         //   before the buffer's Protect and handed back in `publication`, so a displacement of the issued handle that
         //   another boundary takes before Opened is retained for this call and Opened publishes it as displaced, never
-        //   open. The caller's boundary finally removes that exact entry on every exit (any answer or a throw).
+        //   open. The caller's boundary finally removes that exact entry on every exit (any answer or a throw). When
+        //   the command's ending already settled it while this call was publishing, Opened holds a live protection as
+        //   a settled course and this call drives its End (Released) within its own cut, answering that course's
+        //   outcome.
         private BoundaryAnswer Protect(CaptureFacts facts, BoundaryRequest request, ref object publication, CancellationToken cancellation)
         {
             EvidenceRequirement? priority = FrameUses.Priority(facts.Terms, request.Verification);
@@ -475,7 +478,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             switch (status)
             {
                 case ProtectionStatus.Open:
-                    _standing.Opened(publication, answer.Protection);
+                    if (_standing.Opened(publication, answer.Protection)) return Answer(Drive(facts, answer.Protection, request.Cut, cancellation, false));
                     return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
                 case ProtectionStatus.Windowed: return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
                 case ProtectionStatus.AlreadyEnded: return new BoundaryAnswer(BoundaryStatus.Released, null, null);
@@ -490,12 +493,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         // [Constraint] an ending boundary: first take every displaced handle, then read where the command stands in
         //   one State step (CaptureStanding.Locate), so a concurrent displacement cannot hide both its open protection
-        //   and its unprotected standing; an unprotected command (displaced
-        //   included) records its applicable uses' gaps with its own kind and stage, and leaves that standing only
-        //   after they were handed to submission; an open protection stays owned as open while its inputs are read and
-        //   is replaced once by one PendingBoundary (its endpoint the request's Observed clamped to a latched cutoff,
-        //   the admitted mark read now, its still and its decided window), then driven within this cut; a retry of an
-        //   ending already held drives that course again.
+        //   and its unprotected standing; an unprotected command (displaced included) records its applicable uses' gaps
+        //   with its own kind and stage, and leaves that standing only after they were handed to submission, then
+        //   drives the settled course Locate made of a duplicate Start's live protection beside it (End, Released: the
+        //   ending's gaps already settled every use); an open protection stays owned as open while its inputs are read
+        //   and is replaced once by one PendingBoundary (its endpoint the request's Observed clamped to a latched
+        //   cutoff, the admitted mark read now, its still and its decided window), then driven within this cut; a retry
+        //   of an ending already held drives that course again.
         private BoundaryAnswer Close(CaptureFacts facts, BoundaryRequest request, CancellationToken cancellation)
         {
             CommandReference command = request.Command;
@@ -511,6 +515,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (still != null) RecordUse(facts, still, command, unprotected.Kind, unprotected.Stage, endpoint, endpoint, request.Cut, cancellation);
                 if (video != null) RecordUse(facts, video, command, unprotected.Kind, unprotected.Stage, null, endpoint, request.Cut, cancellation);
                 _standing.RemoveUnprotected(command);
+                if (held != null) Drive(facts, held, request.Cut, cancellation, false);
                 bool used = still != null || video != null;
                 return new BoundaryAnswer(used ? BoundaryStatus.Degraded : BoundaryStatus.Released, null, used ? unprotected.Stage : null);
             }
