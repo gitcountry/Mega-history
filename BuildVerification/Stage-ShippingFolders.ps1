@@ -18,6 +18,7 @@ param(
   [switch]$Verify
 )
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $ManifestName = 'stage-manifest.json'
 $TransferName = 'TRANSFER.md'
 $ScriptName = 'Stage-ShippingFolders.ps1'
@@ -101,6 +102,7 @@ if ($Prove) {
     MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
   }
   $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
   $missingPub = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = (Join-Path $scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
   # name, arguments, extra environment, accepted exit codes, text the output must hold
   $cases = @(
@@ -114,7 +116,8 @@ if ($Prove) {
     @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
     @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
     @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
-    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0, 1), '')
+    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0, 1), ''),
+    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0, 1), '')
   )
   $results = @(); $failed = 0
   foreach ($case in $cases) {
@@ -251,7 +254,7 @@ $gacs = @((Join-Path $env:windir 'Microsoft.NET\assembly\GAC_MSIL'), (Join-Path 
 $closure = @()
 foreach ($folder in $folders) {
   $code = @'
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $folder = '%FOLDER%'; $fw = '%FW%'; $gacs = %GACS%
 $have = @{}
 foreach ($f in Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -in '.dll', '.exe' }) { $have[[IO.Path]::GetFileNameWithoutExtension($f.Name)] = $f.FullName }
@@ -330,6 +333,7 @@ $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
 foreach ($l in $fixtureSource) {
   if ($l -match '^\s*//\s+(MEGA_\w+): (.*)$' -and $fixtureNames.ContainsKey($matches[1])) { $fixtureSettings += [pscustomobject]@{ setting = $matches[1]; meaning = $matches[2].Trim() } }
+  elseif ($l -match '^\s*//\s{5,}(\S.*)$' -and $fixtureSettings.Count -gt 0 -and $fixtureSettings[-1].meaning -notmatch '\.$') { $fixtureSettings[-1].meaning = $fixtureSettings[-1].meaning + ' ' + $matches[1].Trim() }
 }
 if ($fixtureSettings.Count -ne $fixtureNames.Count) { Fail ("generated $($fixtureSettings.Count) fixture settings but the fixture names $($fixtureNames.Count)") }
 $layout = @()
@@ -358,6 +362,10 @@ $release = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v
 $host_ = [ordered]@{ os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $chrome; mediaFoundation = $mfInfo; encoderOutcome = $encoder }
 
 # TRANSFER.md
+$entryRid = (($manifests | Where-Object { $_.Assembly -like '*Runs_RuntimeCommands.Entry' } | Select-Object -First 1).Lines | Where-Object { $_ -like 'runtimeidentifier=*' } | Select-Object -First 1) -replace 'runtimeidentifier=', ''
+$perFolder = @{}
+foreach ($pk in $packages.Values) { if ($pk.use -eq 'runtime copy') { if (-not $perFolder.ContainsKey($pk.id)) { $perFolder[$pk.id] = @{} }; $perFolder[$pk.id][$pk.folder] = $pk.version } }
+$differing = @($perFolder.Keys | Sort-Object | Where-Object { @($perFolder[$_].Values | Select-Object -Unique).Count -gt 1 } | ForEach-Object { $id = $_; $id + ' (' + ((@($perFolder[$id].Keys | Sort-Object) | ForEach-Object { $_ + ' ' + $perFolder[$id][$_] }) -join ', ') + ')' })
 $md = New-Object System.Text.StringBuilder
 function Line([string]$t) { [void]$md.AppendLine($t) }
 Line "# Mega shipping stage: transfer instructions"
@@ -373,9 +381,11 @@ Line "``powershell -NoProfile -ExecutionPolicy Bypass -File <stage>\$ScriptName 
 Line ""
 Line "## 2. What the staged product needs, and what it does not"
 Line ""
-Line "- Runtime prerequisites on the receiving host, reported, not installed: Windows 10 or Server 2016 or later (creation-time job containment; unsupported hosts refuse), .NET Framework 4.7.2 or later (the Entry is a 32-bit win-x86 process), Chrome for the live mode (``MEGA_BROWSER_EXECUTABLE``), the OS Media Foundation H.264 encoder for video jobs. Starting the program is not proof that video encoding works."
+Line "- Runtime prerequisites on the receiving host, reported, not installed: Windows 10 or Server 2016 or later (creation-time job containment; unsupported hosts refuse), .NET Framework 4.7.2 or later (the Entry builds for ``$entryRid``), Chrome for the live mode (``MEGA_BROWSER_EXECUTABLE``), the OS Media Foundation H.264 encoder for video jobs. Starting the program is not proof that video encoding works."
 Line "- Not needed to run the staged copy: the .NET SDK, the 4.7.2 targeting pack, the NuGet package cache, this source tree or any ``out-*`` folder. They are needed only to REBUILD from source; their exact inputs are in ``$ManifestName`` (``inputs``) and below."
 Line "- Every assembly reference of every staged assembly resolves to a staged file or a .NET Framework 4 file on the staging host (closure check, section 8); the receiving host must provide the same Framework files."
+Line ""
+Line "- The tables below follow the source at the commit above and are regenerated with it; a requirement the owners later change (for example a mode's read budget) changes the table, not this prose."
 Line ""
 Line "## 3. Provisioning duties (nothing creates these for you)"
 Line ""
@@ -383,7 +393,7 @@ Line "Source: ``StartupPaths`` Constraint, quoted verbatim:"
 Line ""
 foreach ($c in $startupConstraint) { Line ("> " + $c) }
 Line ""
-Line ("- Fixed children of ``MEGA_DATA_ROOT``: " + (($layout | ForEach-Object { '``' + $_ + '``' }) -join ', ') + ". Only ``.frames`` must EXIST before a Live or SharedWorker start (the capture owner never creates it; a missing one refuses: ``startup path Invalid for MEGA_DATA_ROOT\.frames``). The other children are named by their owners (source shows CreateDirectory in the Chrome provider, both exclusions and the Media Foundation encoder scratch); that is read from source, not yet proved by a live run. No root is discovered, repaired or silently created.")
+Line ("- Fixed children of ``MEGA_DATA_ROOT``: " + (($layout | ForEach-Object { '`' + $_ + '`' }) -join ', ') + ". Only ``.frames`` must EXIST before a Live or SharedWorker start (the capture owner never creates it; a missing one refuses: ``startup path Invalid for MEGA_DATA_ROOT\.frames``). The other children are named by their owners (source shows CreateDirectory in the Chrome provider, both exclusions and the Media Foundation encoder scratch); that is read from source, not yet proved by a live run. No root is discovered, repaired or silently created.")
 Line "- ``MEGA_DATA_ROOT`` and ``MEGA_PUBLICATION_ROOT`` are separate existing physical directories on a fixed, removable or RAM drive, canonical text, no reparse ancestor, no substitution."
 Line ""
 Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
@@ -416,9 +426,10 @@ Line "## 7. Rebuild inputs (not needed to run the stage)"
 Line ""
 Line "- SDK ``$($global.sdk.version)`` (rollForward ``$($global.sdk.rollForward)``) at ``%USERPROFILE%\.dotnet``; the 4.7.2 targeting pack at ``C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2`` ($($targeting.Count) referenced files hashed); restore source: the single global package folder ``$packageRoot`` (no other source); packages ($($packages.Count) asset uses) with versions and hashes are listed in ``$ManifestName`` under ``inputs.packages``. A rebuild on another host needs exactly these; the rebuilt output must match the manifest's file hashes only if the same inputs are present."
 Line ""
-Line "## 8. Not proved by staging"
+Line "## 8. Closure, and what staging does not show"
 Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
+Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
 Line "- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), a real encoder outcome, the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements)."
 Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; ``FinalizationIdentity`` is refused visibly (UnsupportedFinalization); non-empty ``meaningFingerprint`` and similar fields are refused before launch."
 $transferText = $md.ToString()
