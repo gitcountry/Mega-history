@@ -17,7 +17,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Protocol: onRequest(frame, receiptTimestamp), on the connection's dispatch: stamp this request's one
     //   cut from that receipt timestamp and the exchange budget (never restamped; a request is dispatched once), call
     //   IRunControl for the frame's kind (Activate supplies this server as IScriptStop), then
-    //   OutstandingRequests.TryAnswerFirst(id, reply, that cut).
+    //   OutstandingRequests.TryAnswerFirst(id, reply, that cut), and when it answers First,
+    //   IRunnerConnection.NotifyReplyQueued() outside the State's gate.
     // [Constraint] Protocol: decoding. An Activate payload decodes into RunActivationRequest with its Predecessor
     //   field for field, ActivationAcknowledged unchanged (true stays true, false stays false). A payload missing a
     //   required field, that one included, or truncated before it is malformed: it is answered
@@ -27,7 +28,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   or truncated before it is malformed: it is answered LineStatus.Refused, never dispatched to IRunControl and
     //   never decoded with a defaulted value.
     // [Constraint] Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
-    //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued; AlreadyAnswered or
+    //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued after
+    //   IRunnerConnection.NotifyReplyQueued() (outside the State's gate); AlreadyAnswered or
     //   NoOutstanding answer NoOutstanding; ChannelGone answers ChannelGone. It never waits for the blocked dispatch or
     //   for storage, so a timeout still answers while dispatch is blocked; the first answer wins and a later one is
     //   dropped.
