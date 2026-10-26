@@ -20,6 +20,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         internal readonly List<string> Calls = new List<string>();
         internal Func<ImmutableArray<StagedFile>, PublishOutcome> OnStage;
         internal Func<byte[], PublishOutcome> OnRecordFailure;
+        // [Constraint] runs before every ReadFile reaches the real store, so a case can observe what preceded the read.
+        internal Action OnReadFile;
         // [Constraint] runs once, before the next StageVerifyRename (with its files) or RecordFailure (with default).
         internal Action<ImmutableArray<StagedFile>> BeforeWrite;
 
@@ -48,6 +50,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         public byte[] ReadFile(string executionId, string relativePath, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             Calls.Add("ReadFile");
+            if (OnReadFile != null) OnReadFile();
             return Inner("ReadFile").ReadFile(executionId, relativePath, offset, maxBytes, cut, cancellation);
         }
 

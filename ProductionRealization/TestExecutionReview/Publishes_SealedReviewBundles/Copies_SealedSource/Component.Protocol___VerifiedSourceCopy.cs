@@ -368,30 +368,53 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         // [Constraint] reads the pinned series in bounded pages with the sealed reference as Expected and encodes it:
         //   Lost for Unavailable(ExpectedDataMissing), Changed for Unavailable(DigestMismatch), Transient for anything
-        //   unestablished (Missing, Changing, Storage, Refused, a total other than the sealed count, no progress).
+        //   unestablished (Missing, Changing, Storage, Refused, a total other than the sealed count, no progress). The
+        //   sample array is allocated only after the first page arrived, so a series the source cannot answer costs no
+        //   allocation of its sealed count.
         private Copy ReadSeries(ExecutionBinding binding, SampleSeriesReference sealedSeries, MonotonicCut cut, CancellationToken cancellation)
         {
             if (sealedSeries.Count < 0 || sealedSeries.Count > int.MaxValue) return Copy.Of(CopyKind.Transient);
+            if (sealedSeries.Count == 0) return new Copy(CopyKind.Bytes, ReviewBundleFormat.EncodeSeries(ImmutableArray<MachineSample>.Empty), default(ImmutableArray<byte>));
+            CopyKind? failed;
+            SeriesAnswer first = SeriesPage(binding, sealedSeries, 0, cut, cancellation, out failed);
+            if (failed != null) return Copy.Of(failed.Value);
             var samples = new MachineSample[sealedSeries.Count];
-            long from = 0;
+            for (int i = 0; i < first.Samples.Length; i++) samples[i] = first.Samples[i];
+            long from = first.Samples.Length;
             while (from < sealedSeries.Count)
             {
-                if (cancellation.IsCancellationRequested) return Copy.Of(CopyKind.Cancelled);
-                SeriesAnswer answer = _evidence.ReadSeries(new ReadSeriesRequest(binding, sealedSeries, from, SeriesPageItems, cut), cancellation);
-                if (answer == null) return Copy.Of(CopyKind.Transient);
-                switch (answer.Status)
-                {
-                    case SeriesReadStatus.Read: break;
-                    case SeriesReadStatus.Unavailable: return Copy.Of(Definitive(answer.Unavailable));
-                    case SeriesReadStatus.Expired: return Copy.Of(CopyKind.Expired);
-                    case SeriesReadStatus.Cancelled: return Copy.Of(CopyKind.Cancelled);
-                    default: return Copy.Of(CopyKind.Transient);
-                }
-                if (answer.Total != sealedSeries.Count || answer.Samples.IsDefault || answer.Samples.Length == 0 || answer.Samples.Length > sealedSeries.Count - from) return Copy.Of(CopyKind.Transient);
-                for (int i = 0; i < answer.Samples.Length; i++) samples[from + i] = answer.Samples[i];
-                from += answer.Samples.Length;
+                SeriesAnswer page = SeriesPage(binding, sealedSeries, from, cut, cancellation, out failed);
+                if (failed != null) return Copy.Of(failed.Value);
+                for (int i = 0; i < page.Samples.Length; i++) samples[from + i] = page.Samples[i];
+                from += page.Samples.Length;
             }
             return new Copy(CopyKind.Bytes, ReviewBundleFormat.EncodeSeries(ImmutableArray.Create(samples)), default(ImmutableArray<byte>));
+        }
+
+        private SeriesAnswer SeriesPage(ExecutionBinding binding, SampleSeriesReference sealedSeries, long from, MonotonicCut cut, CancellationToken cancellation, out CopyKind? failed)
+        {
+            failed = null;
+            if (cancellation.IsCancellationRequested)
+            {
+                failed = CopyKind.Cancelled;
+                return null;
+            }
+            SeriesAnswer answer = _evidence.ReadSeries(new ReadSeriesRequest(binding, sealedSeries, from, SeriesPageItems, cut), cancellation);
+            if (answer == null)
+            {
+                failed = CopyKind.Transient;
+                return null;
+            }
+            switch (answer.Status)
+            {
+                case SeriesReadStatus.Read: break;
+                case SeriesReadStatus.Unavailable: failed = Definitive(answer.Unavailable); return answer;
+                case SeriesReadStatus.Expired: failed = CopyKind.Expired; return answer;
+                case SeriesReadStatus.Cancelled: failed = CopyKind.Cancelled; return answer;
+                default: failed = CopyKind.Transient; return answer;
+            }
+            if (answer.Total != sealedSeries.Count || answer.Samples.IsDefault || answer.Samples.Length == 0 || answer.Samples.Length > sealedSeries.Count - from) failed = CopyKind.Transient;
+            return answer;
         }
 
         private static CopyKind Definitive(RetainedDataUnavailableReason reason)
