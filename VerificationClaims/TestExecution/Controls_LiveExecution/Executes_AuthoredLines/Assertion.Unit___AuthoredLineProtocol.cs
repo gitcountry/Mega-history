@@ -1073,6 +1073,64 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Record.Results);
         }
 
+        // [Constraint] the caller obligation capture relies on (this unit is the only caller of RecordCommandBoundary):
+        //   Run calls Start synchronously, so while that call has not returned, no operation and no ending of the
+        //   command reaches capture, a concurrent SettleOwed finds nothing frozen (None) and sends nothing, and a
+        //   concurrent line is refused without a call. The call's actual completion is the case's own release; the
+        //   line's cut expiring meanwhile (the controlled clock passes its budget) completes nothing. After the release
+        //   the line progresses healthily (Start, then the operation, then the one ending) and nothing stays owed.
+        [Fact]
+        public void HeldStartBoundary_ReachesNoOperationOrEnding_AndConcurrentSettlementSendsNothing_UntilTheCallReturns()
+        {
+            var arrangement = new LineArrangement();
+            OwedLineFacts during;
+            LineAnswer concurrent;
+            string[] callsDuring, callsAfterExpiry;
+            int boundariesDuring, boundariesAfterExpiry;
+            LineAnswer answer;
+            using (var hold = new Rendezvous())
+            {
+                arrangement.Capture.OnBoundary = request =>
+                {
+                    if (request.Phase == BoundaryPhase.Start) hold.Enter();
+                    return new BoundaryAnswer(request.Phase == BoundaryPhase.Start ? BoundaryStatus.Protected : BoundaryStatus.Released, null, null);
+                };
+                using (var line = new BackgroundLine(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""))))
+                {
+                    hold.AwaitEntered();
+                    during = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+                    concurrent = arrangement.Run(LineInputs.Line("a-2", CommandIntent.ActivateTarget, "#go", ""));
+                    callsDuring = arrangement.Log.Calls();
+                    boundariesDuring = arrangement.Capture.Boundaries.Count;
+                    arrangement.Time.Advance(TimeSpan.FromHours(1));
+                    callsAfterExpiry = arrangement.Log.Calls();
+                    boundariesAfterExpiry = arrangement.Capture.Boundaries.Count;
+                    hold.Release();
+                    answer = line.Join();
+                }
+            }
+            arrangement.Capture.OnBoundary = null;
+
+            Assert.Equal(OwedLineFacts.None, during);
+            Assert.Equal(LineStatus.Refused, concurrent.Status);
+            Assert.Equal(new[] { "record:admit", "capture:Start" }, callsDuring);
+            Assert.Equal(1, boundariesDuring);
+            Assert.Equal(callsDuring, callsAfterExpiry);
+            Assert.Equal(1, boundariesAfterExpiry);
+            Assert.Equal(BoundaryPhase.Start, arrangement.Capture.Boundaries[0].Phase);
+            Assert.Equal(new[] { "record:admit", "capture:Start", "browser:perform", "record:result", "capture:EndSucceeded" }, arrangement.Log.Calls());
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Same(arrangement.Capture.Boundaries[0].Command, arrangement.Capture.Boundaries[1].Command);
+            Assert.Equal(LineStatus.Passed, answer.Status);
+            Assert.Single(arrangement.Record.Admits);
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Single(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Reads);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-3", CommandIntent.ActivateTarget, "#go", "")).Status);
+        }
+
         // [Constraint] an uncertainty the record refused for good is kept and reported (Refused), and its closing
         //   boundary is still sent; the line answers Unestablished, since its answer cannot be frozen.
         [Fact]
