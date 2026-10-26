@@ -1,0 +1,410 @@
+// ◆ EncodingAttempt over scripted collaborators: admission across calls, the commit before any scratch, slices with
+//   pause and deferral, the decode-back verdict, terminal and refused courses, retirement; and one real encode.
+using System;
+using System.Collections.Immutable;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Xunit;
+
+namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
+{
+    public sealed class EncodingAttemptUnitTest
+    {
+        private static readonly CancellationToken None = CancellationToken.None;
+
+        // [Constraint] The healthy course across two calls. The first call only primes its sample (no decision, commit
+        //   or encoder call) and releases the exclusion it took. The second decides Start over the interval since that
+        //   sample, removes a stale scratch, commits Processing with a fresh opening before Begin, slices with a sample
+        //   and a running decision between slices (each with the previous sample as Previous), finalizes, decodes back,
+        //   hands over the candidate and removes the scratch, then releases exactly the exclusion it was granted.
+        [Fact]
+        public void FirstCallPrimes_NextCallStarts_CommitsBeforeBegin_EncodesDecodesHandsOver_AndRemovesItsScratch()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            string locator = parts.Locator(job);
+            int recordedAtBegin = -1;
+            parts.Encoder.OnBegin = () => recordedAtBegin = parts.Jobs.Requests().Length;
+            parts.Encoder.RemoveAnswers.Enqueue(CleanupOutcome.AlreadyAbsent);
+            parts.Encoder.RemoveAnswers.Enqueue(CleanupOutcome.Removed);
+
+            VideoProcessingAnswer primed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, primed.Status);
+            Assert.Equal(PendingReason.NotStarted, primed.Pending);
+            Assert.Empty(parts.Jobs.Requests());
+            Assert.Empty(parts.Encoder.Calls());
+            Assert.Empty(parts.Admission.Inputs());
+            Assert.Single(parts.Admission.Released());
+            Assert.Same(parts.Admission.Acquired()[0], parts.Admission.Released()[0]);
+            Assert.Equal(AttemptParts.Scope, parts.Admission.Acquired()[0].Scope);
+
+            VideoProcessingAnswer done = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Completed, done.Status);
+            Assert.Same(parts.Jobs.VerifiedOutput, done.VerifiedOutput);
+            Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+            Assert.Equal(new[] { "RemoveScratch:" + locator, "Begin:exec-a/job-1", "EncodeFor", "EncodeFor", "EncodeFor", "Finalize", "DecodeBack", "RemoveScratch:" + locator }, parts.Encoder.Calls());
+            Assert.Equal(1, recordedAtBegin);
+
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed }, progress.Select(p => p.Kind).ToArray());
+            Assert.Equal(locator, progress[0].ScratchLocator);
+            Assert.Equal(64, progress[0].Opening.AttemptId.Length);
+            Assert.Null(progress[0].Opening.PredecessorAttemptId);
+            Assert.Equal(parts.Self.Self.Pid, progress[0].Opening.ProcessId);
+            Assert.Equal(parts.Self.Self.StartTime, progress[0].Opening.ProcessStart);
+            Assert.Equal(locator, progress[1].Candidate.ScratchLocator);
+            Assert.Equal(new string('a', 64), progress[1].Candidate.Binding.Sha256);
+            Assert.Same(job, progress[1].Job);
+
+            EncodeJob begun = parts.Encoder.Begun().Single();
+            Assert.Same(job, begun.Job);
+            Assert.Equal(locator, begun.ScratchLocator);
+            Assert.Same(parts.History.Terms.Capture, begun.Capture);
+
+            ScriptedAdmission.Decided[] decided = parts.Admission.Inputs();
+            Assert.Equal(new[] { false, true, true }, decided.Select(d => d.Running).ToArray());
+            Assert.All(decided, d => Assert.Equal(parts.Video.MaxVideoBytes, d.MaxOutputBytes));
+            var samples = parts.Machine.Samples();
+            var requests = parts.Machine.Requests();
+            Assert.Null(requests[0].Previous);
+            for (int i = 1; i < requests.Length; i++) Assert.Same(samples[i - 1], requests[i].Previous);
+            Assert.All(requests, r => Assert.Equal(AttemptParts.ScratchRoot, r.StorageRoot));
+            Assert.Same(samples[1], decided[0].Sample);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            Assert.Same(parts.Admission.Acquired()[1], parts.Admission.Released()[1]);
+        }
+
+        // [Constraint] The scratch locator is the job's own: the same for every attempt of one execution and job, a
+        //   different one for another execution or job, and always a hex file directly under the scratch root.
+        [Fact]
+        public void ScratchLocator_IsDerivedFromExecutionAndJob_AndStaysUnderTheRoot()
+        {
+            string a1 = AttemptNames.ScratchLocator("C:\\root", AttemptParts.Job("exec-a", "job-1"));
+            Assert.Equal(a1, AttemptNames.ScratchLocator("C:\\root\\", new JobRef("exec-a", "job-1", "another-trigger", 9)));
+            Assert.NotEqual(a1, AttemptNames.ScratchLocator("C:\\root", AttemptParts.Job("exec-b", "job-1")));
+            Assert.NotEqual(a1, AttemptNames.ScratchLocator("C:\\root", AttemptParts.Job("exec-a", "job-2")));
+            string traversal = AttemptNames.ScratchLocator("C:\\root", AttemptParts.Job("exec-a", "..\\..\\escape"));
+            Assert.StartsWith("C:\\root\\", traversal);
+            Assert.Matches("^C:\\\\root\\\\[0-9a-f]{64}\\.mp4$", traversal);
+            Assert.Null(AttemptNames.ScratchLocator("", AttemptParts.Job("exec-a", "job-1")));
+        }
+
+        // [Constraint] A Processing commit that does not establish its fact creates no scratch: an Uncertain reply is
+        //   resent once with the same opening value, and a second Uncertain ends the attempt Uncertain without Begin.
+        //   Its twin's resent commit is Accepted, so the same opening proceeds to Begin.
+        [Fact]
+        public void ProcessingCommit_Uncertain_IsResentVerbatim_AndNoScratchIsCreatedUntilItIsEstablished()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            ProgressRequest[] sent = parts.Jobs.Requests();
+            Assert.Equal(2, sent.Length);
+            Assert.Same(sent[0], sent[1]);
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+
+            var twin = new AttemptParts();
+            twin.Accept(job);
+            twin.Attempt.ProcessVideo(twin.Request(job), None);
+            twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Completed, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            ProgressRequest[] resent = twin.Jobs.Requests();
+            Assert.Same(resent[0], resent[1]);
+            Assert.Equal(1, twin.Encoder.Count("Begin"));
+        }
+
+        // [Constraint] Deferrals before an attempt: CpuBusy records Pending(CpuBusy) once and creates nothing; a job
+        //   already recorded Pending(CpuBusy) is answered without a second commit; an unreadable sample, an absent Self
+        //   and an absent clock each defer as ResourcesUnknown without an opening, the clock without any commit (no
+        //   reading means no new effect). Every exclusion taken is released.
+        [Fact]
+        public void Deferrals_RecordTheirReasonOnce_OpenNoAttempt_AndReleaseTheExclusion()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.CpuBusy));
+            VideoProcessingAnswer busy = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, busy.Status);
+            Assert.Equal(PendingReason.CpuBusy, busy.Pending);
+            ProgressRequest deferred = parts.Jobs.Requests().Single();
+            Assert.Equal(ProgressKind.Pending, deferred.Kind);
+            Assert.Equal(PendingReason.CpuBusy, deferred.Pending);
+            Assert.Null(deferred.Opening);
+
+            parts.Accept(job, JobDisposition.Pending, PendingReason.CpuBusy);
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.CpuBusy));
+            Assert.Equal(PendingReason.CpuBusy, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
+            Assert.Single(parts.Jobs.Requests());
+
+            parts.Machine.Statuses.Enqueue(Mega.TestExecution.Observes_HostMachine.ReadingStatus.Unavailable);
+            Assert.Equal(PendingReason.ResourcesUnknown, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
+            parts.Self.Self = null;
+            Assert.Equal(PendingReason.ResourcesUnknown, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
+            parts.Accept(job, JobDisposition.Pending, PendingReason.ResourcesUnknown);
+            parts.Self.Self = new ScriptedSelf().Self;
+            parts.Machine.ClockAbsent = true;
+            Assert.Equal(PendingReason.ResourcesUnknown, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
+
+            Assert.Equal(new[] { PendingReason.CpuBusy, PendingReason.ResourcesUnknown, PendingReason.ResourcesUnknown }, parts.Jobs.Requests().Select(p => p.Pending).ToArray());
+            Assert.All(parts.Jobs.Requests(), p => Assert.Null(p.Opening));
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+            Assert.Equal(0, parts.Encoder.Count("RemoveScratch"));
+            Assert.Equal(parts.Admission.Acquired(), parts.Admission.Released());
+        }
+
+        // [Constraint] Throughput under load: each call that reaches the pause percent after its first slice abandons
+        //   at once (Abandon answered before Pending(Paused) is recorded) and records Pending(Paused), never
+        //   Irrecoverable; the job is kept and the next call starts over with a new opening. After two such pauses a
+        //   quiet interval lets the third attempt complete.
+        [Fact]
+        public void RepeatedPauses_ThenAQuietInterval_TheJobCompletes_AndNoPauseBecomesIrrecoverable()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var answers = new VideoProcessingAnswer[3];
+            for (int call = 0; call < 3; call++)
+            {
+                parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
+                if (call < 2) parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Pause, PendingReason.Paused));
+                answers[call] = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            }
+            Assert.Equal(VideoProcessingStatus.Pending, answers[0].Status);
+            Assert.Equal(PendingReason.Paused, answers[0].Pending);
+            Assert.Equal(PendingReason.Paused, answers[1].Pending);
+            Assert.Equal(VideoProcessingStatus.Completed, answers[2].Status);
+
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Completed }, progress.Select(p => p.Kind).ToArray());
+            Assert.Equal(PendingReason.Paused, progress[1].Pending);
+            Assert.Equal(3, progress.Where(p => p.Kind == ProgressKind.Processing).Select(p => p.Opening.AttemptId).Distinct().Count());
+            Assert.DoesNotContain(progress, p => p.Kind == ProgressKind.Irrecoverable);
+            Assert.Equal(2, parts.Encoder.Count("Abandon"));
+            Assert.Equal(3, parts.Encoder.Count("Begin"));
+            string[] calls = parts.Encoder.Calls();
+            int firstAbandon = Array.IndexOf(calls, "Abandon");
+            Assert.Equal("EncodeFor", calls[firstAbandon - 1]);
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+        }
+
+        // [Constraint] A deferral while running (DiskInsufficient) abandons the same way and records its own reason,
+        //   and an abandonment that answers Unfinished keeps the slot: that call answers Expired without recording,
+        //   and the next call resumes the same abandonment and records the reason noted for it.
+        [Fact]
+        public void RunningDeferral_Abandons_AnUnfinishedAbandonmentIsResumed_AndRecordsTheSameReason()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.DiskInsufficient));
+            parts.Encoder.AbandonAnswers.Enqueue(EncodeStatus.Unfinished);
+            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Single(parts.Jobs.Requests());
+            Assert.Single(parts.Admission.Released());
+
+            VideoProcessingAnswer resumed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, resumed.Status);
+            Assert.Equal(PendingReason.DiskInsufficient, resumed.Pending);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(PendingReason.DiskInsufficient, parts.Jobs.Requests()[1].Pending);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+            Assert.Equal(2, parts.Admission.Released().Length);
+        }
+
+        // [Constraint] A terminal job is never encoded again: Completed with an open EncoderScratch duty of this job has
+        //   that duty's scratch removed and the outcome answered; the twin without an open duty removes nothing and
+        //   answers no scratch outcome; an Irrecoverable job answers its recorded reason.
+        [Fact]
+        public void TerminalJobs_AreNeverEncodedAgain_OnlyTheirOpenScratchDutyIsRemoved()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            var verified = new EvidenceReference("exec-a", "out", 5, "g1", 10, new string('c', 64));
+            parts.Accept(job, JobDisposition.Completed, PendingReason.None, verified);
+            parts.Read.Open(new CleanupDuty("duty-other", CleanupKind.EncoderScratch, AttemptParts.Job("exec-a", "job-2"), "C:\\encoder-scratch-root\\other.mp4", false));
+            parts.Read.Open(new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job, "C:\\encoder-scratch-root\\job-1.mp4", false));
+            parts.Encoder.RemoveAnswers.Enqueue(CleanupOutcome.Removed);
+            VideoProcessingAnswer completed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Completed, completed.Status);
+            Assert.Same(verified, completed.VerifiedOutput);
+            Assert.Equal(CleanupOutcome.Removed, completed.Scratch);
+            Assert.Equal(new[] { "RemoveScratch:C:\\encoder-scratch-root\\job-1.mp4" }, parts.Encoder.Calls());
+            Assert.Empty(parts.Jobs.Requests());
+
+            var twin = new AttemptParts();
+            twin.Accept(job, JobDisposition.Irrecoverable, PendingReason.None, null, new JobFailure("recorded reason", 0, null));
+            VideoProcessingAnswer irrecoverable = twin.Attempt.ProcessVideo(twin.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, irrecoverable.Status);
+            Assert.Equal("recorded reason", irrecoverable.IrrecoverableReason);
+            Assert.Null(irrecoverable.Scratch);
+            Assert.Empty(twin.Encoder.Calls());
+            Assert.Empty(twin.Jobs.Requests());
+            Assert.Empty(twin.Machine.Requests());
+        }
+
+        // [Constraint] A decoded timeline the comparison cannot establish (a non-positive timescale) is not verified:
+        //   Uncertain, with neither Completed nor Irrecoverable recorded and the scratch kept under its duty. Its twin
+        //   decodes a contradicted timing, a failed transformation: Irrecoverable with the reason and the clock read
+        //   where it was observed, then the scratch is removed.
+        [Fact]
+        public void DecodedTimeline_Unestablished_IsUncertain_ContradictedTiming_IsIrrecoverable()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1), new DecodedSample(2, 1));
+            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 0);
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(new[] { ProgressKind.Processing }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(1, parts.Encoder.Count("RemoveScratch"));
+            Assert.Equal(2, parts.Admission.Released().Length);
+
+            var twin = new AttemptParts();
+            twin.Accept(job);
+            twin.Attempt.ProcessVideo(twin.Request(job), None);
+            twin.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 10000000);
+            VideoProcessingAnswer failed = twin.Attempt.ProcessVideo(twin.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, failed.Status);
+            Assert.Equal("the decoded output's sample timing differs from its timeline", failed.IrrecoverableReason);
+            ProgressRequest recorded = twin.Jobs.Requests().Last();
+            Assert.Equal(ProgressKind.Irrecoverable, recorded.Kind);
+            Assert.Equal(failed.IrrecoverableReason, recorded.Failure.Reason);
+            Assert.Equal(0, recorded.Failure.OmittedBytes);
+            Assert.Equal(ScriptedMachine.Domain, recorded.Failure.Observed.ClockDomain);
+            Assert.Equal(CleanupOutcome.AlreadyAbsent, failed.Scratch);
+            Assert.Equal(2, twin.Encoder.Count("RemoveScratch"));
+        }
+
+        // [Constraint] The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
+        //   removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
+        //   the scratch kept.
+        [Fact]
+        public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Refused, CandidateRejection.Malformed));
+            VideoProcessingAnswer malformed = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, malformed.Status);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed, ProgressKind.Irrecoverable }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
+
+            var twin = new AttemptParts();
+            twin.Accept(job);
+            twin.Attempt.ProcessVideo(twin.Request(job), None);
+            twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            twin.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Refused, CandidateRejection.Changed));
+            Assert.Equal(VideoProcessingStatus.Pending, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed }, twin.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
+        }
+
+        // [Constraint] Another holder of the configured exclusion makes the call Busy (EncoderBusy) before the job is
+        //   read; nothing is held afterwards, so the next call proceeds.
+        [Fact]
+        public void ExclusionBusy_AnswersBusyBeforeReadingTheJob_AndHoldsNothing()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Admission.Exclusions.Enqueue(ExclusionStatus.Busy);
+            VideoProcessingAnswer busy = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Busy, busy.Status);
+            Assert.Equal(PendingReason.EncoderBusy, busy.Pending);
+            Assert.Equal(0, parts.Read.Reads);
+            Assert.Empty(parts.Admission.Released());
+            Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
+            Assert.Equal(1, parts.Read.Reads);
+        }
+
+        // [Constraint] Retire marks the attempt retiring before asking the encoder: Owed names the acting job the
+        //   encoder named; a later ProcessVideo is Busy without reading anything; Retired maps to Retired.
+        [Fact]
+        public void Retire_MapsTheEncodersAnswer_AndLaterCallsAreBusyWithoutReading()
+        {
+            var parts = new AttemptParts();
+            JobRef acting = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(acting);
+            parts.Encoder.Retirement = new EncoderRetirement(EncoderRetirementStatus.Owed, acting);
+            VideoRetirement owed = parts.Attempt.Retire(parts.Cut(TimeSpan.FromSeconds(5)), None);
+            Assert.Equal(VideoRetirementStatus.Owed, owed.Status);
+            Assert.Same(acting, owed.Acting);
+            VideoProcessingAnswer later = parts.Attempt.ProcessVideo(parts.Request(acting), None);
+            Assert.Equal(VideoProcessingStatus.Busy, later.Status);
+            Assert.Equal(PendingReason.EncoderBusy, later.Pending);
+            Assert.Equal(0, parts.History.Reads);
+            parts.Encoder.Retirement = new EncoderRetirement(EncoderRetirementStatus.Retired, null);
+            VideoRetirement retired = parts.Attempt.Retire(parts.Cut(TimeSpan.FromSeconds(5)), None);
+            Assert.Equal(VideoRetirementStatus.Retired, retired.Status);
+            Assert.Null(retired.Acting);
+        }
+
+        // [Constraint] Requests that cannot name one execution's job are Refused before any effect; an elapsed cut is
+        //   Expired before any effect.
+        [Fact]
+        public void ForeignOrMalformedRequests_AreRefused_AnElapsedCutIsExpired_BeforeAnyEffect()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(null, None).Status);
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-b"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
+            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, parts.Cut(TimeSpan.Zero)), None).Status);
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("EXEC-A"), new JobRef("exec-a", null, "t", 1), parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
+            Assert.Equal(0, parts.History.Reads);
+            Assert.Empty(parts.Admission.Acquired());
+        }
+
+        // [Constraint] Native: the real Media Foundation encoder under EncodingAttempt. Real JPEG frames in two windows
+        //   are encoded into the attempt's own scratch, finalized, decoded back and compared (only Matches reaches the
+        //   Completed commit), handed over with the decoded binding of the actual file, and the scratch is removed.
+        [Fact]
+        public void RealEncoder_EncodesTheJobIntoItsOwnScratch_DecodesBackMatching_HandsOverAndRemovesIt()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"));
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "real-job", "trigger-real", 7);
+                EvidenceReference red = scratch.Image("red", 320, 200, Color.Red);
+                EvidenceReference blue = scratch.Image("blue", 320, 200, Color.Blue);
+                var windows = ImmutableArray.Create(EncoderScratchSetup.Window("w1", 0, 7500000, EncoderScratchSetup.Frame(red, 0, false), EncoderScratchSetup.Frame(blue, 2500000, false)), EncoderScratchSetup.Window("w2", 10000000, 15000000, EncoderScratchSetup.Frame(red, 10000000, true)));
+                parts.Accept(job, windows: windows);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                var request = new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60)));
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(request, None).Pending);
+
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                ProgressRequest handed = parts.Jobs.Requests().Last();
+                Assert.Equal(VideoProcessingStatus.Completed, done.Status);
+                Assert.Equal(ProgressKind.Completed, handed.Kind);
+                Assert.Equal(parts.Locator(job), handed.Candidate.ScratchLocator);
+                Assert.True(handed.Candidate.Binding.Length > 0);
+                Assert.Matches("^[0-9a-f]{64}$", handed.Candidate.Binding.Sha256);
+                Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+                Assert.False(File.Exists(parts.Locator(job)));
+                Assert.Contains(scratch.Evidence.Requests(), r => r.Item.ItemId == "blue");
+            }
+        }
+    }
+}

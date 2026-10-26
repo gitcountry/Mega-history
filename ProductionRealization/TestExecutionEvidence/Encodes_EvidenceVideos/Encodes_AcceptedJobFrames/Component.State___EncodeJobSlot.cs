@@ -1,30 +1,210 @@
-// ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job id, the session the encoder
-//   returned, its scratch locator, whether the encoder exclusion is held, and the last caller answer) across
-//   ProcessVideo calls, until EncodingAttempt releases it.
-using System;
+// ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
+//   on it, the encode job and session the encoder returned, the encoder exclusion it holds, the last caller answer and
+//   why a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
+//   last machine sample and its retirement.
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Free: no job held; SameJob: the held job is the one asked for (resume its session, open no attempt);
-    //   OtherJob: a different job is held (the caller answers Busy and that job stays Pending).
-    internal enum SlotClaim { Free, SameJob, OtherJob }
+    // [Constraint] Free: no job was held, and the slot is now reserved for the asked job; SameJob: the held job is the
+    //   one asked for and no other call acts on it (resume its session, open no attempt); InCall: another call is
+    //   acting on that same job; OtherJob: a different job is held; Retiring: retirement began. For InCall, OtherJob
+    //   and Retiring the caller answers Busy and the job stays Pending. Free and SameJob mark this call as acting
+    //   until Leave or Release.
+    internal enum SlotClaim { Free, SameJob, InCall, OtherJob, Retiring }
 
-    // [Constraint] It holds the session and never calls it: the effect steps belong to EncodingAttempt, and the native
-    //   thread, Unfinished/Busy and physical retirement to the Media Foundation Mechanism.
-    // [Constraint] every key is the exact (ExecutionId, JobId) from ProcessVideoRequest.Job; a late result for A/job1
-    //   cannot satisfy B/job1. No global identity registry or comparison by local JobId alone.
+    // [Constraint] It holds the encode job, session and exclusion answer and never calls them: the effect steps belong
+    //   to EncodingAttempt, and the native thread, Unfinished/Busy and physical retirement to the Media Foundation
+    //   Mechanism. Every member takes one short critical section, so concurrent calls and a concurrent Retire agree.
+    // [Constraint] every key is the exact JobRef from ProcessVideoRequest.Job (execution, job, trigger and accepted
+    //   revision, compared ordinally); a late result for A/job1 cannot satisfy B/job1. No global identity registry or
+    //   comparison by local JobId alone.
     internal sealed class EncodeJobSlot
     {
-        internal SlotClaim Claim(JobRef job) { throw new NotImplementedException(); }
-        // [Constraint] Precondition: Claim answered Free for jobId; records the session the encoder returned with the
-        //   job's scratch locator and whether the encoder exclusion is held.
-        internal void Hold(JobRef job, IEncodeSession session, string scratchLocator, bool exclusionHeld) { throw new NotImplementedException(); }
-        // [Constraint] the held session for jobId, or null when another job (or none) is held.
-        internal IEncodeSession HeldSession(JobRef job) { throw new NotImplementedException(); }
-        internal void Note(JobRef job, EncodeStatus answer) { throw new NotImplementedException(); }
-        // [Constraint] Precondition: the session's finalization or abandonment answered (not Unfinished); clears the
-        //   slot for jobId only.
-        internal void Release(JobRef job) { throw new NotImplementedException(); }
+        private readonly object _gate = new object();
+        private JobRef _job;
+        private bool _acting;
+        private EncodeJob _encode;
+        private IEncodeSession _session;
+        private ExclusionAnswer _exclusion;
+        private EncodeStatus? _answer;
+        private PendingReason _abandoning;
+        private bool _retiring;
+        private MachineSample _previous;
+        private long _attempts;
+
+        internal SlotClaim Claim(JobRef job)
+        {
+            lock (_gate)
+            {
+                if (_retiring) return SlotClaim.Retiring;
+                if (_job == null)
+                {
+                    _job = job;
+                    _acting = true;
+                    _encode = null;
+                    _session = null;
+                    _exclusion = null;
+                    _answer = null;
+                    _abandoning = PendingReason.None;
+                    return SlotClaim.Free;
+                }
+                if (!Same(_job, job)) return SlotClaim.OtherJob;
+                if (_acting) return SlotClaim.InCall;
+                _acting = true;
+                return SlotClaim.SameJob;
+            }
+        }
+
+        // [Constraint] Precondition: this call claimed job (Free or SameJob). Records what is held so far: the
+        //   exclusion answer, which alone can release that hold, then the encode job, then the session the encoder
+        //   returned (null while Begin itself has not answered Started).
+        internal void Hold(JobRef job, ExclusionAnswer exclusion, EncodeJob encode, IEncodeSession session)
+        {
+            lock (_gate)
+            {
+                if (!Same(_job, job)) return;
+                _exclusion = exclusion;
+                _encode = encode;
+                _session = session;
+            }
+        }
+
+        // [Constraint] the held session for job, or null when another job (or none) is held or Begin has not answered
+        //   Started.
+        internal IEncodeSession HeldSession(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _session : null;
+            }
+        }
+
+        // [Constraint] the held encode job (with its scratch locator) for job, or null.
+        internal EncodeJob HeldEncode(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _encode : null;
+            }
+        }
+
+        // [Constraint] the held exclusion answer for job, or null when another job (or none) is held.
+        internal ExclusionAnswer HeldExclusion(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _exclusion : null;
+            }
+        }
+
+        internal void Note(JobRef job, EncodeStatus answer)
+        {
+            lock (_gate)
+            {
+                if (Same(_job, job)) _answer = answer;
+            }
+        }
+
+        // [Constraint] the last answer noted for job, or null when none was noted or another job (or none) is held.
+        internal EncodeStatus? LastAnswer(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _answer : (EncodeStatus?)null;
+            }
+        }
+
+        // [Constraint] why job's session is being abandoned (the Pending reason its abandonment records), kept so a
+        //   call that resumes an Unfinished abandonment records the same reason; None when no abandonment began.
+        internal void Abandoning(JobRef job, PendingReason reason)
+        {
+            lock (_gate)
+            {
+                if (Same(_job, job)) _abandoning = reason;
+            }
+        }
+
+        internal PendingReason AbandonReason(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _abandoning : PendingReason.None;
+            }
+        }
+
+        // [Constraint] This call stops acting on job but the slot keeps holding it (a native call still acts or a live
+        //   session waits), so the next call for job resumes and another job stays Busy.
+        internal void Leave(JobRef job)
+        {
+            lock (_gate)
+            {
+                if (Same(_job, job)) _acting = false;
+            }
+        }
+
+        // [Constraint] Precondition: no native call of job's session acts (none was held, or its finalization or
+        //   abandonment answered, never Unfinished); clears the slot for job only, so another job may claim it.
+        internal void Release(JobRef job)
+        {
+            lock (_gate)
+            {
+                if (!Same(_job, job)) return;
+                _job = null;
+                _acting = false;
+                _encode = null;
+                _session = null;
+                _exclusion = null;
+                _answer = null;
+                _abandoning = PendingReason.None;
+            }
+        }
+
+        // [Constraint] Marks retirement begun: every later Claim answers Retiring. The held job, session and exclusion
+        //   stay as they are; the encoder's own retirement joins the native tail.
+        internal void Retire()
+        {
+            lock (_gate)
+            {
+                _retiring = true;
+            }
+        }
+
+        // [Constraint] the attempt's own last successful machine sample, the Previous of its next sample (null before
+        //   the first); machine-wide, so it is kept across jobs and calls and never shared with another caller.
+        internal MachineSample Previous()
+        {
+            lock (_gate)
+            {
+                return _previous;
+            }
+        }
+
+        internal void Sampled(MachineSample sample)
+        {
+            lock (_gate)
+            {
+                if (sample != null) _previous = sample;
+            }
+        }
+
+        // [Constraint] a new ordinal per attempt opening of this instance, from 1, so two openings never share an
+        //   AttemptId even at one clock reading.
+        internal long NextAttempt()
+        {
+            lock (_gate)
+            {
+                _attempts++;
+                return _attempts;
+            }
+        }
+
+        private static bool Same(JobRef held, JobRef asked)
+        {
+            if (held == null || asked == null) return false;
+            return string.Equals(held.ExecutionId, asked.ExecutionId) && string.Equals(held.JobId, asked.JobId) && string.Equals(held.TriggerId, asked.TriggerId) && held.AcceptedRevision == asked.AcceptedRevision;
+        }
     }
 }
