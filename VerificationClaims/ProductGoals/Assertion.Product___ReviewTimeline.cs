@@ -28,10 +28,11 @@ namespace Mega.Tests.ProductGoals
         //   for the session and text-entry lines, which ask an attempt, and none for the others; result
         //   Succeeded with, for a verification, its one observed detail whose cell compares expected and actual
         //   exactly and matched; uncertainty None, no uncertain observations, no soft failure. An absent value is
-        //   none, never an empty string. Its lifecycle lines (REQ-040) parse completely: each Chrome participant
-        //   prints boundary and observation None, no command, source, session or authority end, and the exact pid
-        //   and start time of the pinned Chrome image the case's Job held while the session was open; the terminal
-        //   delivery prints Delivered; a NormalEnd is printed; no boundary loss is.
+        //   none, never an empty string. Its lifecycle lines (REQ-040) parse completely: each participant is a
+        //   "BrowserMember" (the browser box tells no process apart as Chrome) with boundary and observation None, no
+        //   command, source, session or authority end, and the exact pid and start time of a pinned Chrome process
+        //   the case's Job held while the session was open; the terminal delivery prints Delivered; a NormalEnd is
+        //   printed; no boundary loss is.
         [Fact]
         public void OfflineReview_RowsPrintEveryCommandField_OverARealRecord()
         {
@@ -141,9 +142,10 @@ namespace Mega.Tests.ProductGoals
             }
 
             List<TimelineLifecycle> lifecycle = TimelineText.Lifecycles(view.Output);
-            var chrome = lifecycle.Where(e => e.Kind == "Participant" && !e.Fact["participant"].IsNone && e.Fact["participant"]["role"].Value == "Chrome").ToList();
-            Assert.True(chrome.Count > 0, view.Output);
-            foreach (TimelineLifecycle entry in chrome)
+            Assert.All(lifecycle.Where(e => e.Kind == "Participant"), e => Assert.Equal("BrowserMember", e.Fact["participant"]["role"].Value));
+            var participants = lifecycle.Where(e => e.Kind == "Participant").ToList();
+            Assert.True(participants.Count > 0, view.Output);
+            foreach (TimelineLifecycle entry in participants)
             {
                 TimelineNode participant = entry.Fact["participant"];
                 long utcTicks = long.Parse(participant["start-ticks"].Value) - long.Parse(participant["start-offset-ticks"].Value);
