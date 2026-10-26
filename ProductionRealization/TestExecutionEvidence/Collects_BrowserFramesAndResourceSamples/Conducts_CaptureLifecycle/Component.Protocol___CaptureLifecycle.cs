@@ -70,13 +70,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   and exact decided FrameWindow/trigger/video obligation. Verification stills apply only to
     //   EndSucceeded/EndFailed verification lines and their frozen class/per-run terms. A failed line's window comes
     //   from FailureWindowBounds.OnEnd once, never a later image or retry. NotPerformed has no use.
-    // [Constraint] Precondition (IFrameProtection.TakeDisplaced): before each Protect attempt, call TakeDisplaced and
-    //   own or transfer every handle it returns, recording its abandoned uses and gaps within the existing work
-    //   bounds; a handle is never dropped or forgotten, and dropping one never makes room. Taking a handle does not by
-    //   itself make its gap durable: that gap stays owed until its own record is established or fenced. TakeDisplaced
-    //   then Protect is not atomic: an arrival may refill the set in between, and the resulting OverBound is truthful,
-    //   never hidden and never a reason to retry without bound (a later bounded attempt may drain again). Protect's
-    //   own Displaced list is a separate immediate hand-back, owned the same way, and never reappears in
+    // [Constraint] Precondition (IFrameProtection.TakeDisplaced): before each Protect attempt, before an ending
+    //   boundary takes its open protection, and at retirement after the joins and before any open protection is
+    //   decided, call TakeDisplaced and own or transfer every handle it returns, recording its abandoned uses and gaps
+    //   within the existing work bounds: a displaced open protection becomes its command's unprotected standing
+    //   (CaptureMissing, stage displaced), recorded when an ending boundary or an established terminal decides its use
+    //   and never counted Unresolved; a displaced pending course records CaptureMissing (displaced) for each use it
+    //   had not settled. A handle is never dropped or forgotten, and dropping one never makes room. Taking a handle
+    //   does not by itself make its gap durable: that gap stays owed until its own record is established or fenced.
+    //   TakeDisplaced then Protect is not atomic: an arrival may refill the set in between, and the resulting OverBound
+    //   is truthful, never hidden and never a reason to retry without bound (a later bounded attempt may drain again).
+    //   Protect's own Displaced list is a separate immediate hand-back, owned the same way, and never reappears in
     //   TakeDisplaced.
     // [Constraint] Precondition (ProtectionStatus): a Protect or Narrow answered Refused was not admitted (before
     //   Begin, after Finish, malformed or foreign input, an unsupported requirement, or a protection that buffer never
@@ -228,6 +232,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     return new BoundaryAnswer(BoundaryStatus.Degraded, null, "grant");
                 bool stale;
                 Continue(facts, request.Cut, cancellation, out stale);
+                if (stale) return new BoundaryAnswer(BoundaryStatus.Degraded, null, "authority");
                 if (facts.FrameProducer == null) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
                 if (request.Phase == BoundaryPhase.Start) return Protect(facts, request, cancellation);
                 BoundaryAnswer answer = Close(facts, request, cancellation);
@@ -293,18 +298,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return Finish(request.Cut, cancellation);
         }
 
-        // [Constraint] retirement's delivery part, after the joins and before any fence: decide every open protection
-        //   and unprotected command by the request's Terminal, give each pending course one last bounded drive (Still
-        //   before Window), Flush, then record the final frame-loss summaries. Answers the attempt's own ending
-        //   (StaleAuthority, Expired or Cancelled; the pending stage is preserved for a fresh attempt), or null to go
-        //   on to the fences.
+        // [Constraint] retirement's delivery part, after the joins and before any fence: take every displaced handle
+        //   first (the buffer has ended them; none is decided or counted as open), then decide every open protection
+        //   and unprotected command by the request's Terminal, one at a time and each still owned until its own Hold or
+        //   End, give each pending course one last bounded drive (Still before Window), Flush, then record the final
+        //   frame-loss summaries. Answers the attempt's own ending (StaleAuthority, Expired or Cancelled; the pending
+        //   stage is preserved for a fresh attempt), or null to go on to the fences.
         private RetireCaptureStatus? Deliver(CaptureFacts facts, RetireCaptureRequest request, FrameRetireAnswer frames, bool media, CancellationToken cancellation)
         {
             if (media)
             {
+                Drain();
                 long mark = _frames.ReadAdmitted(facts.Grant.Binding);
-                foreach (FrameProtection open in _standing.TakeOpen()) DecideAtCutoff(facts, request, open, mark, cancellation);
-                foreach (UnprotectedCommand unprotected in _standing.TakeUnprotected()) UnprotectedAtCutoff(facts, request, unprotected, cancellation);
+                foreach (FrameProtection open in _standing.OpenProtections()) DecideAtCutoff(facts, request, open, mark, cancellation);
+                foreach (UnprotectedCommand unprotected in _standing.UnprotectedCommands()) UnprotectedAtCutoff(facts, request, unprotected, cancellation);
                 foreach (FrameProtection pending in _standing.Pending())
                 {
                     CourseOutcome outcome = Drive(facts, pending, request.Cut, cancellation, true);
@@ -344,7 +351,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     _submission.Begin(new SubmissionScope(facts.FrameProducer, facts.ResourceProducer, terms.Capture.MaxOwedRecords, facts.Samples, facts.Grant, terms.Capture.SampleCadence, FrameUses.Footage(terms) ? terms.Video : null));
                     reached = true;
                 }
-                catch (ArgumentException)
+                catch (Exception)
                 {
                     reached = false;
                 }
@@ -452,7 +459,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             EvidenceRequirement? priority = FrameUses.Priority(facts.Terms, request.Verification);
             if (!priority.HasValue) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
             ProtectionSpec spec = _windows.OnStart(facts.Terms.Capture, request.LineTimeout, request.Observed);
-            foreach (FrameProtection displaced in _protection.TakeDisplaced()) _standing.Displace(displaced);
+            Drain();
             ProtectionAnswer answer = _protection.Protect(new FrameProtectionRequest(request.Command, spec.From, spec.Cap, priority.Value));
             if (answer != null && !answer.Displaced.IsDefault) foreach (FrameProtection displaced in answer.Displaced) _standing.Displace(displaced);
             ProtectionStatus status = answer == null ? ProtectionStatus.Refused : answer.Status;
@@ -464,34 +471,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 case ProtectionStatus.Windowed: return new BoundaryAnswer(BoundaryStatus.Protected, null, null);
                 case ProtectionStatus.AlreadyEnded: return new BoundaryAnswer(BoundaryStatus.Released, null, null);
                 case ProtectionStatus.OverBound:
-                    _standing.Unprotected(request.Command, GapKind.CaptureMissing);
+                    _standing.Unprotected(request.Command, GapKind.CaptureMissing, "over-bound");
                     return new BoundaryAnswer(BoundaryStatus.Degraded, null, "over-bound");
                 default:
-                    if ((_standing.Established & CaptureStartSteps.FramesStarted) == 0) _standing.Unprotected(request.Command, GapKind.Degraded);
+                    if ((_standing.Established & CaptureStartSteps.FramesStarted) == 0) _standing.Unprotected(request.Command, GapKind.Degraded, "protection-refused");
                     return new BoundaryAnswer(BoundaryStatus.Degraded, null, "protection-refused");
             }
         }
 
-        // [Constraint] an ending boundary: an unprotected command records its applicable uses' gaps; an open protection
-        //   is taken once and held as one PendingBoundary (its endpoint the request's Observed clamped to a latched
-        //   cutoff, the admitted mark read now, its still and its decided window) and driven within this cut; a retry
-        //   of an ending already held drives that course again.
+        // [Constraint] an ending boundary: first take every displaced handle; an unprotected command (displaced
+        //   included) records its applicable uses' gaps with its own kind and stage, and leaves that standing only
+        //   after they were handed to submission; an open protection stays owned as open while its inputs are read and
+        //   is replaced once by one PendingBoundary (its endpoint the request's Observed clamped to a latched cutoff,
+        //   the admitted mark read now, its still and its decided window), then driven within this cut; a retry of an
+        //   ending already held drives that course again.
         private BoundaryAnswer Close(CaptureFacts facts, BoundaryRequest request, CancellationToken cancellation)
         {
             CommandReference command = request.Command;
             ObservationTime endpoint = Clamp(request.Observed);
             EvidenceObligation still = FrameUses.Still(facts.Terms, request.Verification, request.Phase, request.TriggerClass);
             EvidenceObligation video = request.Phase == BoundaryPhase.EndFailed ? FrameUses.Video(facts.Terms, request.TriggerClass) : null;
-            GapKind kind;
-            if (_standing.TryTakeUnprotected(command, out kind))
+            Drain();
+            UnprotectedCommand unprotected = _standing.PeekUnprotected(command);
+            if (unprotected != null)
             {
-                if (still != null) RecordUse(facts, still, command, kind, "unprotected", endpoint, endpoint, request.Cut, cancellation);
-                if (video != null) RecordUse(facts, video, command, kind, "unprotected", null, endpoint, request.Cut, cancellation);
+                if (still != null) RecordUse(facts, still, command, unprotected.Kind, unprotected.Stage, endpoint, endpoint, request.Cut, cancellation);
+                if (video != null) RecordUse(facts, video, command, unprotected.Kind, unprotected.Stage, null, endpoint, request.Cut, cancellation);
+                _standing.RemoveUnprotected(command);
                 bool used = still != null || video != null;
-                return new BoundaryAnswer(used ? BoundaryStatus.Degraded : BoundaryStatus.Released, null, used ? "unprotected" : null);
+                return new BoundaryAnswer(used ? BoundaryStatus.Degraded : BoundaryStatus.Released, null, used ? unprotected.Stage : null);
             }
             FrameProtection protection;
-            if (!_standing.TryTakeOpen(command, out protection))
+            if (!_standing.TryPeekOpen(command, out protection))
             {
                 FrameProtection held = _standing.PendingFor(command);
                 if (held == null) return new BoundaryAnswer(BoundaryStatus.Released, null, null);
@@ -628,20 +639,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (terminal == null)
             {
                 _protection.End(protection, ProtectionEnd.Unresolved);
-                _standing.Counted(ProtectionEnd.Unresolved, false);
+                _standing.EndedOpen(protection, ProtectionEnd.Unresolved, false);
                 return;
             }
             EvidenceObligation video = FrameUses.Video(facts.Terms, request.TerminalClass);
             if (video == null)
             {
                 _protection.End(protection, ProtectionEnd.Released);
-                _standing.Counted(ProtectionEnd.Released, false);
+                _standing.EndedOpen(protection, ProtectionEnd.Released, false);
                 return;
             }
             if (terminal.Basis == null || string.IsNullOrEmpty(terminal.Basis.FactId))
             {
                 _protection.End(protection, ProtectionEnd.Unresolved);
-                _standing.Counted(ProtectionEnd.Unresolved, false);
+                _standing.EndedOpen(protection, ProtectionEnd.Unresolved, false);
                 return;
             }
             ObservationTime cutoff = _standing.Cutoff;
@@ -650,7 +661,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 RecordUse(facts, video, protection.Command, GapKind.Degraded, "window-unestablished", protection.From, cutoff, request.Cut, cancellation);
                 _protection.End(protection, ProtectionEnd.Abandoned);
-                _standing.Counted(ProtectionEnd.Abandoned, false);
+                _standing.EndedOpen(protection, ProtectionEnd.Abandoned, false);
                 return;
             }
             string execution = facts.Grant.Binding.ExecutionId;
@@ -661,13 +672,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         // [Constraint] a command left unprotected when retirement begins: under an established terminal whose class
         //   requests footage its video use's gap is recorded (the terminal decided that use); with no terminal no use
-        //   was established and nothing is recorded.
+        //   was established and nothing is recorded. It leaves the unprotected standing only after that, so
+        //   a throw leaves it for the next attempt.
         private void UnprotectedAtCutoff(CaptureFacts facts, RetireCaptureRequest request, UnprotectedCommand unprotected, CancellationToken cancellation)
         {
-            if (request.Terminal == null || request.Terminal.Basis == null) return;
-            EvidenceObligation video = FrameUses.Video(facts.Terms, request.TerminalClass);
-            if (video == null) return;
-            RecordUse(facts, video, unprotected.Command, unprotected.Kind, "unprotected", null, _standing.Cutoff, request.Cut, cancellation);
+            if (request.Terminal != null && request.Terminal.Basis != null)
+            {
+                EvidenceObligation video = FrameUses.Video(facts.Terms, request.TerminalClass);
+                if (video != null) RecordUse(facts, video, unprotected.Command, unprotected.Kind, unprotected.Stage, null, _standing.Cutoff, request.Cut, cancellation);
+            }
+            _standing.RemoveUnprotected(unprotected.Command);
+        }
+
+        // [Constraint] takes every protection the buffer displaced since the last call and hands each to the standing
+        //   (CaptureStanding.Displace); a handle is never dropped.
+        private void Drain()
+        {
+            foreach (FrameProtection displaced in _protection.TakeDisplaced()) _standing.Displace(displaced);
         }
 
         // [Constraint] after FrameProducer's fence: every course still pending (a window whose delivery stayed

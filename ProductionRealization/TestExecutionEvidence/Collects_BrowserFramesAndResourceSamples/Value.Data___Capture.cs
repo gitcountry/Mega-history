@@ -128,7 +128,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     public enum RetireCaptureStatus { Retired, Owed, StaleAuthority, Expired, Cancelled }
     // [Constraint] only stages that must be joined or established: the series and frame callbacks, and producer
     //   retirement, which fences intake and records the final gaps. Undelivered evidence is not a stage: its known
-    //   outcome travels as a final gap.
+    //   outcome travels as a final gap. Owed with None: every joined stage and fence is established and only the
+    //   temporary buffer's Finish is not (native temporary calls still acting, counted in TemporaryOperationsActing,
+    //   or the buffer not yet closable); a later attempt resumes there.
     public enum CaptureOwedStage { None, Series, Frames, CaptureCalls, Producer }
 
     public sealed class RetireCaptureAnswer
@@ -141,7 +143,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public int WindowsAbandoned { get; }
         // [Constraint] protections ended Unresolved, claiming no outcome: windows whose delivery was still unknown at
         //   the fence (Maintains_EvidenceInventory's record says what was accepted) and, with no established terminal,
-        //   open protections whose command never reached an ending boundary (no window was decided for them).
+        //   open protections whose command never reached an ending boundary (no window was decided for them). A command
+        //   left without protection (over bound, refused, or displaced by the buffer, which ended it) is not counted:
+        //   no protection of it remains to end.
         public int WindowsUnresolved { get; }
         public int FinalGaps { get; }
         // [Constraint] deletions whose native calls returned failure, left for the later writer's cleanup.

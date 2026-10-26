@@ -149,64 +149,85 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        internal bool TryTakeOpen(CommandReference command, out FrameProtection protection)
+        // [Constraint] the open protection of `command`, left open: this standing keeps owning it until Hold replaces
+        //   it or EndedOpen records its actual End, so a throw between them never leaves an unowned protection.
+        internal bool TryPeekOpen(CommandReference command, out FrameProtection protection)
         {
             lock (_gate)
             {
                 int at = OpenIndex(command);
                 protection = at < 0 ? null : _open[at];
-                if (at >= 0) _open.RemoveAt(at);
                 return at >= 0;
             }
         }
 
-        // [Constraint] takes every protection still open (no ending boundary reached it), for retirement to decide.
-        internal ImmutableArray<FrameProtection> TakeOpen()
+        // [Constraint] the protections still open (no ending boundary reached them), for retirement to decide one at a
+        //   time; each stays owned here until its own Hold or EndedOpen.
+        internal ImmutableArray<FrameProtection> OpenProtections()
         {
             lock (_gate)
             {
                 FrameProtection[] open = new FrameProtection[_open.Count];
                 for (int i = 0; i < open.Length; i++) open[i] = _open[i];
-                _open.Clear();
                 return ImmutableArray.Create(open);
             }
         }
 
-        // [Constraint] an admitted Start left without protection (UnprotectedCommand); the first kind for a command
-        //   holds.
-        internal void Unprotected(CommandReference command, GapKind kind)
+        // [Constraint] an open protection's actual End was called: it leaves the open standing and its end is counted
+        //   (Counted).
+        internal void EndedOpen(FrameProtection protection, ProtectionEnd end, bool windowed)
         {
             lock (_gate)
             {
-                if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, kind));
+                for (int i = _open.Count - 1; i >= 0; i--) if (ReferenceEquals(_open[i], protection)) _open.RemoveAt(i);
+                Count(end, windowed);
             }
         }
 
-        internal bool TryTakeUnprotected(CommandReference command, out GapKind kind)
+        // [Constraint] an admitted Start left without protection (UnprotectedCommand); the first standing for a command
+        //   holds.
+        internal void Unprotected(CommandReference command, GapKind kind, string stage)
+        {
+            lock (_gate)
+            {
+                if (UnprotectedIndex(command) < 0) _unprotected.Add(new UnprotectedCommand(command, kind, stage));
+            }
+        }
+
+        // [Constraint] the unprotected standing of `command`, left in place until RemoveUnprotected after its gap was
+        //   handed to submission, so a throw before that leaves it for the next decision.
+        internal UnprotectedCommand PeekUnprotected(CommandReference command)
         {
             lock (_gate)
             {
                 int at = UnprotectedIndex(command);
-                kind = at < 0 ? GapKind.CaptureMissing : _unprotected[at].Kind;
-                if (at >= 0) _unprotected.RemoveAt(at);
-                return at >= 0;
+                return at < 0 ? null : _unprotected[at];
             }
         }
 
-        internal ImmutableArray<UnprotectedCommand> TakeUnprotected()
+        internal void RemoveUnprotected(CommandReference command)
+        {
+            lock (_gate)
+            {
+                int at = UnprotectedIndex(command);
+                if (at >= 0) _unprotected.RemoveAt(at);
+            }
+        }
+
+        internal ImmutableArray<UnprotectedCommand> UnprotectedCommands()
         {
             lock (_gate)
             {
                 UnprotectedCommand[] all = new UnprotectedCommand[_unprotected.Count];
                 for (int i = 0; i < all.Length; i++) all[i] = _unprotected[i];
-                _unprotected.Clear();
                 return ImmutableArray.Create(all);
             }
         }
 
         // [Constraint] a protection the buffer displaced (already ended Abandoned): an open one becomes its command's
-        //   unprotected CaptureMissing standing; a pending course is marked so its holder records the remaining uses'
-        //   gaps and ends it. False when this standing never held it (already ended).
+        //   unprotected CaptureMissing standing (stage displaced), never an open protection to decide or count; a
+        //   pending course is marked so its holder records the remaining uses' gaps and ends it. False when this
+        //   standing never held it (already ended).
         internal bool Displace(FrameProtection protection)
         {
             lock (_gate)
@@ -215,7 +236,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 {
                     if (!ReferenceEquals(_open[i], protection)) continue;
                     _open.RemoveAt(i);
-                    if (UnprotectedIndex(protection.Command) < 0) _unprotected.Add(new UnprotectedCommand(protection.Command, GapKind.CaptureMissing));
+                    if (UnprotectedIndex(protection.Command) < 0) _unprotected.Add(new UnprotectedCommand(protection.Command, GapKind.CaptureMissing, "displaced"));
                     return true;
                 }
                 int at = CourseOf(protection);
@@ -236,8 +257,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (CourseOf(boundary.Protection) >= 0) return;
-                for (int i = _open.Count - 1; i >= 0; i--) if (ReferenceEquals(_open[i], boundary.Protection)) _open.RemoveAt(i);
-                _courses.Add(new Course(boundary));
+                bool open = false;
+                for (int i = _open.Count - 1; i >= 0; i--)
+                {
+                    if (!ReferenceEquals(_open[i], boundary.Protection)) continue;
+                    _open.RemoveAt(i);
+                    open = true;
+                }
+                var course = new Course(boundary);
+                int displaced = UnprotectedIndex(boundary.Command);
+                if (!open && displaced >= 0 && string.Equals(_unprotected[displaced].Stage, "displaced"))
+                {
+                    _unprotected.RemoveAt(displaced);
+                    course.Displaced = true;
+                }
+                _courses.Add(course);
             }
         }
 

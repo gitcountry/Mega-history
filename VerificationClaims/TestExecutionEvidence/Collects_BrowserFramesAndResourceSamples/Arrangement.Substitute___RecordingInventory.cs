@@ -1,16 +1,21 @@
 // ◆ A recording evidence inventory for capture box cases: accepts registrations, candidates, gaps, samples and
-//   retirements, records each request, scripts the video-job answer and can hold one job call open.
+//   retirements, records each request, scripts the still, job and frame-registration answers and can hold job calls.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     // [Constraint] Accept answers Accepted with a JobRef; LoseReply answers Uncertain (the job's outcome stays
-    //   unknown).
-    internal enum JobScript { Accept, LoseReply }
+    //   unknown); Refuse answers Refused(OverBound); Stale answers StaleAuthority.
+    internal enum JobScript { Accept, LoseReply, Refuse, Stale }
+
+    // [Constraint] the AdmittedStill candidate answer: Accept, LoseReply (Uncertain), Refuse (Refused(Conflict)), or
+    //   ThrowOnce (the next still call throws, later ones are accepted). Window frames are always accepted.
+    internal enum StillScript { Accept, LoseReply, Refuse, ThrowOnce }
 
     // [Constraint] a recording model, not the inventory: what capture sent is observed here; the real Capture-to-
     //   inventory Pair stays owed.
@@ -20,6 +25,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private ManualResetEventSlim _holdJobs;
 
         internal JobScript Jobs { get; set; } = JobScript.Accept;
+        internal StillScript Stills { get; set; } = StillScript.Accept;
+        // [Constraint] when true, the BrowserFrames producer's registration answer stays unknown (Uncertain), so its
+        //   records stay owed without any send.
+        internal bool UncertainFrameRegistration { get; set; }
         internal List<RegisterProducerRequest> Registrations { get; } = new List<RegisterProducerRequest>();
         internal List<CandidateRequest> Candidates { get; } = new List<CandidateRequest>();
         internal List<GapRequest> Gaps { get; } = new List<GapRequest>();
@@ -33,8 +42,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation)
         {
-            lock (_gate) Registrations.Add(request);
-            return new ProducerAnswer(ProducerStatus.Registered, 0, EvidenceRefusal.None);
+            bool unknown;
+            lock (_gate)
+            {
+                Registrations.Add(request);
+                unknown = UncertainFrameRegistration && request.Producer.Source == EvidenceSourceKind.BrowserFrames;
+            }
+            return new ProducerAnswer(unknown ? ProducerStatus.Uncertain : ProducerStatus.Registered, 0, EvidenceRefusal.None);
         }
 
         public ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation)
@@ -43,19 +57,21 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new ProducerAnswer(ProducerStatus.Retired, request.FinalGaps.IsDefault ? 0 : request.FinalGaps.Length, EvidenceRefusal.None);
         }
 
-        // [Constraint] when true, every AdmittedStill candidate's reply is lost (Uncertain); window frames are
-        //   accepted.
-        internal bool LoseStillReplies { get; set; }
-
         public AcceptAnswer AcceptCandidate(CandidateRequest request, CancellationToken cancellation)
         {
-            bool lose;
+            StillScript script = StillScript.Accept;
             lock (_gate)
             {
                 Candidates.Add(request);
-                lose = LoseStillReplies && request.Use.Role == ItemRole.AdmittedStill;
+                if (request.Use.Role == ItemRole.AdmittedStill)
+                {
+                    script = Stills;
+                    if (script == StillScript.ThrowOnce) Stills = StillScript.Accept;
+                }
             }
-            if (lose) return new AcceptAnswer(AcceptStatus.Uncertain, null, request.Use.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+            if (script == StillScript.ThrowOnce) throw new InvalidOperationException("scripted still intake fault");
+            if (script == StillScript.LoseReply) return new AcceptAnswer(AcceptStatus.Uncertain, null, request.Use.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+            if (script == StillScript.Refuse) return new AcceptAnswer(AcceptStatus.Refused, null, request.Use.Requirement, CandidateRejection.None, EvidenceRefusal.Conflict);
             var item = new EvidenceReference(request.Producer.ExecutionId, "item-" + request.Occurrence.OccurrenceId, 1, "g", request.Occurrence.Binding.Length, request.Occurrence.Binding.Sha256);
             return new AcceptAnswer(AcceptStatus.Accepted, item, request.Use.Requirement, CandidateRejection.None, EvidenceRefusal.None);
         }
@@ -86,8 +102,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 JobEntered.Set();
                 if (!hold.Wait(TimeSpan.FromSeconds(30))) throw new TimeoutException("the held job call was never released");
             }
-            if (script == JobScript.LoseReply) return new JobAnswer(AcceptStatus.Uncertain, null, EvidenceRefusal.None);
-            return new JobAnswer(AcceptStatus.Accepted, new JobRef(request.Producer.ExecutionId, request.JobId, request.TriggerId, 1), EvidenceRefusal.None);
+            switch (script)
+            {
+                case JobScript.LoseReply: return new JobAnswer(AcceptStatus.Uncertain, null, EvidenceRefusal.None);
+                case JobScript.Refuse: return new JobAnswer(AcceptStatus.Refused, null, EvidenceRefusal.OverBound);
+                case JobScript.Stale: return new JobAnswer(AcceptStatus.StaleAuthority, null, EvidenceRefusal.None);
+                default: return new JobAnswer(AcceptStatus.Accepted, new JobRef(request.Producer.ExecutionId, request.JobId, request.TriggerId, 1), EvidenceRefusal.None);
+            }
         }
 
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new InvalidOperationException("capture records no work progress"); }

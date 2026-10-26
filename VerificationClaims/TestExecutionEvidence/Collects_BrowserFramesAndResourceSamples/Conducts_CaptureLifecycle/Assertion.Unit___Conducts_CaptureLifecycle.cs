@@ -1,42 +1,245 @@
-// ◆ Intent only: owed unit cases for Conducts_CaptureLifecycle; no Fact exists yet. Retirement with and without an
-//   established terminal, an owed window and an unconfirmed still kept, and the join of an acting boundary run at the
-//   box level (Assertion.Box___CaptureControl) over the real units.
+// ◆ Unit cases for Conducts_CaptureLifecycle's memory and pure rules: the latch and admission gate, start-step
+//   reservations, the held cut, unprotected commands, ended-window counts, the frozen frame uses and the identities and
+//   frame-loss summaries capture derives. Course and protocol cases over real units are box cases
+//   (Assertion.Box___CaptureControl).
+using System;
+using System.Collections.Immutable;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Xunit;
+using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle.LifecycleValues;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] Owed: a slow still barrier retains the protection; no Narrow/End before still transfer or
-    //   established gap; failed verification then window establishes with exactly one End; overlapping ordinary/Retire
-    //   claims never double-end; pre-selection Expired/Cancelled preserves the use, final Unavailable is unestablished
-    //   Degraded, not empty; bytes/identity survive an unknown send in submission; Optional displacement and Required
-    //   priority remain bounded; terminal stop-all precedes joins, then same pending course and producer fence; four
-    //   final loss groups and no-media healthy twin. Owed: pre-latch boundary held before Hold or in
-    //   SubmitStill/SubmitWindow (A32) keeps CaptureCalls owed and forbids Flush/fence/Finish until actual return;
-    //   stop-all can unblock it, later boundary Released with no effect; exception/cancel returns claim then admission
-    //   in finally. A call finishing after latch leaves Open/Pending for terminal enumeration. Start/Retire single
-    //   lifecycle slot excludes overlap; late start cannot reopen; fresh attempt and no-call healthy progress.
-    //   CutoffLatched with Expired/Cancelled still permits browser retirement. Full producer-key final gaps retry
-    //   identically. Terminal Open protection decided after frame retirement, or a pre-latch boundary reaching its mark
-    //   late, still includes all eligible admitted frames through the immutable final mark; retries identical; no-media
-    //   mark0 invents no gap.
-    // [Constraint] Owed early source stop cases, each with its healthy twin: StopCaptureSources while a StartCapture,
-    //   RetireCapture or boundary call is still acting (A32) latches the cutoff and requests the series Stop and
-    //   RetireFrames at once, without the slot or waiting; a start step still owed never runs after it. It returns at
-    //   once, answering Owed(Series or Frames), while a sample read or its hand-off, a provider frame callback, an old
-    //   store call and the lifecycle slot are each held; with nothing released and no further call, both requests are
-    //   already made, and once the held items end each source's own lifetime reaches its join, so a later call answers
-    //   Stopped. With history stuck, no tick or frame after the cutoff is admitted while every accepted sample, the
-    //   acting tick's late one included, is kept and an acting tick keeps the stop Owed. A late EndSucceeded/EndFailed
-    //   of an opened protection after the cutoff is admitted with its own endpoint clamped to the cutoff, while a new
-    //   Start is Released. A later RetireCapture keeps the earlier cutoff, reads the requested stops' joins from their
-    //   status (Owed while unjoined, never a waiting join; its own Expired or Cancelled withdraws no source stop) and
-    //   decides remaining protections by the terminal basis/class. A StopCaptureSources, or the series Stop, arriving
-    //   before StartCapture or ISeriesControl.Start has bound the series, or before StartFrames has bound the stream,
-    //   answers Stopped (Retired for the stream), and a later StartCapture, Start or StartFrames never opens it: that
-    //   source stays never opened. Twin: no early
-    //   stop, so RetireCapture latches and requests both stops itself. Note, not a defect: a line admitted just before
-    //   the cutoff whose Start boundary arrives after it is Released, so its frames from start minus lead-in up to the
-    //   cutoff stay unprotected: an evidence gap, with no false fact.
-    internal sealed class Conducts_CaptureLifecycleUnitTest
+    // [Constraint] Owed here, not constructible at unit level: cases that hold a FrameProtection, a FramesRead or a
+    //   BufferedFrame (internal to the buffer unit, issued only by the real buffer): claims never double-ending a
+    //   protection, displaced Open/Pending standing, a slow still barrier, Optional displacement and Required
+    //   priority, pre-selection Expired/Cancelled and final Unavailable still reads, the four groups from a real
+    //   stream. Their behaviour over the real buffer is covered or owed at the box level.
+    public sealed class Conducts_CaptureLifecycleUnitTest
     {
+        // [Constraint] the first latched cutoff holds: a later latch (a retry, the early stop then RetireCapture) is
+        //   refused and the cutoff is unchanged.
+        [Fact]
+        public void LatchCutoff_KeepsTheFirstCutoff_WhenLatchedAgain()
+        {
+            var standing = new CaptureStanding();
+
+            Assert.True(standing.LatchCutoff(At(14)));
+            Assert.False(standing.LatchCutoff(At(20)));
+
+            Assert.True(standing.CutoffLatched);
+            Assert.Equal(At(14).SourceTick, standing.Cutoff.SourceTick);
+        }
+
+        // [Constraint] before the latch every phase is admitted; after it a Start is refused while an ending phase is
+        //   still admitted; after CloseEndingAdmission every phase is refused, so the acting count can only fall and
+        //   reaches zero only after each admitted call exits.
+        [Fact]
+        public void TryEnterBoundary_RefusesStartAfterTheLatchAndEveryPhaseAfterClosure_WhileCountingAdmittedCalls()
+        {
+            var standing = new CaptureStanding();
+
+            Assert.True(standing.TryEnterBoundary(BoundaryPhase.Start));
+            standing.LatchCutoff(At(14));
+            Assert.False(standing.TryEnterBoundary(BoundaryPhase.Start));
+            Assert.True(standing.TryEnterBoundary(BoundaryPhase.EndFailed));
+            standing.CloseEndingAdmission();
+            Assert.False(standing.TryEnterBoundary(BoundaryPhase.EndSucceeded));
+            Assert.False(standing.TryEnterBoundary(BoundaryPhase.NotPerformed));
+
+            Assert.Equal(2, standing.BoundariesActing);
+            standing.ExitBoundary();
+            Assert.Equal(1, standing.BoundariesActing);
+            standing.ExitBoundary();
+            Assert.Equal(0, standing.BoundariesActing);
+        }
+
+        // [Constraint] one caller at a time performs a step; a step not reached stays owed for a later caller, an
+        //   established one never runs again, and after the latch no owed step starts.
+        [Fact]
+        public void TryBeginStep_RunsEachStepOnceAtATime_AndNoneAfterTheLatch()
+        {
+            var standing = new CaptureStanding();
+
+            Assert.True(standing.TryBeginStep(CaptureStartSteps.Begun));
+            Assert.False(standing.TryBeginStep(CaptureStartSteps.Begun));
+            standing.EndStep(CaptureStartSteps.Begun, false);
+            Assert.Equal(CaptureStartSteps.None, standing.Established);
+            Assert.True(standing.TryBeginStep(CaptureStartSteps.Begun));
+            standing.EndStep(CaptureStartSteps.Begun, true);
+            Assert.Equal(CaptureStartSteps.Begun, standing.Established);
+            Assert.False(standing.TryBeginStep(CaptureStartSteps.Begun));
+
+            standing.LatchCutoff(At(14));
+
+            Assert.False(standing.TryBeginStep(CaptureStartSteps.SeriesStarted));
+            Assert.Equal(CaptureStartSteps.Begun, standing.Established);
+        }
+
+        // [Constraint] the first request's ExecutionCut is held for the capture's life; a retry carrying another cut
+        //   does not replace it.
+        [Fact]
+        public void HoldExecutionCut_KeepsTheFirstCut_WhenARetryCarriesAnother()
+        {
+            var standing = new CaptureStanding();
+            var first = new MonotonicCut(100, TimeSpan.FromMinutes(10));
+
+            Assert.True(standing.HoldExecutionCut(first));
+            Assert.False(standing.HoldExecutionCut(new MonotonicCut(900, TimeSpan.FromMinutes(1))));
+
+            Assert.Equal(first.EntryTimestamp, standing.ExecutionCut.EntryTimestamp);
+            Assert.Equal(first.Bound, standing.ExecutionCut.Bound);
+        }
+
+        // [Constraint] a command left unprotected keeps its first standing (kind and stage; the same command in another
+        //   ASCII case is the same command) and stays owned until removed after its gap was handed on, so a throw
+        //   before removal leaves it for the next decision and its gap is never recorded under two standings.
+        [Fact]
+        public void Unprotected_KeepsTheFirstStanding_UntilRemovedAfterItsGap()
+        {
+            var standing = new CaptureStanding();
+            CommandReference command = Command("cmd-1", 1);
+            standing.Unprotected(command, GapKind.CaptureMissing, "over-bound");
+            standing.Unprotected(new CommandReference(ExecutionId.ToUpperInvariant(), "cmd-1", 1), GapKind.Degraded, "protection-refused");
+
+            UnprotectedCommand peeked = standing.PeekUnprotected(command);
+            Assert.Equal(GapKind.CaptureMissing, peeked.Kind);
+            Assert.Equal("over-bound", peeked.Stage);
+            Assert.Single(standing.UnprotectedCommands());
+            standing.RemoveUnprotected(command);
+            Assert.Null(standing.PeekUnprotected(command));
+            Assert.Empty(standing.UnprotectedCommands());
+        }
+
+        // [Constraint] RetireCaptureAnswer's counts: Transferred counts a transferred window, Abandoned only when a
+        //   window was decided, Unresolved always (no outcome claimed), Released never.
+        [Fact]
+        public void Counted_CountsWindowsByTheirEnd_AndNeverAReleaseOrAWindowlessAbandon()
+        {
+            var standing = new CaptureStanding();
+
+            standing.Counted(ProtectionEnd.Transferred, true);
+            standing.Counted(ProtectionEnd.Abandoned, true);
+            standing.Counted(ProtectionEnd.Abandoned, false);
+            standing.Counted(ProtectionEnd.Unresolved, false);
+            standing.Counted(ProtectionEnd.Unresolved, true);
+            standing.Counted(ProtectionEnd.Released, true);
+
+            Assert.Equal(1, standing.WindowsTransferred);
+            Assert.Equal(1, standing.WindowsAbandoned);
+            Assert.Equal(2, standing.WindowsUnresolved);
+        }
+
+        // [Constraint] the protection priority is the strongest applicable use before the outcome: any class's
+        //   FailureVideo, plus VerificationStills only for a verification line; none applicable means no protection.
+        [Fact]
+        public void Priority_TakesTheStrongestApplicableUse_AndCountsStillsOnlyForVerification()
+        {
+            PolicyTerms terms = Terms(
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, null));
+
+            Assert.Equal(EvidenceRequirement.Optional, FrameUses.Priority(terms, false));
+            Assert.Equal(EvidenceRequirement.Required, FrameUses.Priority(terms, true));
+            Assert.Null(FrameUses.Priority(Terms(Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)), true));
+        }
+
+        // [Constraint] a verification line's still: on EndFailed its class's obligation when scoped, else the per-run
+        //   one; on EndSucceeded the per-run one only; no still for a Start, a NotPerformed or a non-verification line.
+        [Fact]
+        public void Still_SelectsTheClassThenThePerRunObligation_OnlyForAnEndedVerificationLine()
+        {
+            EvidenceObligation perRun = Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            EvidenceObligation blocking = Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            PolicyTerms terms = Terms(perRun, blocking);
+
+            Assert.Same(blocking, FrameUses.Still(terms, true, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure));
+            Assert.Same(perRun, FrameUses.Still(terms, true, BoundaryPhase.EndFailed, TriggerClass.ExecutionTimeout));
+            Assert.Same(perRun, FrameUses.Still(terms, true, BoundaryPhase.EndSucceeded, null));
+            Assert.Null(FrameUses.Still(Terms(blocking), true, BoundaryPhase.EndSucceeded, null));
+            Assert.Null(FrameUses.Still(terms, false, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure));
+            Assert.Null(FrameUses.Still(terms, true, BoundaryPhase.NotPerformed, null));
+            Assert.Null(FrameUses.Still(terms, true, BoundaryPhase.Start, null));
+        }
+
+        // [Constraint] footage is the class's own FailureVideo obligation; no class, or a class the terms give no
+        //   footage, selects none; the series is Required unless the terms state its requirement; media is requested
+        //   exactly by a frame-consuming obligation.
+        [Fact]
+        public void VideoSamplesAndMedia_FollowOnlyTheFrozenObligations()
+        {
+            EvidenceObligation timeout = Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout);
+            PolicyTerms terms = Terms(timeout, Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null));
+
+            Assert.Same(timeout, FrameUses.Video(terms, TriggerClass.ExecutionTimeout));
+            Assert.Null(FrameUses.Video(terms, TriggerClass.BlockingFailure));
+            Assert.Null(FrameUses.Video(terms, null));
+            Assert.Equal(EvidenceRequirement.Optional, FrameUses.Samples(terms));
+            Assert.Equal(EvidenceRequirement.Required, FrameUses.Samples(Terms(timeout)));
+            Assert.True(FrameUses.Media(terms));
+            Assert.False(FrameUses.Media(Terms(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, null))));
+        }
+
+        // [Constraint] the shared TriggerFact convention, recomputed here from its declaration: ValueDigest.Of([the
+        //   execution id with ASCII letters lowered, "trigger", source kind name, source id]); a terminal basis uses
+        //   its BasisKind's name.
+        [Fact]
+        public void TriggerId_FollowsTheSharedConvention_IgnoringExecutionIdCase()
+        {
+            string expected = ValueDigest.Of(ImmutableArray.Create("exec-life-1", "trigger", "Lifecycle", "deadline-1"));
+
+            Assert.Equal(expected, CaptureRecords.TriggerId(ExecutionId, BasisKind.Lifecycle, "deadline-1"));
+            Assert.Equal(expected, CaptureRecords.TriggerId(ExecutionId.ToUpperInvariant(), BasisKind.Lifecycle, "deadline-1"));
+            Assert.NotEqual(expected, CaptureRecords.TriggerId(ExecutionId, BasisKind.Command, "deadline-1"));
+        }
+
+        // [Constraint] a use's gap id names the use (obligation source, command, class or run), never the kind, so a
+        //   retry of the same use converges; another class's use is another gap.
+        [Fact]
+        public void UseGap_KeepsOneIdPerUse_WhateverItsKind()
+        {
+            EvidenceObligation blocking = Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            EvidenceObligation timeout = Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout);
+            CommandReference command = Command("cmd-2", 2);
+
+            EvidenceGap missing = CaptureRecords.UseGap(ExecutionId, blocking, command, GapKind.CaptureMissing, "over-bound", null, At(5));
+            EvidenceGap refused = CaptureRecords.UseGap(ExecutionId, blocking, command, GapKind.CandidateRefused, "window-refused", At(1), At(5));
+
+            Assert.Equal(missing.GapId, refused.GapId);
+            Assert.NotEqual(missing.GapId, CaptureRecords.UseGap(ExecutionId, timeout, command, GapKind.CaptureMissing, "over-bound", null, At(5)).GapId);
+            Assert.Equal(EvidenceRequirement.Required, missing.Requirement);
+            Assert.Same(blocking, missing.Obligation);
+        }
+
+        // [Constraint] the final frame-loss summaries: an empty summary is observed none and adds no gap; an observed
+        //   loss becomes one Optional Degraded BrowserFrames gap with the canonical full-producer id of its stage and
+        //   group; without a complete source envelope its ends are the receipt bracket with the source marked unknown.
+        [Fact]
+        public void FrameLossGaps_AddOneCanonicalGapPerObservedGroup_AndNoneForAnEmptySummary()
+        {
+            var producer = new ProducerRef(ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, 3);
+            var empty = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.None, 0, true, 0, 0, 0, true, null, null, null, null, 0);
+            var cutoff = new FrameLoss(FrameLossStage.Ingress, FrameLossGroup.Cutoff, FrameLossReason.UnorderedCutoff, 2, true, 2, 0, 1, false, At(14.5), At(14.5), At(15), At(16), 0);
+
+            ImmutableArray<EvidenceGap> gaps = CaptureRecords.FrameLossGaps(producer, ImmutableArray.Create(empty, cutoff), ImmutableArray<FrameLoss>.Empty);
+
+            EvidenceGap gap = Assert.Single(gaps);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create(ExecutionId, "capture", "BrowserFrames", "3", "frame-loss", "Ingress", "Cutoff")), gap.GapId);
+            Assert.Equal(GapKind.Degraded, gap.Kind);
+            Assert.Equal(EvidenceRequirement.Optional, gap.Requirement);
+            Assert.Equal(EvidenceSourceKind.BrowserFrames, gap.Obligation.Source);
+            Assert.False(gap.From.SourceKnown);
+            Assert.Equal(At(15).ReceiptTick, gap.From.ReceiptTick);
+            Assert.Equal(At(16).ReceiptTick, gap.To.ReceiptTick);
+        }
     }
 }

@@ -31,15 +31,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   still; a 10 s lead-in and 90 s active part; room for four windows of 50 frames and 16 owed records.
         internal static PolicyTerms Terms()
         {
-            var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, 4, 100, 1000000, 0, TimeSpan.FromSeconds(1), 16);
-            var video = new VideoSpecification(64, 48, 1, 100000, 1000000, 10, 1000000, 4);
-            var admission = new AdmissionTerms(80, 95, "machine", TimeSpan.Zero);
-            return new PolicyTerms("1", ImmutableArray.Create(BlockingVideo, TimeoutVideo, Series, RunStill), capture, video, admission);
+            return Terms(1000000, 16, BlockingVideo, TimeoutVideo, Series, RunStill);
         }
 
-        internal static ActivationSnapshot Activation()
+        // [Constraint] the same capture terms with this byte bound (frames here are 4 bytes each), owed-record bound
+        //   and obligations.
+        internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, params EvidenceObligation[] obligations)
         {
-            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", Terms(), InvalidSettingsReason.None);
+            var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, 4, 100, evidenceByteBound, 0, TimeSpan.FromSeconds(1), maxOwedRecords);
+            var video = new VideoSpecification(64, 48, 1, 100000, 1000000, 10, 1000000, 4);
+            var admission = new AdmissionTerms(80, 95, "machine", TimeSpan.Zero);
+            return new PolicyTerms("1", ImmutableArray.Create(obligations), capture, video, admission);
+        }
+
+        internal static ActivationSnapshot Activation(PolicyTerms terms)
+        {
+            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", terms, InvalidSettingsReason.None);
             var settings = new LifecycleSettings(TimeSpan.FromMinutes(10), false, 3, false);
             var deadline = new DeadlineCoordinates(0, Domain, TimeSpan.FromMinutes(10));
             return new ActivationSnapshot(Binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), settings, policy, deadline, At(0), 1, "meaning-1", Epoch);

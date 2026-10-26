@@ -16,10 +16,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   Dispose deletes only it.
     internal sealed class CaptureRig : IDisposable
     {
-        internal CaptureRig()
+        internal CaptureRig() : this(CaptureValues.Terms())
+        {
+        }
+
+        internal CaptureRig(PolicyTerms terms)
         {
             Root = Path.Combine(Path.GetTempPath(), "mega-capture-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
+            Record = new FrozenExecutionRecord(terms);
             var authority = new LiveWriterAuthority();
             var options = new BrowserFramesAndResourceSamplesOptions(Root, TimeProvider.System);
             Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory, Inventory, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), Record, authority, authority);
@@ -29,7 +34,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal ICaptureControl Control { get; }
         internal ScriptedFrameStream Stream { get; } = new ScriptedFrameStream();
         internal RecordingInventory Inventory { get; } = new RecordingInventory();
-        internal FrozenExecutionRecord Record { get; } = new FrozenExecutionRecord();
+        internal FrozenExecutionRecord Record { get; }
 
         internal CaptureAnswer Start()
         {
@@ -45,6 +50,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             var request = new BoundaryRequest(CaptureValues.Grant, command, phase, triggerClass, verification, TimeSpan.FromSeconds(30), CaptureValues.At(seconds), CaptureValues.Cut());
             return Control.RecordCommandBoundary(request, CancellationToken.None);
+        }
+
+        internal CaptureStopAnswer Stop(double cutoffSeconds)
+        {
+            return Control.StopCaptureSources(new StopCaptureSourcesRequest(CaptureValues.Binding, CaptureValues.At(cutoffSeconds)));
         }
 
         internal RetireCaptureAnswer Retire(TerminalSnapshot terminal, TriggerClass? terminalClass, double cutoffSeconds)

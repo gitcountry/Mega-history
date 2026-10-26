@@ -25,13 +25,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         internal EvidenceRequirement Samples { get; }
     }
 
-    // [Constraint] an admitted Start whose frames no protection holds: OverBound (Kind CaptureMissing) or a Refused
-    //   protection while the media start was owed (Kind Degraded). Its use's gap is recorded when an ending boundary
-    //   or an established terminal decides which use applies; with neither, no use was ever established and none is.
+    // [Constraint] an admitted Start whose frames no protection holds: OverBound (Kind CaptureMissing, stage
+    //   over-bound), a Refused protection while the media start was owed (Kind Degraded, stage protection-refused), or
+    //   an open protection the buffer displaced (Kind CaptureMissing, stage displaced). Its use's gap is recorded when
+    //   an ending boundary or an established terminal decides which use applies; with neither, no use was ever
+    //   established and none is.
     internal sealed class UnprotectedCommand
     {
-        internal UnprotectedCommand(CommandReference command, GapKind kind) { Command = command; Kind = kind; }
+        internal UnprotectedCommand(CommandReference command, GapKind kind, string stage) { Command = command; Kind = kind; Stage = stage; }
         internal CommandReference Command { get; }
         internal GapKind Kind { get; }
+        internal string Stage { get; }
     }
 }

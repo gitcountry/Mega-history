@@ -1,11 +1,12 @@
-// ◆ Box cases for CaptureControl through the public offer over the real units: inert composition, a window under an
-//   established terminal, physical retirement with no terminal (no success, no invented trigger, an owed obligation
-//   kept unresolved) and the join of an admitted boundary call.
+// ◆ Box cases for CaptureControl through the public offer over the real units: composition, the early stop,
+//   retirement with and without a terminal, displacement, still and window outcomes, the owed-record bound and the
+//   join of an admitted boundary call.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -16,11 +17,63 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] Still owed here: StopCaptureSources then RetireCapture over real units, the cutoff held from the
-    //   first, sources joined once, a late admitted ending boundary kept. The frame stream and inventory are
-    //   controlled: the real Capture/EI Pair and the real stream join are separate owed proofs.
+    // [Constraint] The frame stream and inventory are controlled: the real Capture/EI Pair and the real stream join
+    //   are separate owed proofs.
     public sealed class CaptureControlBoxTest
     {
+        // [Constraint] the early source stop latches the 14 s cutoff and has both sources stopped at once; a new Start
+        //   after it is Released with no protection, while the late EndFailed (observed 16 s) of the protection opened
+        //   before it is still admitted with its endpoint clamped to the cutoff, so its window ends at 14 s and holds
+        //   no frame sampled after it. The later RetireCapture with a 20 s cutoff keeps the first cutoff for its own
+        //   source stop and retires.
+        [Fact]
+        public void StopCaptureSources_HoldsItsCutoffThroughRetirement_AndClampsALateAdmittedEnding()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-e", 6);
+                OpenLine(rig, failed);
+
+                CaptureStopAnswer stopped = rig.Stop(14);
+
+                Assert.Equal(CaptureStopStatus.Stopped, stopped.Status);
+                Assert.True(stopped.CutoffLatched);
+                Assert.Equal(BoundaryStatus.Released, rig.Boundary(Command("cmd-f", 7), BoundaryPhase.Start, null, 14.5).Status);
+                Assert.Equal(BoundaryStatus.WindowDelivered, rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 16).Status);
+
+                RetireCaptureAnswer retired = rig.Retire(Terminal(TerminalOutcome.Failed, BasisKind.Command, "cmd-e", 16), TriggerClass.BlockingFailure, 20);
+
+                Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
+                Assert.Equal(1, retired.WindowsTransferred);
+                Assert.Equal(new[] { At(14).SourceTick, At(14).SourceTick }, rig.Stream.RetireCutoffs.Select(c => c.SourceTick).ToArray());
+                JobWindow window = Assert.Single(Assert.Single(rig.Inventory.JobsSnapshot()).Windows);
+                Assert.Equal(At(14).SourceTick, window.To.SourceTick);
+                Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+                Assert.False(rig.TemporaryFilesRemain());
+            }
+        }
+
+        // [Constraint] healthy twin without the early stop: the same late EndFailed is not clamped (its window ends at
+        //   16 s and holds the 15 s frame), and RetireCapture latches its own 20 s cutoff for the one source stop.
+        [Fact]
+        public void RetireCapture_LatchesItsOwnCutoff_WhenNoEarlyStopPreceded()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-e", 6);
+                OpenLine(rig, failed);
+                Assert.Equal(BoundaryStatus.WindowDelivered, rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 16).Status);
+
+                RetireCaptureAnswer retired = rig.Retire(Terminal(TerminalOutcome.Failed, BasisKind.Command, "cmd-e", 16), TriggerClass.BlockingFailure, 20);
+
+                Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
+                Assert.Equal(At(20).SourceTick, Assert.Single(rig.Stream.RetireCutoffs).SourceTick);
+                JobWindow window = Assert.Single(Assert.Single(rig.Inventory.JobsSnapshot()).Windows);
+                Assert.Equal(At(16).SourceTick, window.To.SourceTick);
+                Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick, At(15).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
+            }
+        }
+
         // [Constraint] composition is inert: every unit's construction (buffer, submission, sampling loop, capture
         //   lifecycle) stores what it receives and calls none of it, so the box composes with no neighbour reachable
         //   and the temporary root is not created.
@@ -34,6 +87,213 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.NotNull(control);
             Assert.False(System.IO.Directory.Exists(root));
+        }
+
+        // [Constraint] footage for BlockingFailure is Optional and the per-run verification still Required, so a plain
+        //   line is protected Optional and a verification line Required, in a 16-byte pool (four 4-byte frames).
+        private static PolicyTerms DisplacementTerms()
+        {
+            var optionalVideo = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
+            var requiredStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, null);
+            return Terms(16, 16, optionalVideo, requiredStill, Series);
+        }
+
+        // [Constraint] the plain line (protected from 2 s) holds the frames at 3, 5 and 6 s alone; the verification
+        //   line starts after them (protected from 8 s); the 9 s frame fills the pool and the 10 s frame, which the
+        //   Required protection covers, is admitted only by the buffer displacing the plain line's Open Optional
+        //   protection at that arrival, after both Starts.
+        private static void DisplaceAtArrival(CaptureRig rig, CommandReference plain, CommandReference verified)
+        {
+            Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+            rig.Stream.Offer(At(3));
+            Assert.Equal(BoundaryStatus.Protected, rig.Boundary(plain, BoundaryPhase.Start, null, 12).Status);
+            rig.Stream.Offer(At(5));
+            rig.Stream.Offer(At(6));
+            Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 18, true).Status);
+            Assert.Equal(SinkAnswer.Accepted, rig.Stream.Offer(At(9)));
+            Assert.Equal(SinkAnswer.Accepted, rig.Stream.Offer(At(10)));
+        }
+
+        // [Constraint] a protection the buffer displaced after its Start is taken at the line's ending boundary: the
+        //   failed line records its footage use as CaptureMissing (stage displaced) and answers Degraded, with no
+        //   window, job or abandoned-window count.
+        [Fact]
+        public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenItsProtectionWasDisplacedAfterStart()
+        {
+            using (var rig = new CaptureRig(DisplacementTerms()))
+            {
+                CommandReference plain = Command("cmd-p", 8);
+                DisplaceAtArrival(rig, plain, Command("cmd-v", 9));
+
+                BoundaryAnswer ended = rig.Boundary(plain, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 21);
+
+                Assert.Equal(BoundaryStatus.Degraded, ended.Status);
+                Assert.Equal("displaced", ended.DegradedStage);
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.CaptureMissing, gap.Kind);
+                Assert.Equal("displaced", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+            }
+        }
+
+        // [Constraint] retirement takes the displaced handle before deciding open protections: with no terminal only
+        //   the still-open verification protection ends Unresolved; the displaced one, already ended by the buffer, is
+        //   neither ended again nor counted, and no use of it was established, so no gap is recorded.
+        [Fact]
+        public void RetireCapture_NeitherCountsNorDecidesADisplacedProtection_WhenNoTerminalIsEstablished()
+        {
+            using (var rig = new CaptureRig(DisplacementTerms()))
+            {
+                DisplaceAtArrival(rig, Command("cmd-p", 8), Command("cmd-v", 9));
+
+                RetireCaptureAnswer answer = rig.Retire(null, null, 22);
+
+                Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
+                Assert.Equal(1, answer.WindowsUnresolved);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                Assert.False(rig.TemporaryFilesRemain());
+            }
+        }
+
+        // [Constraint] owed stills share MaxOwedRecords (2 here) while FrameProducer's registration stays unknown: the
+        //   Required still of the third line evicts the oldest Optional one (never-attempted), and retirement carries
+        //   the two kept stills as their final StillNotSubmitted gaps (Required first) and the drop as one Optional
+        //   OwedRecordsDropped disclosure of the per-run still obligation; the evicted still has no gap of its own.
+        [Fact]
+        public void RetireCapture_DisclosesTheEvictedOptionalStill_WhenARequiredStillNeedsItsOwedRecord()
+        {
+            var runStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            var blockingStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            using (var rig = new CaptureRig(Terms(1000000, 2, runStill, blockingStill, Series)))
+            {
+                rig.Inventory.UncertainFrameRegistration = true;
+                rig.Start();
+                rig.Stream.Offer(At(3));
+                rig.Stream.Offer(At(5));
+                foreach (string line in new[] { "cmd-1", "cmd-2", "cmd-3" })
+                {
+                    CommandReference command = Command(line, line[4] - '0');
+                    Assert.Equal(BoundaryStatus.Protected, rig.Boundary(command, BoundaryPhase.Start, null, 12, true).Status);
+                    BoundaryPhase phase = line == "cmd-3" ? BoundaryPhase.EndFailed : BoundaryPhase.EndSucceeded;
+                    rig.Boundary(command, phase, line == "cmd-3" ? (TriggerClass?)TriggerClass.BlockingFailure : null, 13, true);
+                }
+
+                Assert.Equal(RetireCaptureStatus.Retired, rig.Retire(null, null, 14).Status);
+
+                Assert.Empty(rig.Inventory.CandidatesSnapshot());
+                RetireProducerRequest frames = Assert.Single(rig.Inventory.RetirementsSnapshot(), r => r.Producer.Source == EvidenceSourceKind.BrowserFrames);
+                Func<string, string, string> still = (admission, scope) => ValueDigest.Of(ImmutableArray.Create(ExecutionId, "capture", "BrowserFrames", "3", "still-undelivered", admission, scope));
+                Assert.Equal(3, frames.FinalGaps.Length);
+                Assert.Equal(still("cmd-3", "BlockingFailure"), frames.FinalGaps[0].GapId);
+                Assert.Equal("StillNotSubmitted", frames.FinalGaps[0].Stage);
+                Assert.Equal(still("cmd-2", "run"), frames.FinalGaps[1].GapId);
+                EvidenceGap dropped = frames.FinalGaps[2];
+                Assert.Equal("OwedRecordsDropped", dropped.Stage);
+                Assert.Equal(EvidenceSourceKind.VerificationStills, dropped.Obligation.Source);
+                Assert.Null(dropped.Obligation.TriggerClass);
+                Assert.Equal(EvidenceRequirement.Optional, dropped.Requirement);
+                Assert.Equal("records 1", dropped.Diagnostics);
+            }
+        }
+
+        // [Constraint] a still the inventory definitively refuses is not retained: capture records its stable
+        //   CandidateRefused use gap and the succeeded line still releases its protection.
+        [Fact]
+        public void RecordCommandBoundary_RecordsCandidateRefused_WhenTheStillIsRefused()
+        {
+            using (var rig = new CaptureRig())
+            {
+                rig.Inventory.Stills = StillScript.Refuse;
+                CommandReference verified = Command("cmd-s", 5);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                rig.Stream.Offer(At(3));
+                Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
+                rig.Stream.Offer(At(13));
+
+                Assert.Equal(BoundaryStatus.Released, rig.Boundary(verified, BoundaryPhase.EndSucceeded, null, 13.5, true).Status);
+
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.CandidateRefused, gap.Kind);
+                Assert.Equal("still-refused", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.VerificationStills, gap.Obligation.Source);
+                Assert.Equal(RetireCaptureStatus.Retired, rig.Retire(null, null, 14).Status);
+                Assert.Empty(Assert.Single(rig.Inventory.RetirementsSnapshot(), r => r.Producer.Source == EvidenceSourceKind.BrowserFrames).FinalGaps);
+            }
+        }
+
+        // [Constraint] a window whose job the inventory definitively refuses is abandoned with its CandidateRefused
+        //   footage gap, counted as an abandoned window, never left unresolved.
+        [Fact]
+        public void RecordCommandBoundary_AbandonsTheWindowWithCandidateRefused_WhenItsJobIsRefused()
+        {
+            using (var rig = new CaptureRig())
+            {
+                rig.Inventory.Jobs = JobScript.Refuse;
+                CommandReference failed = Command("cmd-r", 10);
+                OpenLine(rig, failed);
+
+                Assert.Equal(BoundaryStatus.WindowAbandoned, rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5).Status);
+
+                EvidenceGap gap = Assert.Single(rig.Inventory.GapsSnapshot()).Gap;
+                Assert.Equal(GapKind.CandidateRefused, gap.Kind);
+                Assert.Equal("window-refused", gap.Stage);
+                Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+                RetireCaptureAnswer answer = rig.Retire(null, null, 14);
+                Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
+                Assert.Equal(1, answer.WindowsAbandoned);
+                Assert.Equal(0, answer.WindowsUnresolved);
+            }
+        }
+
+        // [Constraint] a StaleAuthority answer to the window's job is the authority exit: the boundary answers
+        //   Degraded(authority) with no gap, and retirement, re-driving that course, answers StaleAuthority without
+        //   fencing any producer.
+        [Fact]
+        public void RetireCapture_AnswersStaleAuthorityWithoutAFence_WhenTheWindowJobIsStale()
+        {
+            using (var rig = new CaptureRig())
+            {
+                rig.Inventory.Jobs = JobScript.Stale;
+                CommandReference failed = Command("cmd-t", 11);
+                OpenLine(rig, failed);
+
+                BoundaryAnswer ended = rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5);
+
+                Assert.Equal(BoundaryStatus.Degraded, ended.Status);
+                Assert.Equal("authority", ended.DegradedStage);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                RetireCaptureAnswer answer = rig.Retire(null, null, 14);
+                Assert.Equal(RetireCaptureStatus.StaleAuthority, answer.Status);
+                Assert.True(answer.CutoffLatched);
+                Assert.Empty(rig.Inventory.RetirementsSnapshot());
+            }
+        }
+
+        // [Constraint] a still whose first send threw stays owned by submission with its identity: retirement's last
+        //   drive selects the same frame, its admission converges on that owed record (an exact retry, not a second
+        //   record), the send is accepted and nothing remains for a final gap.
+        [Fact]
+        public void RetireCapture_ConvergesOnTheOwedStill_WhenItsFirstSendThrew()
+        {
+            using (var rig = new CaptureRig())
+            {
+                rig.Inventory.Stills = StillScript.ThrowOnce;
+                CommandReference verified = Command("cmd-s", 5);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                rig.Stream.Offer(At(3));
+                Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
+                rig.Stream.Offer(At(13));
+                Assert.Throws<InvalidOperationException>(() => rig.Boundary(verified, BoundaryPhase.EndSucceeded, null, 13.5, true));
+
+                Assert.Equal(RetireCaptureStatus.Retired, rig.Retire(null, null, 14).Status);
+
+                CandidateRequest[] attempts = rig.Inventory.CandidatesSnapshot();
+                Assert.Equal(2, attempts.Length);
+                Assert.Equal(attempts[0].Occurrence.OccurrenceId, attempts[1].Occurrence.OccurrenceId);
+                Assert.Empty(Assert.Single(rig.Inventory.RetirementsSnapshot(), r => r.Producer.Source == EvidenceSourceKind.BrowserFrames).FinalGaps);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+            }
         }
 
         // [Constraint] frames sampled at 1, 3, 5, 8 and 13 s, then a line started at 12 s (protected from 2 s, its
@@ -192,7 +452,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             using (var rig = new CaptureRig())
             {
-                rig.Inventory.LoseStillReplies = true;
+                rig.Inventory.Stills = StillScript.LoseReply;
                 CommandReference verified = Command("cmd-s", 5);
                 Assert.Equal(CaptureStatus.Started, rig.Start().Status);
                 rig.Stream.Offer(At(3));
