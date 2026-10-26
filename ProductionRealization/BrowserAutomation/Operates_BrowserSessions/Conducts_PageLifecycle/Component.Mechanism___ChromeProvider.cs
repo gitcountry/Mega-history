@@ -41,8 +41,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   queued before the disconnect may still enter a handler after Retire counted zero. Such a late callback only
     //   records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving the
     //   join is left to the Pair.
-    // [Constraint] Members are only the B1-launched root; its children are never pinned or invented, so a submitted
-    //   launch makes ReadMembership Partial for good (containment course (c)).
+    // [Constraint] Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
+    //   member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
+    //   B1's Retire of the scope is the whole browser's end under the supported launch profile (limit at the
+    //   Protocol's coverage Constraint). Open's members are only the B1-launched root. The browser's children are
+    //   pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
+    //   Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
+    //   session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
     // [Constraint] Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
     //   a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
     // [Constraint] Admission: every SDK or launch submission, the first of a call and each one after an internal
@@ -53,6 +58,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         private const int DiagnosticCharacters = 2048;
         private static readonly TimeSpan EndpointPoll = TimeSpan.FromMilliseconds(50);
+        private static readonly TimeSpan ObservationBudget = TimeSpan.FromSeconds(2);
 
         private readonly IOwnedProcessControl _processes;
         private readonly IHostObservation _observation;
@@ -78,6 +84,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private int _callbacks;
         private int _losses;
         private ProcessRef _root;
+        private OwnedScope _scope;
+        private Task _observing;
 
         internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time)
         {
@@ -123,7 +131,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ProviderStatus started = Start(launch, scope, cut, cancellation, ref members, out browser, out providerCode);
                 if (started != ProviderStatus.Done) return started;
             }
-            return OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
+            ProviderStatus opened = OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
+            if (opened == ProviderStatus.Done) ObserveContained(cut);
+            return opened;
         }
 
         // [Constraint] requests every page's stop first (screencast stop, context close). Only the first Retire, and
@@ -164,12 +174,43 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public ProcessMembership ReadMembership()
         {
-            lock (_gate) return _launched ? ProcessMembership.Partial : ProcessMembership.None;
+            lock (_gate) return _launched ? ProcessMembership.Contained : ProcessMembership.None;
         }
 
-        // [Constraint] the first Open's launch, endpoint and connection under one cut. A root created but not
-        //   published by B1, or an unidentified creation, is never a member; the launch is still submitted, so
-        //   membership is Partial. A root that exits before the connection is a Closed Open with its disconnect kept.
+        // [Constraint] asks B1 to pin what the scope's OwnedJob holds now, so the browser's children become the scope's
+        //   exact members for its samplers and retirement. It runs on a held task of its own, started once the calling
+        //   Open or Navigate was classified, so its time never moves that call's answer or spends its budget; its own
+        //   cut is ObservationBudget, never past the calling cut's remainder, admitted elapsed first, and it carries no
+        //   operation token. One observation acts at a time: a request while one acts, or after Retire began, starts
+        //   none (the next Open or Navigate observes again). Its answer decides nothing here: B1 keeps the pins, and a
+        //   lapsed, refused or unknown observation stops nothing.
+        private void ObserveContained(MonotonicCut cut)
+        {
+            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+            TimeSpan bound = remaining < ObservationBudget ? remaining : ObservationBudget;
+            if (bound <= TimeSpan.Zero) return;
+            Task observing;
+            lock (_gate)
+            {
+                if (_scope == null || _retired || (_observing != null && !_observing.IsCompleted)) return;
+                OwnedScope scope = _scope;
+                var own = new MonotonicCut(_time.GetTimestamp(), bound);
+                observing = Task.Run(() => Observe(scope, own));
+                _observing = observing;
+            }
+            Own(observing);
+        }
+
+        private void Observe(OwnedScope scope, MonotonicCut cut)
+        {
+            if (Admitted(cut, CancellationToken.None) != Ended.Completed) return;
+            _processes.ObserveContainedMembers(scope, cut, CancellationToken.None);
+        }
+
+        // [Constraint] the first Open's launch, endpoint and connection under one cut, the root requested into the
+        //   scope's OwnedJob. A root created but not published by B1, or an unidentified creation, is never a member,
+        //   but it is inside that Job or was never created, so membership is still Contained. A root that exits before
+        //   the connection is a Closed Open with its disconnect kept.
         // [Constraint] Owed: the profile directory created here is never removed by this file, on any path. Its
         //   removal, after the exact root's exit is observed, is an open obligation; until then every launch leaves
         //   its profile under ProfileRoot.
@@ -195,8 +236,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 providerCode = "profile:" + Describe(failure);
                 return ProviderStatus.Failed;
             }
-            lock (_gate) _launched = true;
-            LaunchResult result = _processes.Launch(new LaunchRequest(scope, launch.BrowserImage, Arguments(launch, profile), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut), cancellation);
+            lock (_gate)
+            {
+                _launched = true;
+                _scope = scope;
+            }
+            LaunchResult result = _processes.Launch(new LaunchRequest(scope, launch.BrowserImage, Arguments(launch, profile), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.OwnedJob, cut), cancellation);
             if (result == null)
             {
                 providerCode = "launch:none";
@@ -922,7 +967,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended != Ended.Completed) Unsettled(call);
                 if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, "call:Expired");
                 if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, false, "call:Cancelled");
-                if (call.Status == TaskStatus.RanToCompletion) return Outcome(ProviderOperationStatus.Completed, true, "completed");
+                if (call.Status == TaskStatus.RanToCompletion)
+                {
+                    if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut);
+                    return Outcome(ProviderOperationStatus.Completed, true, "completed");
+                }
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
             }
 
@@ -1196,6 +1245,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return ActingLocked();
             }
 
+            // [Constraint] a screencast frame message is never dropped without a trace. A message this callback cannot turn
+            //   into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot be
+            //   submitted) is reported through ingress as a provider Degradation of one known lost frame with unknown
+            //   source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's fate
+            //   there is unknown (it may have been admitted), so the report carries no count (stage "enqueue-failed",
+            //   KnownCount 0, CountComplete false, one unknown-count report). Neither report reads the clock again,
+            //   because the clock may be what failed. A message arriving after the cast closed is trailing, not a
+            //   loss. Residuals: a report that ingress itself throws on cannot be delivered by any course this
+            //   callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so Chrome
+            //   sends no further frames for it. The callback never throws into the SDK's receive loop.
             private void OnCastMessage(object sender, MessageEventArgs message)
             {
                 if (message == null || message.MessageID != "Page.screencastFrame") return;
@@ -1210,6 +1269,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     session = _session;
                     cast = _cast;
                 }
+                bool handedToIngress = false;
                 try
                 {
                     if (!open) return;
@@ -1224,10 +1284,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
                     byte[] jpeg = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? Convert.FromBase64String(encoded.GetString()) : null;
-                    _owner._ingress.Enqueue(reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading));
+                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, jpeg, data, reading);
+                    handedToIngress = true;
+                    _owner._ingress.Enqueue(produced);
                 }
                 catch (Exception)
                 {
+                    ReportUnprocessedFrame(session, handedToIngress);
                 }
                 finally
                 {
@@ -1257,6 +1320,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
                 ImmutableArray<byte> image = jpeg == null ? default(ImmutableArray<byte>) : ImmutableArray.Create(jpeg);
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
+            }
+
+            // [Constraint] best effort, never throwing: reports a frame message that could not be completed as a provider
+            //   Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is reported.
+            private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
+            {
+                if (session == null) return;
+                try
+                {
+                    FrameLoss loss = handedToIngress
+                        ? new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false, null, null, null, null, 0)
+                        : new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, handedToIngress ? "enqueue-failed" : "frame-unprocessed", loss));
+                }
+                catch (Exception)
+                {
+                }
             }
 
             // [Constraint] a frame received when no clock reading could be taken: a provider loss of one known frame

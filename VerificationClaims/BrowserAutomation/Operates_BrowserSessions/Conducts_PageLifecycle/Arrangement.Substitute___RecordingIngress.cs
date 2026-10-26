@@ -1,5 +1,6 @@
 // ◆ Recording IFrameIngress for the ChromeProvider's real-child cases: keeps each event and the reservation order, and
-//   can hold the first enqueue so a case controls when the provider's callback leaves ingress.
+//   can hold the first enqueue so a case controls when the provider's callback leaves ingress, and can fail frame
+//   enqueues the way a broken ingress would.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -16,6 +17,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _begins;
         private int _ends;
         private int _lateEnqueues;
+        private int _throwOnFrames;
 
         private Hold _holdNext;
 
@@ -61,8 +63,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        // [Constraint] while set, an Enqueue of a Frame event throws before keeping it, as a failing ingress would; every
+        //   other event (a Degradation report) is kept as usual.
+        internal bool ThrowOnFrames
+        {
+            get { return Volatile.Read(ref _throwOnFrames) != 0; }
+            set { Volatile.Write(ref _throwOnFrames, value ? 1 : 0); }
+        }
+
+        // [Constraint] what this ingress has seen, for a failing case's message: counts by kind, reservation counts and
+        //   the tail of the order.
+        internal string Describe()
+        {
+            lock (_gate)
+            {
+                int frames = 0;
+                int degradations = 0;
+                foreach (FrameEvent each in _events)
+                {
+                    if (each.Kind == FrameEventKind.Frame) frames++;
+                    else if (each.Kind == FrameEventKind.Degradation) degradations++;
+                }
+                int from = _order.Count > 6 ? _order.Count - 6 : 0;
+                return "ingress frames=" + frames + " degradations=" + degradations + " begins=" + _begins + " ends=" + _ends
+                    + " order-tail=[" + string.Join(",", _order.GetRange(from, _order.Count - from)) + "]";
+            }
+        }
+
         public IngressAnswer Enqueue(FrameEvent frame)
         {
+            if (frame.Kind == FrameEventKind.Frame && ThrowOnFrames) throw new InvalidOperationException("scripted ingress failure");
             Hold hold;
             lock (_gate)
             {
@@ -97,6 +127,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Thread.Sleep(20);
             }
             throw new TimeoutException("no screencast frame reached ingress");
+        }
+
+        // [Constraint] waits (bounded by the real-time watchdog) until a provider Degradation report arrived, and
+        //   names what ingress had seen if none did.
+        internal FrameEvent AwaitDegradation()
+        {
+            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (_gate)
+                {
+                    foreach (FrameEvent each in _events)
+                    {
+                        if (each.Kind == FrameEventKind.Degradation) return each;
+                    }
+                }
+                Thread.Sleep(20);
+            }
+            throw new TimeoutException("no frame-loss report reached ingress; " + Describe());
         }
     }
 }

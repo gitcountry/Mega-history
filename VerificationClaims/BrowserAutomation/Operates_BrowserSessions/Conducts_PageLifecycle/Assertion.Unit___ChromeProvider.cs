@@ -2,6 +2,7 @@
 //   containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -96,7 +97,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ProviderStatus.Done, retired.Status);
             Assert.Equal(0, retired.CallbacksStillRunning);
             Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
-            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
             while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
             Assert.Equal(0, launcher.ActiveProcesses());
         }
@@ -113,7 +114,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
         //   navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
-        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2).
+        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2). The
+        //   root is requested into the scope's OwnedJob, membership is then Contained, and B1 is asked to observe the
+        //   contained members after the Open and after the completed navigation (containment course (a)), each on its
+        //   own held task, so the case waits (bounded) for each count.
         [Fact]
         public void ChromeProvider_OpensABlankPageCapturesActsAndReads_AndJoinsEveryTailOnRetire()
         {
@@ -123,7 +127,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
                 Assert.Equal(ProcessMembership.None, provider.ReadMembership());
                 IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProcessMembership.Partial, provider.ReadMembership());
+                Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
+                Assert.Equal(ProcessMembership.Contained, provider.ReadMembership());
+                Assert.True(Within(() => launcher.Observations == 1));
                 ProviderObservation blank = page.Observe(CommandIntent.VerifyCollection, "body *", Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
                 Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
@@ -136,6 +142,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(navigated.DeliveryObserved);
                 Assert.Contains(navigated.Diagnostics, entry => entry.Kind == "console.log" && entry.Message == "mega-console-fact" && entry.Observed != null);
                 Assert.Equal(DiagnosticsCollection.Observed, navigated.Collection);
+                Assert.True(Within(() => launcher.Observations == 2));
                 FrameEvent frame = ingress.AwaitFrame();
                 Assert.Equal(0xFF, frame.Jpeg[0]);
                 Assert.Equal(0xD8, frame.Jpeg[1]);
@@ -177,7 +184,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 IProviderPage page = Opened(provider, launcher);
                 Assert.Equal(ProviderStatus.Done, page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200)), Session, Cut(Budget), CancellationToken.None).Status);
                 var navigation = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None));
-                held.AwaitEntered();
+                held.AwaitEntered(() => ingress.Describe() + "; navigation returned=" + navigation.Finished + "; control lost=" + provider.ReadDisconnect().Disconnected + "; page closed=" + page.ReadPageClosed().Closed + "; root exited=" + launcher.RootExited);
                 ProviderCloseOutcome early = provider.Retire(Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
                 Assert.NotEqual(ProviderStatus.Done, early.Status);
                 Assert.True(early.CallbacksStillRunning > 0);
@@ -192,6 +199,77 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, ingress.LateEnqueues);
                 navigation.Result();
                 RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] discriminates the silent drop: a real screencast frame whose callback cannot read the clock is
+        //   reported through ingress as a provider loss of one known frame (unknown source and receipt), not swallowed.
+        //   The clock is made to throw only while the case waits on the animated page's frames, when nothing else
+        //   reads it, and no report exists before that.
+        [Fact]
+        public void ChromeProvider_ReportsAFrameItCouldNotProcess_AsAProviderLoss_WhenTheClockThrowsInTheCallback()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var observation = new ScriptedHostObservation(TimeProvider.System);
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, observation, ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                ingress.AwaitFrame();
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                observation.ThrowOnRead = true;
+                FrameEvent report;
+                try
+                {
+                    report = ingress.AwaitDegradation();
+                }
+                finally
+                {
+                    observation.ThrowOnRead = false;
+                }
+                Assert.Equal(FrameEventKind.Degradation, report.Kind);
+                Assert.Equal("frame-unprocessed", report.DegradationStage);
+                Assert.Same(Session, report.Session);
+                Assert.Null(report.Source);
+                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                Assert.Equal(1, report.Loss.KnownCount);
+                Assert.True(report.Loss.CountComplete);
+                Assert.Equal(1, report.Loss.Reports);
+                Assert.Equal(0, report.Loss.UnknownCountReports);
+                Assert.Equal(0, ingress.LateEnqueues);
+                RetiredWithNothingLeft(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
+            }
+        }
+
+        // [Constraint] discriminates the same silent drop for an ingress that throws: the frame's fate there is
+        //   unknown, so the provider reports a loss with no count (one unknown-count report) and keeps reporting, and
+        //   the Navigate call that caused the frames still completes.
+        [Fact]
+        public void ChromeProvider_ReportsAFrameWhoseEnqueueFailed_AsAProviderLossWithNoCount()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress { ThrowOnFrames = true };
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                FrameEvent report = ingress.AwaitDegradation();
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Frame);
+                ingress.ThrowOnFrames = false;
+                Assert.Equal("enqueue-failed", report.DegradationStage);
+                Assert.Same(Session, report.Session);
+                Assert.Null(report.Source);
+                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                Assert.Equal(0, report.Loss.KnownCount);
+                Assert.False(report.Loss.CountComplete);
+                Assert.Equal(1, report.Loss.Reports);
+                Assert.Equal(1, report.Loss.UnknownCountReports);
+                RetiredWithNothingLeft(provider, launcher);
+                Assert.Equal(0, ingress.LateEnqueues);
             }
         }
 
@@ -282,7 +360,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
                 ingress.HoldNext(held);
                 held.AwaitEntered();
-                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
+                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
                 Assert.False(page.ReadPageClosed().Closed);
                 clock.AtNextTimer(held.Release);
                 ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
@@ -338,6 +416,27 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.CompletionUnknown, hidden.Status);
                 Assert.False(hidden.DeliveryObserved);
+                RetiredWithNothingLeft(provider, launcher);
+            }
+        }
+
+        // [Constraint] review 12febff R1: the contained-member observation runs on its own held task, so a completed
+        //   Navigate answers without waiting for it. The navigation's observation is held 10 s by the launcher; the
+        //   Navigate still answers Completed well inside that, the observation does happen, and Retire joins it.
+        [Fact]
+        public void ChromeProvider_AnswersACompletedNavigateWithoutWaitingForItsContainedObservation()
+        {
+            using (var launcher = new JobLaunchedChrome { SlowFrom = 2, SlowObservation = TimeSpan.FromSeconds(10) })
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.True(Within(() => launcher.Observations == 1));
+                Stopwatch navigation = Stopwatch.StartNew();
+                ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
+                navigation.Stop();
+                Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
+                Assert.True(navigation.Elapsed < launcher.SlowObservation, "the Navigate waited " + navigation.Elapsed + " for its observation");
+                Assert.True(Within(() => launcher.Observations == 2));
                 RetiredWithNothingLeft(provider, launcher);
             }
         }
