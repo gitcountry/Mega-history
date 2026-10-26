@@ -277,7 +277,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         private static EndingDecision ElectFromCommand(EndingView ending, CommandAdmission admission, ObjectiveResult result, int softFailureCount)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observations.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(null, terminal, null), ContinuationKind.Stop, softFailureCount, RefusalExplanation.None);
         }
 

@@ -107,13 +107,28 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             DateTimeOffset utcBefore = TimeProvider.System.GetUtcNow();
             ClockReading first = box.ReadClock();
             DateTimeOffset utcAfter = TimeProvider.System.GetUtcNow();
-            Assert.Equal(Disposition.Observed, first.UtcDisposition);
-            Assert.InRange(first.Utc, utcBefore, utcAfter);
-            Assert.Equal("mega-clock-" + options.ClockContext.ToString("N"), first.ClockDomain);
+            Assert.Equal(Disposition.Observed, first.Observed.UtcDisposition);
+            Assert.InRange(first.Observed.UtcBefore, utcBefore, utcAfter);
+            Assert.InRange(first.Observed.UtcAfter, first.Observed.UtcBefore, utcAfter);
+            Assert.Equal("mega-clock-" + options.ClockContext.ToString("N"), first.Observed.ClockDomain);
             Thread.Sleep(50);
             ClockReading second = box.ReadClock();
-            Assert.Equal(first.ClockDomain, second.ClockDomain);
-            Assert.True(second.MonotonicTick - first.MonotonicTick >= TimeSpan.FromMilliseconds(50).Ticks);
+            Assert.Equal(first.Observed.ClockDomain, second.Observed.ClockDomain);
+            Assert.True(second.Observed.ReceiptTick - first.Observed.ReceiptTick >= TimeSpan.FromMilliseconds(50).Ticks);
+        }
+
+        // [Constraint] decision 2 through the box on the process's real clock: the reading's raw timestamp lies within
+        //   the caller's own timestamp bracket on the same TimeProvider, and its tick is that same timestamp converted
+        //   once (not a second read), so a cut stamped on this clock can be decided from it.
+        [Fact]
+        public void ReadClock_GivesTheRawTimestampOfTheSameReading_ThatItsTickWasConvertedFrom()
+        {
+            IHostObservation box = ObservesHostMachineSetup.Compose();
+            long before = TimeProvider.System.GetTimestamp();
+            ClockReading reading = box.ReadClock();
+            long after = TimeProvider.System.GetTimestamp();
+            Assert.InRange(reading.Timestamp, before, after);
+            Assert.Equal(ObservedDuration.ToPersistedUnits(reading.Timestamp, TimeProvider.System.TimestampFrequency), reading.Observed.ReceiptTick);
         }
 
         // [Constraint] two views over one actual context (two boxes from the same options) name one domain, and the
@@ -124,14 +139,14 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
         {
             HostMachineOptions options = ObservesHostMachineSetup.Options();
             IHostObservation first = HostMachineBox.Create(options), second = HostMachineBox.Create(options);
-            string domain = first.ReadClock().ClockDomain;
-            Assert.Equal(domain, second.ReadClock().ClockDomain);
+            string domain = first.ReadClock().Observed.ClockDomain;
+            Assert.Equal(domain, second.ReadClock().Observed.ClockDomain);
             ObserveProcessesResult standings = first.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(ObservesHostMachineSetup.Own()), ObservesHostMachineSetup.Cut()), CancellationToken.None);
             Assert.Equal(domain, standings.Standings[0].Observed.ClockDomain);
             Assert.Equal(domain, standings.Standings[0].SourceTime.ClockDomain);
             MachineSampleResult sample = second.SampleMachine(new MachineSampleRequest(Path.GetTempPath(), ImmutableArray<ProcessRef>.Empty, null, ObservesHostMachineSetup.Cut()), CancellationToken.None);
             Assert.Equal(domain, sample.Sample.Observed.ClockDomain);
-            Assert.NotEqual(domain, ObservesHostMachineSetup.Compose().ReadClock().ClockDomain);
+            Assert.NotEqual(domain, ObservesHostMachineSetup.Compose().ReadClock().Observed.ClockDomain);
         }
 
         // [Constraint] the acquisition path draws a fresh, non-empty namespace on every Acquire; Create refuses an
@@ -144,7 +159,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.NotEqual(Guid.Empty, first);
             Assert.NotEqual(first, second);
             Assert.Throws<ArgumentException>(() => HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, Guid.Empty)));
-            Assert.Equal("mega-clock-" + first.ToString("N"), HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, first)).ReadClock().ClockDomain);
+            Assert.Equal("mega-clock-" + first.ToString("N"), HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, first)).ReadClock().Observed.ClockDomain);
         }
 
         // [Constraint] a test clock is bound like the system clock: its context names the domain and two samples over

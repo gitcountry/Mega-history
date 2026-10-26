@@ -46,9 +46,32 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var meaning = new ProtectedCommandMeaning("authored-" + n, n, intent, "command", "target", null, "session-1", "digest", wait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(Command(n), meaning, classification, Time(n * 10), n);
             ObjectiveResult objective = result.HasValue
-                ? new ObjectiveResult(result.Value, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), TimeSpan.FromSeconds(1), Time(n * 10 + 2))
+                ? new ObjectiveResult(result.Value, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), false, true, TimeSpan.FromSeconds(1), Time(n * 10 + 2)))
                 : null;
-            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, continuation, softFailures, n);
+            return new CommandFact(admission, result.HasValue ? CommandStage.Completed : CommandStage.Issued, null, objective, UncertaintyKind.None, null, continuation, softFailures, n);
+        }
+
+        // [Constraint] an Uncertain command with no result: its own retained observations carry `collection`, or it
+        //   retained none when `collection` is null.
+        internal static CommandFact UncertainFact(int n, DiagnosticsCollection? collection)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var admission = new CommandAdmission(Command(n), meaning, EffectiveClassification.Blocking, Time(n * 10), n);
+            CommandObservations observations = collection.HasValue
+                ? new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection.Value, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), true, false, TimeSpan.FromSeconds(1), Time(n * 10 + 2))
+                : null;
+            return new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-" + n, EffectReason.First, null, n), null, UncertaintyKind.CompletionUnobserved, observations, ContinuationKind.Continue, 0, n);
+        }
+
+        // [Constraint] a command value at `stage` holding both a result (its observations carrying `result`) and its
+        //   own observations (carrying `own`): a shape no canonical record writes, for the stage-selection case.
+        internal static CommandFact Holding(int n, CommandStage stage, DiagnosticsCollection result, DiagnosticsCollection own)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var admission = new CommandAdmission(Command(n), meaning, EffectiveClassification.Blocking, Time(n * 10), n);
+            var held = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, result, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), true, true, TimeSpan.FromSeconds(1), Time(n * 10 + 2)));
+            var observations = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, own, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 3), true, false, TimeSpan.FromSeconds(2), Time(n * 10 + 4));
+            return new CommandFact(admission, stage, new EffectIssuance("attempt-" + n, EffectReason.First, null, n), held, UncertaintyKind.CompletionUnobserved, observations, ContinuationKind.Continue, 0, n);
         }
 
         internal static LifecycleFact Event(string identity, LifecycleFactKind kind, BoundaryKind boundary = BoundaryKind.None, BoundaryObservationKind observation = BoundaryObservationKind.None, CommandReference command = null)

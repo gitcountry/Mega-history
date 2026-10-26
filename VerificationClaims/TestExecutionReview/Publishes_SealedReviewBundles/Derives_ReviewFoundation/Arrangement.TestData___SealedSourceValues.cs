@@ -38,9 +38,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
             var meaning = new ProtectedCommandMeaning("authored-" + sequence, sequence, CommandIntent.Navigate, "open", "page-" + sequence, null, "session-a", "input-digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(Reference(sequence), meaning, EffectiveClassification.ContinuationPermitted, At(sequence * 100, sequence * 100 + 3), admissionRevision);
             ObjectiveResult objective = stage == CommandStage.Completed || stage == CommandStage.Uncertain
-                ? new ObjectiveResult(result, true, stage == CommandStage.Completed, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, At(sequence * 100 + 1, sequence * 100 + 4), TimeSpan.FromSeconds(1), At(sequence * 100 + 50, sequence * 100 + 53))
+                ? new ObjectiveResult(result, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, At(sequence * 100 + 1, sequence * 100 + 4), true, stage == CommandStage.Completed, TimeSpan.FromSeconds(1), At(sequence * 100 + 50, sequence * 100 + 53)))
                 : null;
-            return new CommandFact(admission, stage, null, objective, uncertainty, ContinuationKind.Continue, 0, resultRevision);
+            return new CommandFact(admission, stage, null, objective, uncertainty, null, ContinuationKind.Continue, 0, resultRevision);
         }
 
         internal static LifecycleFact Lifecycle(string identity, LifecycleFactKind kind, long revision, ObservationTime observed, BoundaryKind boundary = BoundaryKind.None,

@@ -52,8 +52,32 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 null), 9, 77);
         }
 
+        // [Constraint] the canonical manifest this writer seals: its commands are a Completed one keeping the rich
+        //   result, an Uncertain one keeping its own observations and no result (none when factObservations is
+        //   false), a sparse Admitted one and a null entry.
         internal static SourceManifest Manifest(string digest = "digest-1", long inventoryRevision = 11, long historyRevision = 21, bool reviewCopy = true, long lifecycleRevision = 31,
-            string executionId = "exec-1", ObservedSession session = null)
+            string executionId = "exec-1", ObservedSession session = null, bool factObservations = true)
+        {
+            var completed = new CommandFact(RichAdmission(), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, 2, 45);
+            var meaning = new ProtectedCommandMeaning("authored-2", 15, CommandIntent.EnterText, "type", "#field", "group-2", "session-2", "input-digest-2", WaitIntent.NotAWait,
+                null, default(ImmutableArray<string>), null, TimeSpan.FromSeconds(31), "");
+            var admission = new CommandAdmission(new CommandReference("exec-1", "adm-2", 8), meaning, EffectiveClassification.Blocking, Time(111), 46);
+            var uncertain = new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-2", EffectReason.First, null, 47), null, UncertaintyKind.ProviderLost,
+                factObservations ? FactObservations() : null, ContinuationKind.Continue, 3, 48);
+            return Build(digest, inventoryRevision, historyRevision, reviewCopy, lifecycleRevision, executionId, session, ImmutableArray.Create(completed, uncertain, Sparse(), null));
+        }
+
+        // [Constraint] the manifest the Version 1 and Version 2 writers were given (OldSealFrame, Version2SealFrame),
+        //   the value those frames decode to. Its first command is an Uncertain one with a result, a tuple its stage
+        //   does not carry: kept only to compare those frames' decoding and digests, never valid Version 3 input.
+        internal static SourceManifest Version2Manifest(string digest = "digest-1", long inventoryRevision = 11, ObservedSession session = null)
+        {
+            var tuple = new CommandFact(RichAdmission(), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
+            return Build(digest, inventoryRevision, 21, true, 31, "exec-1", session, ImmutableArray.Create(tuple, Sparse(), null));
+        }
+
+        private static SourceManifest Build(string digest, long inventoryRevision, long historyRevision, bool reviewCopy, long lifecycleRevision, string executionId, ObservedSession session,
+            ImmutableArray<CommandFact> commands)
         {
             ItemSummary item = InventorySpecimen.Item("item-1", 1, ImmutableArray.Create(InventorySpecimen.Window(), InventorySpecimen.Still()));
             var entries = ImmutableArray.Create(
@@ -70,7 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 new TriggerFact(null, TriggerClass.ContinuedFailure, null, null, null, null, false, null, default(ImmutableArray<JobRef>), null, ""),
                 null);
             return new SourceManifest(executionId, digest, inventoryRevision, entries, jobs, triggers, Policy(), new SampleSeriesReference(1L << 40, "series-sha", 12),
-                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision, session));
+                Completeness.Unknown, ImmutableArray.Create(InventorySpecimen.Gap("gap-s"), null), Execution(historyRevision, lifecycleRevision, session, commands));
         }
 
         internal static SourceManifest SparseManifest()
@@ -92,10 +116,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         // [Constraint] the first lifecycle fact names `session` (the loss session it concerns); the second none.
-        private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session)
+        private static SealedExecution Execution(long historyRevision, long lifecycleRevision, ObservedSession session, ImmutableArray<CommandFact> commands)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
-            var commands = ImmutableArray.Create(Command(), new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, 0, 0), null);
             var events = ImmutableArray.Create(
                 new LifecycleFact("fact-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                     TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(5555, Moment, "encoder"), new CommandReference("exec-1", "adm-1", 7),
@@ -106,11 +129,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new SealedExecution(historyRevision, new ExternalReferences("run-1", null, ""), terminal, commands, events);
         }
 
-        private static CommandFact Command()
+        private static CommandAdmission RichAdmission()
         {
             var meaning = new ProtectedCommandMeaning("authored-1", 14, CommandIntent.WaitCondition, "waitFor", "#target", "group-1", "session-1", "input-digest", WaitIntent.Verification,
                 "page-1", ImmutableArray.Create("field-1", null, ""), "row-key", TimeSpan.FromSeconds(30), "settings");
-            var admission = new CommandAdmission(new CommandReference("exec-1", "adm-1", 7), meaning, EffectiveClassification.Neutral, Time(110), 43);
+            return new CommandAdmission(new CommandReference("exec-1", "adm-1", 7), meaning, EffectiveClassification.Neutral, Time(110), 43);
+        }
+
+        private static EffectIssuance RichIssuance() { return new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified", 44); }
+
+        // [Constraint] a result whose observations fill their arrays with a null element beside real ones.
+        private static ObjectiveResult RichResult()
+        {
             var cells = ImmutableArray.Create(new ComparisonCell(2, "col-1", "expected", Disposition.Unavailable, "observed", "equals", true), null);
             var details = ImmutableArray.Create(
                 new CommandDetail("detail-1", "parent-1", "stage-1", Disposition.Unavailable, Time(120), cells),
@@ -118,10 +148,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 null);
             var diagnostics = ImmutableArray.Create(new ResultDiagnostic("console", "message \uDBFF", 99, Time(130)), null);
             var polls = ImmutableArray.Create(new ResultPoll(1, true, Time(140)), null);
-            var result = new ObjectiveResult(ObjectiveResultKind.Unobservable, true, true, "provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
-                new ObservedSession("session-1", 3), Time(150), TimeSpan.FromTicks(123456789), Time(151));
-            return new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified", 44), result,
-                UncertaintyKind.ProviderLost, ContinuationKind.Stop, 2, 45);
+            return new ObjectiveResult(ObjectiveResultKind.Unobservable, new CommandObservations("provider-1", details, diagnostics, DiagnosticsCollection.NotCollected, polls,
+                new ObservedSession("session-1", 3), Time(150), true, true, TimeSpan.FromTicks(123456789), Time(151)));
+        }
+
+        private static CommandFact Sparse() { return new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0); }
+
+        // [Constraint] values distinct from the rich result's: a missing diagnostics array beside observed-empty
+        //   details, a null poll element, an absent Elapsed, null text and an unpaired surrogate.
+        private static CommandObservations FactObservations()
+        {
+            return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.Interrupted,
+                ImmutableArray.Create<ResultPoll>(null, new ResultPoll(2, false, Time(160))), new ObservedSession("\uD802", 5), null, false, true, null, Time(161));
         }
     }
 }

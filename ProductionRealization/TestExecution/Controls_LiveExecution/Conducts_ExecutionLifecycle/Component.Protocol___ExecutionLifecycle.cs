@@ -19,11 +19,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     // [Constraint] Excludes: decide command stages or outcomes (Maintains_ExecutionRecord rules), command semantics
     //   (Executes_AuthoredLines), windows (Collects_BrowserFramesAndResourceSamples).
     // [Constraint] Protocol: Time: Activate, End and AwaitRelease use the incoming MonotonicCut unchanged. Only a line
-    //   is a new operation: Execute takes the process TimeProvider's timestamp the moment it arrives and passes it in
-    //   LineContext; the line owner (Executes_AuthoredLines) stamps the line's one cut from that timestamp and its own
-    //   budget snapshot (REQ-021), so this unit never reads or duplicates the authored timeout. The execution deadline
-    //   bounds the line independently. An ending attempt started by the deadline callback or an OwedEndingProgress
-    //   wake-up is its own operation with a fixed bound of
+    //   is a new operation: Execute takes one ReadClock reading the moment it arrives and passes its Timestamp and its
+    //   Observed in LineContext (never a second arrival read); the line owner (Executes_AuthoredLines) stamps the
+    //   line's one cut from that timestamp and its own budget snapshot (REQ-021), so this unit never reads or
+    //   duplicates the authored timeout. The execution deadline bounds the line independently. An ending attempt
+    //   started by the deadline callback or an OwedEndingProgress wake-up is its own operation with a fixed bound of
     //   10 s (the REQ-021 default, not the authored setting), stamped when that attempt starts.
     // [Constraint] Protocol: Activation: one startup attempt, holding the lifecycle attempt slot from before its first
     //   stage to after its last continuation (Startup fence). A call that cannot take the slot performs nothing:

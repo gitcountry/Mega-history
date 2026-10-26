@@ -175,6 +175,53 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Equal(Completeness.Incomplete, a.Completeness);
         }
 
+        // [Constraint] an Uncertain command's own retained observations are read like a result's: an Observed span is
+        //   present without any result, an Interrupted one is named with its own observation time, and one that
+        //   retained none stays unknown (NoResult), never a healthy default.
+        [Fact]
+        public void Assess_BrowserDiagnostics_ReadsAnUncertainCommandsRetainedObservations_WithoutAResult()
+        {
+            FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required));
+            ObligationHistoryView history = History(
+                UncertainFact(1, DiagnosticsCollection.Observed),
+                UncertainFact(2, DiagnosticsCollection.Interrupted),
+                UncertainFact(3, null));
+
+            CompletenessAssessment a = rules.Assess(rules.Expected(policy, history), View(series: Series(1)), history, policy);
+
+            Assert.Null(GapOf(a, Digest(Execution, "diagnostics", "adm-1", "run")));
+            EvidenceGap interrupted = GapOf(a, Digest(Execution, "diagnostics", "adm-2", "run"));
+            Assert.Equal("Interrupted", interrupted.Stage);
+            Assert.Equal(Time(22).ReceiptTick, interrupted.From.ReceiptTick);
+            Assert.Equal("NoResult", GapOf(a, Digest(Execution, "diagnostics", "adm-3", "run")).Stage);
+            Assert.Equal(2, a.Gaps.Length);
+            Assert.Equal(Completeness.Incomplete, a.Completeness);
+        }
+
+        // [Constraint] the retained observations are selected by the stage, never by a merely present value: an
+        //   Uncertain command that also holds a result is read from its own observations, a Completed one that also
+        //   holds its own from its result, and an Issued or Admitted one holding both retained none (NoResult).
+        [Fact]
+        public void Assess_BrowserDiagnostics_SelectsTheRetainedObservationsByStage_NeverByAPresentValue()
+        {
+            FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required));
+            ObligationHistoryView history = History(
+                Holding(1, CommandStage.Uncertain, DiagnosticsCollection.Observed, DiagnosticsCollection.Interrupted),
+                Holding(2, CommandStage.Completed, DiagnosticsCollection.Observed, DiagnosticsCollection.Interrupted),
+                Holding(3, CommandStage.Issued, DiagnosticsCollection.Observed, DiagnosticsCollection.Observed),
+                Holding(4, CommandStage.Admitted, DiagnosticsCollection.Observed, DiagnosticsCollection.Observed));
+
+            CompletenessAssessment a = rules.Assess(rules.Expected(policy, history), View(series: Series(1)), history, policy);
+
+            EvidenceGap uncertain = GapOf(a, Digest(Execution, "diagnostics", "adm-1", "run"));
+            Assert.Equal("Interrupted", uncertain.Stage);
+            Assert.Equal(Time(14).ReceiptTick, uncertain.From.ReceiptTick);
+            Assert.Null(GapOf(a, Digest(Execution, "diagnostics", "adm-2", "run")));
+            Assert.Equal("NoResult", GapOf(a, Digest(Execution, "diagnostics", "adm-3", "run")).Stage);
+            Assert.Equal("NoResult", GapOf(a, Digest(Execution, "diagnostics", "adm-4", "run")).Stage);
+            Assert.Equal(3, a.Gaps.Length);
+        }
+
         [Fact]
         public void Assess_VerificationStills_ApplyOnlyToVerificationLines_AndArePresentOnlyForTheExactCommandAndScope()
         {

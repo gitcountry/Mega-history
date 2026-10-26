@@ -11,10 +11,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the one-line-at-a-time protocol.
-        public static ILineExecution Create(IExecutionHistoryRecord history, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
+        // [Constraint] the one-line-at-a-time protocol; `read` is the record's execution read, for the line's
+        //   permission-free read-back of its own committed command.
+        public static ILineExecution Create(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
         {
-            return new AuthoredLineProtocol(history, sessions, effects, capture, time);
+            return new AuthoredLineProtocol(history, read, sessions, effects, capture, time);
         }
     }
 }

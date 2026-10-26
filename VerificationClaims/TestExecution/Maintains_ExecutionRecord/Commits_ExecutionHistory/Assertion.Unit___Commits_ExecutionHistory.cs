@@ -596,9 +596,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private CommandFact Line(long sequence, CommandIntent intent, CommandStage stage, ObjectiveResultKind? kind, ObservedSession session, UncertaintyKind uncertainty = UncertaintyKind.None)
         {
             var meaning = new ProtectedCommandMeaning("line-" + sequence, (int)sequence, intent, "cmd", "target", "group", "main", "digest", WaitIntent.NotAWait, "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
-            ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, true, true, "code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, TimeSpan.Zero, HistorySpecimen.Time(6));
+            ObjectiveResult result = kind == null ? null : new ObjectiveResult(kind.Value, new CommandObservations("code", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable, ImmutableArray<ResultPoll>.Empty, session, null, true, true, TimeSpan.Zero, HistorySpecimen.Time(6)));
             var admission = new CommandAdmission(new CommandReference(_binding.ExecutionId, "adm-" + sequence, sequence), meaning, EffectiveClassification.Blocking, HistorySpecimen.Time(8), sequence);
-            return new CommandFact(admission, stage, null, result, uncertainty, ContinuationKind.Continue, 0, sequence);
+            return new CommandFact(admission, stage, null, result, uncertainty, null, ContinuationKind.Continue, 0, sequence);
         }
     }
 }

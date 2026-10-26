@@ -237,6 +237,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
             Result(lines, path + ".result", value.Result);
             Kind(lines, path + ".uncertainty", value.Uncertainty);
+            Observations(lines, path + ".observations", value.Observations);
             Kind(lines, path + ".continuation", value.Continuation);
             Add(lines, path + ".softFailures", value.SoftFailureCount);
             Add(lines, path + ".revision", value.Revision);
@@ -246,6 +247,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         {
             if (!Present(lines, path, value)) return;
             Kind(lines, path + ".kind", value.Kind);
+            Observations(lines, path + ".observations", value.Observations);
+        }
+
+        private static void Observations(List<string> lines, string path, CommandObservations value)
+        {
+            if (!Present(lines, path, value)) return;
             Add(lines, path + ".effectObserved", value.EffectObserved);
             Add(lines, path + ".completionObserved", value.CompletionObserved);
             Text(lines, path + ".providerCode", value.ProviderCode);
@@ -287,7 +294,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             });
             Session(lines, path + ".session", value.Session);
             Time(lines, path + ".effectStarted", value.EffectStarted);
-            Add(lines, path + ".elapsed", value.Elapsed);
+            if (value.Elapsed.HasValue) Add(lines, path + ".elapsed", value.Elapsed.Value); else lines.Add(path + ".elapsed = absent");
             Time(lines, path + ".observed", value.Observed);
         }
 

@@ -23,11 +23,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     internal static class HistoryFormat
     {
         // [Constraint] the format version this unit writes: chunk frames and heads carry it. Version 2 adds
-        //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target. Version 1 is still read, and a
-        //   fact read from a version 1 frame has Session null (absent, never inferred from the closure target or any
-        //   other field). Frames and heads already written under version 1 are never rewritten, and their bytes and
-        //   chain digests stay as written; one log may hold version 1 revisions followed by version 2 ones.
-        internal const int Version = 2;
+        //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
+        //   CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
+        //   uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+        //   follow only when present), every other field keeping its order, and lets each command's stage govern its
+        //   payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
+        //   a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
+        //   field), and their scalar Elapsed reads as the value stored.
+        //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
+        //   one log may hold earlier-version revisions followed by later ones.
+        internal const int Version = 3;
         internal const int FirstVersion = 1;
         // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
@@ -209,7 +214,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (reader.ReadInt64() != revision) return Broken(HistoryFrameStatus.Corrupt);
                     long highWater = reader.ReadInt64();
                     ActivationSnapshot activation = ReadActivation(stream, reader);
-                    CommandFact command = ReadCommand(stream, reader);
+                    CommandFact command = ReadCommand(stream, reader, version);
                     LifecycleFact appended = ReadEvent(stream, reader, version);
                     TerminalSnapshot terminal = ReadTerminal(stream, reader);
                     CommandRecordingClosure closure = ReadClosure(stream, reader);
@@ -435,7 +440,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             long size = 1 + MAdmission(c.Admission) + 4;
             EffectIssuance i = c.Issuance;
             size += i == null ? 1 : 1 + MText(i.AttemptId) + 4 + MText(i.Justification) + 8;
-            return size + MResult(c.Result) + 4 + 4 + 4 + 8;
+            return size + MResult(c.Result) + 4 + 1 + (c.Observations == null ? 0 : MObservations(c.Observations)) + 4 + 4 + 8;
         }
 
         private static long MAdmission(CommandAdmission a)
@@ -448,10 +453,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return size + 4 + MTime(a.Started) + 8;
         }
 
-        private static long MResult(ObjectiveResult r)
+        private static long MResult(ObjectiveResult value)
         {
-            if (r == null) return 1;
-            long size = 1 + 4 + 1 + 1 + MText(r.ProviderCode) + 1;
+            if (value == null) return 1;
+            return 1 + 4 + MObservations(value.Observations);
+        }
+
+        private static long MObservations(CommandObservations r)
+        {
+            long size = 1 + 1 + MText(r.ProviderCode) + 1;
             if (!r.Details.IsDefault)
             {
                 size += 4;
@@ -469,7 +479,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 size += 4;
                 foreach (ResultPoll p in r.Polls) size += p == null ? 1 : 1 + 4 + 1 + MTime(p.Observed);
             }
-            return size + MSession(r.Session) + MTime(r.EffectStarted) + 8 + MTime(r.Observed);
+            return size + MSession(r.Session) + MTime(r.EffectStarted) + 1 + (r.Elapsed.HasValue ? 8 : 0) + MTime(r.Observed);
         }
 
         private static long MDetail(CommandDetail d)
@@ -828,26 +838,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new PolicyTerms(schema, obligations, capture, video, admission);
         }
 
-        private static void WriteCommands(BinaryWriter w, ImmutableArray<CommandFact> values)
+        // [Constraint] version 3's command shape: the stage governs the payload. Completed carries its Result and no
+        //   Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
+        //   Issued carry neither. A contradictory command is invalid input to the writer (ArgumentException) and a
+        //   Corrupt version 3 frame to the reader; versions 1 and 2 are read as written, whatever shape they hold.
+        private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
-            WriteFlag(w, !values.IsDefault);
-            if (values.IsDefault) return;
-            w.Write(values.Length);
-            foreach (CommandFact value in values) WriteCommand(w, value);
-        }
-
-        private static ImmutableArray<CommandFact> ReadCommands(MemoryStream s, BinaryReader r)
-        {
-            if (!ReadFlag(r)) return default(ImmutableArray<CommandFact>);
-            CommandFact[] items = new CommandFact[ReadCount(s, r)];
-            for (int i = 0; i < items.Length; i++) items[i] = ReadCommand(s, r);
-            return ImmutableArray.Create(items);
+            if (stage == CommandStage.Completed) return result != null && observations == null;
+            if (stage == CommandStage.Uncertain) return result == null;
+            return result == null && observations == null;
         }
 
         private static void WriteCommand(BinaryWriter w, CommandFact value)
         {
             WriteFlag(w, value != null);
             if (value == null) return;
+            if (!Canonical(value.Stage, value.Result, value.Observations)) throw new ArgumentException("command shape");
             WriteAdmission(w, value.Admission);
             w.Write((int)value.Stage);
             EffectIssuance issuance = value.Issuance;
@@ -861,12 +867,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             WriteResult(w, value.Result);
             w.Write((int)value.Uncertainty);
+            WriteFlag(w, value.Observations != null);
+            if (value.Observations != null) WriteObservations(w, value.Observations);
             w.Write((int)value.Continuation);
             w.Write(value.SoftFailureCount);
             w.Write(value.Revision);
         }
 
-        private static CommandFact ReadCommand(MemoryStream s, BinaryReader r)
+        // [Constraint] a command fact is read under its frame's version: version 3 carries the fact's own
+        //   observations (presence flag, then the result's observation sequence) after the uncertainty; versions 1
+        //   and 2 do not, and yield Observations null (absent, never empty-filled).
+        private static CommandFact ReadCommand(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             CommandAdmission admission = ReadAdmission(s, r);
@@ -879,11 +890,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 string justification = ReadText(s, r);
                 issuance = new EffectIssuance(attempt, reason, justification, r.ReadInt64());
             }
-            ObjectiveResult result = ReadResult(s, r);
+            ObjectiveResult result = ReadResult(s, r, version);
             UncertaintyKind uncertainty = (UncertaintyKind)r.ReadInt32();
+            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
+            if (version >= 3 && !Canonical(stage, result, observations)) throw new ArgumentException("command shape");
             ContinuationKind continuation = (ContinuationKind)r.ReadInt32();
             int softFailures = r.ReadInt32();
-            return new CommandFact(admission, stage, issuance, result, uncertainty, continuation, softFailures, r.ReadInt64());
+            return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, softFailures, r.ReadInt64());
         }
 
         private static void WriteReference(BinaryWriter w, CommandReference value)
@@ -975,11 +988,25 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new ObservedSession(id, r.ReadInt32());
         }
 
-        private static void WriteResult(BinaryWriter w, ObjectiveResult value)
+        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
+        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
+        private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
-            WriteFlag(w, value != null);
-            if (value == null) return;
-            w.Write((int)value.Kind);
+            WriteFlag(w, result != null);
+            if (result == null) return;
+            w.Write((int)result.Kind);
+            WriteObservations(w, result.Observations);
+        }
+
+        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r, int version)
+        {
+            if (!ReadFlag(r)) return null;
+            ObjectiveResultKind kind = (ObjectiveResultKind)r.ReadInt32();
+            return new ObjectiveResult(kind, ReadObservations(s, r, version));
+        }
+
+        private static void WriteObservations(BinaryWriter w, CommandObservations value)
+        {
             WriteFlag(w, value.EffectObserved);
             WriteFlag(w, value.CompletionObserved);
             WriteText(w, value.ProviderCode);
@@ -1019,14 +1046,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             WriteSession(w, value.Session);
             WriteTime(w, value.EffectStarted);
-            WriteSpan(w, value.Elapsed);
+            WriteFlag(w, value.Elapsed.HasValue);
+            if (value.Elapsed.HasValue) WriteSpan(w, value.Elapsed.Value);
             WriteTime(w, value.Observed);
         }
 
-        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r)
+        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r, int version)
         {
-            if (!ReadFlag(r)) return null;
-            ObjectiveResultKind kind = (ObjectiveResultKind)r.ReadInt32();
             bool effectObserved = ReadFlag(r);
             bool completionObserved = ReadFlag(r);
             string providerCode = ReadText(s, r);
@@ -1067,9 +1093,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             ObservedSession session = ReadSession(s, r);
             ObservationTime effectStarted = ReadTime(s, r);
-            TimeSpan elapsed = ReadSpan(r);
+            TimeSpan? elapsed = version < 3 || ReadFlag(r) ? ReadSpan(r) : (TimeSpan?)null;
             ObservationTime observed = ReadTime(s, r);
-            return new ObjectiveResult(kind, effectObserved, completionObserved, providerCode, details, diagnostics, collection, polls, session, effectStarted, elapsed, observed);
+            return new CommandObservations(providerCode, details, diagnostics, collection, polls, session, effectStarted, effectObserved, completionObserved, elapsed, observed);
         }
 
         private static void WriteDetail(BinaryWriter w, CommandDetail value)
