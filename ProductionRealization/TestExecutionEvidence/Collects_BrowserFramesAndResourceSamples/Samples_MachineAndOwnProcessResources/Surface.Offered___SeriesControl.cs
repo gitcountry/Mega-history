@@ -19,7 +19,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   lets the acting tick finish (its late sample kept) and hands its queued samples to
         //   Submits_CapturedEvidence. Stopped once the loop is joined and that hand-off is done, or when no series
         //   ever started (nothing to join, nothing owed); Faulted once it is joined after a hand-off threw (the series
-        //   ended there, disclosed, never a process crash); otherwise Owed. Closing admission never counts as that join.
+        //   ended there, disclosed, never a process crash); otherwise Owed. Closing admission never counts as that
+        //   join.
         SeriesStopAnswer Stop();
     }
 
