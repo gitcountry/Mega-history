@@ -12,8 +12,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   reading, taken before admission: its timestamp is the protection's start and its observation (Arrival) the
         //   admission's Started.
         // [Constraint] the line's budget and its source are read once from LineStanding at the start of Run and govern
-        //   this whole line; its one MonotonicCut is MonotonicCut(context.ArrivalTimestamp, that budget), stamped once
-        //   and passed unchanged to every seam. A line that sets or resets the timeout runs under the budget in force
+        //   this whole line; its operation cut is MonotonicCut(context.ArrivalTimestamp, that budget), stamped once
+        //   and passed unchanged to every seam up to and including the browser operation, never restarted or enlarged.
+        //   Recording the operation's already-obtained answer (Participant facts, result or uncertainty, closing
+        //   boundary) takes one separate settlement cut, a private ten seconds stamped when the operation returned: it
+        //   authorizes no browser operation, replay or lookup and changes no frozen fact, and a value it cannot make
+        //   durable stays owed for SettleOwed. A line that sets or resets the timeout runs under the budget in force
         //   when it arrived; the new value governs only later lines. The budget and source recorded in the command
         //   meaning are that snapshot.
         LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation);

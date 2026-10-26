@@ -51,13 +51,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("", Assert.Single(arrangement.Browser.Ends).AuthoredTarget);
         }
 
+        // [Constraint] two cuts, each named for what it covers: the arrival cut (the line's budget from the arrival
+        //   timestamp, stamped once, never restarted) reaches admission, the Start boundary and the browser operation
+        //   unchanged; the settlement cut (a private ten seconds stamped when the operation returned) reaches the
+        //   result record and the closing boundary, so it starts after the operation's own time, not at arrival.
         [Fact]
-        public void Run_StampsOneCutFromArrival_AndPassesItUnchangedToEverySeam()
+        public void Run_StampsTheOperationCutFromArrival_AndASettlementCutWhenTheOperationReturns()
         {
             var arrangement = new LineArrangement();
             LineContext context = arrangement.Arrive();
             arrangement.Time.Advance(TimeSpan.FromSeconds(3));
             AuthoredLine line = LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "typed value");
+            arrangement.Browser.OnPerform = request =>
+            {
+                arrangement.Time.Advance(TimeSpan.FromSeconds(2));
+                return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Succeeded, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
+            };
 
             LineAnswer answer = arrangement.Protocol.Run(context, line, CancellationToken.None);
 
@@ -79,13 +88,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(EffectReason.First, perform.Attempt.Reason);
             Assert.Null(perform.Attempt.Justification);
             ResultRequest result = Assert.Single(arrangement.Record.Results);
-            Assert.Equal(admit.Cut, result.Cut);
+            Assert.Equal(TimeSpan.FromSeconds(10), result.Cut.Bound);
+            Assert.Equal(arrangement.Time.GetTimestamp(), result.Cut.EntryTimestamp);
+            Assert.NotEqual(admit.Cut.EntryTimestamp, result.Cut.EntryTimestamp);
             Assert.Same(admission.Reference, result.Command);
             Assert.Equal(perform.Attempt.AttemptId, result.AttemptId);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(admit.Cut, arrangement.Capture.Boundaries[0].Cut);
+            Assert.Equal(result.Cut, arrangement.Capture.Boundaries[1].Cut);
             foreach (BoundaryRequest boundary in arrangement.Capture.Boundaries)
             {
-                Assert.Equal(admit.Cut, boundary.Cut);
                 Assert.Same(admission.Reference, boundary.Command);
                 Assert.Equal(TimeSpan.FromSeconds(10), boundary.LineTimeout);
                 Assert.False(boundary.Verification);
@@ -759,6 +771,97 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(ContinuationKind.Stop, unfrozen.Continuation);
         }
 
+        // [Constraint] a record that honors the cut it is given (as the real history committer does: a lapsed cut is
+        //   Expired), answering Accepted with a continuing receipt otherwise.
+        private static void HonorTheCut(LineArrangement arrangement)
+        {
+            arrangement.Record.OnResult = request => request.Cut.Lapsed(arrangement.Time.GetElapsedTime(request.Cut.EntryTimestamp))
+                ? ScriptedRecord.Status(ResultStatus.Expired)
+                : ScriptedRecord.Receipt(ContinuationKind.Continue, null);
+        }
+
+        // [Constraint] REQ-021 and REQ-023 together: a verification that fails at its polling expiry has spent its
+        //   whole operation cut, yet its already-obtained result is recorded under the separate settlement cut, so a
+        //   record that honors the cut accepts it and the line answers FailedContinue (the run continues) with its
+        //   frozen result recorded once, no operation repeated and the one ending sent under the same settlement cut.
+        //   A healthy ordinary line under the same record is recorded and passes.
+        [Fact]
+        public void FailedVerification_SpendingItsWholeOperationBudget_IsRecordedUnderTheSettlementCut_AndContinues()
+        {
+            var neighbour = new LineArrangement();
+            HonorTheCut(neighbour);
+            Assert.Equal(LineStatus.Passed, neighbour.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")).Status);
+
+            var arrangement = new LineArrangement();
+            HonorTheCut(arrangement);
+            arrangement.Browser.OnPerform = request =>
+            {
+                arrangement.Time.Advance(request.Cut.Bound);
+                return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
+            };
+
+            LineAnswer answer = arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
+
+            PerformRequest perform = Assert.Single(arrangement.Browser.Performs);
+            Assert.True(perform.Cut.Lapsed(arrangement.Time.GetElapsedTime(perform.Cut.EntryTimestamp)));
+            ResultRequest result = Assert.Single(arrangement.Record.Results);
+            Assert.Equal(ObjectiveResultKind.Failed, result.Result.Kind);
+            Assert.Equal(TimeSpan.FromSeconds(10), result.Cut.Bound);
+            Assert.Equal(arrangement.Time.GetTimestamp(), result.Cut.EntryTimestamp);
+            Assert.Equal(LineStatus.FailedContinue, answer.Status);
+            Assert.Equal(ContinuationKind.Continue, answer.Continuation);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(perform.Cut, arrangement.Capture.Boundaries[0].Cut);
+            Assert.Equal(result.Cut, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Equal(TriggerClass.ContinuedFailure, arrangement.Capture.Boundaries[1].TriggerClass);
+            Assert.Empty(arrangement.Record.Reads);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Single(arrangement.Record.Results);
+            Assert.Single(arrangement.Browser.Performs);
+        }
+
+        // [Constraint] a settlement the record could not make durable within its own cut (the record honors the cut
+        //   and the ten seconds lapse inside the store call) keeps the obtained result owed in custody: the line
+        //   answers Unestablished, never FailedContinue over an owed result, sends no closing boundary yet, repeats no
+        //   operation and admits no further line; a later SettleOwed under its own cut resends the exact frozen
+        //   result, then the one ending, and nothing more.
+        [Fact]
+        public void SettlementCutLapsing_KeepsTheObtainedResultOwed_WithoutReplay_UntilSettleOwedRecordsIt()
+        {
+            var arrangement = new LineArrangement();
+            HonorTheCut(arrangement);
+            Func<ResultRequest, ResultAnswer> honoring = arrangement.Record.OnResult;
+            arrangement.Record.OnResult = request =>
+            {
+                arrangement.Time.Advance(TimeSpan.FromSeconds(11));
+                return honoring(request);
+            };
+            arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
+
+            LineAnswer answer = arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
+
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
+            Assert.Equal(ContinuationKind.Stop, answer.Continuation);
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Single(arrangement.Record.Results);
+            Assert.Single(arrangement.Capture.Boundaries);
+            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Verify("v-2", CommandIntent.VerifyProperty, "e")).Status);
+            Assert.Single(arrangement.Record.Admits);
+
+            arrangement.Record.OnResult = honoring;
+            var own = new MonotonicCut(arrangement.Time.GetTimestamp(), TimeSpan.FromSeconds(10));
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(own, CancellationToken.None);
+
+            Assert.Equal(OwedLineFacts.None, settled);
+            Assert.Equal(2, arrangement.Record.Results.Count);
+            Assert.Same(arrangement.Record.Results[0].Result, arrangement.Record.Results[1].Result);
+            Assert.Equal(own, arrangement.Record.Results[1].Cut);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(own, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Empty(arrangement.Record.Reads);
+        }
+
         private static string[] Head(string[] calls, int count)
         {
             var head = new string[Math.Min(count, calls.Length)];
@@ -1078,11 +1181,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   command reaches capture, a concurrent SettleOwed finds nothing frozen (None) and sends nothing, and a
         //   concurrent line is refused without a call. The call's actual completion is the case's own release; the
         //   line's cut expiring meanwhile (the controlled clock passes its budget) completes nothing. After the release
-        //   the line progresses healthily (Start, then the operation, then the one ending) and nothing stays owed.
+        //   the line progresses healthily (Start, then the operation, then the one ending) and nothing stays owed,
+        //   even under a record that honors its cut: the spent operation cut does not reach the settlement.
         [Fact]
         public void HeldStartBoundary_ReachesNoOperationOrEnding_AndConcurrentSettlementSendsNothing_UntilTheCallReturns()
         {
             var arrangement = new LineArrangement();
+            HonorTheCut(arrangement);
             OwedLineFacts during;
             LineAnswer concurrent;
             string[] callsDuring, callsAfterExpiry;
