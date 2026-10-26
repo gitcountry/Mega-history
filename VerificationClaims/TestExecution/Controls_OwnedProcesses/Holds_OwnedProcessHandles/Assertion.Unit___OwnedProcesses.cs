@@ -2,6 +2,7 @@
 //   handle behavior. Time is the ControlledClock: readings move only when a test moves them and no timer callback runs
 //   unless a case delivers it.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -46,7 +47,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             clock.Advance(TimeSpan.FromSeconds(2));
             Assert.Equal(AcquisitionRetirementStatus.Retired, unused.RetireAcquisitions(lapsed, CancellationToken.None));
             var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
-            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, live), CancellationToken.None);
+            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, live), CancellationToken.None);
             Assert.Equal(LaunchStatus.Refused, closed.Status);
             Assert.Equal(OwnedRefusal.AcquisitionClosed, closed.Refusal);
             Assert.Null(closed.Process);
@@ -168,8 +169,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] The slot's cleanup of a late creation observes no exit: the process stays retained in its
-        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and that Retire settles it
-        //   once its exit is observed.
+        //   reserved entry, listed by the scope's Retire as owed with its exact reference, and the cleanup that Retire
+        //   requested settles it once its exit is observed. Only the slot's unpublished cleanup kills through
+        //   Terminate; the scope cleanup requests stops (RequestKill) and awaits exits (AwaitExit).
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -196,7 +198,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Same(created, o.Host.Released.Single());
-            Assert.Equal(3, o.Host.Count("Terminate", created.Pid));
+            Assert.Equal(1, o.Host.Count("Terminate", created.Pid));
+            Assert.True(o.Host.Count("AwaitExit", created.Pid) >= 2, "the scope cleanup did not await the retained process in each retirement attempt");
         }
 
         [Fact]
@@ -212,7 +215,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(retired.StillOwned);
             Assert.Equal(RetireOwnedStatus.Retired, again.Status);
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
-            Assert.Equal(1, o.Host.Count("Terminate"));
+            Assert.Equal(1, o.Host.Count("RequestKill"));
+            Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
@@ -252,7 +256,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             o.Host.OnPin = (pid, cut, token) =>
             {
                 o.Lapse();
-                return ScriptedProcessHost.Process(pid);
+                return ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid));
             };
 
             RegisterResult late = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
@@ -266,19 +270,97 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
+        // [Constraint] The recorded identity's pid is held by a process with another start time: AlreadyExited, and
+        //   that process is only released, never observed, killed or admitted.
         [Fact]
-        public void Register_ReleasesAForeignStartTime_WithoutTerminatingIt()
+        public void Register_AnotherStartTimeAtThePid_AnswersAlreadyExited_ReleasingThatProcessUntouched()
         {
             var o = new ControlledOwnedProcesses();
 
-            RegisterResult foreign = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), o.Cut()), CancellationToken.None);
+            RegisterResult replaced = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), o.Cut()), CancellationToken.None);
 
-            Assert.Equal(RegisterStatus.Refused, foreign.Status);
-            Assert.Equal(OwnedRefusal.Foreign, foreign.Refusal);
+            Assert.Equal(RegisterStatus.AlreadyExited, replaced.Status);
+            Assert.Equal(OwnedRefusal.None, replaced.Refusal);
+            Assert.Null(replaced.Process);
+            Assert.Equal(1, o.Host.Count("Release", 77));
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(0, o.Host.Count("RequestKill"));
+            Assert.Equal(0, o.Host.Count("ObserveExit"));
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+        }
+
+        // [Constraint] Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
+        //   refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed or
+        //   observed, and only the one capability issued is released.
+        [Fact]
+        public void Register_AnAbsentPid_AnswersAlreadyExited_WhileADeniedOrUnreadPinStaysUnavailable()
+        {
+            var o = new ControlledOwnedProcesses();
+            var answers = new Queue<NativePin>(new[]
+            {
+                ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87),
+                ScriptedProcessHost.Unpinned(NativePinStatus.Unavailable, 5),
+                ScriptedProcessHost.Unpinned(NativePinStatus.Unavailable, 0),
+                ScriptedProcessHost.Pinned(new PinnedProcess(77, null, ScriptedProcessHost.Process(77).Handle)),
+            });
+            o.Host.OnPin = (pid, cut, token) => answers.Dequeue();
+
+            RegisterResult absent = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult denied = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult unknown = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult unread = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.AlreadyExited, absent.Status);
+            Assert.Equal(RegisterStatus.Unavailable, denied.Status);
+            Assert.Equal(RegisterStatus.Unavailable, unknown.Status);
+            Assert.Equal(RegisterStatus.Unavailable, unread.Status);
+            Assert.True(new[] { absent, denied, unknown, unread }.All(answer => answer.Process == null && answer.Refusal == OwnedRefusal.None));
             Assert.Equal(1, o.Host.Count("Release", 77));
             Assert.Equal(0, o.Host.Count("Terminate"));
             Assert.Equal(0, o.Host.Count("ObserveExit"));
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+        }
+
+        // [Constraint] Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time found
+        //   while the cut lapses during that process's release, answers Expired, never AlreadyExited.
+        [Fact]
+        public void Register_AbsenceOrAnotherStartTimeFoundAsTheCutLapses_AnswersExpired()
+        {
+            var absent = new ControlledOwnedProcesses();
+            absent.Host.OnPin = (pid, cut, token) =>
+            {
+                absent.Lapse();
+                return ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87);
+            };
+            var replaced = new ControlledOwnedProcesses();
+            replaced.Host.OnRelease = process => replaced.Lapse();
+
+            RegisterResult lateAbsence = absent.Processes.Register(absent.Register(77, ScriptedProcessHost.StartOf, absent.Cut()), CancellationToken.None);
+            RegisterResult lateReplacement = replaced.Processes.Register(replaced.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), replaced.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.Expired, lateAbsence.Status);
+            Assert.Equal(RegisterStatus.Expired, lateReplacement.Status);
+            Assert.Equal(1, replaced.Host.Count("Release", 77));
+            Assert.Equal(0, replaced.Host.Count("Terminate"));
+            Assert.Equal(AcquisitionRetirementStatus.Retired, absent.Quiesce());
+        }
+
+        // [Constraint] An expected start time before the FILETIME epoch (the default value included) is no established
+        //   identity: Refused Invalid before any Pin, so its absence can never become AlreadyExited.
+        [Fact]
+        public void Register_AnUnestablishedExpectedStartTime_IsRefusedInvalid_BeforeAnyPin()
+        {
+            var o = new ControlledOwnedProcesses();
+
+            RegisterResult unestablished = o.Processes.Register(o.Register(77, default(DateTimeOffset), o.Cut()), CancellationToken.None);
+            RegisterResult early = o.Processes.Register(o.Register(77, new DateTimeOffset(1600, 12, 31, 0, 0, 0, TimeSpan.Zero), o.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.Refused, unestablished.Status);
+            Assert.Equal(OwnedRefusal.Invalid, unestablished.Refusal);
+            Assert.Equal(RegisterStatus.Refused, early.Status);
+            Assert.Equal(OwnedRefusal.Invalid, early.Refusal);
+            Assert.Equal(0, o.Host.Count("Pin"));
         }
 
         [Fact]
@@ -397,7 +479,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = new ControlledOwnedProcesses();
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             ImmutableArray<EnvironmentEntry> empty = ImmutableArray<EnvironmentEntry>.Empty;
-            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, o.Cut()), CancellationToken.None);
+            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, ProcessContainment.None, o.Cut()), CancellationToken.None);
             string image = ControlledOwnedProcesses.Image;
 
             AssertRefused(OwnedRefusal.Invalid, launch(image, default(ImmutableArray<string>), empty, StdioInheritance.Disabled));

@@ -1,11 +1,13 @@
-// ◆ The compiled children the real cases start, and their owned roots: a worker, an inheritance probe and a launcher
-//   that drives the actual host or protocol from inside an owned Job. No outcome is scripted here.
+// ◆ The compiled children the real cases start, and their owned roots: a worker, a tree worker with a real grandchild,
+//   an inheritance probe and a launcher that drives the actual host or protocol from inside an owned Job, plus the
+//   console probe (cmd.exe) and the launcher-owned standard pipes of the stdio cases. No outcome is scripted here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -20,9 +22,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
     //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
     //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
+    // [Constraint] A tree worker's first act records the pid list of the Job it is immediately in, before it creates
+    //   anything; it then starts one ordinary worker in its root's grandchild folder (its own real
+    //   descendant), publishes like a worker, and on its own release releases that grandchild before exiting with 29.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
+        internal const string GrandchildFolder = "grandchild";
+        private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
 
         // [Constraint] This test executable by its fixed assembly name in the folder it runs from; a child started from
@@ -35,6 +42,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static int Run(string[] args)
         {
             if (args.Length == 2 && args[0] == "worker") return ChildRoot.PublishThenAwaitRelease(args[1], WorkerExitCode);
+            if (args.Length == 2 && args[0] == "tree-worker") return TreeWorker(args[1]);
             if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
             if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
@@ -46,6 +54,95 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static NativeLaunchSpec WorkerSpec(string workerRoot)
         {
             return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        // [Constraint] The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
+        internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
+        {
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        internal static string GrandchildOf(string treeRoot)
+        {
+            return Path.Combine(treeRoot, GrandchildFolder);
+        }
+
+        // [Constraint] The tree worker's first-act record, waited for at most the publication bound: the pids its
+        //   immediate Job listed at that act; empty when that Job's list could not be read (no Job); null when no
+        //   record appeared.
+        internal static int[] ReadFirstJobPids(string treeRoot)
+        {
+            string path = Path.Combine(treeRoot, FirstJobFile);
+            var waited = Stopwatch.StartNew();
+            while (!File.Exists(path) && waited.Elapsed < Published) Thread.Sleep(20);
+            if (!File.Exists(path)) return null;
+            string record = File.ReadAllText(path);
+            if (!record.StartsWith("pids ", StringComparison.Ordinal)) return new int[0];
+            string listed = record.Substring(5);
+            return listed.Length == 0 ? new int[0] : listed.Split(',').Select(pid => int.Parse(pid, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        internal static bool FirstJobRecorded(string treeRoot)
+        {
+            return File.Exists(Path.Combine(treeRoot, FirstJobFile));
+        }
+
+        // [Constraint] Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
+        internal static void ReleaseGrandchild(string treeRoot)
+        {
+            string folder = GrandchildOf(treeRoot);
+            string release = Path.Combine(folder, "release");
+            if (Directory.Exists(folder) && !File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        // [Constraint] The pid list of the Job this process is immediately in (JobObjectBasicProcessIdList through a
+        //   null Job handle): "pids <p1,p2,...>", or "none <error>" when it cannot be read. The buffer grows while the
+        //   assigned count exceeds what was listed, at most eight times.
+        private static string ImmediateJobPids()
+        {
+            int capacity = 64;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int size = 8 + IntPtr.Size * capacity;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(IntPtr.Zero, 3, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != 234) return "none " + error.ToString(CultureInfo.InvariantCulture);
+                    }
+                    int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
+                    if (listed < assigned)
+                    {
+                        capacity = assigned + 64;
+                        continue;
+                    }
+                    var pids = new List<string>();
+                    for (int at = 0; at < listed; at++) pids.Add(Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64().ToString(CultureInfo.InvariantCulture));
+                    return "pids " + string.Join(",", pids);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            return "none 234";
+        }
+
+        private static int TreeWorker(string root)
+        {
+            string staged = Path.Combine(root, FirstJobFile + ".tmp");
+            File.WriteAllText(staged, ImmediateJobPids());
+            File.Move(staged, Path.Combine(root, FirstJobFile));
+            string grandchild = GrandchildOf(root);
+            Directory.CreateDirectory(grandchild);
+            using (Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
+            {
+            }
+            int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
+            ReleaseGrandchild(root);
+            return code;
         }
 
         // [Constraint] Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
@@ -127,6 +224,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //   pipes, each under a live cut; nothing may start.
         //   hidden: set the =Q: marker in this launcher's own environment, Create one hidden-entry probe with an
         //   overlay and one inheriting, await both, and report whether the overlay reached this launcher's own block.
+        //   stdio-plain, stdio-contained, stdio-independent: attach to the parent's console (the test host's), make
+        //   two fresh pipes this launcher's own standard output and error, start one console probe with stdio disabled
+        //   through Create, CreateContained or LaunchIndependent, await its end, and report what each pipe received.
         private static int Launcher(string action, string reportPath, string workerRoot)
         {
             var lines = new List<string>();
@@ -226,10 +326,124 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 lines.Add("nullEntry=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(new EnvironmentEntry[] { null }), StdioInheritance.Disabled), cut));
                 lines.Add("ownedPipes=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes), cut));
             }
+            else if (action == "stdio-plain" || action == "stdio-contained" || action == "stdio-independent") StandardHandleCase(action.Substring(6), workerRoot, cut, lines);
             else lines.Add("action=unknown");
             File.WriteAllLines(reportPath, lines);
             return 0;
         }
+
+        // [Constraint] The console probe: cmd.exe, a console image. It writes before-out.txt, echoes mega-stdio-out to
+        //   its standard output (a refused write's message discarded), writes before-err.txt, then echoes
+        //   mega-stdio-err to its standard error as its last command, so its observed end follows both attempted
+        //   writes. The probe root may hold no character cmd would parse as syntax.
+        internal static string ConsoleProbe
+        {
+            get { return Path.Combine(Environment.SystemDirectory, "cmd.exe"); }
+        }
+
+        private static ImmutableArray<string> ConsoleProbeArguments(string root)
+        {
+            if (root.IndexOfAny(new[] { ' ', '"', '&', '^', '(', ')', '%', '!', '<', '>', '|' }) >= 0) throw new InvalidOperationException("the probe root holds a character cmd would parse: " + root);
+            string script = "echo ran>" + Path.Combine(root, "before-out.txt") + "& (echo mega-stdio-out)2>nul& echo ran>" + Path.Combine(root, "before-err.txt") + "& echo mega-stdio-err 1>&2";
+            return ImmutableArray.Create("/d", "/c", script);
+        }
+
+        // [Constraint] The pipes are made this launcher's standard handles only inside this launcher process, which
+        //   ends with the case; the shared test host's own handles are only its parent's and are never touched. The
+        //   launcher's write ends are closed (and its previous handles restored) only after the probe ended, so each
+        //   pipe's drain then reads everything any writer sent and sees whether a writer is still left.
+        private static void StandardHandleCase(string course, string probeRoot, MonotonicCut cut, List<string> lines)
+        {
+            lines.Add("console=" + (AttachConsole(AttachParentProcess) ? "attached" : "none " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture)));
+            ImmutableArray<string> arguments = ConsoleProbeArguments(probeRoot);
+            var spec = new NativeLaunchSpec(ConsoleProbe, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            using (var output = new StandardPipe(StandardPipe.Output))
+            using (var error = new StandardPipe(StandardPipe.Error))
+            {
+                var host = new NativeProcessHost(TimeProvider.System);
+                if (course == "plain")
+                {
+                    NativeLaunchOutcome created = host.Create(spec, cut, CancellationToken.None);
+                    lines.Add("launch=" + created.Status);
+                    if (created.Process != null)
+                    {
+                        lines.Add("exit=" + host.AwaitExit(created.Process, cut, CancellationToken.None).Status);
+                        host.Release(created.Process);
+                    }
+                }
+                else if (course == "contained")
+                {
+                    NativeContainedLaunch created = host.CreateContained(spec, cut, CancellationToken.None);
+                    lines.Add("launch=" + created.Status);
+                    if (created.Process != null)
+                    {
+                        lines.Add("exit=" + host.AwaitExit(created.Process, cut, CancellationToken.None).Status);
+                        lines.Add("containment=" + host.TerminateContainment(created.Containment, cut, CancellationToken.None).Status);
+                        host.Release(created.Process);
+                        host.ReleaseContainment(created.Containment);
+                    }
+                }
+                else
+                {
+                    var composed = new ComposedOwnedProcesses(host, TimeProvider.System, ConsoleProbe);
+                    IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, cut), CancellationToken.None);
+                    lines.Add("acquisitions=" + composed.RetireAcquisitions(cut, CancellationToken.None));
+                    lines.Add("launch=" + launched.Disposition);
+                    if (launched.Process != null) lines.Add("exit=" + EndOf(launched.Process.Pid, launched.Process.StartTime, Published));
+                }
+                output.Restore();
+                error.Restore();
+                string writers;
+                lines.Add("out=" + output.Drain(Published, out writers));
+                lines.Add("outWriters=" + writers);
+                lines.Add("err=" + error.Drain(Published, out writers));
+                lines.Add("errWriters=" + writers);
+            }
+            lines.Add("beforeOut=" + File.Exists(Path.Combine(probeRoot, "before-out.txt")));
+            lines.Add("beforeErr=" + File.Exists(Path.Combine(probeRoot, "before-err.txt")));
+        }
+
+        // [Constraint] How a process this launcher no longer holds ended: Exited when a handle opened on its pid reads
+        //   its own start time and is signalled within bound; Gone when no process has that pid any more; otherwise
+        //   Running, Other (the pid now names another process) or Unestablished.
+        private static string EndOf(int pid, DateTimeOffset start, TimeSpan bound)
+        {
+            using (Microsoft.Win32.SafeHandles.SafeWaitHandle process = OpenProcess(0x00100000 | 0x1000, false, pid))
+            {
+                if (process.IsInvalid) return Marshal.GetLastWin32Error() == 87 ? "Gone" : "Unestablished";
+                long created, exited, kernel, user;
+                if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) return "Unestablished";
+                if (new DateTimeOffset(DateTime.FromFileTimeUtc(created), TimeSpan.Zero) != start) return "Other";
+                return WaitForSingleObject(process, (uint)bound.TotalMilliseconds) == 0 ? "Exited" : "Running";
+            }
+        }
+
+        // [Constraint] Who holds a pid now, read by this test alone (an open with SYNCHRONIZE and
+        //   PROCESS_QUERY_LIMITED_INFORMATION, closed at once): "absent" when the open is refused with
+        //   ERROR_INVALID_PARAMETER, "same" or "other" by the start time read through the opened handle against the
+        //   given one, "unread <error>" otherwise.
+        internal static string PidHolder(int pid, DateTimeOffset start)
+        {
+            using (Microsoft.Win32.SafeHandles.SafeWaitHandle process = OpenProcess(0x00100000 | 0x1000, false, pid))
+            {
+                if (process.IsInvalid)
+                {
+                    int refused = Marshal.GetLastWin32Error();
+                    return refused == 87 ? "absent" : "unread " + refused.ToString(CultureInfo.InvariantCulture);
+                }
+                long created, exited, kernel, user;
+                if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) return "unread " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+                return new DateTimeOffset(DateTime.FromFileTimeUtc(created), TimeSpan.Zero) == start ? "same" : "other";
+            }
+        }
+
+        private const uint AttachParentProcess = 0xFFFFFFFF;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AttachConsole(uint processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(Microsoft.Win32.SafeHandles.SafeWaitHandle process, out long creation, out long exit, out long kernel, out long user);
 
         internal static NativeLaunchSpec Overlay(ImmutableArray<string> arguments, params EnvironmentEntry[] entries)
         {
@@ -266,6 +480,36 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
+
+        // [Constraint] A null Job handle reads the Job the calling process is immediately in.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length, IntPtr returned);
+
+        // [Constraint] A handle on a live process a case arranged, with SYNCHRONIZE and
+        //   PROCESS_QUERY_LIMITED_INFORMATION only: a kill through it is refused for lack of PROCESS_TERMINATE, a real
+        //   refused kill. Invalid when the open is refused; the case owns and closes it.
+        internal static Microsoft.Win32.SafeHandles.SafeWaitHandle OpenWithoutTerminate(int pid)
+        {
+            return OpenProcess(0x00100000 | 0x1000, false, pid);
+        }
+
+        // [Constraint] The exit code read through such a handle once its process was observed exited within bound;
+        //   null when it was not, or when the wait or the read was refused.
+        internal static int? ExitCodeWithin(Microsoft.Win32.SafeHandles.SafeWaitHandle process, TimeSpan bound)
+        {
+            if (WaitForSingleObject(process, (uint)bound.TotalMilliseconds) != 0) return null;
+            uint code;
+            return GetExitCodeProcess(process, out code) ? (int)code : (int?)null;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern Microsoft.Win32.SafeHandles.SafeWaitHandle OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(Microsoft.Win32.SafeHandles.SafeWaitHandle handle, uint milliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(Microsoft.Win32.SafeHandles.SafeWaitHandle process, out uint exitCode);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:
@@ -350,6 +594,117 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+    }
+
+    // [Constraint] One anonymous pipe made a launcher's own standard output or error (SetStdHandle), inheritable as a
+    //   console runner's inherited standard handles are. Restore gives the launcher its previous handle back and
+    //   closes this write end, once. Drain then reads what reached the pipe until no writer is left (the peek answers
+    //   a broken pipe), for at most the bound: the text received (ASCII, CR and LF escaped as \r and \n), with
+    //   writers "closed", "open" when one was still left at the bound, or "unread <error>".
+    internal sealed class StandardPipe : IDisposable
+    {
+        internal const int Output = -11;
+        internal const int Error = -12;
+        private const int ErrorBrokenPipe = 109;
+        private readonly int _which;
+        private readonly IntPtr _previous;
+        private IntPtr _read, _write;
+
+        internal StandardPipe(int which)
+        {
+            _which = which;
+            _previous = GetStdHandle(which);
+            var security = new SecurityAttributes { Length = Marshal.SizeOf(typeof(SecurityAttributes)), Inherit = true };
+            if (!CreatePipe(out _read, out _write, ref security, 65536)) throw new InvalidOperationException("the pipe could not be created (error " + Marshal.GetLastWin32Error() + ")");
+            if (!SetStdHandle(which, _write))
+            {
+                int refused = Marshal.GetLastWin32Error();
+                CloseHandle(_write);
+                CloseHandle(_read);
+                throw new InvalidOperationException("the pipe could not be made a standard handle (error " + refused + ")");
+            }
+        }
+
+        internal void Restore()
+        {
+            if (_write == IntPtr.Zero) return;
+            SetStdHandle(_which, _previous);
+            CloseHandle(_write);
+            _write = IntPtr.Zero;
+        }
+
+        internal string Drain(TimeSpan bound, out string writers)
+        {
+            var received = new System.Text.StringBuilder();
+            var buffer = new byte[4096];
+            var waited = Stopwatch.StartNew();
+            while (true)
+            {
+                int available;
+                if (!PeekNamedPipe(_read, IntPtr.Zero, 0, IntPtr.Zero, out available, IntPtr.Zero))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    writers = error == ErrorBrokenPipe ? "closed" : "unread " + error.ToString(CultureInfo.InvariantCulture);
+                    return Escaped(received);
+                }
+                if (available > 0)
+                {
+                    int read;
+                    if (!ReadFile(_read, buffer, Math.Min(available, buffer.Length), out read, IntPtr.Zero))
+                    {
+                        writers = "unread " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
+                        return Escaped(received);
+                    }
+                    received.Append(System.Text.Encoding.ASCII.GetString(buffer, 0, read));
+                    continue;
+                }
+                if (waited.Elapsed > bound)
+                {
+                    writers = "open";
+                    return Escaped(received);
+                }
+                Thread.Sleep(20);
+            }
+        }
+
+        public void Dispose()
+        {
+            Restore();
+            if (_read == IntPtr.Zero) return;
+            CloseHandle(_read);
+            _read = IntPtr.Zero;
+        }
+
+        private static string Escaped(System.Text.StringBuilder received)
+        {
+            return received.ToString().Replace("\r", "\\r").Replace("\n", "\\n");
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SecurityAttributes
+        {
+            public int Length;
+            public IntPtr Descriptor;
+            public bool Inherit;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CreatePipe(out IntPtr read, out IntPtr write, ref SecurityAttributes security, int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr GetStdHandle(int which);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetStdHandle(int which, IntPtr handle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool PeekNamedPipe(IntPtr pipe, IntPtr buffer, int size, IntPtr read, out int available, IntPtr left);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool ReadFile(IntPtr file, byte[] buffer, int size, out int read, IntPtr overlapped);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 
     // [Constraint] One unique directory beneath this test assembly's isolated build output, owned by one case and
