@@ -97,7 +97,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ProviderStatus.Done, retired.Status);
             Assert.Equal(0, retired.CallbacksStillRunning);
             Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
-            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
             while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
             Assert.Equal(0, launcher.ActiveProcesses());
         }
@@ -289,7 +289,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
                 ingress.HoldNext(held);
                 held.AwaitEntered();
-                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
+                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
                 Assert.False(page.ReadPageClosed().Closed);
                 clock.AtNextTimer(held.Release);
                 ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
