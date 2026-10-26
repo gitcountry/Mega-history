@@ -1,6 +1,6 @@
-// ◆ CreateProcess with inheritance disabled (an explicit list of newly created stdio pipes is owed), on request inside
-//   a fresh owned Job; pins handles and closes each only at its port exit; decides nothing. No Process.Start shortcut
-//   stands in for Create.
+// ◆ CreateProcess with inheritance disabled and no standard handle given (an explicit list of newly created stdio
+//   pipes is owed), on request inside a fresh owned Job; pins handles and closes each only at its port exit; decides
+//   nothing. No Process.Start shortcut stands in for Create.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -84,6 +84,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int NoEstablishedCode = 0;
         private const int ErrorInvalidParameter = 87;
         private const int ErrorMoreData = 234;
+        // [Constraint] StdioInheritance.Disabled, for Create and CreateContained alike: bInheritHandles is false and
+        //   STARTF_USESTDHANDLES is set with all three standard handles null, so the created process receives no
+        //   standard handle of this process. Without the flag Windows hands a console child this process's standard
+        //   handles whatever bInheritHandles says. The creation flags, and so the child's console attachment and its
+        //   containment, are unchanged by it.
+        private const int UseStdHandles = 0x00000100;
         private const uint ExtendedStartupInfoPresent = 0x00080000;
         private const uint KillOnJobClose = 0x00002000;
         private const int JobBasicAccounting = 1;
@@ -122,7 +128,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
             if (commandLine == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
-            var startup = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)) };
+            var startup = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)), dwFlags = UseStdHandles };
             ProcessInformation created = default(ProcessInformation);
             SafeWaitHandle handle = null;
             NativeLaunchOutcome issued = null;
@@ -600,7 +606,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The Job-list attribute is formatted in this process's memory, holding the Job handle referenced
         //   until CreateProcess returned. After that setup, and immediately before CreateProcess, the caller's original
         //   cut and token are checked again (elapsed first); when either has ended, nothing is created, the stop is
-        //   returned in beforeCreation and the setup is freed. No stdio is inherited, as for Create.
+        //   returned in beforeCreation and the setup is freed. No standard handle is given, as for Create (UseStdHandles).
         private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
         {
             created = default(ProcessInformation);
@@ -634,6 +640,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 }
                 var startup = new StartupInfoEx();
                 startup.StartupInfo.cb = Marshal.SizeOf(typeof(StartupInfoEx));
+                startup.StartupInfo.dwFlags = UseStdHandles;
                 startup.AttributeList = attributes;
                 if (environment != null) block = Marshal.StringToHGlobalUni(environment);
                 beforeCreation = Ended(cut, cancellation);
