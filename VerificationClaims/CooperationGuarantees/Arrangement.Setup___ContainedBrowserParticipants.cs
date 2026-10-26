@@ -126,17 +126,23 @@ namespace Mega.Tests.CooperationGuarantees
             DateTime deadline = DateTime.UtcNow + Watchdog;
             while (true)
             {
-                ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(process), Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);
-                if (observed != null && observed.Status == ReadingStatus.Found && !observed.Standings.IsDefault)
-                {
-                    foreach (ProcessStanding standing in observed.Standings)
-                    {
-                        if (standing != null && standing.State == ProcessState.Exited) return true;
-                    }
-                }
+                if (ExitedAtFirstReading(process)) return true;
                 if (DateTime.UtcNow >= deadline) return false;
                 Thread.Sleep(50);
             }
+        }
+
+        // [Constraint] one real host observation of one exact process, with no re-read: true only when that reading
+        //   reports it Exited.
+        internal bool ExitedAtFirstReading(ProcessRef process)
+        {
+            ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(process), Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);
+            if (observed == null || observed.Status != ReadingStatus.Found || observed.Standings.IsDefault) return false;
+            foreach (ProcessStanding standing in observed.Standings)
+            {
+                if (standing != null && standing.State == ProcessState.Exited) return true;
+            }
+            return false;
         }
 
         public void Dispose()

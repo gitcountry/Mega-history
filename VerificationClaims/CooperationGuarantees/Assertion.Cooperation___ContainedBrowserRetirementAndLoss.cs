@@ -55,9 +55,10 @@ namespace Mega.Tests.CooperationGuarantees
 
         // [Constraint] the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession
         //   ends it; RetireBrowser answers Retired only once B1 retired the whole scope (Root's contained-retirement
-        //   conjunction); the root's exit is then observed for real and reported once, with Execution scope. B1's kill
-        //   and the provider's own cut race by design: a ControlDisconnected may appear, at most once, with Execution
-        //   scope, named by no operation's EndedByLoss. No PageClosed is invented.
+        //   conjunction), so the real host observer's first reading after that answer already finds the root exited,
+        //   with no wait; the exit is reported once, with Execution scope. B1's kill and the provider's own cut race
+        //   by design: a ControlDisconnected may appear, at most once, with Execution scope, named by no operation's
+        //   EndedByLoss. No PageClosed is invented.
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
@@ -85,7 +86,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Empty(retired.StillOwned);
                 Assert.Equal(0, retired.PageUsesActing);
                 Assert.Equal(0, retired.OutstandingOperations);
-                Assert.True(participants.ObservedExit(root));
+                Assert.True(participants.ExitedAtFirstReading(root), "the root was not yet observed exited when RetireBrowser answered Retired");
                 BrowserBoundaryReading boundary = Boundary(participants);
                 BrowserLoss exit = Assert.Single(boundary.Losses, loss => loss.Kind == BrowserLossKind.MemberExited);
                 Assert.True(Same(root, exit.Participant));
