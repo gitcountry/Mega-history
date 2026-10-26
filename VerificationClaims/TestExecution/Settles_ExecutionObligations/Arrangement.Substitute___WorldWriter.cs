@@ -20,6 +20,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 WorldExecution execution = _world.Find(request.Binding);
                 _world.Note("Acquire " + request.Binding.ExecutionId);
+                _world.NoteAcquire(request.Binding.ExecutionId, request.Cut);
                 if (_world.Lapsed(request.Cut)) return new AcquireResult(AcquireStatus.Expired, null, AuthorityRefusal.None);
                 if (execution == null) return new AcquireResult(AcquireStatus.Refused, null, AuthorityRefusal.None);
                 if (execution.Holder != null) return execution.Holder.Holder == request.Holder ? new AcquireResult(AcquireStatus.Existing, execution.Holder, AuthorityRefusal.None) : new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);

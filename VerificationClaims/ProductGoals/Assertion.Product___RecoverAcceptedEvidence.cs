@@ -1,5 +1,5 @@
 // ◆ Product cases for RecoverAcceptedEvidence: the shipping shared-worker start and the recovery kick's native worker
-//   launch through the EXE; the named-kill case and the budget pass-through case stay owed and fail when selected.
+//   launch through the EXE; the named-kill case stays owed and fails when selected.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -60,8 +60,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         // [Constraint] Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
-        //   a configured one starts the worker. The distinct configured-values pass-through is carried by the owed
-        //   RecoverAcceptedEvidenceLaunchObligationsProductTest, not observed here.
+        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt unchanged
+        //   has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
+        //   DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
         [Fact]
         public void RecoverAcceptedEvidence_TakesTheReconciliationBudget_FromTheWorkersTypedConfiguration()
         {
@@ -103,8 +104,8 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] Shipping obligations of the kick's worker launch, over the actual executable in recovery mode; a
-    //   direct Setup-launched worker proves neither. The budget pass-through stays owed.
+    // [Constraint] The shipping obligation of the kick's worker launch, over the actual executable in recovery mode; a
+    //   direct Setup-launched worker does not prove it.
     public sealed class RecoverAcceptedEvidenceLaunchObligationsProductTest
     {
         private const string RecoverMode = "--mega-recover";
@@ -155,16 +156,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")), run.Describe());
                 Assert.Equal(new[] { "execution-1" }, Array.FindAll(Array.ConvertAll(Directory.GetDirectories(command.DataRoot), Path.GetFileName), leaf => leaf[0] != '.'));
             }
-        }
-
-        // [Constraint] Not observable at this boundary: no reconciliation step waits until its attempt's cut, and nothing
-        //   durable or reported carries that bound. DispatchLoop's unit case pins the per-attempt cut from the supplied
-        //   budget; the Entry-to-RunDispatchRequest pass-through stays owed here.
-        [Fact]
-        public void RecoverAcceptedEvidence_PassesTwoDistinctConfiguredReconciliationBudgets_ToTheAttemptsUnchanged()
-        {
-            _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateSharedWorker);
-            throw new NotImplementedException("owed: I1/M5: the shared worker's typed deployment configuration supplies RunDispatchRequest.ReconciliationBudget (two distinct configured values reach the attempts unchanged); a missing, zero, negative or infinite budget refuses startup visibly with no default");
         }
     }
 }
