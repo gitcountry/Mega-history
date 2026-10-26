@@ -137,7 +137,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] The hand-off is never seen half done: while one thread moves a job back and forth between the
-        //   slot and the custody (Hand, Reclaim), another asking about that job in a tight loop never gets Free (the
+        //   slot and the custody (Hand, Reclaim), others asking about that job in a tight loop never get Free (the
         //   job neither held nor owed), SameJob or Settle, only InCall.
         [Fact]
         public void Enter_WhileAJobIsHandedBackAndForth_NeverFindsItUnclaimed()
@@ -151,20 +151,27 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             OwedSettlement settlement = Settlement(a);
             int finished = 0;
             int unclaimed = 0;
-            var asker = new Thread(() =>
+            int asking = 0;
+            var askers = new Thread[3];
+            for (int t = 0; t < askers.Length; t++)
             {
-                OwedSettlement ignored;
-                while (Volatile.Read(ref finished) == 0)
-                    if (slot.Enter(a, out ignored) != SlotClaim.InCall) Interlocked.Increment(ref unclaimed);
-            });
-            asker.Start();
-            for (int i = 0; i < 200000; i++)
+                askers[t] = new Thread(() =>
+                {
+                    OwedSettlement ignored;
+                    Interlocked.Increment(ref asking);
+                    while (Volatile.Read(ref finished) == 0)
+                        if (slot.Enter(a, out ignored) != SlotClaim.InCall) Interlocked.Increment(ref unclaimed);
+                });
+                askers[t].Start();
+            }
+            while (Volatile.Read(ref asking) < askers.Length) Thread.Yield();
+            for (int i = 0; i < 1000000; i++)
             {
                 slot.Hand(a, settlement);
                 slot.Reclaim(a, exclusion);
             }
             Volatile.Write(ref finished, 1);
-            asker.Join();
+            foreach (Thread asker in askers) asker.Join();
             Assert.Equal(0, Volatile.Read(ref unclaimed));
         }
 

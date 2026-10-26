@@ -498,10 +498,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 parts.Attempt.ProcessVideo(parts.Request(job), None);
                 if (fail) parts.Encoder.BeginAnswers.Enqueue(EncodeStatus.Failed);
                 VideoProcessingAnswer during = null;
+                bool entered = false;
                 ProgressKind settling = fail ? ProgressKind.Irrecoverable : ProgressKind.Completed;
                 parts.Jobs.OnRecord = p =>
                 {
-                    if (p.Kind == settling && during == null) during = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                    if (p.Kind != settling || entered) return;
+                    entered = true;
+                    during = parts.Attempt.ProcessVideo(parts.Request(job), None);
                 };
                 VideoProcessingAnswer first = parts.Attempt.ProcessVideo(parts.Request(job), None);
                 Assert.Equal(fail ? VideoProcessingStatus.Irrecoverable : VideoProcessingStatus.Completed, first.Status);
@@ -531,8 +534,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, parts.Encoder.Count("DecodeBack"));
             int heldDuringDecode = -1;
             VideoProcessingAnswer during = null;
+            bool inDecode = false;
             parts.Encoder.OnDecode = () =>
             {
+                if (inDecode) return;
+                inDecode = true;
                 heldDuringDecode = parts.Admission.Acquired().Count(a => a.Status == ExclusionStatus.Held) - parts.Admission.Released().Length;
                 during = parts.Attempt.ProcessVideo(parts.Request(job), None);
             };
