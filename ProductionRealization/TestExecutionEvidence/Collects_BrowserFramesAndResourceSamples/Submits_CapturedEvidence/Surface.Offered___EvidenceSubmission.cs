@@ -80,17 +80,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   not lapsed. Once ResourceProducer's registration is established, it first makes one attempt for each of its
         //   owed gaps (Required first; QueueSamplingGap's facts and its RecordGap gaps), then admits the sample and
         //   sends the pending samples as one RecordSamples batch, at most one batch in flight; so the series and its
-        //   gaps are stored as the run goes, never held to retirement, and owed gaps cannot starve the series while
-        //   storage accepts them. Before registration, or while a batch is in flight, samples stay pending within
-        //   MaxOwedRecords (the oldest dropped and counted as a Degraded interval). A batch is formed once
-        //   (PendingSubmissions.AdmitBatch): its samples are frozen and it takes the next BatchSequence of the scope's
-        //   ResourceProducer. Every delivery attempt of that batch sends the same BatchSequence and the same samples,
-        //   so an attempt whose earlier reply was lost answers Existing when it had landed; samples queued later never
-        //   join it. A definitive refusal makes the batch's interval Degraded; a failed or unknown attempt (batch or
-        //   gap) stays bounded owed work and explicit degradation, never durable acceptance. Each sample keeps its own
-        //   CPU interval, which runs from the loop's previous sample whether or not that one was stored; the gaps say
-        //   which intervals are stored. Missed ticks are gaps of the sampling loop, never a property of the
-        //   BatchSequence.
+        //   gaps are stored as the run goes, never held to retirement, and ResourceProducer's owed gaps cannot starve
+        //   the series while storage accepts them. Owed FrameProducer gaps and a ResourceProducer registration still
+        //   owed are attempted again only at Flush (or by the caller's own retry), so until then they keep their
+        //   records in the shared bound and later samples may be dropped and disclosed. Before registration, or while a
+        //   batch is in flight, samples stay pending within MaxOwedRecords (the oldest dropped and counted as a
+        //   Degraded interval). A batch is formed once (PendingSubmissions.AdmitBatch): its samples are frozen and it
+        //   takes the next BatchSequence of the scope's ResourceProducer. Every delivery attempt of that batch sends
+        //   the same BatchSequence and the same samples, so an attempt whose earlier reply was lost answers Existing
+        //   when it had landed; samples queued later never join it. A definitive refusal makes the batch's interval
+        //   Degraded; a failed or unknown attempt (batch or gap) stays bounded owed work and explicit degradation,
+        //   never durable acceptance. Each sample keeps its own CPU interval, which runs from the loop's previous
+        //   sample whether or not that one was stored; the gaps say which intervals are stored. Missed ticks are gaps
+        //   of the sampling loop, never a property of the BatchSequence.
         void QueueSamples(ImmutableArray<MachineSample> samples);
 
         // [Constraint] called by the sampling thread, once per missing-observation fact it established; nonblocking:

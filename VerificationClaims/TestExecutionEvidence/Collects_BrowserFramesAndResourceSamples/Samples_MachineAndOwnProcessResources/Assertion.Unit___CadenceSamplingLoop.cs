@@ -193,24 +193,60 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         // [Constraint] a hand-off that throws (an intake fault the submission propagates) never leaves the sampling
-        //   thread: the series ends there, joined, and Stop answers Faulted; no later tick reads and no gap is handed
-        //   over through the faulted submission; the samples handed over before stand.
+        //   thread: ticking ends at that tick and nothing more is read, even when due times pass and the timer is
+        //   delivered; once Stop closes admission the loop itself hands over one MissedScheduledInterval from the
+        //   faulted tick's due time to the close (no finding), joins, and answers Faulted.
         [Fact]
-        public void HandOffFault_EndsTheSeriesFaulted_AndJoins()
+        public void HandOffFault_EndsTicking_AndTheLoopHandsOverTheMissedIntervalToTheClose()
         {
             _submission.ThrowOnSamples(1);
             Start(ExecutionCut(TimeSpan.FromMinutes(1)));
             AwaitWaiting(1);
             _clock.AdvanceAndDeliver(Cadence);
-            Assert.True(_clock.AwaitNoTimers(), "the faulted loop did not end");
-            Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
-            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+            AwaitWaiting(2);
+            _clock.AdvanceAndDeliver(Cadence);
+            AwaitWaiting(3);
+            _clock.Advance(TimeSpan.FromSeconds(2));
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
             Join();
 
             Assert.Equal(2, _host.Requests.Count);
             Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
-            Assert.Empty(_submission.Gaps);
+            ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
+            Assert.True(gap.Cause == SamplingGapCause.MissedScheduledInterval && gap.FirstDue == 1 && gap.DueCount == 3, gap.Cause + " " + gap.FirstDue + "+" + gap.DueCount);
+            Assert.Same(_host.Answered[0].Observed, gap.From);
+            Assert.Null(gap.Finding);
             Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
+        }
+
+        // [Constraint] a timer disposal that throws after a normal end changes nothing reported: Stopped, not Faulted.
+        [Fact]
+        public void TimerDisposalFault_AfterANormalEnd_StillAnswersStopped()
+        {
+            _clock.ThrowOnTimerDispose = true;
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _loop.Stop();
+            Join();
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] a members read answering no member list (not a throw) also keeps the machine sample with no
+        //   claimed process and discloses SelfUnestablished for that due time.
+        [Fact]
+        public void MembersReadWithNoList_KeepsTheMachineSample_AndDisclosesSelfUnestablished()
+        {
+            _owned.NoMemberListAt(1);
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            Tick(2);
+            Join();
+
+            Assert.Empty(_host.Requests[1].OwnProcesses);
+            Assert.Same(_host.Answered[1], _submission.Samples[1]);
+            ResourceSamplingGap gap = Assert.Single(_submission.Gaps);
+            Assert.True(gap.Cause == SamplingGapCause.SelfUnestablished && gap.FirstDue == 1 && gap.Finding == _host.Answered[1].Observed, gap.Cause + " " + gap.FirstDue);
         }
 
         // [Constraint] a late wake that reaches due time 2 after due time 1 passed: due time 1 is one

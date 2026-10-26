@@ -71,7 +71,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             {
                 return Answer(_pending.AdmitGap(which, gap) == GapAdmission.Ignored ? SubmissionStatus.Refused : SubmissionStatus.Owed);
             }
-            return Answer(SendGap(grant, which, gap, cut, cancellation));
+            return Answer(SendGap(grant, _pending.RefOf(which), which, gap, cut, cancellation, false));
         }
 
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
@@ -84,10 +84,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         public void QueueSamples(ImmutableArray<MachineSample> samples)
         {
             if (samples.IsDefault || samples.Length == 0) return;
-            SubmissionScope scope = _pending.Scope();
+            SubmissionScope scope;
+            ImmutableArray<EvidenceGap> owed = _pending.SeriesCourse(out scope);
             if (scope == null) return;
             MonotonicCut cut = new MonotonicCut(_time.GetTimestamp(), scope.SampleCadence);
-            try { DeliverSeriesGaps(scope, cut); }
+            try { DeliverSeriesGaps(scope, owed, cut); }
             finally { _pending.QueueSamples(samples); }
             if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
             SubmissionScope claimed;
@@ -128,7 +129,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                         if (gap.Requirement != wanted) continue;
                         SubmissionStatus ended = Ended(cut, cancellation);
                         if (ended != SubmissionStatus.Done) return Answer(ended);
-                        SubmissionStatus sent = SendGap(grant, which, gap, cut, cancellation);
+                        SubmissionStatus sent = SendGap(grant, _pending.RefOf(which), which, gap, cut, cancellation, true);
                         if (sent == SubmissionStatus.StaleAuthority) return Answer(sent);
                         outcome = Worse(outcome, sent);
                     }
@@ -191,15 +192,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] one attempt for one gap record under its producer; an unknown outcome keeps it owed (bounded)
-        //   with its same GapId, unless the producer closed for retirement meanwhile: then nothing is kept and the
-        //   answer is Refused (closed), never an Owed that nothing owes.
-        //   An owed record is frozen and its current content taken in one step before the call, so the bytes sent are
-        //   the bytes every later retry sends.
-        private SubmissionStatus SendGap(WriterGrant grant, ScopeProducer which, EvidenceGap offered, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] one attempt for one gap under `producer`. For an owed record (`owedRecord`: Flush and the in-run
+        //   course) the record is frozen and its current bytes taken in one step before the call, and only those bytes
+        //   are sent, they and every later retry; a record no longer owed when claimed (recorded, ended or dropped by
+        //   another attempt) is not sent. A caller's gap not yet admitted (RecordGap) is sent as offered and is
+        //   admitted as owed only on an unknown outcome. An unknown outcome of an owed record leaves it owed (in its
+        //   producer's final gaps once retirement fixed them) and answers Owed or Expired; Refused answers only a
+        //   definitive refusal, or a caller's gap that could no longer be admitted (its producer closed for
+        //   retirement).
+        private SubmissionStatus SendGap(WriterGrant grant, ProducerRef producer, ScopeProducer which, EvidenceGap offered, MonotonicCut cut, CancellationToken cancellation, bool owedRecord)
         {
-            ProducerRef producer = _pending.RefOf(which);
-            EvidenceGap gap = _pending.ClaimGapAttempt(which, offered.GapId) ?? offered;
+            EvidenceGap claimed = _pending.ClaimGapAttempt(which, offered.GapId);
+            if (claimed == null && owedRecord) return SubmissionStatus.Done;
+            EvidenceGap gap = claimed ?? offered;
             bool answered = false;
             try
             {
@@ -218,16 +223,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                         _pending.GapEnded(which, gap.GapId);
                         return SubmissionStatus.StaleAuthority;
                     case AcceptStatus.Expired:
-                        if (_pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
+                        if (claimed == null && _pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
                         return SubmissionStatus.Expired;
                     default:
-                        if (_pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
+                        if (claimed == null && _pending.AdmitGap(which, gap) == GapAdmission.Ignored) return SubmissionStatus.Refused;
                         return SubmissionStatus.Owed;
                 }
             }
             finally
             {
-                if (!answered) _pending.AdmitGap(which, gap);
+                if (!answered && claimed == null) _pending.AdmitGap(which, gap);
             }
         }
 
@@ -255,21 +260,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the in-run gap progress of QueueSamples: under the scope's live grant and the call's one cut,
-        //   only once ResourceProducer's registration is established and before its retirement closes it; an authority
-        //   loss ends it. Failed or unknown outcomes stay bounded owed records for the next call and for Flush.
-        private void DeliverSeriesGaps(SubmissionScope scope, MonotonicCut cut)
+        // [Constraint] the in-run gap progress of QueueSamples: one attempt for each of `owed` (taken in one State step
+        //   with `scope`, so the grant, producer and records are one scope's), only while the call's one cut has not
+        //   lapsed; an authority loss ends it. Failed or unknown outcomes stay bounded owed records for the next call
+        //   and for Flush.
+        private void DeliverSeriesGaps(SubmissionScope scope, ImmutableArray<EvidenceGap> owed, MonotonicCut cut)
         {
-            if (!_pending.Registered(ScopeProducer.Resource) || _pending.Closed(ScopeProducer.Resource) || _pending.Retired(ScopeProducer.Resource)) return;
-            for (int pass = 0; pass < 2; pass++)
+            foreach (EvidenceGap gap in owed)
             {
-                EvidenceRequirement wanted = pass == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional;
-                foreach (EvidenceGap gap in _pending.OwedGaps(ScopeProducer.Resource))
-                {
-                    if (gap.Requirement != wanted) continue;
-                    if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
-                    if (SendGap(scope.Grant, ScopeProducer.Resource, gap, cut, CancellationToken.None) == SubmissionStatus.StaleAuthority) return;
-                }
+                if (Ended(cut, CancellationToken.None) != SubmissionStatus.Done) return;
+                if (SendGap(scope.Grant, scope.ResourceProducer, ScopeProducer.Resource, gap, cut, CancellationToken.None, true) == SubmissionStatus.StaleAuthority) return;
             }
         }
 

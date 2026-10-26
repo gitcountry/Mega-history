@@ -138,8 +138,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void ThrowNextGap() { lock (_gate) _throwGap = true; }
         private bool _throwGap;
 
+        // [Constraint] the next RecordGap first runs `act` on the calling thread, outside this intake's lock and before
+        //   it applies anything: a deterministic interleaving point inside an attempt.
+        internal void ActOnNextGap(Action act) { lock (_gate) _gapAct = act; }
+        private Action _gapAct;
+
         public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation)
         {
+            Action act;
+            lock (_gate)
+            {
+                act = _gapAct;
+                _gapAct = null;
+            }
+            if (act != null) act();
             lock (_gate)
             {
                 GapRequests.Add(request);

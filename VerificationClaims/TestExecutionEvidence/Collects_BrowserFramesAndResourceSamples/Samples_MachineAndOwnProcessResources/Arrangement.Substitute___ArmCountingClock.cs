@@ -20,6 +20,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal int Arms { get { lock (_gate) return _arms; } }
 
+        // [Constraint] when set, disposing a timer (after it is removed) throws, as a faulting timer disposal would.
+        internal bool ThrowOnTimerDispose { get; set; }
+
         // [Constraint] true once every timer created on this clock is disposed (the loop disposes its one timer as its
         //   activity ends); a reading only, it closes nothing. False at the watchdog.
         internal bool AwaitNoTimers()
@@ -121,6 +124,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 lock (this) _armed = false;
                 _clock.Disposed(this);
+                if (_clock.ThrowOnTimerDispose) throw new InvalidOperationException("scripted timer disposal fault");
             }
 
             public ValueTask DisposeAsync()

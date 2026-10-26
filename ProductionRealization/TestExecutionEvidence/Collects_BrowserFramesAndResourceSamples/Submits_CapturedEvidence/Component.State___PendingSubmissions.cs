@@ -17,9 +17,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch, and each owed
     //   gap record once (a coalesced sampling fact is one record). To admit a record when full, the victim is the
     //   lowest-class record not above the new one's class: the oldest pending sample of that class first, else the
-    //   oldest owed gap of a strictly lower class; with none, the new record is the one dropped. A formed batch is
-    //   never a victim. Every drop is counted and disclosed at retirement: samples in the producer's Degraded interval,
-    //   gaps per obligation and requirement.
+    //   oldest never-attempted owed gap of a strictly lower class; with none, the new record is the one dropped. A
+    //   formed batch and a gap whose attempt began are never victims (either may be stored already). Every drop is
+    //   counted and disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation and
+    //   requirement.
     internal sealed class PendingSubmissions
     {
         private readonly object _sync = new object();
@@ -292,6 +293,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
+        // [Constraint] one in-run course's view, in one step: the bound scope and ResourceProducer's owed gaps
+        //   (Required first), empty unless that producer's registration is established and its retirement has not
+        //   closed it.
+        internal ImmutableArray<EvidenceGap> SeriesCourse(out SubmissionScope scope)
+        {
+            lock (_sync)
+            {
+                scope = _scope;
+                if (_scope == null || !_resource.Registered || _resource.Closed || _resource.Retired) return ImmutableArray<EvidenceGap>.Empty;
+                return OrderedGaps(ScopeProducer.Resource);
+            }
+        }
+
         // [Constraint] the owed gaps of `which`, Required before Optional, each class in admission order.
         internal ImmutableArray<EvidenceGap> OwedGaps(ScopeProducer which)
         {
@@ -395,7 +409,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             int gapAt = -1;
             for (int i = 0; i < _gaps.Count && gapAt < 0; i++)
             {
-                if (Rank(_gaps[i].Gap.Requirement) < ceiling) gapAt = i;
+                if (!_gaps[i].Attempted && Rank(_gaps[i].Gap.Requirement) < ceiling) gapAt = i;
             }
             if (sampleFits && (gapAt < 0 || Rank(_scope.Samples) <= Rank(_gaps[gapAt].Gap.Requirement)))
             {

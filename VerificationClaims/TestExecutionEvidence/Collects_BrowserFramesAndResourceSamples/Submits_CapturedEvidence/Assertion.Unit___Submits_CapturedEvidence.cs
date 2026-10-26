@@ -116,9 +116,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] QueueSamplingGap converts a fact once into one Degraded gap of the frozen resource-series
         //   obligation under ResourceProducer, its GapId the declared one, its endpoints unchanged (unknown stays
-        //   null); handing the same fact again while it is owed adds nothing, nothing is sent before Flush, and after
-        //   it was recorded the same fact is sent again with the same bytes and answered Existing, adding no second
-        //   record.
+        //   null); handing the same fact again while it is owed adds nothing, its admission sends nothing itself, and
+        //   after it was recorded the same fact is sent again with the same bytes and answered Existing, adding no
+        //   second record.
         [Fact]
         public void SamplingGap_ConvertsOnceToTheResourceSeriesDegradedGap_UnderResourceProducer()
         {
@@ -514,6 +514,76 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(SourceCheckingIntake.SameGap(_intake.GapRequests[0].Gap, _intake.GapRequests[1].Gap), "the retried gap changed");
             SamplesRequest batch = _intake.SampleRequests.Last();
             Assert.Equal(new[] { 1001L, 1002L }, batch.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
+        }
+
+        // [Constraint] a gap whose attempt began is never evicted: while an Optional series gap is being sent, a
+        //   Required media gap arriving at a full bound of 1 is itself dropped and disclosed, and the series gap,
+        //   then stored, is neither disclosed as dropped nor sent again.
+        [Fact]
+        public void GapUnderAttempt_IsNeverEvicted_SoItsDropDisclosureStaysExact()
+        {
+            _submission.Begin(Scope(3, 1, EvidenceRequirement.Optional));
+            Register(Resource(3));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 0, 1, null, null));
+            EvidenceGap video = Gap("video-gap", EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            SubmissionAnswer during = null;
+            _intake.ActOnNextGap(() => during = RecordGap(Frames(3), video));
+            _submission.QueueSamples(One(Sample(1)));
+
+            Assert.True(during.Status == SubmissionStatus.Owed && during.Dropped == 1, during.Status + " dropped " + during.Dropped);
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 0), Assert.Single(_intake.GapRequests).Gap.GapId);
+            Retire(Resource(3));
+            Retire(Frames(3));
+            Assert.Empty(_intake.Retirements[0].FinalGaps);
+            EvidenceGap disclosed = Assert.Single(_intake.Retirements[1].FinalGaps);
+            Assert.True(disclosed.Stage == "OwedRecordsDropped" && disclosed.Obligation.Source == EvidenceSourceKind.FailureVideo && disclosed.Diagnostics == "records 1", disclosed.Stage + " " + disclosed.Diagnostics);
+        }
+
+        // [Constraint] an owed gap whose Flush attempt loses its reply after retirement closed its producer still
+        //   travels in that producer's fixed final gaps, so Flush answers Owed for it, never Refused.
+        [Fact]
+        public void OwedGapLostAfterRetirementClosed_StaysAFinalGap_AndFlushAnswersOwed()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Frames(3));
+            EvidenceGap still = Gap("still-gap", EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
+            _intake.FaultNextGap(IntakeFault.LoseReply);
+            Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), still).Status);
+            _intake.FaultNextGap(IntakeFault.Unavailable);
+            ProducerRetirement retired = null;
+            _intake.ActOnNextGap(() => retired = Retire(Frames(3)));
+            SubmissionAnswer flushed = _submission.Flush(Grant(3), Cut(), CancellationToken.None);
+
+            Assert.Equal(SubmissionStatus.Owed, flushed.Status);
+            Assert.Equal(ProducerRetirementStatus.Retired, retired.Status);
+            Assert.Equal(new[] { still.GapId }, _intake.Retirements.Single().FinalGaps.Select(g => g.GapId).ToArray());
+        }
+
+        // [Constraint] one cut per QueueSamples course: the in-run gap attempts carry that course's cut (stamped at its
+        //   entry, bounded by one cadence), the same one as the batch attempt; once it lapses inside the course no
+        //   further gap or batch is attempted, and the next course carries them under its own cut.
+        [Fact]
+        public void InRunCourse_UsesOneCadenceCut_AndStopsAttemptingOnceItLapses()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            _submission.QueueSamples(One(Sample(0)));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 0, 1, null, Sample(0).Observed));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SampleReadUnestablished, 1, 1, Sample(0).Observed, null));
+            long firstCourse = _clock.GetTimestamp();
+            _intake.ActOnNextGap(() => _clock.Advance(TimeSpan.FromSeconds(2)));
+            _submission.QueueSamples(One(Sample(1)));
+
+            GapRequest attempted = Assert.Single(_intake.GapRequests);
+            Assert.True(attempted.Cut.EntryTimestamp == firstCourse && attempted.Cut.Bound == Cadence, "gap cut");
+            Assert.Single(_intake.SampleRequests);
+
+            long secondCourse = _clock.GetTimestamp();
+            _submission.QueueSamples(One(Sample(2)));
+            Assert.Equal(2, _intake.GapRequests.Count);
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SampleReadUnestablished, 1), _intake.GapRequests[1].Gap.GapId);
+            Assert.True(_intake.GapRequests[1].Cut.EntryTimestamp == secondCourse && _intake.SampleRequests[1].Cut.EntryTimestamp == secondCourse, "course cut");
+            Assert.Equal(new[] { 1001L, 1002L }, _intake.SampleRequests[1].Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
         // [Constraint] a definitively refused batch becomes the Degraded interval of its samples; a batch still

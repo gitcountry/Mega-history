@@ -3,9 +3,12 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] what the sampling loop established as missing: due times at which no tick ran
-    //   (MissedScheduledInterval), a tick whose sample read was not established (SampleReadUnestablished), or a sample
-    //   taken without this host's own process because its identity was unreadable at that read (SelfUnestablished).
+    // [Constraint] what the sampling loop established as missing: due times at which no tick ran, or whose tick's
+    //   hand-off faulted (its sample may have been admitted) (MissedScheduledInterval); a tick whose machine sample was
+    //   not established (SampleReadUnestablished); or a sample taken without an established own identity or membership
+    //   at that read (SelfUnestablished): this host's identity was unreadable, or the members read failed or gave no
+    //   list, so the sample claims no owned-process membership beyond the processes it lists, and an empty list is no
+    //   proof that no owned process exists.
     //   A counter Unavailable inside a taken sample, the first sample's CPU included, is none of these.
     public enum SamplingGapCause { MissedScheduledInterval, SampleReadUnestablished, SelfUnestablished }
 
