@@ -708,8 +708,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         //   absent block. The Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block,
         //   or 01 and the result's old sequence with its presence byte at Elapsed's place. The sparse Admitted command
         //   after it (its flag, a null admission, its Stage, a null issuance and a null result before its
-        //   Uncertainty) gains a 00 block. A presence byte other than 00 or 01 at any of these places, or a Stage changed to one
-        //   that does not carry the payload, is Corrupt once the frame digest is made consistent again.
+        //   Uncertainty) gains a 00 block. A presence byte other than 00 or 01 at any of these places, or a Stage
+        //   changed to one that does not carry the payload or to no stage at all, is Corrupt once the frame digest is
+        //   made consistent again.
         [Fact]
         public void AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_WithTheElapsedFlagAndCommandBlocksAtTheirPlaces()
         {
@@ -767,6 +768,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             {
                 Tuple.Create(completedFrame, CommandStage.Uncertain), Tuple.Create(completedFrame, CommandStage.Issued), Tuple.Create(completedFrame, CommandStage.Admitted),
                 Tuple.Create(uncertainFrame, CommandStage.Completed), Tuple.Create(uncertainFrame, CommandStage.Issued), Tuple.Create(uncertainFrame, CommandStage.Admitted),
+                Tuple.Create(completedFrame, (CommandStage)4), Tuple.Create(uncertainFrame, (CommandStage)4),
             })
             {
                 byte[] damaged = (byte[])changed.Item1.Clone();
@@ -775,9 +777,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             }
         }
 
-        // [Constraint] Root's discriminant ruling for the seal: a Version 3 write or digest refuses each command whose
-        //   payload its stage does not carry (Completed without its result or with its own observations; Uncertain with
-        //   a result; Admitted or Issued with either) as invalid input, while the canonical manifest seals and folds.
+        // [Constraint] Root's discriminant and stage-closure rulings for the seal: a Version 3 write or digest refuses
+        //   each command whose payload its stage does not carry (Completed without its result or with its own
+        //   observations; Uncertain with a result; Admitted or Issued with either) and each stage value that names no
+        //   command stage, even with empty payloads, as invalid input. The canonical manifest and its empty Admitted
+        //   and Issued neighbours seal, digest and fold.
         [Fact]
         public void AVersion3Seal_RefusesACommandWhosePayloadItsStageDoesNotCarry()
         {
@@ -790,6 +794,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 Shaped(u, CommandStage.Uncertain, c.Result, u.Observations), Shaped(u, CommandStage.Uncertain, c.Result, null),
                 Shaped(u, CommandStage.Issued, null, u.Observations), Shaped(u, CommandStage.Issued, c.Result, null),
                 Shaped(u, CommandStage.Admitted, null, u.Observations), Shaped(u, CommandStage.Admitted, c.Result, null),
+                Shaped(u, (CommandStage)4, null, null), Shaped(u, (CommandStage)(-1), null, null), Shaped(u, (CommandStage)int.MaxValue, null, null),
             };
 
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(SealFrame(manifest)).Status);
@@ -798,6 +803,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 SourceManifest invalid = WithFirstCommand(manifest, fact);
                 Assert.Throws<ArgumentException>(() => SealFrame(invalid));
                 Assert.Throws<ArgumentException>(() => InventoryFormat.ManifestDigestOf(invalid));
+            }
+            foreach (CommandStage empty in new[] { CommandStage.Admitted, CommandStage.Issued })
+            {
+                SourceManifest valid = WithFirstCommand(manifest, Shaped(u, empty, null, null));
+                InventoryFold fold = FoldOne(SealFrame(valid));
+                Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+                Assert.Equal(empty, fold.Record.Seal.Execution.Commands[0].Stage);
+                Assert.Matches("^[0-9a-f]{64}$", InventoryFormat.ManifestDigestOf(valid));
             }
         }
 

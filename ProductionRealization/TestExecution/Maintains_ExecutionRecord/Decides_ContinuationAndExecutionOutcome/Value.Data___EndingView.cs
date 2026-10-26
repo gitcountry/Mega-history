@@ -40,7 +40,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
     //   necessary loss. No time order, closure flag or caller assertion supplies any of them.
     public sealed class CommandOutcome
     {
-        public CommandOutcome(CommandReference reference, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind resultKind, int softFailureCount, ObservedSession endedSession, UncertaintyKind uncertainty)
+        public CommandOutcome(CommandReference reference, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind? resultKind, int softFailureCount, ObservedSession endedSession, UncertaintyKind uncertainty)
         { Reference = reference; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; EndedSession = endedSession; Uncertainty = uncertainty; }
         public CommandReference Reference { get; }
         public long Sequence { get { return Reference.Sequence; } }
@@ -55,7 +55,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         public ObservedSession EndedSession { get; }
         public EffectiveClassification Classification { get; }
         public CommandStage Stage { get; }
-        public ObjectiveResultKind ResultKind { get; }
+        // [Constraint] the committed result's kind, exactly as stored; null when the command has no result (Admitted,
+        //   Issued or Uncertain), never an invented success. Stage stays the authority: every rule reads a kind only
+        //   for a Completed line.
+        public ObjectiveResultKind? ResultKind { get; }
         public int SoftFailureCount { get; }
     }
 

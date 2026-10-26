@@ -87,7 +87,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                 CommandOutcome command = commands.Commands[i];
                 if (command.Sequence != sequence && command.Stage == CommandStage.Completed
                     && command.Classification == EffectiveClassification.ContinuationPermitted
-                    && (command.ResultKind == ObjectiveResultKind.Failed || command.ResultKind == ObjectiveResultKind.WaitExpired)) count++;
+                    && (Kind(command, ObjectiveResultKind.Failed) || Kind(command, ObjectiveResultKind.WaitExpired))) count++;
             }
             return count;
         }
@@ -131,7 +131,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         private static bool RequiredObservationLost(CommandOutcome command)
         {
-            return command.Stage == CommandStage.Completed && command.ResultKind == ObjectiveResultKind.Unobservable && command.Classification != EffectiveClassification.Neutral;
+            return command.Stage == CommandStage.Completed && Kind(command, ObjectiveResultKind.Unobservable) && command.Classification != EffectiveClassification.Neutral;
         }
 
         // [Constraint] a loss's Command names a committed command only by its whole reference: the ExecutionId by the
@@ -161,11 +161,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return false;
         }
 
+        // [Constraint] the command's stored result has exactly this kind; a command without a result has no kind.
+        private static bool Kind(CommandOutcome command, ObjectiveResultKind kind)
+        {
+            return command.ResultKind.HasValue && command.ResultKind.Value == kind;
+        }
+
         private static bool IsFailure(CommandOutcome command)
         {
             if (command.Stage != CommandStage.Completed) return false;
-            if (command.ResultKind == ObjectiveResultKind.Failed) return true;
-            return command.ResultKind == ObjectiveResultKind.WaitExpired && command.Classification != EffectiveClassification.Neutral;
+            if (Kind(command, ObjectiveResultKind.Failed)) return true;
+            return Kind(command, ObjectiveResultKind.WaitExpired) && command.Classification != EffectiveClassification.Neutral;
         }
 
         private static bool HasSupportedFailure(EndingView ending, CommandOutcomeView commands)
