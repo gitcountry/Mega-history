@@ -34,6 +34,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] the line's one cut is stamped from the context's arrival timestamp and the budget snapshot, so a
         //   delay before Run spends the line's own budget; every seam receives that same cut and the arrival
         //   observation is the admission's Started, unchanged.
+        // [Constraint] a session or operation line with a null Target has no authored target to give the browser: it
+        //   is refused before admission with no call; the same line with an empty target is admitted.
+        [Fact]
+        public void Run_RefusesALineWithANullTarget_BeforeAdmissionWithNoCall()
+        {
+            var arrangement = new LineArrangement();
+
+            LineAnswer endWithoutTarget = arrangement.Run(LineInputs.Line("x-1", CommandIntent.EndSession, null, ""));
+            LineAnswer clickWithoutTarget = arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, null, ""));
+
+            Assert.Equal(LineStatus.Refused, endWithoutTarget.Status);
+            Assert.Equal(LineStatus.Refused, clickWithoutTarget.Status);
+            Assert.Empty(arrangement.Log.Calls());
+            arrangement.Run(LineInputs.Line("x-2", CommandIntent.EndSession, "", ""));
+            Assert.Equal("", Assert.Single(arrangement.Browser.Ends).AuthoredTarget);
+        }
+
         [Fact]
         public void Run_StampsOneCutFromArrival_AndPassesItUnchangedToEverySeam()
         {
