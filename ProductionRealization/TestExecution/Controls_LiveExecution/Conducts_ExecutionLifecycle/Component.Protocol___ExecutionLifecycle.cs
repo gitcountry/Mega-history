@@ -54,8 +54,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   so the retry acquires again. S2 Prepared: right after S1 holds the grant, in the same attempt and before any
     //   cancellation, cut check or external call (so a held grant always has a running deadline and an idle host can
     //   always end), stamp the execution's MonotonicCut once from the process TimeProvider (bound = the effective
-    //   execution duration), TryHoldDeadline, and ExecutionDeadline.Arm(binding, that cut) at once, so a blocking ResolvePolicy
-    //   or Activate is already bounded (A34: the stop contract is held from this call). Then ResolvePolicy once; derive
+    //   execution duration), TryHoldDeadline, and ExecutionDeadline.Arm(binding, that cut) at once, so a blocking
+    //   ResolvePolicy or Activate is already bounded (A34: the stop contract is held from this call). Then ResolvePolicy once; derive
     //   DeadlineCoordinates from the same stamp (ObservedDuration.ToPersistedUnits of its entry timestamp, ClockDomain
     //   from ReadClock, this clock's context): history only, never a live bound; build the ActivateRequest and
     //   TryHoldInputs. The execution's OwnedScope is derived, never allocated: (execution id, Execution), used by
