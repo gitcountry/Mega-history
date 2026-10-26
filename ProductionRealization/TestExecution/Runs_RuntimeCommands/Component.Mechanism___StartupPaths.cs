@@ -1,5 +1,6 @@
 // ◆ Filesystem checks for the configured startup paths; no startup policy, discovery or root creation.
 using System;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -12,11 +13,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     // [Constraint] Which paths each mode admits, in this order: DataRoot (a physical existing directory for the
     //   producing modes Live, SharedWorker and Recovery; its canonical text only for Review and FinalWait), its
     //   DataRootLayout.FramesChild (existing directory, Live and SharedWorker: the capture owner never creates it),
-    //   PublicationRoot (existing directory, every mode), RuntimeExecutable (existing file, Live and Recovery),
-    //   BrowserExecutable (existing file, Live) and EvidenceSettings (canonical text only, Live). A physical path is
-    //   canonical (LocalPathText), on a fixed, removable or RAM drive that no substitution redirects, and neither it
-    //   nor an ancestor is a reparse point. Absence observed beneath a reachable parent, a wrong kind or a bad shape
-    //   is Invalid; a query that failed is Unavailable.
+    //   PublicationRoot (existing directory, every mode, at most PublicationRootBudget characters; a longer one is
+    //   Invalid and the refusal text says the root exceeds the publication path budget), RuntimeExecutable
+    //   (existing file, Live and Recovery), BrowserExecutable (existing file, Live) and EvidenceSettings (canonical
+    //   text only, Live). A physical path is canonical (LocalPathText), on a fixed, removable or RAM drive that no
+    //   substitution redirects, and neither it nor an ancestor is a reparse point. Absence observed beneath a
+    //   reachable parent, a wrong kind or a bad shape is Invalid; a query that failed is Unavailable.
     internal sealed class StartupPaths : IStartupPaths
     {
         private readonly TimeProvider _time;
@@ -41,8 +43,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
             if (status == StartupPathStatus.Valid)
             {
-                status = Physical(requested.PublicationRoot, true, cut, cancellation);
-                setting = RuntimeDeployment.PublicationRootSetting;
+                bool overBudget = LocalPathText.Canonical(requested.PublicationRoot) && requested.PublicationRoot.Length > RuntimeDeployment.PublicationRootBudget;
+                status = overBudget ? StartupPathStatus.Invalid : Physical(requested.PublicationRoot, true, cut, cancellation);
+                setting = overBudget
+                    ? RuntimeDeployment.PublicationRootSetting + ": the root exceeds the publication path budget of " +
+                        RuntimeDeployment.PublicationRootBudget.ToString(CultureInfo.InvariantCulture) + " characters"
+                    : RuntimeDeployment.PublicationRootSetting;
             }
             if (status == StartupPathStatus.Valid && (mode == RuntimeMode.Live || mode == RuntimeMode.Recovery))
             {

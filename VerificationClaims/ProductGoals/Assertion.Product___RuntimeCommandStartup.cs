@@ -217,6 +217,7 @@ namespace Mega.Tests.ProductGoals
             using (var command = new ShippingRuntimeCommand("data"))
             {
                 string missingDirectory = Path.Combine(command.Root, "absent");
+                string absentPublication = command.AbsentShortPath();
                 foreach (KeyValuePair<string, string> setting in new[]
                 {
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "data"),
@@ -224,7 +225,7 @@ namespace Mega.Tests.ProductGoals
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", command.DataRoot + "\\.\\"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "\\\\localhost\\c$\\mega"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", missingDirectory),
-                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", missingDirectory),
+                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", absentPublication),
                     new KeyValuePair<string, string>("MEGA_RUNTIME_EXECUTABLE", command.DataRoot),
                     new KeyValuePair<string, string>("MEGA_BROWSER_EXECUTABLE", Path.Combine(command.Root, "absent.exe")),
                     new KeyValuePair<string, string>("MEGA_EVIDENCE_SETTINGS", "evidence.json"),
@@ -240,11 +241,59 @@ namespace Mega.Tests.ProductGoals
                 noFrames["MEGA_DATA_ROOT"] = bare;
                 AssertRefused(command, noFrames, "startup path Invalid for MEGA_DATA_ROOT\\.frames", "endpoint-a", "1", "1", Digest);
                 Assert.False(Directory.Exists(missingDirectory));
+                Assert.False(Directory.Exists(absentPublication));
                 Assert.Empty(Directory.GetFileSystemEntries(bare));
 
                 // [Constraint] The evidence settings file does not exist: it is a location, not a startup gate.
                 Assert.False(File.Exists(command.CompleteEnvironment()["MEGA_EVIDENCE_SETTINGS"]));
                 AssertLiveAcceptedWithoutPeer(command, command.CompleteEnvironment(), "endpoint-paths-" + Guid.NewGuid().ToString("N"), "1", "1");
+            }
+        }
+
+        // [Constraint] The publication path budget is 46 characters: 259 (a Windows file path) less the 213 the sealed
+        //   source's staging path adds at the 96-character id limit. A longer, existing root is refused at startup in
+        //   every mode with the ordinary Invalid refusal naming the setting and the budget; nothing is read or created.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenThePublicationRootExceedsThePublicationPathBudget()
+        {
+            using (var command = new ShippingRuntimeCommand("data"))
+            {
+                string report = Path.Combine(command.Root, "over-budget.txt");
+                foreach (int length in new[] { 47, 120 })
+                {
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    string root = command.PublicationRootOfLength(length);
+                    Assert.Equal(length, root.Length);
+                    environment["MEGA_PUBLICATION_ROOT"] = root;
+                    string reason = "startup path Invalid for MEGA_PUBLICATION_ROOT: the root exceeds the publication path budget of 46 characters";
+                    AssertRefused(command, environment, reason, "--mega-final-wait", "--empty", "--report-file", report);
+                    AssertRefused(command, environment, reason, "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1");
+                    AssertRefused(command, environment, reason, "endpoint-a", "1", "1", Digest);
+                    Assert.Empty(Directory.GetFileSystemEntries(root));
+                }
+                Assert.False(File.Exists(report));
+            }
+        }
+
+        // [Constraint] A publication root of exactly the 46-character budget is accepted: the final wait reaches its
+        //   report, and a read-only locate answers over the empty provisioned data root.
+        [Fact]
+        public void RuntimeCommand_AcceptsAPublicationRootOfExactlyThePublicationPathBudget()
+        {
+            using (var command = new ShippingRuntimeCommand("data"))
+            {
+                string report = Path.Combine(command.Root, "at-budget.txt");
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string root = command.PublicationRootOfLength(46);
+                Assert.Equal(46, root.Length);
+                environment["MEGA_PUBLICATION_ROOT"] = root;
+                CommandRun wait = command.Run(environment, RefusalBoundMs, "--mega-final-wait", "--empty", "--timeout-seconds", "0", "--poll-ms", "50", "--report-file", report);
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess && wait.Launch.ExitCode == 0, wait.Describe());
+                Assert.DoesNotContain("mega: refused:", wait.Output);
+                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+                CommandRun locate = command.Run(environment, RefusalBoundMs, "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess && locate.Launch.ExitCode == 0, locate.Describe());
+                Assert.DoesNotContain("mega: refused:", locate.Output);
             }
         }
 

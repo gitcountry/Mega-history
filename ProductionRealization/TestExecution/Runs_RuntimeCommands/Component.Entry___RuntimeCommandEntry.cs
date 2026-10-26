@@ -45,8 +45,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   never Entry-provided terms or a fabricated profile. No operation/deadline/evidence policy default moves here.
     // [Constraint] Root coherence: use one configured canonical DataRoot identity for writer/history/evidence and
     //   every binding; compare the worker's received root ordinally before construction, never normalize it to match.
-    //   PublicationRoot is a separate physical location; portable read modes preserve the original logical source
-    //   identity without requiring its directory to exist. RuntimeExecutable is the same installed shipping image
+    //   PublicationRoot is a separate physical location of at most RuntimeDeployment.PublicationRootBudget characters;
+    //   portable read modes preserve the original logical source identity without requiring its directory to exist.
+    //   RuntimeExecutable is the same installed shipping image
     //   for private live and independent worker launches. The child inherits the provisioned unchanged environment.
     //   Derive frames, video scratch, profiles and video/dispatch exclusions as distinct fixed DataRoot children;
     //   live and worker use the same frame root and exclusions. No root is discovered, repaired or silently created.

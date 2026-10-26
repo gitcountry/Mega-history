@@ -14,6 +14,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         internal const string DataRootSetting = "MEGA_DATA_ROOT";
         internal const string PublicationRootSetting = "MEGA_PUBLICATION_ROOT";
+        // [Constraint] The longest PublicationRoot, in characters, whose worst-case sealed-source staging path stays
+        //   within a Windows file path: 259 less the 213 characters the publication store adds at the 96-character id
+        //   limit. Its derivation is the store's layout Constraint; this unit cannot reference that unit, so this is
+        //   the one entry-side copy and StartupPaths refuses a longer root.
+        internal const int PublicationRootBudget = 46;
         internal const string RuntimeExecutableSetting = "MEGA_RUNTIME_EXECUTABLE";
         internal const string BrowserExecutableSetting = "MEGA_BROWSER_EXECUTABLE";
         internal const string ViewportWidthSetting = "MEGA_BROWSER_VIEWPORT_WIDTH";
