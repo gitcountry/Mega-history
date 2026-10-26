@@ -54,8 +54,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         // [Constraint] zero is a deliberate choice of no additional reserve, not an omitted setting.
         public long RequiredReserveBytes { get; }
         public TimeSpan SampleCadence { get; }
-        // [Constraint] the most still, gap and sample-batch records capture may hold owed at once (REQ-007, REQ-045);
-        //   beyond it the oldest optional records are dropped and counted, never required ones before optional ones.
+        // [Constraint] the most records capture may hold owed at once (REQ-007, REQ-045), in one shared budget: each
+        //   owed still and each owed gap record counts once, and each retained sample counts once whether pending or
+        //   frozen in its formed batch (a batch never hides its samples). Beyond it a record is dropped and counted,
+        //   never a required one while an optional one could be dropped instead.
         public int MaxOwedRecords { get; }
     }
 
