@@ -129,6 +129,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 };
                 LaunchResult late = null;
                 RetireOwnedResult owed = null;
+                PinnedProcess[] releasedDuringHold = null;
                 Exception launchFault = null;
                 var launching = new Thread(() =>
                 {
@@ -142,6 +143,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.True(entered.Wait(Watchdog), "the second Create never started");
 
                     owed = o.Retire();
+                    releasedDuringHold = o.Host.Released.ToArray();
                     heldThroughTheStop = !launching.Join(0);
                 }
                 finally
@@ -151,7 +153,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 }
 
                 Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
-                Assert.Equal(known.Process.Pid, o.Host.Released.Single().Pid);
+                Assert.Equal(known.Process.Pid, releasedDuringHold.Single().Pid);
                 Assert.True(heldThroughTheStop, "the held Create returned before the known member's stop");
                 Assert.True(joined, "the late launch never answered");
                 Assert.Null(launchFault);
