@@ -7,6 +7,15 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
+    // [Constraint] Owed Product Fact OfflineReview_RowsPrintEveryCommandField_OverARealRecord: run the shipping EXE
+    //   --mega-review rows over a real published record of a live execution and parse each timeline command line
+    //   with CommandFactText's grammar (REQ-022, REQ-038). It must assert every printed field against the executed
+    //   command: execution, admission, authored id, row, intent, command, target, group, page, each original field,
+    //   session, wait intent, row key, timeout ticks and source, classification, started time, issuance, result kind,
+    //   provider code, details with each cell's row, column, expected, actual and matcher, diagnostics, polls,
+    //   session, effect times and flags, elapsed ticks, uncertainty and soft failures. Values must match exactly
+    //   (untrimmed, Unicode with a supplementary character, TAB, empty), and an absent value must print none,
+    //   never an empty string or a default.
     public sealed class RuntimeCommandStartupProductTest
     {
         private const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
