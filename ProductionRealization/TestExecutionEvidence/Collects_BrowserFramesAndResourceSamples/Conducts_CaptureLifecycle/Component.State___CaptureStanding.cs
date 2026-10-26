@@ -164,9 +164,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   ignored when that protection or command is already open or held by a course (a repeated Start never
         //   duplicates it). When the buffer displaced this very protection before it was published (Displace marked
         //   the entry with it), it is never opened: its command takes the unprotected CaptureMissing standing (stage
-        //   displaced), unless the command already has an unprotected standing, which holds. A protection whose
-        //   standing an ending already consumed while this call was in flight (RemoveUnprotected of its displaced
-        //   standing, or Ended of its course) is published as nothing, so a delayed duplicate never recreates it.
+        //   displaced), unless the command already has an unprotected standing, which holds. A protection an ending
+        //   already consumed while this call was in flight (the ending's Locate of a marked handle, or Ended of its
+        //   course) is published as nothing, so a delayed duplicate never recreates or reopens it.
         internal void Opened(object entry, FrameProtection protection)
         {
             lock (_gate)
@@ -188,11 +188,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         // [Constraint] one gate step reading where `command` stands: its unprotected standing, its open protection or
         //   its pending course's protection (at most one is non-null), so a displacement between separate lookups can
         //   never hide all three. Nothing is removed: the open protection stays owned until Hold replaces it or
-        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection.
+        //   EndedOpen records its actual End, so a throw between them never leaves an unowned protection. Locate is the
+        //   command's ending step: in the same gate step, every Start of the command still publishing a handle the
+        //   buffer displaced (its mark, an already ended protection) has that handle consumed, whatever the ending
+        //   finds (nothing, an OverBound or displaced standing, an open or held protection), so that call's later
+        //   Opened never creates a displaced standing after the ending. An unmarked Start keeps its own protection.
         internal void Locate(CommandReference command, out UnprotectedCommand unprotected, out FrameProtection open, out FrameProtection held)
         {
             lock (_gate)
             {
+                for (int i = 0; i < _publishing.Count; i++)
+                    if (SameCommand(_publishing[i].Command, command) && _publishing[i].Displaced != null) _publishing[i].Consumed = _publishing[i].Displaced;
                 int at = UnprotectedIndex(command);
                 unprotected = at < 0 ? null : _unprotected[at];
                 at = OpenIndex(command);
@@ -247,21 +253,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] removing a displaced standing consumes it for every Start of its command still publishing the
-        //   handle it was marked with, so that call's later Opened does not recreate it; an OverBound or refused
-        //   standing consumes nothing.
         internal void RemoveUnprotected(CommandReference command)
         {
             lock (_gate)
             {
                 int at = UnprotectedIndex(command);
-                if (at < 0) return;
-                if (_unprotected[at].Displaced)
-                {
-                    for (int i = 0; i < _publishing.Count; i++)
-                        if (SameCommand(_publishing[i].Command, command) && _publishing[i].Displaced != null) _publishing[i].Consumed = _publishing[i].Displaced;
-                }
-                _unprotected.RemoveAt(at);
+                if (at >= 0) _unprotected.RemoveAt(at);
             }
         }
 
