@@ -238,17 +238,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] the line's answer from its settled facts: a durable result by its receipt (a receipt naming a
         //   terminal with Stop is Terminal, Durable; Succeeded Passed; a Neutral wait's expiry Neutral; any other
         //   kind FailedContinue or FailedStop by the receipt's continuation); a durable uncertainty FailedStop, or
-        //   Cancelled for a withdrawal; a result or uncertainty still owed FailedStop and one the record refused
-        //   Refused; nothing recorded Cancelled for a withdrawal, else Refused. Only a durable receipt continues.
+        //   Cancelled for a withdrawal; nothing recorded Cancelled for a withdrawal, else Refused (nothing was
+        //   performed). Unestablished (Stop) wherever the answer cannot be frozen: a result or uncertainty still owed,
+        //   one the record refused for good, or a durable result whose receipt is missing. Only a durable receipt
+        //   continues.
         internal static LineAnswer Answer(OwedLine line)
         {
             LineConclusion conclusion = line.Conclusion;
             if (conclusion.Recording == LineRecording.Nothing || conclusion.Recording == LineRecording.Unasked) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.Refused);
-            if (line.ResultStanding == FactStanding.Refused) return Plain(LineStatus.Refused);
-            if (line.ResultStanding == FactStanding.Owed) return Plain(LineStatus.FailedStop);
+            if (line.ResultStanding != FactStanding.Durable) return Plain(LineStatus.Unestablished);
             if (conclusion.Recording == LineRecording.Uncertainty) return Plain(conclusion.Withdrawn ? LineStatus.Cancelled : LineStatus.FailedStop);
             CommandReceipt receipt = line.Receipt;
-            if (receipt == null) return Plain(LineStatus.FailedStop);
+            if (receipt == null) return Plain(LineStatus.Unestablished);
             if (receipt.Terminal != null && receipt.Continuation == ContinuationKind.Stop)
                 return new LineAnswer(LineStatus.Terminal, null, ContinuationKind.Stop, receipt.Terminal, TerminalPersistence.Durable);
             ObjectiveResultKind kind = conclusion.Result.Kind;
@@ -284,12 +285,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] a retried line's answer from its committed command, read back exactly: Completed answers by its
         //   result and the committed continuation (Stop with a terminal in the revision is Terminal, Durable; Succeeded
         //   Passed; a Neutral wait's expiry Neutral; any other kind FailedContinue or FailedStop); Uncertain
-        //   FailedStop; a command still Admitted or Issued (unfinished), or none read, Refused. Nothing is asked again.
+        //   FailedStop; a command still Admitted or Issued (unfinished), or none read, Unestablished (Stop): no final
+        //   answer exists to freeze. Nothing is asked again.
         internal static LineAnswer Retried(CommandFact fact, TerminalSnapshot terminal)
         {
-            if (fact == null) return Plain(LineStatus.Refused);
+            if (fact == null) return Plain(LineStatus.Unestablished);
             if (fact.Stage == CommandStage.Uncertain) return Plain(LineStatus.FailedStop);
-            if (fact.Stage != CommandStage.Completed || fact.Result == null) return Plain(LineStatus.Refused);
+            if (fact.Stage != CommandStage.Completed || fact.Result == null) return Plain(LineStatus.Unestablished);
             if (terminal != null && fact.Continuation == ContinuationKind.Stop)
                 return new LineAnswer(LineStatus.Terminal, null, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
             ObjectiveResultKind kind = fact.Result.Kind;

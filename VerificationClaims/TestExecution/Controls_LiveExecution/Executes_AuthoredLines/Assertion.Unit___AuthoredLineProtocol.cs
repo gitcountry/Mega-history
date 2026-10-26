@@ -152,8 +152,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Unavailable, null, RefusalExplanation.None);
             Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-3", CommandIntent.Navigate, "u", "")).Status);
+            arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Uncertain, null, RefusalExplanation.None);
+            LineAnswer uncertain = arrangement.Run(LineInputs.Line("a-4", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Unestablished, uncertain.Status);
+            Assert.Equal(ContinuationKind.Stop, uncertain.Continuation);
+            Assert.Null(uncertain.Terminal);
+            Assert.Equal(TerminalPersistence.NotApplicable, uncertain.Persistence);
 
-            Assert.Equal(new[] { "record:admit", "record:admit", "record:admit" }, arrangement.Log.Calls());
+            Assert.Equal(new[] { "record:admit", "record:admit", "record:admit", "record:admit" }, arrangement.Log.Calls());
         }
 
         // [Constraint] REQ-021: the accepted endpoints and a reset govern later lines only; each line keeps the budget
@@ -640,8 +646,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] a retried verification is not observed a second time, and a retried line whose command is
-        //   Uncertain, still unfinished or unreadable answers from that truth (FailedStop, Refused) without recording
-        //   anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
+        //   Uncertain, still unfinished or unreadable answers from that truth (FailedStop, Unestablished) without
+        //   recording anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
         [Fact]
         public void RetriedLines_NeverOperateAgain_WhateverTheCommittedStage()
         {
@@ -665,9 +671,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Uncertain, null, UncertaintyKind.DeliveryUnconfirmed, ContinuationKind.Continue, null);
             Assert.Equal(LineStatus.FailedStop, uncertain.Run(action).Status);
             uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Issued, null, UncertaintyKind.None, ContinuationKind.Continue, null);
-            Assert.Equal(LineStatus.Refused, uncertain.Run(action).Status);
+            Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
             uncertain.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
-            Assert.Equal(LineStatus.Refused, uncertain.Run(action).Status);
+            Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
             Assert.Single(uncertain.Browser.Performs);
             Assert.Empty(uncertain.Record.Results);
             Assert.Single(uncertain.Record.Uncertainties);
@@ -690,7 +696,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] the answer follows the durable receipt: a receipt electing the terminal answers Terminal with
-        //   it, Durable; a continued soft failure FailedContinue.
+        //   it, Durable; a continued soft failure FailedContinue; a durable result whose receipt is missing has no
+        //   answer to freeze and answers Unestablished.
         [Fact]
         public void Run_AnswersFromTheDurableReceipt()
         {
@@ -718,6 +725,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             threshold.Record.OnResult = request => ScriptedRecord.Receipt(ContinuationKind.Stop, terminal);
             threshold.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
             Assert.Equal(TriggerClass.ContinuationThreshold, threshold.Capture.Boundaries[1].TriggerClass);
+
+            var unreceipted = new LineArrangement();
+            unreceipted.Record.OnResult = request => new ResultAnswer(ResultStatus.Accepted, null, RefusalExplanation.None);
+            LineAnswer unfrozen = unreceipted.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
+            Assert.Equal(LineStatus.Unestablished, unfrozen.Status);
+            Assert.Equal(ContinuationKind.Stop, unfrozen.Continuation);
         }
 
         private static string[] Head(string[] calls, int count)
@@ -745,7 +758,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] a result the record could not make durable stays frozen: each SettleOwed resends the exact same
         //   values under its own cut, the closing boundary follows only once the result is durable, then None; the
-        //   browser is never called again and no new line is admitted while the fact is owed.
+        //   browser is never called again and no new line is admitted while the fact is owed. The line answers
+        //   Unestablished: its answer cannot be frozen while its result is owed.
         [Fact]
         public void OwedResult_IsResentWithItsExactValues_UnderEachLaterCut_ThenSettles()
         {
@@ -760,7 +774,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Log.Clear();
             OwedLineFacts after = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
 
-            Assert.Equal(LineStatus.FailedStop, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(LineStatus.Refused, blocked.Status);
             Assert.Equal(OwedLineFacts.Owed, stillOwed);
             Assert.Equal(OwedLineFacts.None, settled);
@@ -860,7 +874,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] a read-back showing another attempt, or no command with the full reference, keeps the real
         //   refusal: nothing is recorded under any attempt, the refusal is kept and reported, and each later call
-        //   reads again rather than choosing an attempt.
+        //   reads again rather than choosing an attempt; the line answers Unestablished.
         [Fact]
         public void ForeignReadBack_ShowingAnotherAttemptOrNoCommand_KeepsTheRefusal()
         {
@@ -882,7 +896,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
             OwedLineFacts later = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
 
-            Assert.Equal(LineStatus.Refused, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.Refused, later);
             Assert.Single(arrangement.Browser.Performs);
             Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[1].Phase);
@@ -891,7 +905,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] a Changing, unreadable or still-Admitted read-back, or one the line's own ended cut answered
         //   Expired, keeps the result owed; the later SettleOwed reads again under its own cut and, once the read shows
-        //   this attempt issued, records the frozen result under it with no new attempt and no browser call.
+        //   this attempt issued, records the frozen result under it with no new attempt and no browser call; meanwhile
+        //   the line answers Unestablished.
         [Fact]
         public void UnsettledReadBack_StaysOwed_AndSettlesUnderTheLaterCallsCut()
         {
@@ -913,7 +928,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Record.OnRead = request => ScriptedRecord.Holding(arrangement.Record.LastAdmission, CommandStage.Issued, asked);
             OwedLineFacts settled = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
 
-            Assert.Equal(LineStatus.FailedStop, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.Owed, expired);
             Assert.Equal(OwedLineFacts.Owed, admitted);
             Assert.Equal(OwedLineFacts.None, settled);
@@ -1032,7 +1047,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] an uncertainty the record refused for good is kept and reported (Refused), and its closing
-        //   boundary is still sent; the line answers Refused.
+        //   boundary is still sent; the line answers Unestablished, since its answer cannot be frozen.
         [Fact]
         public void RefusedUncertainty_IsKeptAndReported_AndItsBoundaryStillCloses()
         {
@@ -1042,7 +1057,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
 
-            Assert.Equal(LineStatus.Refused, answer.Status);
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[1].Phase);
             Assert.Equal(OwedLineFacts.Refused, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
             Assert.Equal(2, arrangement.Record.Uncertainties.Count);

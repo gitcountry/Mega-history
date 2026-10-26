@@ -67,9 +67,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   effect budget restarts and no new attempt is made to keep them.
     // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
     //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
-    //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing and
-    //   answers Expired, Cancelled or Refused; an Existing one is a retried line (Retried). After an Accepted
-    //   admission the line asks exactly one operation and never repeats it; its facts are frozen from that one answer
+    //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing
+    //   here and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
+    //   Existing one is a retried line (Retried). After an Accepted admission the line asks exactly one operation and
+    //   never repeats it; its facts are frozen from that one answer
     //   and settled in order (LineOutcomeRules.Answer decides the line's answer from what was established). The
     //   sender of an owed line is whoever holds LineCustody's claim: Run for its own line, then at most one
     //   SettleOwed at a time; a concurrent SettleOwed answers Owed and sends nothing.
@@ -352,6 +353,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             if (admitted != null && admitted.Status == AdmitStatus.Expired) return LineStatus.Expired;
             if (admitted != null && admitted.Status == AdmitStatus.Cancelled) return LineStatus.Cancelled;
+            if (admitted != null && admitted.Status == AdmitStatus.Uncertain) return LineStatus.Unestablished;
             return LineStatus.Refused;
         }
 
