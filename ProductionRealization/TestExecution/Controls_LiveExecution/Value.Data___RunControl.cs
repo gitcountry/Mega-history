@@ -57,17 +57,25 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   Failed close this private host: it serves no further invocation. Failed with a binding means the execution may
     //   be durable: the fixture follows its bounded startup-failure delivery exit (End, then AwaitRelease) and
     //   otherwise keeps it as the unreleased predecessor. A step that returned after the deadline course began answers
-    //   Failed, never Activated.
+    //   Failed, never Activated. The same status can come before or after acquisition; only Binding tells them apart.
     public enum RunActivationStatus { Activated, Existing, PredecessorUnsettled, Refused, Failed, Uncertain, Unavailable, Expired, Cancelled }
 
     public sealed class RunActivationAnswer
     {
         public RunActivationAnswer(RunActivationStatus status, ExecutionBinding binding, FrozenPolicyKind? policy, RefusalExplanation refusal) { Status = status; Binding = binding; Policy = policy; Refusal = refusal; }
         public RunActivationStatus Status { get; }
+        // [Constraint] non-null only as this invocation's execution whose acquisition may already have begun on this
+        //   host, by this attempt or a concurrent attempt of the same startup, whatever the status. Null is no such
+        //   fact and never proves the invocation did not activate. Answers before any acquisition of this invocation
+        //   began carry null: PredecessorUnsettled, the predecessor read's Expired or Cancelled, an invalid or refused
+        //   precondition. Once it began, a same-invocation retry names it on every answer, the predecessor read's
+        //   included. A conflicting invocation never receives another invocation's binding. Activated and
+        //   Existing always carry the completed startup's exact binding.
         public ExecutionBinding Binding { get; }
-        // [Constraint] null before an actual frozen resolution is held (an answer given before ResolvePolicy's own
-        //   answer was frozen into the held inputs, refusals and expiries included); otherwise that held resolution's
-        //   exact Kind, a genuinely returned Unavailable included. Activated and Existing always carry it.
+        // [Constraint] null before an actual frozen resolution is held by this invocation's own startup (an answer
+        //   given before ResolvePolicy's own answer was frozen into the held inputs, refusals and expiries included,
+        //   and every answer to a conflicting invocation); otherwise that held resolution's exact Kind, a genuinely
+        //   returned Unavailable included. Activated and Existing always carry it.
         public FrozenPolicyKind? Policy { get; }
         public RefusalExplanation Refusal { get; }
     }

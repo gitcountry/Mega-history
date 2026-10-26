@@ -6,7 +6,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     // [Constraint] Acquired or Existing carries one grant per binding (epoch GrantEpoch); queued statuses answer
-    //   first, then Acquired and Released.
+    //   first, then Acquired and Released. AcquireHold parks Acquire after its request is recorded, so a case can
+    //   act while the acquisition is in flight.
     internal sealed class ScriptedAuthority : IExecutionAuthority
     {
         internal const long GrantEpoch = 7;
@@ -21,6 +22,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] runs inside each Release call before it answers, so a case observes what preceded it.
         internal System.Action OnRelease { get; set; }
+
+        internal Hold AcquireHold { get; set; }
 
         internal AcquireRequest[] AcquireRequests { get { lock (_gate) return _acquireRequests.ToArray(); } }
         internal ReleaseRequest[] ReleaseRequests { get { lock (_gate) return _releaseRequests.ToArray(); } }
@@ -44,6 +47,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 _acquireRequests.Add(request);
                 status = _acquires.Count > 0 ? _acquires.Dequeue() : AcquireStatus.Acquired;
             }
+            Hold hold = AcquireHold;
+            if (hold != null) hold.Pass();
             bool granted = status == AcquireStatus.Acquired || status == AcquireStatus.Existing;
             WriterGrant grant = granted ? new WriterGrant(request.Binding, request.Holder, GrantEpoch, "fence-7", request.Purpose) : null;
             return new AcquireResult(status, grant, status == AcquireStatus.Refused ? AuthorityRefusal.Foreign : AuthorityRefusal.None);
