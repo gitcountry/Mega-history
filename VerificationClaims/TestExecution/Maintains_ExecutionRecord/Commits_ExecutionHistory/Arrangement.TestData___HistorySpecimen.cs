@@ -126,7 +126,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private static EffectIssuance RichIssuance() { return new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10); }
 
         // [Constraint] a result whose observations fill every array with a null element beside real ones.
-        internal static ObjectiveResult RichResult()
+        private static ObjectiveResult RichResult()
         {
             var cells = ImmutableArray.Create(new ComparisonCell(6001, "column", "expected", Disposition.Absent, null, "matcher", true), null);
             var details = ImmutableArray.Create(new CommandDetail("detail-1", null, "stage-1", Disposition.Unavailable, Time(3), cells), new CommandDetail("detail-2", "detail-1", "", Disposition.Observed, null, default(ImmutableArray<ComparisonCell>)), null);

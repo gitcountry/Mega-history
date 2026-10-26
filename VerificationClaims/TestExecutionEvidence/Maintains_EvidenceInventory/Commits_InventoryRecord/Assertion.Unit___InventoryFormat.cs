@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         // [Constraint] the Version 3 digest of the canonical SealSpecimen.Manifest(session-9, occurrence 4), pinned
         //   from this writer's output after Version 3 gained its Elapsed presence flag and its stage-governed command
         //   shape: a regression pin for the new version, not evidence of its correctness. The independent placement
-        //   oracle is AVersion3SealFrame_IsTheVersion2FrameBytes_WithTheElapsedFlagAndTheCommandBlocksAtTheirPlaces.
+        //   oracle is AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_..., beside it.
         private const string V3Golden = "b1866d31a74a6680e39b8a835aa891a6a3515523779fbe515bd77ba3bd32f8bf";
         private static readonly ExecutionBinding Binding = InventorySpecimen.Binding(Root);
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
@@ -325,17 +325,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         // [Constraint] the specimens' digests written out, one per format version: they pin each version's canonical
         //   bytes, the codec version and the ExecutionId written beside the shared body, so any change to them is a
         //   reviewed format change. The Version 1 value is the one FREEZE 6b recorded and the Version 2 value the one
-        //   the Version 2 writer gave, both of the manifest those writers were given (Version2Manifest), unchanged and
-        //   blind to the command facts' own observations; that manifest's Uncertain-with-result tuple is no Version 3
-        //   input. The Version 3 value is this writer's, of the canonical manifest, the first to cover them.
+        //   the Version 2 writer gave, both of the manifest those writers were given (PreVersion3Manifest), unchanged
+        //   and blind to the command facts' own observations; that manifest's Uncertain-with-result tuple is no
+        //   Version 3 input. The Version 3 value is this writer's, of the canonical manifest, the first to cover them.
         [Fact]
         public void ManifestDigest_OfTheSpecimen_IsItsGoldenValue_UnderEachFormatVersion()
         {
             SourceManifest plain = SealSpecimen.Manifest();
             SourceManifest withSession = SealSpecimen.Manifest(session: new ObservedSession("session-9", 4));
             SourceManifest withoutObservations = SealSpecimen.Manifest(session: new ObservedSession("session-9", 4), factObservations: false);
-            SourceManifest old = SealSpecimen.Version2Manifest();
-            SourceManifest oldWithSession = SealSpecimen.Version2Manifest(session: new ObservedSession("session-9", 4));
+            SourceManifest old = SealSpecimen.PreVersion3Manifest();
+            SourceManifest oldWithSession = SealSpecimen.PreVersion3Manifest(session: new ObservedSession("session-9", 4));
 
             Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(old, 1));
             Assert.Equal("f875418115f5dd24b1048f25f4fd5931f487d906ed5f3c17af4f212f28d6a4df", InventoryFormat.ManifestDigestOf(oldWithSession, 1));
@@ -366,7 +366,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(OldSealFrame.ManifestDigest, seal.ManifestDigest);
             Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 1));
             Assert.NotEqual(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 2));
-            Assert.Equal(SealFieldView.Of(SealSpecimen.Version2Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
             Assert.All(seal.Execution.Events.Where(e => e != null), e => Assert.Null(e.Session));
             Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(next, 8));
             Assert.Equal(InventoryFrameStatus.Valid, FoldAll(both).Status);
@@ -390,7 +390,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(2, BitConverter.ToInt32(frame, 8));
             Assert.Equal(Version2SealFrame.FrameDigest, InventoryFormat.FrameDigest(frame));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
-            Assert.Equal(SealFieldView.Of(SealSpecimen.Version2Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4))), SealFieldView.Of(seal));
+            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4))), SealFieldView.Of(seal));
             Assert.Equal("session-9", kept.SessionId);
             Assert.Equal(4, kept.Occurrence);
             Assert.Null(seal.Execution.Events[1].Session);
@@ -705,16 +705,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         //   command is an Uncertain one with a result, a tuple Version 3 refuses, so its two canonical forms are
         //   derived from it. The Completed form changes only the 4-byte Stage, gains a presence byte at the result's
         //   Elapsed (01 before the ticks, or 00 in their place when absent) and a 00 after the Uncertainty for its
-        //   absent block. The Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block, or 01
-        //   and the result's old sequence with its presence byte at Elapsed's place. The sparse Admitted command after
-        //   it (its flag, a null admission, its Stage, a null issuance and a null result before its Uncertainty)
-        //   gains a 00 block. A presence byte other than 00 or 01 at any of these places, or a Stage changed to one
+        //   absent block. The Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block,
+        //   or 01 and the result's old sequence with its presence byte at Elapsed's place. The sparse Admitted command
+        //   after it (its flag, a null admission, its Stage, a null issuance and a null result before its
+        //   Uncertainty) gains a 00 block. A presence byte other than 00 or 01 at any of these places, or a Stage changed to one
         //   that does not carry the payload, is Corrupt once the frame digest is made consistent again.
         [Fact]
-        public void AVersion3SealFrame_IsTheVersion2FrameBytes_WithTheElapsedFlagAndTheCommandBlocksAtTheirPlaces()
+        public void AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_WithTheElapsedFlagAndCommandBlocksAtTheirPlaces()
         {
             byte[] old = SealBody(Version2SealFrame.Bytes());
-            SourceManifest manifest = SealSpecimen.Version2Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4));
+            SourceManifest manifest = SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4));
             CommandFact tuple = manifest.Execution.Commands[0];
             CommandFact sparse = manifest.Execution.Commands[1];
             CommandObservations kept = tuple.Result.Observations;

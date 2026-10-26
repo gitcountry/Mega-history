@@ -446,7 +446,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //   result's old sequence with its presence byte at Elapsed's place. A presence byte other than 00 or 01 at any
         //   of these places is Corrupt.
         [Fact]
-        public void VersionThreeRevisions_AreTheVersionTwoBytes_WithTheElapsedFlagAndTheCommandBlockAtTheirPlaces()
+        public void VersionThreeRevisions_AreDerivedFromTheVersionTwoBytes_WithTheElapsedFlagAndCommandBlockAtTheirPlaces()
         {
             ExecutionBinding binding = HistorySpecimen.Binding("C:\\history-root", "exec-v2");
             HistoryDelta[] deltas = HistorySpecimen.Version2Deltas(binding);
