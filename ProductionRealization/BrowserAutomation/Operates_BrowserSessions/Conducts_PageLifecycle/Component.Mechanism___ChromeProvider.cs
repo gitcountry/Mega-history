@@ -44,9 +44,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     // [Constraint] Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
     //   member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
     //   B1's Retire of the scope is the whole browser's end. Open's members are only the B1-launched root. The
-    //   browser's children are pinned only by B1, through ObserveContainedMembers after each Open and each completed
-    //   Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
-    //   session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
+    //   browser's children are pinned only by B1, through ObserveContainedMembers on a held task started after each
+    //   Open and each completed Navigate, as the scope's exact members for its samplers and retirement; they are never
+    //   this provider's session members, so a child's routine exit (a renderer swap, a page close) is not a boundary
+    //   loss here.
     // [Constraint] Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
     //   a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
     // [Constraint] Admission: every SDK or launch submission, the first of a call and each one after an internal
@@ -57,6 +58,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         private const int DiagnosticCharacters = 2048;
         private static readonly TimeSpan EndpointPoll = TimeSpan.FromMilliseconds(50);
+        private static readonly TimeSpan ObservationBudget = TimeSpan.FromSeconds(2);
 
         private readonly IOwnedProcessControl _processes;
         private readonly IHostObservation _observation;
@@ -83,6 +85,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private int _losses;
         private ProcessRef _root;
         private OwnedScope _scope;
+        private Task _observing;
 
         internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time)
         {
@@ -129,7 +132,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (started != ProviderStatus.Done) return started;
             }
             ProviderStatus opened = OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
-            if (opened == ProviderStatus.Done) ObserveContained(cut, cancellation);
+            if (opened == ProviderStatus.Done) ObserveContained(cut);
             return opened;
         }
 
@@ -174,16 +177,34 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _launched ? ProcessMembership.Contained : ProcessMembership.None;
         }
 
-        // [Constraint] asks B1 to pin what the scope's OwnedJob holds now, admitted on the caller's cut and token first,
-        //   so the browser's children become the scope's exact members for its samplers and retirement. Its answer
-        //   decides nothing here: B1 keeps the pins, a lapsed, refused or unknown observation stops nothing, and the
-        //   calling Open or Navigate answers as it would have.
-        private void ObserveContained(MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] asks B1 to pin what the scope's OwnedJob holds now, so the browser's children become the scope's
+        //   exact members for its samplers and retirement. It runs on a held task of its own, started once the calling
+        //   Open or Navigate was classified, so its time never moves that call's answer or spends its budget; its own
+        //   cut is ObservationBudget, never past the calling cut's remainder, admitted elapsed first, and it carries no
+        //   operation token. One observation acts at a time: a request while one acts, or after Retire began, starts
+        //   none (the next Open or Navigate observes again). Its answer decides nothing here: B1 keeps the pins, and a
+        //   lapsed, refused or unknown observation stops nothing.
+        private void ObserveContained(MonotonicCut cut)
         {
-            OwnedScope scope;
-            lock (_gate) scope = _scope;
-            if (scope == null || Admitted(cut, cancellation) != Ended.Completed) return;
-            _processes.ObserveContainedMembers(scope, cut, cancellation);
+            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+            TimeSpan bound = remaining < ObservationBudget ? remaining : ObservationBudget;
+            if (bound <= TimeSpan.Zero) return;
+            Task observing;
+            lock (_gate)
+            {
+                if (_scope == null || _retired || (_observing != null && !_observing.IsCompleted)) return;
+                OwnedScope scope = _scope;
+                var own = new MonotonicCut(_time.GetTimestamp(), bound);
+                observing = Task.Run(() => Observe(scope, own));
+                _observing = observing;
+            }
+            Own(observing);
+        }
+
+        private void Observe(OwnedScope scope, MonotonicCut cut)
+        {
+            if (Admitted(cut, CancellationToken.None) != Ended.Completed) return;
+            _processes.ObserveContainedMembers(scope, cut, CancellationToken.None);
         }
 
         // [Constraint] the first Open's launch, endpoint and connection under one cut, the root requested into the
@@ -948,7 +969,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, false, "call:Cancelled");
                 if (call.Status == TaskStatus.RanToCompletion)
                 {
-                    if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut, cancellation);
+                    if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut);
                     return Outcome(ProviderOperationStatus.Completed, true, "completed");
                 }
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
