@@ -19,10 +19,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
     //   fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
     //   echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
-    //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a credential frame announcing
-    //   70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame)
-    //   replace the host's answer; each then reads nothing. Every wait is bounded by a 60 s watchdog; the child exits
-    //   on the exit order.
+    //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
+    //   credential frame announcing 70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and
+    //   answer0 (an empty answer frame) replace the host's answer; each then reads nothing. Every wait is bounded by a
+    //   60 s watchdog; the child exits on the exit order.
     public static class PipePeerChildSetup
     {
         public const int Completed = 0;
