@@ -97,8 +97,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EndSessionRequest
     {
-        public EndSessionRequest(SessionRef session, EffectAttempt attempt, MonotonicCut cut) { Session = session; Attempt = attempt; Cut = cut; }
+        // [Constraint] AuthoredTarget is the ending line's exact authored target, as authored and never normalized
+        //   (null is not a target: Refused Invalid); EndSession binds that received snapshot as its OperationBinding
+        //   target. It is not a selector and not a provider action: Session alone selects the session that is closed.
+        public EndSessionRequest(SessionRef session, string authoredTarget, EffectAttempt attempt, MonotonicCut cut) { Session = session; AuthoredTarget = authoredTarget; Attempt = attempt; Cut = cut; }
         public SessionRef Session { get; }
+        public string AuthoredTarget { get; }
         public EffectAttempt Attempt { get; }
         public MonotonicCut Cut { get; }
     }

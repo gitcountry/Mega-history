@@ -9,9 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] the Protocol launches nothing itself (its provider does), so Launch, Register, Intervene and
-    //   ReleaseExited fail the case if reached. B1 submits no termination under a lapsed cut or withdrawn caller, so
-    //   whether the cut was live at the call is the fact a case checks.
+    // [Constraint] the Protocol launches and observes nothing itself (its provider does), so Launch, Register,
+    //   Intervene, ReleaseExited and ObserveContainedMembers fail the case if reached. Each Retire is recorded with its
+    //   exact request and whether its cut was live when it arrived; B1 requests its cleanup whatever that cut, so a
+    //   case checks the original cut was passed, not that it was live.
     internal sealed class ScriptedOwnedProcessControl : IOwnedProcessControl
     {
         private readonly object _gate = new object();
@@ -67,6 +68,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             throw new NotSupportedException("the Protocol never releases a pin");
+        }
+
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            throw new NotSupportedException("the Protocol never observes contained members");
         }
     }
 }

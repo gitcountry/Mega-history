@@ -70,22 +70,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   validated current binding and reports provider observations independently. RetireBrowser closes page and
     //   operation admission, then requests every stop before any wait: each idle page's Unsubscribe/Close and the
     //   provider's Retire under a zero internal request budget (StopRequestBudget: they request and return), then
-    //   exact process cleanup through IOwnedProcessControl.Retire under the caller's still-live cut, even when no page
-    //   or process was returned; only then are the provider, operation and page joins awaited under that same cut.
+    //   the scope's process cleanup through IOwnedProcessControl.Retire under the caller's original cut, even when no
+    //   page or process was returned and even when that cut has lapsed or the token was withdrawn: B1 makes its
+    //   irrevocable cleanup request whatever the cut, which bounds only B1's wait and answer, so there is no fallback
+    //   and a returned request is never taken as an observed exit; only then are the provider, operation and page
+    //   joins awaited under that same cut.
     //   Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
     //   running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
     //   page uses/processes are zero. No memory gate is held across those calls.
-    // [Constraint] Retired additionally needs the provider's process membership None or Exact: a Partial membership
-    //   (a launched browser's unpinned children) keeps the whole-browser promise Owed after the known members exited.
-    //   Under containment course (c) every RetireBrowser after a real launch therefore answers Owed, possibly with
-    //   empty StillOwned and zero uses and operations, until B1 containment establishes Exact membership; no caller
-    //   may gate its own progress on Retired meanwhile, and the broader whole-tree obligation stays recorded as owed.
+    // [Constraint] Retired additionally needs the provider's process membership None or Contained (containment course
+    //   (a)): Contained means every launch went into the scope's own B1 OwnedJob, so B1's Retired for the scope (every
+    //   resource of it, the Job included, observed ended and released) is the whole browser's end. A Partial
+    //   membership keeps the whole-browser promise Owed after the known members exited. A process the browser caused
+    //   outside its own process tree is not covered; none is known for Chrome, and one that becomes known is an
+    //   explicit gap, never folded into Retired.
     // [Constraint] Bound: this host serves one execution binding. The first well-formed binding any operation brings
     //   (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
     //   later operation naming another binding is Foreign there and changes nothing.
-    // [Constraint] Issuance bindings: session lines bind an empty value list (they carry no value), EstablishSession
-    //   session id "" and its start location as target, EndSession its session id and target ""; Perform binds the
-    //   session id, authored target and [Value, ExpectedValues...].
+    // [Constraint] Issuance bindings, each from one snapshot of the received request, never normalized: session lines
+    //   consume no ProtectedValue or ExpectedValues, so they bind ValueDigest.Of the empty sequence whatever value the
+    //   line authored; EstablishSession binds session id "" and its StartLocation as the exact authored target,
+    //   EndSession its session id and the received AuthoredTarget (the line's exact authored target, never a selector
+    //   or provider action: Session alone selects the closed session); Perform binds the session id, authored target
+    //   and [Value, ExpectedValues...].
     // [Constraint] decision order of every operation: input validation (Refused Invalid, no reading), the session's
     //   standing and registration (Refused with its reason, Busy as OperationOwed), then the closing reading decides
     //   elapsed first: before provider work a lapse is Expired (Perform: Concluded Failed, a standalone wait
@@ -148,7 +155,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
         {
             var course = new Course(false);
-            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || !Valid(request.Attempt)) return EndAnswer(RefusedSession(course, BrowserRefusal.Invalid));
+            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.AuthoredTarget == null || !Valid(request.Attempt)) return EndAnswer(RefusedSession(course, BrowserRefusal.Invalid));
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
             if (found != PageAdmission.InUse) return EndAnswer(RefusedSession(course, Refusal(found)));
@@ -316,7 +323,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             MonotonicCut cut = request.Cut;
             SessionRef session = request.Session;
-            var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, "", ValueDigest.Of(ImmutableArray<string>.Empty));
+            var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, request.AuthoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
             if (!Issued(request.Attempt, actual, cut, course, cancellation) || !Admitted(operation, course) || !Started(course)) return DecideSession(course, cut, cancellation);
             IProviderPage page;
             PageAdmission ending = _pages.TryBeginEnd(session, out page);
