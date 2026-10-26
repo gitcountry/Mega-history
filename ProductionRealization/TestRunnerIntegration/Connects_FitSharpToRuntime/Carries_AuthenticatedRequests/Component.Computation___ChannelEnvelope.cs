@@ -9,9 +9,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   an int32 little-endian byte count (-1 for a missing payload) and its bytes unchanged; nothing follows. Decoding
     //   answers null for an unknown kind or status, any other negative count, a truncated field or trailing bytes,
     //   never a defaulted field. The payload's own fields are its owners' format, opaque here.
-    // [Constraint] Wire direction: a host reply's tag is Answered or OverBound only (a command's timeout or result
-    //   travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local outcomes, so a
-    //   received reply carrying one of them is malformed (null).
+    // [Constraint] Wire direction: a host reply's tag is Answered, OverBound or Undelivered only (a command's timeout
+    //   or result travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local
+    //   outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag and an
+    //   Undelivered reply carrying a payload (empty included).
     internal static class ChannelEnvelope
     {
         private const int HeadBytes = 1 + 4 + 4;
@@ -36,15 +37,24 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal static ChannelReply DecodeReply(byte[] bytes)
         {
             int payloadAt = PayloadAt(bytes);
-            if (payloadAt < 0 || (bytes[0] != (byte)ChannelReplyStatus.Answered && bytes[0] != (byte)ChannelReplyStatus.OverBound)) return null;
-            return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), Payload(bytes, payloadAt));
+            if (payloadAt < 0 || (bytes[0] != (byte)ChannelReplyStatus.Answered && bytes[0] != (byte)ChannelReplyStatus.OverBound && bytes[0] != (byte)ChannelReplyStatus.Undelivered)) return null;
+            ImmutableArray<byte> payload = Payload(bytes, payloadAt);
+            if (bytes[0] == (byte)ChannelReplyStatus.Undelivered && !payload.IsDefault) return null;
+            return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), payload);
+        }
+
+        // [Constraint] the byte length of the one envelope a request or reply with these fields encodes to (head, two
+        //   bytes per request id unit, the payload), computed without encoding it; Encode allocates exactly this.
+        internal static long Length(string requestId, ImmutableArray<byte> payload)
+        {
+            return HeadBytes + 2L * (requestId == null ? 0 : requestId.Length) + (payload.IsDefault ? 0 : payload.Length);
         }
 
         private static ImmutableArray<byte> Encode(byte tag, string requestId, ImmutableArray<byte> payload)
         {
             int idUnits = requestId == null ? 0 : requestId.Length;
             int payloadBytes = payload.IsDefault ? 0 : payload.Length;
-            byte[] bytes = new byte[checked(HeadBytes + 2 * idUnits + payloadBytes)];
+            byte[] bytes = new byte[checked((int)Length(requestId, payload))];
             bytes[0] = tag;
             int idCount = requestId == null ? -1 : idUnits;
             bytes[1] = (byte)idCount;

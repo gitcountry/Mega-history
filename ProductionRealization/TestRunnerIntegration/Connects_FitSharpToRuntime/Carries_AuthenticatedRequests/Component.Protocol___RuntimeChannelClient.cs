@@ -15,10 +15,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Protocol: Connect is attempted once; a later Connect only reports it (Connected, else Unavailable).
     //   Send writes one ChannelEnvelope request (OverBound before any write when it exceeds the frame bound) and reads
     //   until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
-    //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them. A transport
-    //   Expired answers Expired, OverBound OverBound, and any other end Cancelled when the caller's token was
-    //   cancelled, otherwise Disconnected; an undecodable reply (a host-forbidden tag included) answers Disconnected
-    //   and ends later Sends.
+    //   ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them (Answered,
+    //   OverBound for a host Busy, or Undelivered, each unchanged, never remapped). OverBound is answered only by
+    //   that local refusal before any write and by a decoded host Busy. After the write, a transport Expired answers
+    //   Expired and any other end Cancelled when the caller's token was cancelled, otherwise Disconnected; a read that
+    //   met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
+    //   Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
+    //   replay.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;
@@ -65,6 +68,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             while (true)
             {
                 TransportRead read = _transport.Read(_maxFrameBytes, cut, cancellation);
+                if (read.Status == TransportStatus.OverBound)
+                {
+                    _ended = true;
+                    return Ended(ChannelReplyStatus.Disconnected, request);
+                }
                 if (read.Status != TransportStatus.Done) return Ended(Failure(read.Status, cancellation), request);
                 ChannelReply reply = ChannelEnvelope.DecodeReply(read.Frame);
                 if (reply == null)
@@ -85,7 +93,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static ChannelReplyStatus Failure(TransportStatus status, CancellationToken cancellation)
         {
             if (status == TransportStatus.Expired) return ChannelReplyStatus.Expired;
-            if (status == TransportStatus.OverBound) return ChannelReplyStatus.OverBound;
             return cancellation.IsCancellationRequested ? ChannelReplyStatus.Cancelled : ChannelReplyStatus.Disconnected;
         }
 
