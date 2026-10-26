@@ -73,6 +73,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   never hidden and never a reason to retry without bound (a later bounded attempt may drain again). Protect's
     //   own Displaced list is a separate immediate hand-back, owned the same way, and never reappears in
     //   TakeDisplaced.
+    // [Constraint] Precondition (ProtectionStatus): a Protect or Narrow answered Refused was not admitted (before
+    //   Begin, after Finish, malformed or foreign input, an unsupported requirement, or a protection that buffer never
+    //   issued): it is never recorded as a CaptureMissing or capacity gap and never treated as an ended protection.
+    //   Only OverBound is a frozen capacity or priority refusal (its use's CaptureMissing gap), and only AlreadyEnded
+    //   an issued protection that has ended.
     // [Constraint] Protocol: claim one pending protection before driving it; no gate spans a collaborator. First Still,
     //   then Window, then End; this ordering is per protection, not a global queue. ReadStill uses its frozen
     //   Observed/admitted mark. Read or PartiallyMissing with a selected nearest-before frame (Held is valid):
