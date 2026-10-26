@@ -415,14 +415,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
             long log = _box.LogLength;
             var relabelled = new WriterGrant(_box.Binding, "live-holder", 3, "fence-3", GrantPurpose.Recovery);
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9"), new byte[] { 9 });
 
             SealAnswer stale = Seal(offer, grant: relabelled);
             long logAfter = _box.LogLength;
+            bool leftoverKeptByTheStaleGrant = File.Exists(_box.PayloadPath("item-9-r9"));
             SealAnswer current = Seal(offer);
 
             Assert.Equal(SealStatus.StaleAuthority, stale.Status);
             Assert.Equal(log, logAfter);
+            Assert.True(leftoverKeptByTheStaleGrant, "a superseded grant removed a payload file");
             Assert.Equal(SealStatus.Sealed, current.Status);
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9")));
         }
 
         [Fact]

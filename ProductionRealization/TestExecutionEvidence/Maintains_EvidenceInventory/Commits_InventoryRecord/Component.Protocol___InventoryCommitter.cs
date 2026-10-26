@@ -126,7 +126,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] Lifetime: Cleanup duties (CleanupOwed, unreferenced writes) are bound to write identities; never a
     //   file another item references. A crash loses the in-memory duty list; the seal step lists only this execution's
     //   payload directory and removes write identities no committed item names before sealing (Sweep): only once a
-    //   manifest is proposed, and a removal it cannot establish leaves that unnamed file without blocking the seal.
+    //   manifest is proposed, when the bound handoff and terminal jobs let no payload-bearing item commit again (not
+    //   because of the gate, which other compositions and activations do not share), and a removal it cannot
+    //   establish leaves that unnamed file without blocking the seal.
     //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
@@ -1407,14 +1409,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot
-        //   proceed.
         // [Constraint] the seal's sweep of leftovers (Lifetime): every write identity ListWrites finds in this
         //   execution's payloads directory that no committed item's Generation names, a temporary included, is removed
-        //   through RemoveUnreferenced. `record` is the definitive read made under this gate, and every write of this
-        //   execution is gated, so no listed name is a write still in flight here. It never blocks the seal: a listing
-        //   or removal that is not established leaves that file, which no committed item names and no reader opens.
-        //   It stops at a lapse or withdrawal; the caller then answers it.
+        //   through RemoveUnreferenced. The gate is per composition and activation, so it does not exclude another
+        //   writer; safety rests instead on when the sweep runs. It runs only once SealReadiness proposes, so `record`
+        //   (folded at the published head) has a bound handoff, every job terminal and every producer retired. From
+        //   that state no payload-bearing item can commit again: intake refuses after the handoff, Completed needs a
+        //   non-terminal job, and terminal dispositions never revert. A writer that loaded an earlier head fails its
+        //   commit on the head conflict, so its payload never becomes named. Each removal takes the grant's write tail,
+        //   so a superseded grant removes nothing (Stale). It never blocks the seal: a listing or removal that is not
+        //   established leaves that file, which no committed item names and no reader opens. It stops at a lapse or
+        //   withdrawal; the caller then answers it.
         private void Sweep(WriterGrant grant, ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
         {
             StoredWrites listed = _store.ListWrites(binding, cut, cancellation);
@@ -1433,6 +1438,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return false;
         }
 
+        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot
+        //   proceed.
         private static bool Prerequisites(InventoryRecord record)
         {
             if (record.Handoff == null) return false;
