@@ -318,7 +318,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (reading.ActiveProcesses == 0) return Ending(ContainmentEndStatus.Empty, last, 0);
                 end = Ended(cut, cancellation);
                 if (end != CutEnd.None) return Ending(EndStopped(end), last, 0);
-                Pause(containment.Handle, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
+                Pause(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
             }
         }
 
@@ -477,11 +477,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return null;
         }
 
-        // [Constraint] At most the poll interval and never past the cut's remaining time, as one wait on the Job object
-        //   that also wakes early on the caller's withdrawal. Whatever wakes it, the next reading decides.
-        private static void Pause(SafeWaitHandle job, TimeSpan remaining, CancellationToken cancellation)
+        // [Constraint] At most the poll interval and never past the cut's remaining time, waking early on the caller's
+        //   withdrawal: one wait on a fresh unnamed event nothing signals, never on the Job, whose signalled state
+        //   belongs to its end-of-job time limit and, once set, would turn the pause into a busy loop. The interval is
+        //   only a native polling cadence; every decision still reads the cut's own clock. The next reading decides.
+        private static void Pause(TimeSpan remaining, CancellationToken cancellation)
         {
-            WaitForExit(job, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
+            using (var idle = new ManualResetEvent(false)) WaitForExit(idle.SafeWaitHandle, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
         }
 
         private static NativeContainedLaunch ContainedNotSubmitted(CutEnd end)
@@ -531,7 +533,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Outcome(NativeExitStatus.Exited, unchecked((int)code));
         }
 
-        // [Constraint] One wait on the process object (or, for Pause, the Job object) and, when the token can be
+        // [Constraint] One wait on the process object (or, for Pause, its idle event) and, when the token can be
         //   cancelled, its wait handle; both are referenced for the wait's duration so neither closes under it.
         private static uint WaitForExit(SafeWaitHandle process, TimeSpan remaining, CancellationToken cancellation)
         {

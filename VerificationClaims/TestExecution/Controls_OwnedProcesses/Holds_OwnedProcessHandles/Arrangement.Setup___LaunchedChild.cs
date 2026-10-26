@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -21,8 +22,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
     //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
     //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
-    // [Constraint] A tree worker's first act records the accounting of the Job it is immediately in (FirstJob), before
-    //   it creates anything; it then starts one ordinary worker in its root's grandchild folder (its own real
+    // [Constraint] A tree worker's first act records the pid list of the Job it is immediately in, before it creates
+    //   anything; it then starts one ordinary worker in its root's grandchild folder (its own real
     //   descendant), publishes like a worker, and on its own release releases that grandchild before exiting with 29.
     internal static class LaunchedChild
     {
@@ -66,19 +67,19 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return Path.Combine(treeRoot, GrandchildFolder);
         }
 
-        // [Constraint] The tree worker's first-act record, waited for at most the publication bound; null when it never
-        //   appeared. "job <total> <active>" is its immediate Job's accounting at that act; "none <error>" means the
-        //   reading was refused (no Job, or none readable).
-        internal static string ReadFirstJob(string treeRoot)
+        // [Constraint] The tree worker's first-act record, waited for at most the publication bound: the pids its
+        //   immediate Job listed at that act; empty when that Job's list could not be read (no Job); null when no
+        //   record appeared.
+        internal static int[] ReadFirstJobPids(string treeRoot)
         {
             string path = Path.Combine(treeRoot, FirstJobFile);
             var waited = Stopwatch.StartNew();
-            while (waited.Elapsed < Published)
-            {
-                if (File.Exists(path)) return File.ReadAllText(path);
-                Thread.Sleep(20);
-            }
-            return File.Exists(path) ? File.ReadAllText(path) : null;
+            while (!File.Exists(path) && waited.Elapsed < Published) Thread.Sleep(20);
+            if (!File.Exists(path)) return null;
+            string record = File.ReadAllText(path);
+            if (!record.StartsWith("pids ", StringComparison.Ordinal)) return new int[0];
+            string listed = record.Substring(5);
+            return listed.Length == 0 ? new int[0] : listed.Split(',').Select(pid => int.Parse(pid, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
         }
 
         internal static bool FirstJobRecorded(string treeRoot)
@@ -94,20 +95,45 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (Directory.Exists(folder) && !File.Exists(release)) File.WriteAllText(release, "release");
         }
 
-        // [Constraint] This process's immediate Job, as the tree worker reads its own: "job <total> <active>", or
-        //   "none <error>".
-        internal static string ImmediateJob()
+        // [Constraint] The pid list of the Job this process is immediately in (JobObjectBasicProcessIdList through a
+        //   null Job handle): "pids <p1,p2,...>", or "none <error>" when it cannot be read. The buffer grows while the
+        //   assigned count exceeds what was listed, at most eight times.
+        private static string ImmediateJobPids()
         {
-            var accounting = new JobAccountingInformation();
-            if (!QueryInformationJobObject(IntPtr.Zero, 1, ref accounting, (uint)Marshal.SizeOf(typeof(JobAccountingInformation)), IntPtr.Zero))
-                return "none " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture);
-            return "job " + accounting.TotalProcesses.ToString(CultureInfo.InvariantCulture) + " " + accounting.ActiveProcesses.ToString(CultureInfo.InvariantCulture);
+            int capacity = 64;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int size = 8 + IntPtr.Size * capacity;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(IntPtr.Zero, 3, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != 234) return "none " + error.ToString(CultureInfo.InvariantCulture);
+                    }
+                    int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
+                    if (listed < assigned)
+                    {
+                        capacity = assigned + 64;
+                        continue;
+                    }
+                    var pids = new List<string>();
+                    for (int at = 0; at < listed; at++) pids.Add(Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64().ToString(CultureInfo.InvariantCulture));
+                    return "pids " + string.Join(",", pids);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            return "none 234";
         }
 
         private static int TreeWorker(string root)
         {
             string staged = Path.Combine(root, FirstJobFile + ".tmp");
-            File.WriteAllText(staged, ImmediateJob());
+            File.WriteAllText(staged, ImmediateJobPids());
             File.Move(staged, Path.Combine(root, FirstJobFile));
             string grandchild = GrandchildOf(root);
             Directory.CreateDirectory(grandchild);
@@ -338,16 +364,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JobAccountingInformation
-        {
-            public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
-            public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
-        }
-
         // [Constraint] A null Job handle reads the Job the calling process is immediately in.
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, ref JobAccountingInformation information, uint length, IntPtr returned);
+        private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length, IntPtr returned);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:

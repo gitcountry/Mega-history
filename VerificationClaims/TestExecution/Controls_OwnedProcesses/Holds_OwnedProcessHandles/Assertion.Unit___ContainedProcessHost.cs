@@ -1,7 +1,6 @@
 // ◆ Real Windows cases for IProcessHost containment: the actual NativeProcessHost creating a tree worker inside a
-//   fresh B1-owned Job, observing its real grandchild as an exact pinned member, and killing to observed empty
-//   ownership. Time is the system clock except where a case controls only the cut. Nesting under the acceptance
-//   watchdog's Job is reported, not claimed as Chrome/Pair proof.
+//   fresh B1-owned Job, pinning its real grandchild exactly and ending to observed empty ownership. Acceptance nests
+//   these Jobs inside its watchdog Job; that nesting is reported, never claimed as Chrome or Pair proof.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,194 +10,287 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
-using Mega.Tests.TestFacilities.Controls_TestProcesses;
-using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
+    // [Constraint] Every pin and containment a case receives leaves through the port (Release, ReleaseContainment);
+    //   Dispose does the same for whatever a failed case left, after writing every release file.
     public sealed class ContainedProcessHostUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);
+        private readonly NativeProcessHost _cleanup = new NativeProcessHost(TimeProvider.System);
         private readonly List<ChildRoot> _roots = new List<ChildRoot>();
         private readonly List<PinnedProcess> _pins = new List<PinnedProcess>();
         private readonly List<ContainmentJob> _jobs = new List<ContainmentJob>();
 
-        // [Constraint] The whole containment cycle on real processes: the root is created already a member of the fresh
-        //   Job (its own first-act record proves a Job was around it before it ran), its real grandchild is pinned with
-        //   its exact published identity, the disclosure is explicit (coverage Partial, every count defined), and
-        //   TerminateContainment observes empty ownership (ActiveProcesses == 0) before anything is released. Every
-        //   issued resource then exits through the port.
+        // [Constraint] Proves the root is a member of its fresh Job at its first managed act: the Job it is immediately
+        //   in lists the root and not this test host, which every ambient Job around this host (the acceptance watchdog
+        //   included) lists. The calibration is an uncontained Create of the same tree worker, whose first act never
+        //   satisfies that test. That the root was a member before its first instruction rests on the Job-list
+        //   attribute given to CreateProcess (code-read), not on this case.
         [Fact]
-        public void CreateContained_PinsTheRealGrandchildExactly_AndKillLeavesObservedEmptyOwnership()
+        public void CreateContained_RootIsListedByItsFreshJobAtItsFirstAct_WhereAnUncontainedCreateIsNot()
         {
-            ChildRoot root = Root("tree-");
+            ChildRoot contained = Root("tree-"), plain = Root("tree-");
             var host = new NativeProcessHost(TimeProvider.System);
+            int self = host.ObserveSelf().Pid;
 
-            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(root.Path), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(contained.Path), SystemCut(), CancellationToken.None);
+            NativeLaunchOutcome uncontained = host.Create(LaunchedChild.TreeWorkerSpec(plain.Path), SystemCut(), CancellationToken.None);
 
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
             ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess rootPin = Track(launch.Process);
-            Assert.NotNull(rootPin.StartTime);
+            PinnedProcess root = Track(launch.Process);
+            Assert.Equal(NativeLaunchStatus.Created, uncontained.Status);
+            PinnedProcess plainRoot = Track(uncontained.Process);
+            int[] containedFirst = LaunchedChild.ReadFirstJobPids(contained.Path);
+            int[] plainFirst = LaunchedChild.ReadFirstJobPids(plain.Path);
+            Assert.NotNull(containedFirst);
+            Assert.NotNull(plainFirst);
+            Assert.True(OnlyItsOwnJob(containedFirst, root.Pid, self), "the contained root's first act ran in a Job listing [" + string.Join(",", containedFirst) + "]");
+            Assert.False(OnlyItsOwnJob(plainFirst, plainRoot.Pid, self), "the probe cannot tell an uncontained root from a contained one");
 
+            contained.Release();
+            plain.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, plainRoot).ExitCode);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+        }
+
+        // [Constraint] The kill course on real processes: the real grandchild is pinned with its exact published
+        //   identity, the round is disclosed Partial with every count accounted for, and TerminateContainment answers
+        //   Empty only from a reading after the kill: no active process, and a cumulative TotalProcesses no lower than
+        //   the round's own closing reading (a fabricated reading cannot meet both). Both members then show the kill's
+        //   exit code, and every pin and the Job leave through the port.
+        [Fact]
+        public void CreateContained_PinsTheRealGrandchildExactly_AndTerminationIsReadEmptyBeforeAnyRelease()
+        {
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            Assert.NotNull(root.StartTime);
             int grandPid;
             DateTimeOffset grandStart;
-            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(root.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
-            Assert.NotNull(LaunchedChild.ReadFirstJob(root.Path));
-            Assert.StartsWith("job ", LaunchedChild.ReadFirstJob(root.Path));
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
 
-            NativeMembership members = AwaitPinned(host, job, rootPin, grandPid);
+            NativeMembership members = AwaitPinned(host, job, root, grandPid);
+
             Assert.Equal(NativeMembershipStatus.Observed, members.Status);
             Assert.Equal(MembershipCoverage.Partial, members.Coverage);
             Assert.Equal(1, members.Held);
-            PinnedProcess grandPin = members.Pinned.Single(p => p.Pid == grandPid);
-            foreach (PinnedProcess pin in members.Pinned) Track(pin);
-            Assert.Equal(grandStart, grandPin.StartTime.Value);
             Assert.Equal(members.Listed, members.Held + members.Pinned.Length + members.Gone + members.Outside + members.Unestablished);
+            PinnedProcess grandchild = members.Pinned.Single(pin => pin.Pid == grandPid);
+            Assert.Equal(grandStart, grandchild.StartTime.Value);
 
             NativeContainmentEnd ended = host.TerminateContainment(job, SystemCut(), CancellationToken.None);
 
             Assert.Equal(ContainmentEndStatus.Empty, ended.Status);
             Assert.Equal(0, ended.Last.ActiveProcesses);
-            Assert.Equal(NativeExitStatus.Exited, host.ObserveExit(rootPin, SystemCut(), CancellationToken.None).Status);
-            Assert.Equal(KillExitCode, host.ObserveExit(grandPin, SystemCut(), CancellationToken.None).ExitCode);
-            foreach (PinnedProcess pin in new[] { rootPin, grandPin }) host.Release(pin);
-            host.ReleaseContainment(job);
-            Assert.True(rootPin.Handle.IsClosed);
-            Assert.True(job.Handle.IsClosed);
+            Assert.True(ended.Last.TotalProcesses >= members.After.TotalProcesses, "the emptiness reading counts fewer processes ever associated (" + ended.Last.TotalProcesses + ") than the earlier round (" + members.After.TotalProcesses + ")");
+            Assert.Equal(KillExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(KillExitCode, AwaitExit(host, grandchild).ExitCode);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+            Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        // [Constraint] Healthy progress: the root and its grandchild end by themselves (exit 29) on release, so the
-        //   containment is observed empty without a kill, and every issued resource still exits through the port.
+        // [Constraint] Healthy progress: released, the root and its grandchild end by themselves (exit 29); a later
+        //   membership round, which kills nothing, then reads no active process and no lower cumulative count, and
+        //   every pin and the Job leave through the port.
         [Fact]
-        public void CreateContained_HealthyProgress_EndsByItself_AndCleansUpThroughThePort()
+        public void CreateContained_HealthyTreeEndsByItself_IsReadEmptyWithoutAKill_AndEveryPinLeavesThroughThePort()
         {
-            ChildRoot root = Root("tree-");
+            ChildRoot tree = Root("tree-");
             var host = new NativeProcessHost(TimeProvider.System);
-            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(root.Path), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
             ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess rootPin = Track(launch.Process);
+            PinnedProcess root = Track(launch.Process);
             int grandPid;
             DateTimeOffset grandStart;
-            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(root.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
-            NativeMembership members = AwaitPinned(host, job, rootPin, grandPid);
-            PinnedProcess grandPin = Track(members.Pinned.Single(p => p.Pid == grandPid));
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
+            NativeMembership members = AwaitPinned(host, job, root, grandPid);
+            PinnedProcess grandchild = members.Pinned.Single(pin => pin.Pid == grandPid);
 
-            root.Release();
+            tree.Release();
 
-            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, rootPin).ExitCode);
-            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandPin).ExitCode);
-            host.Release(rootPin);
-            host.Release(grandPin);
-            host.ReleaseContainment(job);
-            Assert.True(job.Handle.IsClosed);
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
+            NativeMembership after = AwaitNoneActive(host, job);
+            Assert.Equal(NativeMembershipStatus.Observed, after.Status);
+            Assert.Equal(0, after.After.ActiveProcesses);
+            Assert.True(after.After.TotalProcesses >= members.After.TotalProcesses);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+            Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        // [Constraint] A lapse during the membership round: the pins taken before it are still returned (and owed to
-        //   Release), the disclosure is explicit (status Expired, coverage Unknown), and the containment is still
-        //   killable to observed empty ownership afterwards. The stepping clock lapses the cut at the reading right
-        //   after the opening accounting, so the round stops before it can establish every listed member.
+        // [Constraint] With nothing held, the round's readings are: entry, before the listing, then for each member
+        //   the check before its open, its membership read and its start-time read. A lapse at the seventh reading
+        //   after the stamp stops the round at the second member, after the first was pinned: that pin comes back
+        //   open, owed, an exact member, and leaves through Release; the round is Expired and Unknown.
         [Fact]
-        public void ObserveMembers_LapseDuringTheRound_ReturnsItsPinsOwed_AndDisclosesUnknown()
+        public void ObserveMembers_LapseAtTheSecondMember_ReturnsTheFirstPinOwed_AndDisclosesUnknown()
         {
-            ChildRoot root = Root("tree-");
-            var systemHost = new NativeProcessHost(TimeProvider.System);
-            NativeContainedLaunch launch = systemHost.CreateContained(LaunchedChild.TreeWorkerSpec(root.Path), SystemCut(), CancellationToken.None);
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
             ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess rootPin = Track(launch.Process);
+            PinnedProcess root = Track(launch.Process);
             int grandPid;
             DateTimeOffset grandStart;
-            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(root.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
-            AwaitPinned(systemHost, job, rootPin, grandPid);
-
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
+            NativeMembership settled = AwaitPinned(host, job, root, grandPid);
+            foreach (PinnedProcess pin in settled.Pinned) host.Release(Untrack(pin));
             var clock = new SteppingClock();
-            var steppingHost = new NativeProcessHost(clock);
+            var stepping = new NativeProcessHost(clock);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
-            clock.LapseAt(clock.Reads + 2);
+            clock.LapseAt(clock.Reads + 6);
 
-            NativeMembership lapsed = steppingHost.ObserveMembers(job, ImmutableArray.Create(rootPin), cut, CancellationToken.None);
+            NativeMembership lapsed = stepping.ObserveMembers(job, ImmutableArray<PinnedProcess>.Empty, cut, CancellationToken.None);
 
+            foreach (PinnedProcess pin in lapsed.Pinned) Track(pin);
             Assert.Equal(NativeMembershipStatus.Expired, lapsed.Status);
             Assert.Equal(MembershipCoverage.Unknown, lapsed.Coverage);
-            foreach (PinnedProcess pin in lapsed.Pinned) Track(pin);
-            Assert.Equal(ContainmentEndStatus.Empty, systemHost.TerminateContainment(job, SystemCut(), CancellationToken.None).Status);
-            Release(systemHost);
-            systemHost.ReleaseContainment(Untrack(job));
+            Assert.True(lapsed.Listed >= 2, "the round listed " + lapsed.Listed + " members");
+            Assert.True(lapsed.Pinned.Length >= 1, "the round stopped before its first pin");
+            Assert.True(lapsed.Unestablished >= 1, "the round never reached the lapse");
+            Assert.Equal(lapsed.Listed, lapsed.Held + lapsed.Pinned.Length + lapsed.Gone + lapsed.Outside + lapsed.Unestablished);
+            Assert.Null(lapsed.After);
+            foreach (PinnedProcess pin in lapsed.Pinned)
+            {
+                Assert.False(pin.Handle.IsClosed);
+                Assert.Equal(pin.Pid == root.Pid ? root.StartTime : grandStart, pin.StartTime);
+                stepping.Release(Untrack(pin));
+                Assert.True(pin.Handle.IsClosed);
+            }
+            Assert.Equal(ContainmentEndStatus.Empty, host.TerminateContainment(job, SystemCut(), CancellationToken.None).Status);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
         }
 
-        // [Constraint] Failed setup creates nothing, so nothing runs uncontained: an unsupported stdio and a malformed
-        //   environment each answer Failed before CreateProcess, with no Containment and no Process, and a bad image
-        //   answers Failed with the OS error and still issues neither capability. The worker folder stays empty.
+        // [Constraint] CreateContained reads the cut on entry, before the Job is created, before its limits are set,
+        //   before CreateProcess and before the start-time read. A lapse or withdrawal at the third or fourth reading
+        //   after the stamp lands after the Job exists: Expired or Cancelled with no capability, the Job closed by the
+        //   call itself (three hundred repetitions of each leave no handle growth near their count), and no tree worker
+        //   ever records a first act, as every other case shows the same spec does once created.
         [Fact]
-        public void CreateContained_FailedSetup_IssuesNoCapability_AndNeverRunsUncontained()
+        public void CreateContained_LapseOrWithdrawalAfterTheJobExists_IssuesNothing_ClosesTheJob_AndRunsNothing()
         {
-            ChildRoot root = Root("tree-");
+            var roots = new List<ChildRoot>();
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            foreach (int reading in new[] { 3, 4 })
+            {
+                ChildRoot lapsedRoot = Root("lapsed-");
+                roots.Add(lapsedRoot);
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                clock.LapseAt(clock.Reads + reading);
+                AssertNothingIssued(host.CreateContained(LaunchedChild.TreeWorkerSpec(lapsedRoot.Path), cut, CancellationToken.None), NativeLaunchStatus.Expired);
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    ChildRoot withdrawnRoot = Root("withdrawn-");
+                    roots.Add(withdrawnRoot);
+                    var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                    clock.WithdrawAt(clock.Reads + reading, withdrawal);
+                    AssertNothingIssued(host.CreateContained(LaunchedChild.TreeWorkerSpec(withdrawnRoot.Path), live, withdrawal.Token), NativeLaunchStatus.Cancelled);
+                }
+            }
+            int before = HandleCount();
+            foreach (int reading in new[] { 3, 4 })
+            {
+                for (int attempt = 0; attempt < 300; attempt++)
+                {
+                    var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                    clock.LapseAt(clock.Reads + reading);
+                    AssertNothingIssued(host.CreateContained(LaunchedChild.TreeWorkerSpec(roots[0].Path), cut, CancellationToken.None), NativeLaunchStatus.Expired);
+                }
+            }
+            int after = HandleCount();
+            Assert.True(after - before < 300, "lapsed setups left handles open: " + before + " before, " + after + " after");
+            Thread.Sleep(TimeSpan.FromSeconds(5));
+            foreach (ChildRoot root in roots) Assert.False(LaunchedChild.FirstJobRecorded(root.Path), "a lapsed setup ran its child: " + root.Path);
+        }
+
+        // [Constraint] Shows only refusal without a capability: unsupported stdio and a malformed environment answer
+        //   Failed before any Job exists, and a missing image answers Failed with its OS error; none issues a
+        //   Containment or Process. A missing image fails uncontained too, so this case does not discriminate a
+        //   fallback; no-fallback rests on the contained course calling no uncontained creation (code-read).
+        [Fact]
+        public void CreateContained_RefusedRequestsAndAFailedCreation_AnswerFailedWithNoCapability()
+        {
+            ChildRoot tree = Root("tree-");
             var host = new NativeProcessHost(TimeProvider.System);
-            ImmutableArray<string> arguments = ImmutableArray.Create("tree-worker", root.Path);
+            ImmutableArray<string> arguments = ImmutableArray.Create("tree-worker", tree.Path);
 
             NativeContainedLaunch pipes = host.CreateContained(new NativeLaunchSpec(LaunchedChild.Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes), SystemCut(), CancellationToken.None);
             NativeContainedLaunch malformed = host.CreateContained(LaunchedChild.Overlay(arguments, new EnvironmentEntry("", "x")), SystemCut(), CancellationToken.None);
-            NativeContainedLaunch badImage = host.CreateContained(new NativeLaunchSpec("Z:\\no\\such\\image.exe", ImmutableArray.Create("x"), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch missing = host.CreateContained(new NativeLaunchSpec(System.IO.Path.Combine(tree.Path, "absent.exe"), ImmutableArray.Create("x"), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), SystemCut(), CancellationToken.None);
 
-            foreach (NativeContainedLaunch refused in new[] { pipes, malformed, badImage })
-            {
-                Assert.Equal(NativeLaunchStatus.Failed, refused.Status);
-                Assert.Null(refused.Containment);
-                Assert.Null(refused.Process);
-            }
-            Assert.NotEqual(0, badImage.Win32Error);
-            Assert.False(LaunchedChild.FirstJobRecorded(root.Path));
+            AssertNothingIssued(pipes, NativeLaunchStatus.Failed);
+            Assert.Equal(50, pipes.Win32Error);
+            AssertNothingIssued(malformed, NativeLaunchStatus.Failed);
+            Assert.Equal(87, malformed.Win32Error);
+            AssertNothingIssued(missing, NativeLaunchStatus.Failed);
+            Assert.Equal(2, missing.Win32Error);
         }
 
-        // [Constraint] Partial failure: a lapse right before the start-time read leaves the root Created but
-        //   unidentified, yet both capabilities are issued and owed. The containment is still killable to observed
-        //   empty ownership, and both capabilities exit through the port. CreateContained reads the cut on entry,
-        //   before the Job is created, before its limits are set, before CreateProcess, then before the start-time
-        //   read, so the fifth reading after the stamp is that last check.
+        // [Constraint] Partial failure: a lapse at the fifth reading after the stamp (the check before the start-time
+        //   read) leaves the root Created but unidentified; both capabilities are still issued, the root is still
+        //   listed by its own fresh Job at its first act, the Job is still killable to an observed Empty, and both
+        //   capabilities leave through the port.
         [Fact]
         public void CreateContained_LapseBeforeTheStartTimeRead_StillIssuesBothCapabilitiesOwed()
         {
-            ChildRoot root = Root("tree-");
+            ChildRoot tree = Root("tree-");
             var clock = new SteppingClock();
             var host = new NativeProcessHost(clock);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
             clock.LapseAt(clock.Reads + 5);
 
-            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(root.Path), cut, CancellationToken.None);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), cut, CancellationToken.None);
 
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
             ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess rootPin = Track(launch.Process);
-            Assert.Null(rootPin.StartTime);
-            Assert.False(rootPin.Handle.IsClosed);
-            int grandPid;
-            DateTimeOffset grandStart;
-            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(root.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
-
+            PinnedProcess root = Track(launch.Process);
+            Assert.Null(root.StartTime);
+            Assert.False(root.Handle.IsClosed);
+            int[] first = LaunchedChild.ReadFirstJobPids(tree.Path);
+            Assert.NotNull(first);
+            Assert.True(OnlyItsOwnJob(first, root.Pid, host.ObserveSelf().Pid), "the unidentified root's first act ran outside its own Job");
             NativeContainmentEnd ended = host.TerminateContainment(job, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None);
             Assert.Equal(ContainmentEndStatus.Empty, ended.Status);
-            host.Release(Untrack(rootPin));
+            Assert.Equal(KillExitCode, AwaitExit(_cleanup, root).ExitCode);
+            host.Release(Untrack(root));
             host.ReleaseContainment(Untrack(job));
-            Assert.True(rootPin.Handle.IsClosed);
+            Assert.True(root.Handle.IsClosed && job.Handle.IsClosed);
         }
 
         public void Dispose()
         {
             var problems = new List<string>();
-            foreach (ChildRoot root in _roots) { root.Release(); LaunchedChild.ReleaseGrandchild(root.Path); }
-            foreach (ContainmentJob job in _jobs)
+            foreach (ChildRoot root in _roots)
             {
-                try { if (!job.Handle.IsClosed) new NativeProcessHost(TimeProvider.System).ReleaseContainment(job); }
-                catch (Exception failure) { problems.Add(failure.Message); }
+                root.Release();
+                LaunchedChild.ReleaseGrandchild(root.Path);
             }
-            foreach (PinnedProcess pin in _pins)
+            foreach (PinnedProcess pin in _pins.ToArray())
             {
-                if (!pin.Handle.IsClosed) pin.Handle.Dispose();
+                if (pin.Handle.IsClosed) continue;
+                if (AwaitExitQuietly(pin).Status != NativeExitStatus.Exited) problems.Add("pid " + pin.Pid + " did not end after its release");
+                _cleanup.Release(pin);
+            }
+            foreach (ContainmentJob job in _jobs.ToArray())
+            {
+                if (!job.Handle.IsClosed) _cleanup.ReleaseContainment(job);
             }
             foreach (ChildRoot root in _roots)
             {
@@ -208,8 +300,21 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
         }
 
-        // [Constraint] Polls one membership round until the real grandchild is pinned, bounded by this test's watchdog;
-        //   the pins of rounds before it are released so only the deciding round's pins are tracked.
+        // [Constraint] The contained root's first-act test: its immediate Job lists it and not this host.
+        private static bool OnlyItsOwnJob(int[] listed, int root, int self)
+        {
+            return listed.Contains(root) && !listed.Contains(self);
+        }
+
+        private static void AssertNothingIssued(NativeContainedLaunch launch, NativeLaunchStatus status)
+        {
+            Assert.Equal(status, launch.Status);
+            Assert.Null(launch.Containment);
+            Assert.Null(launch.Process);
+        }
+
+        // [Constraint] Polls one membership round until the real grandchild is pinned, bounded by this test's
+        //   watchdog. The deciding round's pins are tracked; earlier rounds' pins leave through Release at once.
         private NativeMembership AwaitPinned(NativeProcessHost host, ContainmentJob job, PinnedProcess root, int grandPid)
         {
             var waited = Stopwatch.StartNew();
@@ -217,24 +322,69 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             while (true)
             {
                 NativeMembership members = host.ObserveMembers(job, held, SystemCut(), CancellationToken.None);
-                if (members.Status == NativeMembershipStatus.Observed && members.Pinned.Any(p => p.Pid == grandPid)) return members;
+                if (members.Status == NativeMembershipStatus.Observed && members.Pinned.Any(pin => pin.Pid == grandPid))
+                {
+                    foreach (PinnedProcess pin in members.Pinned) Track(pin);
+                    return members;
+                }
                 foreach (PinnedProcess pin in members.Pinned) host.Release(pin);
                 Assert.True(waited.Elapsed < Watchdog, "the grandchild was never pinned a member");
                 Thread.Sleep(20);
             }
         }
 
-        // [Constraint] Polls the pin's own exit, bounded by this test's watchdog; never kills.
-        private NativeExitOutcome AwaitExit(NativeProcessHost host, PinnedProcess pin)
+        // [Constraint] Membership rounds holding every tracked pin, until one reads no active process; any new pin
+        //   is tracked so it leaves through Release with the rest.
+        private NativeMembership AwaitNoneActive(NativeProcessHost host, ContainmentJob job)
         {
             var waited = Stopwatch.StartNew();
             while (true)
             {
-                NativeExitOutcome observed = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
-                if (observed.Status == NativeExitStatus.Exited) return observed;
-                Assert.True(waited.Elapsed < Watchdog, "pid " + pin.Pid + " did not end: " + observed.Status);
+                NativeMembership round = host.ObserveMembers(job, _pins.Where(pin => !pin.Handle.IsClosed).ToImmutableArray(), SystemCut(), CancellationToken.None);
+                foreach (PinnedProcess pin in round.Pinned) Track(pin);
+                if (round.Status == NativeMembershipStatus.Observed && round.After != null && round.After.ActiveProcesses == 0) return round;
+                Assert.True(waited.Elapsed < Watchdog, "the ended tree was never read with no active process");
                 Thread.Sleep(20);
             }
+        }
+
+        // [Constraint] Polls the pin's own exit, bounded by this test's watchdog; never kills.
+        private static NativeExitOutcome AwaitExit(NativeProcessHost host, PinnedProcess pin)
+        {
+            NativeExitOutcome observed = Poll(host, pin);
+            Assert.True(observed.Status == NativeExitStatus.Exited, "pid " + pin.Pid + " did not end: " + observed.Status);
+            return observed;
+        }
+
+        private NativeExitOutcome AwaitExitQuietly(PinnedProcess pin)
+        {
+            return Poll(_cleanup, pin);
+        }
+
+        private static NativeExitOutcome Poll(NativeProcessHost host, PinnedProcess pin)
+        {
+            var waited = Stopwatch.StartNew();
+            NativeExitOutcome observed = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
+            while (observed.Status != NativeExitStatus.Exited && waited.Elapsed < Watchdog)
+            {
+                Thread.Sleep(20);
+                observed = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
+            }
+            return observed;
+        }
+
+        private void ReleaseAll(NativeProcessHost host)
+        {
+            foreach (PinnedProcess pin in _pins.ToArray())
+            {
+                if (!pin.Handle.IsClosed) host.Release(pin);
+                _pins.Remove(pin);
+            }
+        }
+
+        private static int HandleCount()
+        {
+            using (Process self = Process.GetCurrentProcess()) return self.HandleCount;
         }
 
         private ChildRoot Root(string prefix)
@@ -268,15 +418,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             _jobs.Remove(job);
             return job;
-        }
-
-        private void Release(NativeProcessHost host)
-        {
-            foreach (PinnedProcess pin in _pins.ToArray())
-            {
-                if (!pin.Handle.IsClosed) host.Release(pin);
-                _pins.Remove(pin);
-            }
         }
 
         private static MonotonicCut SystemCut()

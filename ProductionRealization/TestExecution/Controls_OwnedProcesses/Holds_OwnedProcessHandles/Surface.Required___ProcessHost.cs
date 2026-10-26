@@ -67,7 +67,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   this Job through that handle, and then gives its start time through that same handle; otherwise it counts
         //   as Gone (no process has that pid any more), Outside (the pid now names a process outside this Job) or
         //   Unestablished (refused, unreadable, or not reached because the cut ended), and nothing stays open for it.
-        //   Each new pin is a capability owed to Release, returned with every status, also when the round stopped early.
+        //   Each new pin is a capability owed to Release, returned with every status, also when the round stopped
+        //   early.
         //   Failed (default or closed held pins, a closed containment, or a refused first reading or listing) carries
         //   no pin. See MembershipCoverage for what the round establishes.
         NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation);
@@ -81,8 +82,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] the exit of the containment capability this port issued: closes the Job handle at once and
         //   without waiting. Kill-on-close makes the close itself end every remaining member, so it is a kill, never
-        //   evidence that the Job was empty; the owner observes Empty first when it must establish that. Called
-        //   exactly once per ContainmentJob, by its current owner; never used again afterwards.
+        //   evidence that the Job was empty; the owner observes Empty first when it must establish that. A member
+        //   the close ended exits with code 0 (observed on this host), which looks like a clean exit: an exit a pin
+        //   observes after ReleaseContainment is never evidence of a clean end. Called exactly once per
+        //   ContainmentJob, by its current owner; never used again afterwards.
         void ReleaseContainment(ContainmentJob containment);
     }
 
