@@ -345,7 +345,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         private static EvidenceSnapshot ReadSnapshot(QueuedVideoHost host)
         {
-            EvidenceAnswer read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(host.Binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            EvidenceAnswer read = ReadEvidenceSettled(host, host.Binding);
             Assert.Equal(EvidenceReadStatus.Found, read.Status);
             return read.Snapshot;
         }
@@ -406,9 +406,25 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
+        // [Constraint] The inventory answers Changing while a write moves its record under the read (capture and the series
+        //   keep committing while a test runs), which is an answer to ask again, not a result: the read is repeated within
+        //   a bound until it is anything but Changing, and the last answer is returned.
+        private static EvidenceAnswer ReadEvidenceSettled(QueuedVideoHost host, ExecutionBinding binding)
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            EvidenceAnswer read;
+            do
+            {
+                read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                if (read.Status != EvidenceReadStatus.Changing) return read;
+                Thread.Sleep(100);
+            } while (DateTime.UtcNow < end);
+            return read;
+        }
+
         private static JobSummary OnlyJob(QueuedVideoHost host, ExecutionBinding binding)
         {
-            EvidenceAnswer read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            EvidenceAnswer read = ReadEvidenceSettled(host, binding);
             Assert.Equal(EvidenceReadStatus.Found, read.Status);
             Assert.True(read.Snapshot.Jobs.Length == 1, "expected one accepted job, found " + read.Snapshot.Jobs.Length + ": " + Describe(host, read.Snapshot));
             return read.Snapshot.Jobs[0];
