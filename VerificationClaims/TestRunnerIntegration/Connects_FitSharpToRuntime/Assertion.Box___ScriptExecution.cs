@@ -94,11 +94,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Assert.StartsWith("Refused: ", later.Message);
             Assert.Single(pairing.Run.Lines);
             pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LineFactsOwed));
-            ScriptEndAnswer ended = pairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
-            Assert.Equal(ScriptEndStatus.ReleaseOwed, ended.Status);
+            ScriptEndAnswer ended = pairing.Fixture.EndExecution(new ScriptEndRequest(TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Expired, ended.Status);
             Assert.Contains("LineFactsOwed", ended.Message);
             Assert.Single(pairing.Run.Ends);
-            Assert.Single(pairing.Run.Releases);
+            Assert.InRange(pairing.Run.Releases.Count, 2, 11);
             Assert.True(pairing.Run.BoundaryReported.Wait(Budget));
             Assert.Equal(BoundaryObservationKind.Disconnected, pairing.Run.Boundaries.Single().Observation);
             Assert.Equal(ServeRetireAnswer.Retired, pairing.RetireServer());
