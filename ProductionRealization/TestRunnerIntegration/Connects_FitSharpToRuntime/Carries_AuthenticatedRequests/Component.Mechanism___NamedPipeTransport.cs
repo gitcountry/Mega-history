@@ -1,8 +1,10 @@
 // ◆ Named-pipe transport with exact peer process identity; decides nothing.
 using System;
 using System.Collections.Immutable;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
@@ -20,34 +22,39 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] Provider limit: the peer PID (and the start time read for it) is the named-pipe provider's
     //   attribution of the connected endpoint, not proof of every later writer's identity; the credential match stays
     //   an independent check.
-    // [Constraint] Every native operation is overlapped with its own event and has exactly one recorder, which reads
-    //   its result and frees its memory: the submitting caller when it sees the completion within its cut and token,
-    //   otherwise one completer thread the caller hands it to, so a held operation needs no later call. The handle is
-    //   closed only when Close has been asked and no native operation or setup still acts. A token that ends a wait
-    //   cancels the handle's I/O (CancelIoEx) on the waiting thread, a short nonblocking request; no cancellation
-    //   registration is made.
+    // [Constraint] Native I/O goes through the framework's asynchronous PipeStream (BeginWaitForConnection,
+    //   BeginRead, BeginWrite) over the handle created here. Each started operation is counted as acting and is
+    //   ended by its own completion callback, which the framework invokes once the operation completes; the callback
+    //   ends the operation, publishes its outcome, and only then stops counting it. A caller waits for that outcome
+    //   within its own cut and token; one that leaves keeps the operation held, and no later call is needed. An
+    //   operation whose start throws was never started and stops counting at once. The stream and handle are
+    //   disposed exactly once, by whichever party ends the last acting operation or setup after Close was asked (or
+    //   by Close itself when none acts); Closed is published only after that disposal. Waits use the framework's
+    //   WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
+    // [Constraint] A token that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, a short
+    //   nonblocking request; no cancellation registration is made. An operation started after Close or a cancellation
+    //   ended admission is cancelled the same way as soon as its start returns.
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;
         private const int AnswerBytes = 1;
-        private const int ChunkBytes = 65536;
         private const int PipeBufferBytes = 65536;
         private static readonly TimeSpan ConnectRetry = TimeSpan.FromMilliseconds(10);
 
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
-        private readonly ManualResetEvent _releasedSignal = new ManualResetEvent(false);
+        private readonly TaskCompletionSource<bool> _released = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool _used;
         private bool _authenticated;
         private bool _ended;
         private bool _closing;
         private bool _releaseClaimed;
-        private bool _released;
         private int _acting;
         private int _peerPid;
-        private SafeFileHandle _handle;
-        private NativeIo _readIo;
-        private NativeIo _writeIo;
+        private SafePipeHandle _handle;
+        private PipeStream _stream;
+        private PipeOp _readOp;
+        private PipeOp _writeOp;
         private readonly byte[] _header = new byte[4];
         private int _headerHave;
         private byte[] _body;
@@ -66,18 +73,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 TransportStatus admitted = Admit(cut, cancellation);
                 if (admitted != TransportStatus.Done) return Outcome(admitted);
                 if (!UsableEndpoint(endpoint) || expectedPeer == null || !DigestShaped(authenticationDigest)) return Outcome(TransportStatus.Refused);
-                SafeFileHandle created = CreateNamedPipe(PipePath(endpoint), PipeAccessDuplex | FileFlagOverlapped | FileFlagFirstPipeInstance, PipeRejectRemoteClients, 1, PipeBufferBytes, PipeBufferBytes, 0, IntPtr.Zero);
+                SafePipeHandle created = CreateNamedPipe(PipePath(endpoint), PipeAccessDuplex | FileFlagOverlapped | FileFlagFirstPipeInstance, PipeRejectRemoteClients, 1, PipeBufferBytes, PipeBufferBytes, 0, IntPtr.Zero);
                 if (created.IsInvalid)
                 {
                     created.Dispose();
                     return Outcome(TransportStatus.Disconnected);
                 }
-                if (!Adopt(created)) return Outcome(TransportStatus.Disconnected);
-                NativeIo connect = Submit(Operation.Connect, null, 0);
-                if (connect == null) return Outcome(TransportStatus.Disconnected);
+                if (!Adopt(created, true)) return Outcome(TransportStatus.Disconnected);
+                PipeOp connect = Start(Operation.Connect, null, 0, 0);
+                if (connect == null) return Ended(TransportStatus.Disconnected);
                 TransportStatus connected = Settle(connect, cut, cancellation);
                 if (connected != TransportStatus.Done) return Outcome(connected);
-                if (!connect.Succeeded) return Ended(TransportStatus.Disconnected);
+                if (connect.Failure != null) return Ended(TransportStatus.Disconnected);
                 int pid;
                 Identity identity = Peer(true, expectedPeer, out pid);
                 if (identity == Identity.Unknown) return Ended(TransportStatus.Disconnected);
@@ -101,7 +108,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
             finally
             {
-                EndSetup();
+                EndActing();
             }
         }
 
@@ -111,7 +118,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             try
             {
                 if (!UsableEndpoint(endpoint) || expectedPeer == null || credential == null) return Outcome(TransportStatus.Refused);
-                SafeFileHandle opened;
+                SafePipeHandle opened;
                 while (true)
                 {
                     TransportStatus admitted = Admit(cut, cancellation);
@@ -122,11 +129,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     int error = Marshal.GetLastWin32Error();
                     opened.Dispose();
                     if (error != ErrorFileNotFound && error != ErrorPipeBusy) return Outcome(TransportStatus.Disconnected);
-                    CutEnd paused = Await(null, cut, cancellation, ConnectRetry);
+                    CutEnd paused = Pause(cut, cancellation);
                     if (paused == CutEnd.Expired) return Outcome(TransportStatus.Expired);
                     if (paused == CutEnd.Withdrawn) return Outcome(TransportStatus.Disconnected);
                 }
-                if (!Adopt(opened)) return Outcome(TransportStatus.Disconnected);
+                if (!Adopt(opened, false)) return Outcome(TransportStatus.Disconnected);
                 int pid;
                 Identity identity = Peer(false, expectedPeer, out pid);
                 if (identity == Identity.Unknown) return Ended(TransportStatus.Disconnected);
@@ -141,7 +148,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
             finally
             {
-                EndSetup();
+                EndActing();
             }
         }
 
@@ -165,16 +172,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         public TransportCloseStatus Close(MonotonicCut cut, CancellationToken cancellation)
         {
             bool cancel;
+            bool release;
             lock (_gate)
             {
                 _closing = true;
                 _ended = true;
-                cancel = _acting > 0 && _handle != null;
+                cancel = _acting > 0;
+                release = ClaimRelease();
             }
             if (cancel) CancelAll();
-            Release();
-            CutEnd end = Await(_releasedSignal, cut, cancellation, Timeout.InfiniteTimeSpan);
-            lock (_gate) return end == CutEnd.None || _released ? TransportCloseStatus.Closed : TransportCloseStatus.Acting;
+            if (release) ReleaseNow();
+            WaitFor(_released.Task, cut, cancellation);
+            return _released.Task.IsCompleted ? TransportCloseStatus.Closed : TransportCloseStatus.Acting;
         }
 
         private bool BeginSetup()
@@ -188,10 +197,46 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        private void EndSetup()
+        // [Constraint] Ends one counted operation or setup; the last one to end after Close was asked releases.
+        private void EndActing()
         {
-            lock (_gate) _acting--;
-            Release();
+            bool release;
+            lock (_gate)
+            {
+                _acting--;
+                release = ClaimRelease();
+            }
+            if (release) ReleaseNow();
+        }
+
+        // [Constraint] Under _gate: claims the one release once Close was asked and nothing acts.
+        private bool ClaimRelease()
+        {
+            if (!_closing || _acting > 0 || _releaseClaimed) return false;
+            _releaseClaimed = true;
+            return true;
+        }
+
+        // [Constraint] The one release: disposes the stream and the handle it was made over (the handle alone when no
+        //   stream was made), then publishes Closed as its last act.
+        private void ReleaseNow()
+        {
+            PipeStream stream;
+            SafePipeHandle handle;
+            lock (_gate)
+            {
+                stream = _stream;
+                handle = _handle;
+            }
+            try
+            {
+                if (stream != null) stream.Dispose();
+                if (handle != null) handle.Dispose();
+            }
+            finally
+            {
+                _released.TrySetResult(true);
+            }
         }
 
         private bool Open(bool authenticated)
@@ -199,11 +244,24 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             lock (_gate) return (_authenticated || !authenticated) && !_ended;
         }
 
-        private bool Adopt(SafeFileHandle handle)
+        // [Constraint] Wraps an adopted handle in the framework stream; a stream that cannot be made leaves the handle
+        //   for the release. False when Close already ended admission.
+        private bool Adopt(SafePipeHandle handle, bool host)
         {
+            lock (_gate) _handle = handle;
+            PipeStream stream;
+            try
+            {
+                stream = host ? (PipeStream)new NamedPipeServerStream(PipeDirection.InOut, true, false, handle) : new NamedPipeClientStream(PipeDirection.InOut, true, true, handle);
+            }
+            catch (Exception)
+            {
+                lock (_gate) _ended = true;
+                return false;
+            }
             lock (_gate)
             {
-                _handle = handle;
+                _stream = stream;
                 return !_ended;
             }
         }
@@ -243,44 +301,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             frame = null;
             while (true)
             {
-                NativeIo io;
-                lock (_gate) io = _readIo;
-                if (io == null)
+                PipeOp op;
+                lock (_gate) op = _readOp;
+                if (op == null)
                 {
                     TransportStatus admitted = Admit(cut, cancellation);
                     if (admitted != TransportStatus.Done) return admitted;
-                    int want = _body == null ? _header.Length - _headerHave : _body.Length - _bodyHave;
-                    io = Submit(Operation.Read, null, Math.Min(want, ChunkBytes));
-                    if (io == null) return TransportStatus.Disconnected;
-                    lock (_gate) _readIo = io;
+                    op = _body == null
+                        ? Start(Operation.Read, _header, _headerHave, _header.Length - _headerHave)
+                        : Start(Operation.Read, _body, _bodyHave, _body.Length - _bodyHave);
+                    if (op == null) return Ended(TransportStatus.Disconnected).Status;
+                    lock (_gate) _readOp = op;
                 }
-                TransportStatus settled = Settle(io, cut, cancellation);
+                TransportStatus settled = Settle(op, cut, cancellation);
                 if (settled != TransportStatus.Done) return settled;
-                lock (_gate) _readIo = null;
-                if (!io.Succeeded || io.Transferred == 0)
+                lock (_gate) _readOp = null;
+                if (op.Failure != null || op.Transferred == 0) return Ended(TransportStatus.Disconnected).Status;
+                if (op.Buffer == _header)
                 {
-                    lock (_gate) _ended = true;
-                    return TransportStatus.Disconnected;
-                }
-                if (_body == null)
-                {
-                    Array.Copy(io.Data, 0, _header, _headerHave, io.Transferred);
-                    _headerHave += io.Transferred;
+                    _headerHave += op.Transferred;
                     if (_headerHave < _header.Length) continue;
                     int length = _header[0] | (_header[1] << 8) | (_header[2] << 16) | (_header[3] << 24);
-                    if (length < 0 || length > maxFrameBytes)
-                    {
-                        lock (_gate) _ended = true;
-                        return TransportStatus.OverBound;
-                    }
+                    if (length < 0 || length > maxFrameBytes) return Ended(TransportStatus.OverBound).Status;
                     _body = new byte[length];
                     _bodyHave = 0;
                 }
-                else
-                {
-                    Array.Copy(io.Data, 0, _body, _bodyHave, io.Transferred);
-                    _bodyHave += io.Transferred;
-                }
+                else _bodyHave += op.Transferred;
                 if (_bodyHave < _body.Length) continue;
                 frame = _body;
                 _body = null;
@@ -290,21 +336,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] Waits for an earlier held write first, then writes the whole length-prefixed frame as one
-        //   native operation; Expired keeps it held.
+        //   operation; Expired keeps it held.
         private TransportStatus WriteFrame(byte[] frame, MonotonicCut cut, CancellationToken cancellation)
         {
-            NativeIo held;
-            lock (_gate) held = _writeIo;
+            PipeOp held;
+            lock (_gate) held = _writeOp;
             if (held != null)
             {
                 TransportStatus earlier = Settle(held, cut, cancellation);
                 if (earlier != TransportStatus.Done) return earlier;
-                lock (_gate) _writeIo = null;
-                if (!held.Succeeded || held.Transferred != held.Length)
-                {
-                    lock (_gate) _ended = true;
-                    return TransportStatus.Disconnected;
-                }
+                lock (_gate) _writeOp = null;
+                if (held.Failure != null) return Ended(TransportStatus.Disconnected).Status;
             }
             TransportStatus admitted = Admit(cut, cancellation);
             if (admitted != TransportStatus.Done) return admitted;
@@ -314,207 +356,114 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             bytes[2] = (byte)(frame.Length >> 16);
             bytes[3] = (byte)(frame.Length >> 24);
             Array.Copy(frame, 0, bytes, 4, frame.Length);
-            NativeIo io = Submit(Operation.Write, bytes, bytes.Length);
-            if (io == null) return TransportStatus.Disconnected;
-            lock (_gate) _writeIo = io;
-            TransportStatus settled = Settle(io, cut, cancellation);
+            PipeOp op = Start(Operation.Write, bytes, 0, bytes.Length);
+            if (op == null) return Ended(TransportStatus.Disconnected).Status;
+            lock (_gate) _writeOp = op;
+            TransportStatus settled = Settle(op, cut, cancellation);
             if (settled != TransportStatus.Done) return settled;
-            lock (_gate) _writeIo = null;
-            if (io.Succeeded && io.Transferred == io.Length) return TransportStatus.Done;
+            lock (_gate) _writeOp = null;
+            if (op.Failure == null) return TransportStatus.Done;
+            return Ended(TransportStatus.Disconnected).Status;
+        }
+
+        // [Constraint] Done once the operation's outcome is published (its own success is read separately). Expired
+        //   leaves it held; a token that ended the wait cancels the handle's I/O and ends admission (Disconnected).
+        private TransportStatus Settle(PipeOp op, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CutEnd end = WaitFor(op.Done.Task, cut, cancellation);
+            if (end == CutEnd.None) return TransportStatus.Done;
+            if (end == CutEnd.Expired) return TransportStatus.Expired;
             lock (_gate) _ended = true;
+            CancelAll();
             return TransportStatus.Disconnected;
         }
 
-        // [Constraint] Done once the operation's record exists (its own success is read separately). The submitting
-        //   caller records a completion it observes; when its cut lapses (Expired) or its token ends the wait
-        //   (Disconnected, after cancelling the handle's I/O and ending admission) it hands the still-acting operation
-        //   to one completer thread that waits for the native completion and records it. A later caller then waits
-        //   for that record within its own cut.
-        private TransportStatus Settle(NativeIo io, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] None once done completed, otherwise how the cut ended, elapsed time read first. Each wait is
+        //   the framework's WaitAsync over the received clock; an early wake rechecks.
+        private CutEnd WaitFor(Task done, MonotonicCut cut, CancellationToken cancellation)
         {
-            bool handedOff;
-            lock (_gate) handedOff = io.HandedOff;
-            CutEnd end = Await(handedOff ? io.Settled : io.Native, cut, cancellation, Timeout.InfiniteTimeSpan);
-            if (end == CutEnd.None)
+            while (true)
             {
-                if (!handedOff) Complete(io);
-                io.Settled.Dispose();
-                return TransportStatus.Done;
-            }
-            if (end == CutEnd.Withdrawn)
-            {
-                lock (_gate) _ended = true;
-                CancelAll();
-            }
-            if (!handedOff) HandOff(io);
-            return end == CutEnd.Expired ? TransportStatus.Expired : TransportStatus.Disconnected;
-        }
-
-        // [Constraint] Waits for one signal, or (signal null) for pause; None when it came, otherwise how the cut
-        //   ended, elapsed time read first. Readings and wakes come from the received TimeProvider.
-        private CutEnd Await(WaitHandle signal, MonotonicCut cut, CancellationToken cancellation, TimeSpan pause)
-        {
-            long began = _time.GetTimestamp();
-            using (var wake = new ManualResetEvent(false))
-            using (ITimer timer = _time.CreateTimer(SetWake, wake, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan))
-            {
-                WaitHandle[] handles = signal == null
-                    ? (cancellation.CanBeCanceled ? new WaitHandle[] { wake, cancellation.WaitHandle } : new WaitHandle[] { wake })
-                    : (cancellation.CanBeCanceled ? new WaitHandle[] { signal, wake, cancellation.WaitHandle } : new WaitHandle[] { signal, wake });
-                while (true)
-                {
-                    if (signal != null && signal.WaitOne(0)) return CutEnd.None;
-                    TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp);
-                    CutEnd end = cut.End(elapsed, cancellation.IsCancellationRequested);
-                    if (end != CutEnd.None) return end;
-                    TimeSpan due = cut.Remaining(elapsed);
-                    if (signal == null)
-                    {
-                        TimeSpan paused = _time.GetElapsedTime(began);
-                        if (paused >= pause) return CutEnd.None;
-                        if (pause - paused < due) due = pause - paused;
-                    }
-                    timer.Change(MonotonicCut.ArmInterval(due), Timeout.InfiniteTimeSpan);
-                    WaitHandle.WaitAny(handles);
-                    wake.Reset();
-                }
+                if (done.IsCompleted) return CutEnd.None;
+                TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp);
+                CutEnd end = cut.End(elapsed, cancellation.IsCancellationRequested);
+                if (end != CutEnd.None) return end;
+                Task waiter = done.WaitAsync(MonotonicCut.ArmInterval(cut.Remaining(elapsed)), _time, cancellation);
+                try { waiter.Wait(); }
+                catch (AggregateException) { }
             }
         }
 
-        private static void SetWake(object state)
+        // [Constraint] One Connect retry pause of ConnectRetry, cut short by the cut or token.
+        private CutEnd Pause(MonotonicCut cut, CancellationToken cancellation)
         {
-            try { ((ManualResetEvent)state).Set(); }
-            catch (ObjectDisposedException) { }
+            TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp);
+            CutEnd end = cut.End(elapsed, cancellation.IsCancellationRequested);
+            if (end != CutEnd.None) return end;
+            TimeSpan pause = cut.Remaining(elapsed) < ConnectRetry ? cut.Remaining(elapsed) : ConnectRetry;
+            Task delay = _time.Delay(MonotonicCut.ArmInterval(pause), cancellation);
+            try { delay.Wait(); }
+            catch (AggregateException) { }
+            return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        // [Constraint] Admits one native operation (counted as acting until its record exists) unless admission ended.
-        //   A throw before the native call undoes that admission and frees what it allocated. Close may land between
-        //   admission and the native call, before the operation exists for its CancelIoEx, so admission is read again
-        //   once the call returns pending and an ended admission cancels that exact operation.
-        private NativeIo Submit(Operation operation, byte[] outgoing, int length)
+        // [Constraint] Starts one counted operation unless admission ended; null when it was not started (its start
+        //   threw, so nothing acts for it). After a start that returns, ended admission cancels it at once.
+        private PipeOp Start(Operation operation, byte[] buffer, int offset, int count)
         {
-            SafeFileHandle handle;
+            PipeStream stream;
             lock (_gate)
             {
-                if (_ended || _handle == null) return null;
+                if (_ended || _stream == null) return null;
                 _acting++;
-                handle = _handle;
+                stream = _stream;
             }
-            NativeIo io = null;
-            bool started;
+            var op = new PipeOp(operation, buffer);
             try
             {
-                io = new NativeIo(operation, length);
-                io.Handle = handle;
-                io.Overlapped = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeOverlapped)));
-                Marshal.StructureToPtr(new NativeOverlapped { EventHandle = io.Native.SafeWaitHandle.DangerousGetHandle() }, io.Overlapped, false);
-                if (length > 0) io.Buffer = Marshal.AllocHGlobal(length);
-                if (outgoing != null) Marshal.Copy(outgoing, 0, io.Buffer, length);
+                if (operation == Operation.Connect) ((NamedPipeServerStream)stream).BeginWaitForConnection(Completed, op);
+                else if (operation == Operation.Read) stream.BeginRead(buffer, offset, count, Completed, op);
+                else stream.BeginWrite(buffer, offset, count, Completed, op);
             }
             catch (Exception)
             {
-                Abandon(io);
-                throw;
-            }
-            if (operation == Operation.Connect) started = ConnectNamedPipe(handle, io.Overlapped);
-            else if (operation == Operation.Read) started = ReadFile(handle, io.Buffer, length, IntPtr.Zero, io.Overlapped);
-            else started = WriteFile(handle, io.Buffer, length, IntPtr.Zero, io.Overlapped);
-            int error = started ? 0 : Marshal.GetLastWin32Error();
-            if (!started && error != ErrorIoPending)
-            {
-                Record(io, operation == Operation.Connect && error == ErrorPipeConnected, 0, error);
-                lock (_gate) io.HandedOff = true;
-                return io;
+                EndActing();
+                return null;
             }
             bool ended;
             lock (_gate) ended = _ended;
-            if (ended)
-            {
-                try { CancelIoEx(handle, io.Overlapped); }
-                catch (ObjectDisposedException) { }
-            }
-            return io;
+            if (ended) CancelAll();
+            return op;
         }
 
-        // [Constraint] Undoes an admission whose native call was never made.
-        private void Abandon(NativeIo io)
+        // [Constraint] The framework's one completion callback per started operation: ends it, publishes its outcome,
+        //   then stops counting it (which may perform the release). Nothing escapes onto the framework's thread.
+        private void Completed(IAsyncResult result)
         {
-            if (io != null)
+            var op = (PipeOp)result.AsyncState;
+            PipeStream stream;
+            lock (_gate) stream = _stream;
+            try
             {
-                if (io.Buffer != IntPtr.Zero) Marshal.FreeHGlobal(io.Buffer);
-                if (io.Overlapped != IntPtr.Zero) Marshal.FreeHGlobal(io.Overlapped);
-                io.Native.Dispose();
-                io.Settled.Dispose();
+                if (op.Operation == Operation.Connect) ((NamedPipeServerStream)stream).EndWaitForConnection(result);
+                else if (op.Operation == Operation.Read) op.Transferred = stream.EndRead(result);
+                else stream.EndWrite(result);
             }
-            lock (_gate) _acting--;
-            Release();
-        }
-
-        private void HandOff(NativeIo io)
-        {
-            lock (_gate) io.HandedOff = true;
-            var completer = new Thread(() =>
+            catch (Exception failure)
             {
-                io.Native.WaitOne();
-                Complete(io);
-            }) { IsBackground = true, Name = "Mega named-pipe completion" };
-            completer.Start();
-        }
-
-        // [Constraint] Only after the operation's native event is set: reads its result without waiting.
-        private void Complete(NativeIo io)
-        {
-            int transferred;
-            bool succeeded = GetOverlappedResult(io.Handle, io.Overlapped, out transferred, false);
-            Record(io, succeeded, transferred, succeeded ? 0 : Marshal.GetLastWin32Error());
-        }
-
-        // [Constraint] The one record of a native operation: copies what a read received, frees the operation's
-        //   memory and event, stops counting it as acting and releases the handle when Close is waiting for that.
-        private void Record(NativeIo io, bool succeeded, int transferred, int error)
-        {
-            if (io.Operation == Operation.Read && succeeded && transferred > 0)
-            {
-                io.Data = new byte[transferred];
-                Marshal.Copy(io.Buffer, io.Data, 0, transferred);
+                op.Failure = failure;
             }
-            if (io.Buffer != IntPtr.Zero) Marshal.FreeHGlobal(io.Buffer);
-            Marshal.FreeHGlobal(io.Overlapped);
-            io.Buffer = IntPtr.Zero;
-            io.Overlapped = IntPtr.Zero;
-            io.Native.Dispose();
-            lock (_gate)
-            {
-                io.Succeeded = succeeded;
-                io.Transferred = transferred;
-                io.Error = error;
-                _acting--;
-            }
-            io.Settled.Set();
-            Release();
+            op.Done.TrySetResult(true);
+            EndActing();
         }
 
         private void CancelAll()
         {
-            SafeFileHandle handle;
+            SafePipeHandle handle;
             lock (_gate) handle = _handle;
             if (handle == null) return;
             try { CancelIoEx(handle, IntPtr.Zero); }
             catch (ObjectDisposedException) { }
-        }
-
-        private void Release()
-        {
-            SafeFileHandle handle;
-            lock (_gate)
-            {
-                if (!_closing || _acting > 0 || _releaseClaimed) return;
-                _releaseClaimed = true;
-                handle = _handle;
-            }
-            if (handle != null) handle.Dispose();
-            lock (_gate) _released = true;
-            _releasedSignal.Set();
         }
 
         // [Constraint] The pipe peer's PID and creation time against expectedPeer; Unknown when either could not be
@@ -522,10 +471,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private Identity Peer(bool host, ProcessRef expectedPeer, out int pid)
         {
             pid = 0;
-            SafeFileHandle handle;
+            SafePipeHandle handle;
             lock (_gate) handle = _handle;
             uint peer;
-            bool known = host ? GetNamedPipeClientProcessId(handle, out peer) : GetNamedPipeServerProcessId(handle, out peer);
+            bool known;
+            try { known = host ? GetNamedPipeClientProcessId(handle, out peer) : GetNamedPipeServerProcessId(handle, out peer); }
+            catch (ObjectDisposedException) { return Identity.Unknown; }
             if (!known || peer == 0 || peer > int.MaxValue) return Identity.Unknown;
             pid = (int)peer;
             IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
@@ -600,28 +551,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         private enum Identity { Expected, Other, Unknown }
 
-        // [Constraint] One overlapped operation: its OVERLAPPED and buffer in unmanaged memory until its record, its
-        //   native event, and Settled, set once by that record.
-        private sealed class NativeIo
+        // [Constraint] One started operation: its target buffer and the outcome its completion callback publishes.
+        private sealed class PipeOp
         {
-            internal NativeIo(Operation operation, int length)
+            internal PipeOp(Operation operation, byte[] buffer)
             {
                 Operation = operation;
-                Length = length;
+                Buffer = buffer;
             }
 
             internal readonly Operation Operation;
-            internal readonly int Length;
-            internal readonly ManualResetEvent Native = new ManualResetEvent(false);
-            internal readonly ManualResetEvent Settled = new ManualResetEvent(false);
-            internal IntPtr Overlapped;
-            internal IntPtr Buffer;
-            internal SafeFileHandle Handle;
-            internal bool HandedOff;
-            internal bool Succeeded;
+            internal readonly byte[] Buffer;
+            internal readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             internal int Transferred;
-            internal int Error;
-            internal byte[] Data;
+            internal Exception Failure;
         }
 
         private const uint PipeAccessDuplex = 0x00000003;
@@ -636,35 +579,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private const uint ProcessQueryLimitedInformation = 0x1000;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPipeBusy = 231;
-        private const int ErrorPipeConnected = 535;
-        private const int ErrorIoPending = 997;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateNamedPipe(string name, uint openMode, uint pipeMode, uint maxInstances, uint outBuffer, uint inBuffer, uint defaultTimeout, IntPtr security);
+        private static extern SafePipeHandle CreateNamedPipe(string name, uint openMode, uint pipeMode, uint maxInstances, uint outBuffer, uint inBuffer, uint defaultTimeout, IntPtr security);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+        private static extern SafePipeHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool ConnectNamedPipe(SafeFileHandle pipe, IntPtr overlapped);
+        private static extern bool CancelIoEx(SafePipeHandle file, IntPtr overlapped);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool ReadFile(SafeFileHandle file, IntPtr buffer, int length, IntPtr read, IntPtr overlapped);
+        private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint pid);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool WriteFile(SafeFileHandle file, IntPtr buffer, int length, IntPtr written, IntPtr overlapped);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetOverlappedResult(SafeFileHandle file, IntPtr overlapped, out int transferred, bool wait);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CancelIoEx(SafeFileHandle file, IntPtr overlapped);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetNamedPipeClientProcessId(SafeFileHandle pipe, out uint pid);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetNamedPipeServerProcessId(SafeFileHandle pipe, out uint pid);
+        private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint pid);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);

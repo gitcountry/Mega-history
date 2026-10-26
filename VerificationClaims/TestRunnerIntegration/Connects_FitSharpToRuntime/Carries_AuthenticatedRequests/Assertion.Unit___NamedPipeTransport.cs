@@ -390,6 +390,70 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Close_Alone_RetiresAHeldReadAndAHeldWrite_EndsThePipeForThePeer_AndFreesTheEndpoint()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazydrain"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(Pattern(1024 * 1024)), Cut(0.5), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Read(16, Cut(0.3), CancellationToken.None).Status);
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
+                child.Order("read");
+                Assert.Equal("ended", child.Await("ended"));
+                var again = new NamedPipeTransport(Clock);
+                Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Write_HeldPastItsCut_CompletesLateWithNoCallerWaiting_AndTheNextWriteAndCloseProceed()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazydrain"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(Pattern(1024 * 1024)), Cut(0.5), CancellationToken.None).Status);
+                child.Order("read");
+                Assert.Equal("got 1048576", child.Await("got1"));
+                Assert.Equal(TransportStatus.Done, transport.Write(ImmutableArray.Create<byte>(5, 6), Cut(0.2), CancellationToken.None).Status);
+                Assert.Equal("got 2", child.Await("got2"));
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
+                Assert.Equal("ended", child.Await("ended"));
+                child.Complete();
+            }
+        }
+
+        [Fact]
+        public void Write_WhoseNativeStartFailsAfterThePeerDied_AnswersDisconnected_AndLeavesNothingActingForClose()
+        {
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            {
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                child.Kill();
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1, 2, 3), Cut(5), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(4), Cut(1), CancellationToken.None).Status);
+                Stopwatch took = Stopwatch.StartNew();
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(2), CancellationToken.None));
+                Assert.True(took.Elapsed < TimeSpan.FromSeconds(2));
+                child.Complete();
+            }
+        }
+
+        [Fact]
         public void Close_EndsAHeldRead_AndAnswersClosed()
         {
             string endpoint = Endpoint();

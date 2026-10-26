@@ -18,7 +18,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   ends, then "ended"), silent (reads nothing), split (a 10-byte frame as header plus 4 bytes, "half", then the
     //   rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
     //   fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
-    //   echo). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a credential frame announcing
+    //   echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
+    //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a credential frame announcing
     //   70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame)
     //   replace the host's answer; each then reads nothing. Every wait is bounded by a 60 s watchdog; the child exits
     //   on the exit order.
@@ -100,6 +101,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         private static int Play(Stream pipe, string script, string control)
         {
+            if (script == "lazydrain")
+            {
+                if (!AwaitOrder(control, "read")) return Abandoned;
+                for (int received = 1; ; received++)
+                {
+                    byte[] frame = ReadFrame(pipe, 4 * 1024 * 1024);
+                    if (frame == null) break;
+                    Publish(control, "got" + received, "got " + frame.Length);
+                }
+                Publish(control, "ended", "ended");
+                return AwaitOrder(control, "exit") ? Completed : Abandoned;
+            }
             if (script == "lazyecho")
             {
                 if (!AwaitOrder(control, "read")) return Abandoned;

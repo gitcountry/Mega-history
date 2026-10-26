@@ -34,7 +34,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
     public sealed class ChannelReply
     {
-        internal ChannelReply(ChannelReplyStatus status, string requestId, ImmutableArray<byte> payload) { Status = status; RequestId = requestId; Payload = payload; }
+        public ChannelReply(ChannelReplyStatus status, string requestId, ImmutableArray<byte> payload) { Status = status; RequestId = requestId; Payload = payload; }
         public ChannelReplyStatus Status { get; }
         public string RequestId { get; }
         public ImmutableArray<byte> Payload { get; }
