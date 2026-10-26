@@ -22,8 +22,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
     //   Ready. A request outside PRODUCT's accepted final-wait range (Budget 0 to 86400 s, Poll 50 to 10000 ms), with a
     //   default selection, or with a binding lacking its root, execution id or activation id is exit 2, nothing read.
     // [Constraint] membership: EnumerateExecutions on the binding's root selected by its execution id, paged until an
-    //   item has this exact binding (Listed) or the traversal is TraversalComplete without one (NotIndexed). Any other
-    //   end (Partial to the end, Refused, Unavailable, Expired, Cancelled) is unestablished: Unavailable(ReadFailed),
+    //   item has this exact binding (Listed) or a clean Page ends the traversal TraversalComplete without one
+    //   (NotIndexed). Any other end (Partial to the end, a page with no continuation that is not complete, Refused,
+    //   Unavailable, Expired, Cancelled) is unestablished: Unavailable(ReadFailed),
     //   retried next round, never NotIndexed. PageBytes is at least the catalog's minimum page budget (one maximal
     //   entry), below which it refuses.
     internal sealed class BoundedFinalWait : IFinalWait
@@ -114,7 +115,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
                 if (!page.Items.IsDefault)
                     foreach (CatalogItem item in page.Items)
                         if (item != null && SameBinding(item.Binding, binding)) return Membership.Listed;
-                if (page.TraversalComplete) return Membership.NotListed;
+                if (page.Status == EnumerateStatus.Page && page.TraversalComplete) return Membership.NotListed;
                 if (page.Continuation == null || Ended(cut, cancellation)) return Membership.Unestablished;
                 continuation = page.Continuation;
             }

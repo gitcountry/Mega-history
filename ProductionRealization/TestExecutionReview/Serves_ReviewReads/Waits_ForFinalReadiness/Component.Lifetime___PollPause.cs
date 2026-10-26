@@ -1,5 +1,4 @@
-// ◆ Waits one poll interval on the supplied clock between final-wait rounds; owns only that wait (the ChangingPause
-//   pattern of ActivatesAndIndexes_Executions).
+// ◆ Waits one poll interval on the supplied clock between final-wait rounds; owns only that wait.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
