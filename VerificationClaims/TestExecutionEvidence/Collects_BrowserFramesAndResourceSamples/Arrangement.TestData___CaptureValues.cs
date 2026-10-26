@@ -38,18 +38,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   and obligations.
         internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, params EvidenceObligation[] obligations)
         {
+            return Terms(evidenceByteBound, maxOwedRecords, 4, obligations);
+        }
+
+        // [Constraint] the same, with the frozen bound on this execution's video jobs.
+        internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, int maxVideoJobs, params EvidenceObligation[] obligations)
+        {
             var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, 4, 100, evidenceByteBound, 0, TimeSpan.FromSeconds(1), maxOwedRecords);
-            var video = new VideoSpecification(64, 48, 1, 100000, 1000000, 10, 1000000, 4);
+            var video = new VideoSpecification(64, 48, 1, 100000, 1000000, 10, 1000000, maxVideoJobs);
             var admission = new AdmissionTerms(80, 95, "machine", TimeSpan.Zero);
             return new PolicyTerms("1", ImmutableArray.Create(obligations), capture, video, admission);
         }
 
         internal static ActivationSnapshot Activation(PolicyTerms terms)
         {
+            return Activation(terms, Binding);
+        }
+
+        // [Constraint] the frozen activation of `binding` with these terms, as the execution record answers it.
+        internal static ActivationSnapshot Activation(PolicyTerms terms, ExecutionBinding binding)
+        {
             var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", terms, InvalidSettingsReason.None);
             var settings = new LifecycleSettings(TimeSpan.FromMinutes(10), false, 3, false);
             var deadline = new DeadlineCoordinates(0, Domain, TimeSpan.FromMinutes(10));
-            return new ActivationSnapshot(Binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), settings, policy, deadline, At(0), 1, "meaning-1", Epoch);
+            return new ActivationSnapshot(binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), settings, policy, deadline, At(0), 1, "meaning-1", Epoch);
         }
 
         // [Constraint] a known sample point `seconds` into the test clock, in 100 ns units.

@@ -52,6 +52,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         // [Constraint] offers one fresh frame sampled at `at` with a 4-byte JPEG marker body unique to its Sequence.
         internal SinkAnswer Offer(ObservationTime at)
         {
+            return Offer(at, null);
+        }
+
+        // [Constraint] offers one fresh frame sampled at `at` with these exact JPEG bytes (the marker body when null).
+        internal SinkAnswer Offer(ObservationTime at, byte[] jpeg)
+        {
             IFrameSink sink;
             long sequence;
             lock (_gate)
@@ -60,8 +66,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 sequence = ++_admitted;
                 sink = _sink;
             }
-            byte[] jpeg = { 0xFF, 0xD8, (byte)(sequence & 0xFF), 0xD9 };
-            return sink.Offer(new FrameOffer(FrameOfferKind.Frame, CaptureValues.ExecutionId, null, ImmutableArray.Create(jpeg), 64, 48, at, sequence));
+            byte[] bytes = jpeg ?? new byte[] { 0xFF, 0xD8, (byte)(sequence & 0xFF), 0xD9 };
+            return sink.Offer(new FrameOffer(FrameOfferKind.Frame, CaptureValues.ExecutionId, null, ImmutableArray.Create(bytes), 64, 48, at, sequence));
         }
     }
 }
