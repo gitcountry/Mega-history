@@ -80,9 +80,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //   verified output, output-number.
         internal static JobSummary JobSummary(int number, JobDisposition disposition, params string[] frames)
         {
+            return JobSummary(Job(number), number, disposition, frames);
+        }
+
+        // [Constraint] the same summary over the JobRef the census lists, in whatever spelling it lists it.
+        internal static JobSummary JobSummary(JobRef job, int number, JobDisposition disposition, params string[] frames)
+        {
             var window = new JobWindow("window-" + number, null, null, false, frames.Select(f => new JobFrame(Frame(f), null)).ToImmutableArray(), ImmutableArray<EvidenceGap>.Empty);
             EvidenceReference output = disposition == JobDisposition.Completed ? Frame("output-" + number) : null;
-            return new JobSummary(Job(number), Capture(2), TriggerClass.InterruptionOrBoundaryLoss, disposition, PendingReason.None, output, null, ImmutableArray.Create(window), null, null);
+            return new JobSummary(job, Capture(2), TriggerClass.InterruptionOrBoundaryLoss, disposition, PendingReason.None, output, null, ImmutableArray.Create(window), null, null);
         }
 
         // [Constraint] frame-2's deletion is already established, so only frame-1 is an unretired input.

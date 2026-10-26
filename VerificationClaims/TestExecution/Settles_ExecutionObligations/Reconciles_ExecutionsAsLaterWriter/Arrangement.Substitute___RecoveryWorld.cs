@@ -94,6 +94,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal bool JobDone { get { return DispositionOf(1) == JobDisposition.Completed; } set { Settle(1, value ? JobDisposition.Completed : JobDisposition.Pending); } }
         internal bool ScratchRecorded { get { return _scratchRecorded.Contains(1); } set { if (value) _scratchRecorded.Add(1); else _scratchRecorded.Remove(1); } }
         internal int JobCount { get; set; } = 1;
+        // [Constraint] the JobRef the census lists for a job number, in the spelling the inventory holds it; a case
+        //   changes it between attempts to show a later census re-spelling a job.
+        internal Func<int, JobRef> Listed { get; set; } = RecoveryFacts.Job;
         internal Func<int, string[]> FramesOf { get; set; } = n => n == 1 ? new[] { "frame-1", "frame-2" } : new[] { "input-" + n };
         private readonly Dictionary<int, JobDisposition> _dispositions = new Dictionary<int, JobDisposition>();
         private readonly HashSet<int> _scratchRecorded = new HashSet<int>();
@@ -176,7 +179,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             for (int number = 1; number <= JobCount; number++)
             {
                 JobDisposition disposition = DispositionOf(number);
-                jobs.Add(RecoveryFacts.JobSummary(number, disposition, FramesOf(number)));
+                jobs.Add(RecoveryFacts.JobSummary(Listed(number), number, disposition, FramesOf(number)));
                 if (disposition != JobDisposition.Pending && !_scratchRecorded.Contains(number)) duties.Add(RecoveryFacts.ScratchDuty(number, false));
                 foreach (string frame in FramesOf(number))
                 {

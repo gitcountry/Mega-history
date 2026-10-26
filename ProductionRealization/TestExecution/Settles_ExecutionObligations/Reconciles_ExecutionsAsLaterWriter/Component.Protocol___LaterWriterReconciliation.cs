@@ -47,9 +47,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   duty's job (a Completed job is not re-encoded; ProcessVideo removes its scratch and answers the outcome), then
     //   RecordCleanup. A duty still Remaining is reported as Pending(CleanupOwed), which is auxiliary: it does not keep
     //   a shared worker from its idle exit, and the next census selects it again. Accepted payloads are never named by
-    //   a duty, so none is touched.
+    //   a duty, so none is touched. A stale grant (a Refused StaleGrant frame removal, a StaleAuthority ProcessVideo or
+    //   record reply) is Busy there too, never CleanupOwed: the grant is lost.
     // [Constraint] Protocol: mapping of the steps' answers. The first step that does not establish its fact stops the
-    //   attempt, except a job-local answer in the job pass or the RetireInputs step: a lost reply (Uncertain) is
+    //   attempt, except a job-local answer in the job pass or the RetireInputs step (ProcessJobs,
+    //   RetireCompletedInputs), which leaves only that job open: a job-pass Uncertain is JobsPending (not an uncertain
+    //   commit), a RetireInputs Uncertain is UncertainCommit. For every other step a lost reply (Uncertain) is
     //   Pending(UncertainCommit); a stale grant is Busy (a later writer holds a newer epoch); Refused, Unavailable,
     //   Expired and Cancelled are answered as such. An unbound handoff the inventory answers Owed, or a recovered
     //   Cleanup that is not Observed, is Pending(ReleaseOwed); a job pass left unresolved answers its aggregate
@@ -371,6 +374,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             FrameCleanupAnswer frames = _temporaryFrames.RemoveExecutionFrames(new RemoveFramesRequest(grant.Binding, grant, cut), cancellation);
             removed = frames.Status == FrameCleanupStatus.Removed || frames.Status == FrameCleanupStatus.AlreadyAbsent;
+            return FrameStop(frames);
+        }
+
+        // [Constraint] the frame removal answers that end the attempt: a lapse, a cancellation or a stale grant (Busy).
+        private static ReconcileStatus? FrameStop(FrameCleanupAnswer frames)
+        {
             if (frames.Status == FrameCleanupStatus.Expired) return ReconcileStatus.Expired;
             if (frames.Status == FrameCleanupStatus.Cancelled) return ReconcileStatus.Cancelled;
             if (frames.Status == FrameCleanupStatus.Refused && frames.Refusal == FrameCleanupRefusal.StaleGrant) return ReconcileStatus.Busy;
@@ -468,15 +477,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        // [Constraint] the held job's index in this listing (by ExecutionId and JobId); 0 when none is held or it is no
-        //   longer listed.
+        // [Constraint] the held job's index in this listing; 0 when none is held or it is no longer listed.
+        //   ExecutionIds differing only in ASCII case name one execution (ExecutionBinding), so they match under the
+        //   same owner-local fold as BindingKey (RecoveryIdentities.AsciiLower) and a later census's re-spelling keeps
+        //   the position; JobId is exact. The held reference keeps its stored spelling.
         private static int HeldIndex(ImmutableArray<JobSummary> jobs, JobRef held)
         {
             if (held == null) return 0;
             for (int i = 0; i < jobs.Length; i++)
             {
                 JobRef job = jobs[i] == null ? null : jobs[i].Job;
-                if (job != null && string.Equals(job.ExecutionId, held.ExecutionId) && string.Equals(job.JobId, held.JobId)) return i;
+                if (job != null && string.Equals(RecoveryIdentities.AsciiLower(job.ExecutionId), RecoveryIdentities.AsciiLower(held.ExecutionId)) && string.Equals(job.JobId, held.JobId)) return i;
             }
             return 0;
         }
@@ -578,8 +589,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (duty.Kind == CleanupKind.TemporaryFrames)
                 {
                     FrameCleanupAnswer frames = _temporaryFrames.RemoveExecutionFrames(new RemoveFramesRequest(grant.Binding, grant, cut), cancellation);
-                    if (frames.Status == FrameCleanupStatus.Expired) return ReconcileStatus.Expired;
-                    if (frames.Status == FrameCleanupStatus.Cancelled) return ReconcileStatus.Cancelled;
+                    ReconcileStatus? stopped = FrameStop(frames);
+                    if (stopped.HasValue) return stopped;
                     ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, FrameOutcome(frames.Status), ref pending, cancellation);
                     if (recorded.HasValue) return recorded;
                 }
@@ -588,6 +599,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, duty.Job, cut), cancellation);
                     if (processed.Status == VideoProcessingStatus.Expired) return ReconcileStatus.Expired;
                     if (processed.Status == VideoProcessingStatus.Cancelled) return ReconcileStatus.Cancelled;
+                    if (processed.Status == VideoProcessingStatus.StaleAuthority) return ReconcileStatus.Busy;
                     ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, processed.Scratch, ref pending, cancellation);
                     if (recorded.HasValue) return recorded;
                 }

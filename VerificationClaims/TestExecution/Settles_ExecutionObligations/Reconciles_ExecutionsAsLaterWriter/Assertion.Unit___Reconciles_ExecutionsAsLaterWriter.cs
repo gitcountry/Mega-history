@@ -213,8 +213,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         // [Constraint] ProcessJobs: a job-local answer of the first job (Uncertain, Refused, Unavailable, Pending or
         //   Busy) never stops the job pass: both later healthy jobs are processed once each, in list order, complete,
         //   get their scratch recorded right after their answers and their inputs retired; the attempt then stops
-        //   before the seal with the
-        //   aggregate (an Uncertain job is JobsPending, never UncertainCommit). All three healthy settle and publish.
+        //   before the seal with the aggregate (an Uncertain job is JobsPending, never UncertainCommit). The twin with
+        //   three healthy jobs settles and publishes.
         [Fact]
         public void ReconcileExecution_ProcessesEveryLaterJob_AfterAnEarlierJobAnswersJobLocally()
         {
@@ -483,6 +483,140 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-2", "job-3" }, RetiredJobs(world));
             Assert.Contains("ReadEvidence,ReadEvidence,RetireInputs,RetireInputs,ProcessVideo", Course(world));
             Assert.Equal(new[] { "job-1" }, ProcessedJobs(world));
+        }
+
+        // [Constraint] ProcessJobs Bound across censuses: the held job keeps its position when a later census lists it
+        //   under an alias spelling of its ExecutionId (ASCII case: the same execution as ExecutionBinding names it).
+        //   The first job spends the whole budget and the held job is second, so the next pass starts at the held job
+        //   (its siblings complete before the first job spends that cut) and every call carries the spelling the census
+        //   listed. The match folds ASCII case of the ExecutionId only and keeps JobId exact: a job listed under
+        //   another JobId spelling, or an ExecutionId differing only in non-ASCII case, is another job, so the pass
+        //   starts again at the first job.
+        [Fact]
+        public void ReconcileExecution_KeepsTheHeldJobsPosition_WhenALaterCensusRespellsItsExecutionId()
+        {
+            var rows = new[]
+            {
+                new { Name = "alias", First = "execution-1", Later = "EXECUTION-1", SecondJobId = "job-2", Order = new[] { "job-2", "job-3", "job-1" } },
+                new { Name = "alias with another JobId spelling", First = "execution-1", Later = "EXECUTION-1", SecondJobId = "JOB-2", Order = new[] { "job-1" } },
+                new { Name = "non-ASCII case", First = "Éxecution-1", Later = "éxecution-1", SecondJobId = "job-2", Order = new[] { "job-1" } },
+            };
+            foreach (var row in rows)
+            {
+                var world = new RecoveryWorld { JobCount = 3, Listed = n => new JobRef(row.First, "job-" + n, "trigger-1", 4) };
+                world.Inventory.OnRead = r => r.Cut.Lapsed(world.Clock.GetElapsedTime(r.Cut.EntryTimestamp)) ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None) : world.CurrentInventory();
+                world.Video.OnProcess = r =>
+                {
+                    if (RecoveryWorld.Number(r.Job) != 1) return world.Complete(r.Job);
+                    world.Clock.Advance(TimeSpan.FromSeconds(30));
+                    return Answered(VideoProcessingStatus.Uncertain);
+                };
+                var subject = world.Subject();
+                ReconcileAnswer spent = subject.ReconcileExecution(Request(world), CancellationToken.None);
+                Assert.True(spent.Status == ReconcileStatus.Expired, row.Name + ": " + Describe(spent));
+                Assert.Equal(new[] { "job-1" }, ProcessedJobs(world));
+                Assert.True(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo").All(r => r.Job.ExecutionId == row.First), row.Name + ": first spelling");
+
+                world.Calls.Clear();
+                world.Listed = n => new JobRef(row.Later, n == 2 ? row.SecondJobId : "job-" + n, "trigger-1", 4);
+                world.RequestCut = new MonotonicCut(world.Clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+                ReconcileAnswer next = subject.ReconcileExecution(Request(world), CancellationToken.None);
+                Assert.True(next.Status == ReconcileStatus.Expired, row.Name + ": " + Describe(next));
+                Assert.True(row.Order.SequenceEqual(ProcessedJobs(world)), row.Name + ": " + string.Join(",", ProcessedJobs(world)));
+                Assert.True(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo").All(r => r.Job.ExecutionId == row.Later), row.Name + ": the listed spelling was not carried");
+            }
+        }
+
+        // [Constraint] RetireCompletedInputs: an answer that is global (StaleAuthority: Busy, Expired, Cancelled) stops
+        //   the attempt at once, with the grant released: ahead of the job pass (jobs 1 and 2 already Completed, so no
+        //   job is called, nothing is recorded and job 2's inputs are not sent) and after it (the pass completed both
+        //   jobs, the seal never reached).
+        [Fact]
+        public void ReconcileExecution_StopsAtOnce_WhenARetirementAnswersGlobally()
+        {
+            var rows = new[]
+            {
+                new { Name = "stale grant", Answer = RetireInputsStatus.StaleAuthority, Status = ReconcileStatus.Busy },
+                new { Name = "lapsed", Answer = RetireInputsStatus.Expired, Status = ReconcileStatus.Expired },
+                new { Name = "withdrawn", Answer = RetireInputsStatus.Cancelled, Status = ReconcileStatus.Cancelled },
+            };
+            foreach (var row in rows)
+            {
+                var ahead = new RecoveryWorld { JobCount = 3 };
+                ahead.Settle(1, JobDisposition.Completed);
+                ahead.Settle(2, JobDisposition.Completed);
+                ahead.Jobs.OnRetireInputs = r => new RetireInputsAnswer(row.Answer, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
+                ReconcileAnswer before = ahead.Subject().ReconcileExecution(Request(ahead), CancellationToken.None);
+                Assert.True(before.Status == row.Status && before.Pending.IsEmpty, row.Name + " ahead: " + Describe(before));
+                Assert.Empty(ProcessedJobs(ahead));
+                Assert.Equal(new[] { "job-1" }, RetiredJobs(ahead));
+                Assert.EndsWith("BindHandoff,ReadEvidence,RetireInputs,Release", Course(ahead));
+                Assert.True(ahead.Held == null, row.Name + " ahead: not released");
+
+                var after = new RecoveryWorld { JobCount = 2 };
+                after.Jobs.OnRetireInputs = ahead.Jobs.OnRetireInputs;
+                ReconcileAnswer behind = after.Subject().ReconcileExecution(Request(after), CancellationToken.None);
+                Assert.True(behind.Status == row.Status && behind.Pending.IsEmpty, row.Name + " after: " + Describe(behind));
+                Assert.Equal(new[] { "job-1", "job-2" }, ProcessedJobs(after));
+                Assert.Equal(new[] { "job-1" }, RetiredJobs(after));
+                Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,ReadEvidence,RetireInputs,Release", Course(after));
+                Assert.False(after.Calls.Operations.Contains("SealEvidenceSource"), row.Name + " after: sealed");
+                Assert.True(after.Held == null, row.Name + " after: not released");
+            }
+        }
+
+        // [Constraint] RetireCompletedInputs ahead of the pass: its job-local answers are discarded and recomputed from
+        //   a fresh read after the pass. Job 1 is already Completed and its retirement before the pass answers
+        //   Uncertain, although the deletion landed; the later read lists its input deleted, so it is neither sent
+        //   again nor reported as an UncertainCommit, and the attempt seals.
+        [Fact]
+        public void ReconcileExecution_ReportsNoLostRetirementReply_WhoseDeletionLanded()
+        {
+            var world = new RecoveryWorld { JobCount = 3 };
+            world.Settle(1, JobDisposition.Completed);
+            Func<RetireInputsRequest, RetireInputsAnswer> landing = world.Jobs.OnRetireInputs;
+            world.Jobs.OnRetireInputs = r =>
+            {
+                RetireInputsAnswer landed = landing(r);
+                return r.Job.JobId == "job-1" ? new RetireInputsAnswer(RetireInputsStatus.Uncertain, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None) : landed;
+            };
+            ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(answer.Status == ReconcileStatus.Settled && answer.Pending.IsEmpty, Describe(answer));
+            Assert.Equal(new[] { "job-1", "job-2", "job-3" }, RetiredJobs(world));
+            Assert.Contains("RetireInputs,SealEvidenceSource,PublishReview", Course(world));
+        }
+
+        // [Constraint] AuxiliaryCleanup after the seal: a stale grant is Busy, never CleanupOwed, and no call follows
+        //   under the lost grant: a frame removal refused for a stale grant, and a scratch duty's ProcessVideo that
+        //   answers StaleAuthority. Twins: any other refusal or an unavailable encoder still leaves only that duty
+        //   Pending(CleanupOwed).
+        [Fact]
+        public void ReconcileExecution_AnswersBusyAfterTheSeal_WhenAuxiliaryCleanupFindsTheGrantStale()
+        {
+            var frames = new RecoveryWorld { HandoffBound = true, FramesDutyOpen = true };
+            frames.Frames.OnRemove = r => new FrameCleanupAnswer(FrameCleanupStatus.Refused, 0, FrameCleanupRefusal.StaleGrant);
+            ReconcileAnswer staleFrames = frames.Subject().ReconcileExecution(Request(frames), CancellationToken.None);
+            Assert.True(staleFrames.Status == ReconcileStatus.Busy && staleFrames.Pending.IsEmpty, "frames: " + Describe(staleFrames));
+            Assert.EndsWith("PublishReview,ReadEvidence,RemoveExecutionFrames,Release", Course(frames));
+            Assert.True(frames.Held == null, "frames: not released");
+
+            var scratch = new RecoveryWorld { JobDone = true };
+            scratch.Video.OnProcess = r => Answered(VideoProcessingStatus.StaleAuthority);
+            ReconcileAnswer staleScratch = scratch.Subject().ReconcileExecution(Request(scratch), CancellationToken.None);
+            Assert.True(staleScratch.Status == ReconcileStatus.Busy && staleScratch.Pending.IsEmpty, "scratch: " + Describe(staleScratch));
+            Assert.Equal(new[] { "job-1" }, ProcessedJobs(scratch));
+            Assert.EndsWith("PublishReview,ReadEvidence,ProcessVideo,Release", Course(scratch));
+            Assert.True(scratch.Held == null, "scratch: not released");
+
+            var otherFrames = new RecoveryWorld { HandoffBound = true, FramesDutyOpen = true };
+            otherFrames.Frames.OnRemove = r => new FrameCleanupAnswer(FrameCleanupStatus.Refused, 0, FrameCleanupRefusal.LiveGrant);
+            ReconcileAnswer owedFrames = otherFrames.Subject().ReconcileExecution(Request(otherFrames), CancellationToken.None);
+            Assert.True(owedFrames.Status == ReconcileStatus.Pending && owedFrames.Pending.SequenceEqual(new[] { ReconcilePending.CleanupOwed }), "other frames: " + Describe(owedFrames));
+
+            var unavailable = new RecoveryWorld { JobDone = true };
+            unavailable.Video.OnProcess = r => Answered(VideoProcessingStatus.Unavailable);
+            ReconcileAnswer owedScratch = unavailable.Subject().ReconcileExecution(Request(unavailable), CancellationToken.None);
+            Assert.True(owedScratch.Status == ReconcileStatus.Pending && owedScratch.Pending.SequenceEqual(new[] { ReconcilePending.CleanupOwed }), "unavailable scratch: " + Describe(owedScratch));
         }
 
         // [Constraint] RetireInputs after the job pass: a Completed job's inputs are sent for retirement while its
