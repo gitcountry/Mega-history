@@ -12,10 +12,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the bounded final wait.
+        // [Constraint] the bounded final wait with its poll pause on the same clock.
         public static IFinalWait Create(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness, TimeProvider time)
         {
-            return new BoundedFinalWait(invocations, history, evidence, publication, readiness, time);
+            return new BoundedFinalWait(invocations, history, evidence, publication, readiness, new PollPause(time), time);
         }
     }
 }
