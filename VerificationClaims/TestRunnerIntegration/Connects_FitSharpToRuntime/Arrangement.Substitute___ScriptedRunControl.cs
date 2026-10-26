@@ -17,6 +17,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     internal sealed class ScriptedRunControl : IRunControl
     {
         internal static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("box-root"), "box-e1", "box-a1");
+        internal static readonly ExecutionBinding DerivedBinding = new ExecutionBinding(new StorageRoot("box-root"), "box-e2", "box-a2");
         private readonly object _gate = new object();
         private readonly Queue<LineAnswer> _lines = new Queue<LineAnswer>();
         internal RunActivationAnswer ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, Binding, FrozenPolicyKind.Unavailable, RefusalExplanation.None);

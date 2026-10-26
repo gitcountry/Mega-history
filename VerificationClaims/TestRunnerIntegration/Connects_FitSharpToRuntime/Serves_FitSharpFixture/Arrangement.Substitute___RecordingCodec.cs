@@ -11,10 +11,14 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     // [Constraint] A token is four bytes naming one recorded value; a decode of another kind's token, an unknown token
-    //   or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload.
+    //   or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload,
+    //   and so does encoding an Activate request while ActivateExceedsTheFrameBound is set, as the real codec does for
+    //   a payload beyond its frame bound.
     internal sealed class RecordingCodec : IPayloadCodec
     {
         private readonly List<object> _values = new List<object>();
+
+        internal bool ActivateExceedsTheFrameBound;
 
         internal ImmutableArray<byte> Malformed { get { return ImmutableArray.Create<byte>(0xEE); } }
 
@@ -33,7 +37,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             return at >= 0 && at < _values.Count ? _values[at] as T : null;
         }
 
-        public ImmutableArray<byte> EncodeActivate(RunActivationRequest request) { return Record(request); }
+        public ImmutableArray<byte> EncodeActivate(RunActivationRequest request) { return ActivateExceedsTheFrameBound ? default(ImmutableArray<byte>) : Record(request); }
         public RunActivationRequest DecodeActivate(ImmutableArray<byte> payload, MonotonicCut cut) { return Read<RunActivationRequest>(payload); }
         public ImmutableArray<byte> EncodeExecute(ExecuteRequest request) { return Record(request); }
         public ExecuteRequest DecodeExecute(ImmutableArray<byte> payload, string requestId) { return Read<ExecuteRequest>(payload); }
