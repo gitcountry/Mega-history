@@ -27,12 +27,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
     //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
     //   refines the gate (CloseFor). Only Activated or Existing lets setup or test activity begin; every other outcome
-    //   fails the test visibly, and cleanup never turns it into a successful activation.
+    //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
+    //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
+    //   retired because a duplicate was refused.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
     //   never clamped (the runtime judges the range). Any other text answers Failed naming the field before the gate
-    //   changes or any frame is sent. An Undelivered reply or a malformed answer keeps the activation unknown: it
+    //   changes or any Activate or End frame is sent, and so does a payload that cannot be encoded within the frame
+    //   bound; the startup-failure exit then runs. An Undelivered reply or a malformed answer keeps the activation unknown: it
     //   answers Failed, is never retried and never acknowledged, and the gate stays closed (by invocation id unless an
     //   earlier answer named the binding). A reply refused before dispatch
     //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed.
@@ -45,18 +48,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   NextTestGate.RecordActivationAcknowledged(that binding) before answering. A binding learned from Failed,
     //   Refused, Uncertain, Expired or the startup-failure delivery exit is never acknowledgement, and no other path
     //   sets it.
-    // [Constraint] Protocol: Startup-failure delivery exit: after Failed, after Refused, or at the activation budget's
-    //   end (Expired), when an answer named a binding, one bounded exit runs within ReleaseBudget over this fixture's
+    // [Constraint] Protocol: Startup-failure delivery exit. It runs after the first Activate of a fixture whose
+    //   StartOwnedRuntime answered Started whenever that Activate does not answer Activated (Failed, including a
+    //   malformed override or a payload that cannot be encoded, Refused, Expired, Cancelled, Disconnected or
+    //   PredecessorUnsettled), so a failed first activation never leaves the connection and host owned. When an
+    //   answer named a binding, one bounded exit runs within ReleaseBudget over this fixture's
     //   own channel (IChannelClient.Send): the same end course as EndExecution (End once, then AwaitRelease, asked
     //   again only after a decoded Owed). Released opens the gate for that exact binding (OpenAfterRelease); the test
     //   still fails. Any other exit, or the budget's end: a Retire frame
     //   (ChannelFrameKind.Retire) tells the runtime the runner will not ask for release (the runtime records the
     //   channel loss, so delivery becomes Undeliverable and its own ending proceeds), and the gate stays closed. With
-    //   no answer that named a binding (the channel failed first, or the reply was Undelivered), only the Retire frame
-    //   is attempted and the gate stays closed by invocation id. This fixture never kills, stops or relaunches the
-    //   host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and the host settles and exits through
-    //   its own lifecycle. A predecessor the runtime can never settle remains the operator's exact recovery (design
-    //   6.8, section 14).
+    //   no answer that named a binding (the channel failed first, the reply was Undelivered, or the activation was
+    //   refused locally before any frame), only the Retire frame is attempted and the gate stays as it was (closed by
+    //   invocation id once the Activate frame was reachable, untouched by a local refusal). This fixture never kills,
+    //   stops or relaunches the host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and the host
+    //   settles and exits through its own lifecycle. A predecessor the runtime can never settle remains the
+    //   operator's exact recovery (design 6.8, section 14).
     // [Constraint] Protocol: Execute, after Activated: FitSharpVocabulary.Refusal, then Translate, one Execute frame
     //   (the frame's own id) within the row's budget, and FitSharpVocabulary.Answer of the strictly decoded LineAnswer.
     //   Any answer that is not established (an Undelivered reply, a malformed or undecodable answer, the client's
@@ -165,6 +172,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             MonotonicCut cut = Stamp(request.Budget);
             if (_activateAttempted) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "Activate was already asked for this fixture");
             _activateAttempted = true;
+            ExecutionBinding named;
+            ScriptActivateAnswer answer = AskFirstActivation(request, cut, cancellation, out named);
+            if (answer.Status != ScriptActivateStatus.Activated && _connected) StartupFailureExit(named, request.ReleaseBudget, cancellation);
+            return answer;
+        }
+
+        private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named)
+        {
+            named = null;
             long seconds = Count(request.DurationOverride);
             if (seconds < -1 || seconds > TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond)
                 return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "malformed DurationOverride");
@@ -178,7 +194,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ImmutableArray<byte> payload = _codec.EncodeActivate(activation);
             if (payload.IsDefault) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "the activation cannot be encoded within the frame bound");
             _gate.TryCloseForInvocation(request.InvocationId, _host);
-            ExecutionBinding named = null;
             ScriptActivateStatus outcome;
             string message;
             while (true)
@@ -245,8 +260,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 message = ReplyMessage(reply.Status);
                 break;
             }
-            if (outcome == ScriptActivateStatus.Failed || outcome == ScriptActivateStatus.Refused || outcome == ScriptActivateStatus.Expired)
-                StartupFailureExit(named, request.ReleaseBudget, cancellation);
             return new ScriptActivateAnswer(outcome, named == null ? null : named.ExecutionId, message);
         }
 
