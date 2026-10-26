@@ -28,7 +28,7 @@ namespace Mega.Automation.RunnerIntegration
         private const int MaxFrameBytesBound = 65536;
         private const string EndpointPrefix = "Mega.Fixture.";
         private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
-        private const string UnsupportedFinalization ="FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
+        private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
 
         private readonly FixtureBudgets _budgets;
         private readonly ILaunchSecrets _secrets;

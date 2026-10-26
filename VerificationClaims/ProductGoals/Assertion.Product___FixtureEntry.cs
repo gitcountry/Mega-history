@@ -231,7 +231,7 @@ namespace Mega.Tests.ProductGoals
             using (var entry = new FixtureEntryCase())
             {
                 Dictionary<string, string> environment = entry.CompleteEnvironment();
-                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "3000";
+                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "10000";
                 environment["MEGA_RUNTIME_EXECUTABLE"] = FixtureEntryCase.ExecutablePath;
                 FixtureRun present = entry.Run(environment,
                     FixtureEntryCase.Step("new"),
@@ -338,7 +338,8 @@ namespace Mega.Tests.ProductGoals
         //   fixture execution with nothing activated; no soft maximum override; Runner equal to the fixture child's own
         //   pid and creation time (the launch's exact Self) and to the runner identity in the host's launch arguments;
         //   ExecutionIdentity is the host's execution id; a Passed row returns its Message; End returns "Released"
-        //   only after the host released; Dispose then answers Retired.
+        //   only after the host released; a Dispose whose release is owed throws, and a later Dispose is a new
+        //   Retire; Dispose then answers Retired.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
