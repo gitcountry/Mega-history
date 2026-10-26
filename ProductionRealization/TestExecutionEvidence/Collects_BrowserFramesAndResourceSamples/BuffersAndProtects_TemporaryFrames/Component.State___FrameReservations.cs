@@ -594,7 +594,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             for (int i = 0; i < _ring.Count; i++) if (_ring[i].Phase == Phase.Stored && Evictable(_ring[i])) return _ring[i];
             return null;
         }
-
+        // [Constraint] the one eviction predicate of Victim and Reclaimable: a failed write's file, or a stored frame
         // [Constraint] the one eviction predicate Victim and Reclaimable share: a failed write's file, or a stored frame
         //   no un-ended, non-Excluded protection covers; never one a read pins.
         private bool Evictable(Entry entry)
