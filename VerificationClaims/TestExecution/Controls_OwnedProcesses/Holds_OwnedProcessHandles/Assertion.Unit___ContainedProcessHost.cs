@@ -204,25 +204,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var lapsedCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
             clock.LapseAt(clock.Reads + 3);
             NativeMembership lapsed = stepping.ObserveMembers(job, held, lapsedCut, CancellationToken.None);
-            NativeMembership withdrawn;
+            Unscript(clock);
+            AssertStoppedWithNoListing(lapsed, NativeMembershipStatus.Expired);
             using (var withdrawal = new CancellationTokenSource())
             {
                 var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
                 clock.WithdrawAt(clock.Reads + 3, withdrawal);
-                withdrawn = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
-            }
-
-            foreach (PinnedProcess pin in lapsed.Pinned.Concat(withdrawn.Pinned)) Track(pin);
-            Assert.Equal(NativeMembershipStatus.Expired, lapsed.Status);
-            Assert.Equal(NativeMembershipStatus.Cancelled, withdrawn.Status);
-            foreach (NativeMembership stopped in new[] { lapsed, withdrawn })
-            {
-                Assert.Equal(MembershipCoverage.Unknown, stopped.Coverage);
-                Assert.Equal(0, stopped.Listed);
-                Assert.Equal(0, stopped.Held + stopped.Gone + stopped.Outside + stopped.Unestablished);
-                Assert.Empty(stopped.Pinned);
-                Assert.NotNull(stopped.Before);
-                Assert.Null(stopped.After);
+                NativeMembership withdrawn = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
+                Unscript(clock);
+                AssertStoppedWithNoListing(withdrawn, NativeMembershipStatus.Cancelled);
             }
             Assert.Equal(ContainmentEndStatus.Empty, host.TerminateContainment(job, SystemCut(), CancellationToken.None).Status);
             ReleaseAll(host);
@@ -260,44 +250,35 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var membersCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
             clock.LapseAt(clock.Reads + 4);
             NativeMembership lateRound = stepping.ObserveMembers(job, held, membersCut, CancellationToken.None);
-            NativeMembership withdrawnRound;
+            Unscript(clock);
+            AssertLateRound(lateRound, NativeMembershipStatus.Expired);
             using (var withdrawal = new CancellationTokenSource())
             {
                 var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
                 clock.WithdrawAt(clock.Reads + 4, withdrawal);
-                withdrawnRound = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
+                NativeMembership withdrawnRound = stepping.ObserveMembers(job, held, liveCut, withdrawal.Token);
+                Unscript(clock);
+                AssertLateRound(withdrawnRound, NativeMembershipStatus.Cancelled);
             }
             NativeMembership timelyRound = stepping.ObserveMembers(job, held, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None);
+            Assert.Equal(NativeMembershipStatus.Observed, timelyRound.Status);
+            Assert.Equal(MembershipCoverage.Partial, timelyRound.Coverage);
+            Assert.Equal(0, timelyRound.After.ActiveProcesses);
+
             var endCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
             clock.LapseAt(clock.Reads + 3);
             NativeContainmentEnd lateEnd = stepping.TerminateContainment(job, endCut, CancellationToken.None);
-            NativeContainmentEnd withdrawnEnd;
+            Unscript(clock);
+            AssertLateEnd(lateEnd, ContainmentEndStatus.Expired);
             using (var withdrawal = new CancellationTokenSource())
             {
                 var liveCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
                 clock.WithdrawAt(clock.Reads + 3, withdrawal);
-                withdrawnEnd = stepping.TerminateContainment(job, liveCut, withdrawal.Token);
+                NativeContainmentEnd withdrawnEnd = stepping.TerminateContainment(job, liveCut, withdrawal.Token);
+                Unscript(clock);
+                AssertLateEnd(withdrawnEnd, ContainmentEndStatus.Cancelled);
             }
             NativeContainmentEnd timelyEnd = stepping.TerminateContainment(job, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None);
-
-            Assert.Equal(NativeMembershipStatus.Expired, lateRound.Status);
-            Assert.Equal(NativeMembershipStatus.Cancelled, withdrawnRound.Status);
-            foreach (NativeMembership late in new[] { lateRound, withdrawnRound })
-            {
-                Assert.Equal(MembershipCoverage.Unknown, late.Coverage);
-                Assert.NotNull(late.After);
-                Assert.Equal(0, late.After.ActiveProcesses);
-            }
-            Assert.Equal(NativeMembershipStatus.Observed, timelyRound.Status);
-            Assert.Equal(MembershipCoverage.Partial, timelyRound.Coverage);
-            Assert.Equal(0, timelyRound.After.ActiveProcesses);
-            Assert.Equal(ContainmentEndStatus.Expired, lateEnd.Status);
-            Assert.Equal(ContainmentEndStatus.Cancelled, withdrawnEnd.Status);
-            foreach (NativeContainmentEnd late in new[] { lateEnd, withdrawnEnd })
-            {
-                Assert.NotNull(late.Last);
-                Assert.Equal(0, late.Last.ActiveProcesses);
-            }
             Assert.Equal(ContainmentEndStatus.Empty, timelyEnd.Status);
             Assert.Equal(0, timelyEnd.Last.ActiveProcesses);
             ReleaseAll(host);
@@ -329,7 +310,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     roots.Add(withdrawnRoot);
                     var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
                     clock.WithdrawAt(clock.Reads + reading, withdrawal);
-                    AssertNothingIssued(host.CreateContained(LaunchedChild.TreeWorkerSpec(withdrawnRoot.Path), live, withdrawal.Token), NativeLaunchStatus.Cancelled);
+                    NativeContainedLaunch withdrawn = host.CreateContained(LaunchedChild.TreeWorkerSpec(withdrawnRoot.Path), live, withdrawal.Token);
+                    Unscript(clock);
+                    AssertNothingIssued(withdrawn, NativeLaunchStatus.Cancelled);
                 }
             }
             int before = HandleCount();
@@ -432,6 +415,42 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static bool OnlyItsOwnJob(int[] listed, int root, int self)
         {
             return listed.Contains(root) && !listed.Contains(self);
+        }
+
+        // [Constraint] Ends a scripted lapse or withdrawal once its own call returned, so it can never reach a later
+        //   call (TEST-STANDARDS S5).
+        private static void Unscript(SteppingClock clock)
+        {
+            clock.LapseAt(long.MaxValue);
+            clock.WithdrawAt(long.MaxValue, null);
+        }
+
+        private void AssertStoppedWithNoListing(NativeMembership stopped, NativeMembershipStatus status)
+        {
+            foreach (PinnedProcess pin in stopped.Pinned) Track(pin);
+            Assert.Equal(status, stopped.Status);
+            Assert.Equal(MembershipCoverage.Unknown, stopped.Coverage);
+            Assert.Equal(0, stopped.Listed);
+            Assert.Equal(0, stopped.Held + stopped.Gone + stopped.Outside + stopped.Unestablished);
+            Assert.Empty(stopped.Pinned);
+            Assert.NotNull(stopped.Before);
+            Assert.Null(stopped.After);
+        }
+
+        private void AssertLateRound(NativeMembership late, NativeMembershipStatus status)
+        {
+            foreach (PinnedProcess pin in late.Pinned) Track(pin);
+            Assert.Equal(status, late.Status);
+            Assert.Equal(MembershipCoverage.Unknown, late.Coverage);
+            Assert.NotNull(late.After);
+            Assert.Equal(0, late.After.ActiveProcesses);
+        }
+
+        private static void AssertLateEnd(NativeContainmentEnd late, ContainmentEndStatus status)
+        {
+            Assert.Equal(status, late.Status);
+            Assert.NotNull(late.Last);
+            Assert.Equal(0, late.Last.ActiveProcesses);
         }
 
         private static void AssertNothingIssued(NativeContainedLaunch launch, NativeLaunchStatus status)
