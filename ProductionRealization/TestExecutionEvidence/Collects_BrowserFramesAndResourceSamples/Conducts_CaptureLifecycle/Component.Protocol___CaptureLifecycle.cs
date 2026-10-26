@@ -776,7 +776,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   or cross-domain relation, and a reading with no domain stays as it is (unestablished). Every protection
         //   start, window end, clamp and capture gap extent uses this one coordinate, so a receipt-only host reading
         //   (SourceKnown false) is comparable with the frames it protects; the original observation is not changed,
-        //   and the latched cutoff itself (handed to the frame source) stays the original.
+        //   and the latched cutoff itself (handed to the frame source) stays the original. The UTC carried beside the
+        //   receipt-based tick is the reading's own: exact for a host finding (ClockCoordinates.Finding), whose UTC
+        //   bracket and receipt tick describe the same read; a reading whose UTC describes another instant (a source
+        //   time apart from its receipt, or an exit interval) is not given as a boundary or cutoff time today.
         private static ObservationTime Represented(ObservationTime time)
         {
             if (time == null || string.IsNullOrEmpty(time.ClockDomain)) return time;

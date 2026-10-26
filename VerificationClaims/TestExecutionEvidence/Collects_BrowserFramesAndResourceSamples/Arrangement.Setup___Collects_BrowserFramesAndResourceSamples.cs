@@ -13,7 +13,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     // [Constraint] one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
     //   capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
     //   host readers controlled. The temporary root is this arrangement's own directory under the process TEMP;
-    //   Dispose deletes only it.
+    //   Dispose deletes only it. A construction that fails after creating the root deletes it itself (no caller
+    //   holds the arrangement to Dispose), rethrowing the primary failure unchanged or with the root's own cleanup
+    //   failure, primary first.
     internal sealed class CaptureRig : IDisposable
     {
         internal CaptureRig() : this(CaptureValues.Terms())
@@ -24,10 +26,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             Root = Path.Combine(Path.GetTempPath(), "mega-capture-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
-            Record = new FrozenExecutionRecord(terms);
-            var authority = new LiveWriterAuthority();
-            var options = new BrowserFramesAndResourceSamplesOptions(Root, TimeProvider.System);
-            Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory, Inventory, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), Record, authority, authority);
+            try
+            {
+                Record = new FrozenExecutionRecord(terms);
+                var authority = new LiveWriterAuthority();
+                var options = new BrowserFramesAndResourceSamplesOptions(Root, TimeProvider.System);
+                Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory, Inventory, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), Record, authority, authority);
+            }
+            catch (Exception primary)
+            {
+                try
+                {
+                    if (Directory.Exists(Root)) Directory.Delete(Root, true);
+                }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException("capture arrangement construction and its root cleanup both failed; root: " + Root, primary, cleanup);
+                }
+                throw;
+            }
         }
 
         internal string Root { get; }

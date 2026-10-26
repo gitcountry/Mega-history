@@ -161,6 +161,55 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        // [Constraint] a verification line whose Start (12 s) and EndSucceeded (13.5 s) are receipt-only host readings
+        //   reads its still at the represented ending: the nearest earlier frame (13 s) is submitted as its admitted
+        //   still and the protection is released, with no job.
+        [Fact]
+        public void RecordCommandBoundary_SubmitsTheNearestEarlierStill_WhenAVerificationLinesBoundariesAreReceiptOnlyHostReadings()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference verified = Command("cmd-k", 14);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                foreach (double at in new[] { 3.0, 8.0 }) rig.Stream.Offer(At(at));
+                Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, Received(12), true).Status);
+                rig.Stream.Offer(At(13));
+                rig.Stream.Offer(At(15));
+
+                BoundaryAnswer answer = rig.Boundary(verified, BoundaryPhase.EndSucceeded, null, Received(13.5), true);
+
+                Assert.Equal(BoundaryStatus.Released, answer.Status);
+                CandidateRequest still = Assert.Single(rig.Inventory.CandidatesSnapshot());
+                Assert.Equal(ItemRole.AdmittedStill, still.Use.Role);
+                Assert.Equal(At(13).SourceTick, still.Occurrence.Captured.SourceTick);
+                Assert.Empty(rig.Inventory.GapsSnapshot());
+                Assert.Empty(rig.Inventory.JobsSnapshot());
+            }
+        }
+
+        // [Constraint] the different-domain neighbour: a failed line whose receipt-only readings belong to another
+        //   known clock domain than the frames' gets no frame of the test clock attributed to its window (the domains
+        //   are never related), whatever its window then answers.
+        [Fact]
+        public void RecordCommandBoundary_AttributesNoFrameOfAnotherDomain_WhenItsReceiptOnlyReadingsAreInAnotherClockDomain()
+        {
+            using (var rig = new CaptureRig())
+            {
+                CommandReference failed = Command("cmd-l", 15);
+                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
+                rig.Boundary(failed, BoundaryPhase.Start, null, Received(12, "other-clock"), false);
+                rig.Stream.Offer(At(13));
+                rig.Stream.Offer(At(15));
+
+                rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, Received(16, "other-clock"), false);
+
+                foreach (JobRequest job in rig.Inventory.JobsSnapshot())
+                    foreach (JobWindow window in job.Windows) Assert.Empty(window.Frames);
+                Assert.Empty(rig.Inventory.CandidatesSnapshot());
+            }
+        }
+
         // [Constraint] composition is inert: every unit's construction (buffer, submission, sampling loop, capture
         //   lifecycle) stores what it receives and calls none of it, so the box composes with no neighbour reachable
         //   and the temporary root is not created.
