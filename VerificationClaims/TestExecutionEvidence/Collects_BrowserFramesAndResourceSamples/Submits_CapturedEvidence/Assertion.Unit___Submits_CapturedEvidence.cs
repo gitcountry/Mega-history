@@ -116,7 +116,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] QueueSamplingGap converts a fact once into one Degraded gap of the frozen resource-series
         //   obligation under ResourceProducer, its GapId the declared one, its endpoints unchanged (unknown stays
-        //   null); handing the same fact again adds nothing, and nothing is sent before Flush.
+        //   null); handing the same fact again while it is owed adds nothing, nothing is sent before Flush, and after
+        //   it was recorded the same fact is sent again with the same bytes and answered Existing, adding no second
+        //   record.
         [Fact]
         public void SamplingGap_ConvertsOnceToTheResourceSeriesDegradedGap_UnderResourceProducer()
         {
@@ -145,13 +147,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             _submission.QueueSamplingGap(missed);
             Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
-            Assert.Equal(2, _intake.GapRequests.Count);
+            Assert.Equal(3, _intake.GapRequests.Count);
+            Assert.True(SourceCheckingIntake.SameGap(first.Gap, _intake.GapRequests[2].Gap), "the repeated fact changed its bytes");
         }
 
         // [Constraint] RecordGap's closed pairing: ResourceSeries gaps under ResourceProducer, FailureVideo and
         //   VerificationStills gaps and the four final frame-loss summaries in their exact form under FrameProducer;
-        //   every other producer or form is refused with nothing sent; an exact retry of a recorded gap is Done with
-        //   nothing sent, and a lost reply is retried with the same GapId.
+        //   every other producer or form is refused with nothing sent; an exact retry of a recorded gap sends the
+        //   same bytes again and is Done (Existing), and a lost reply is retried with the same GapId.
         [Fact]
         public void RecordGap_PairsEachGapWithItsProducer_AndRefusesEveryOtherForm()
         {
@@ -182,13 +185,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), still).Status);
             Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), loss).Status);
-            Assert.Equal(4, _intake.GapRequests.Count);
+            Assert.Equal(6, _intake.GapRequests.Count);
+            Assert.Equal(2, _intake.GapRequests.Count(r => r.Gap.GapId == still.GapId));
 
             EvidenceGap cutoff = FrameLoss(Frames(3), FrameLossStage.Ingress, FrameLossGroup.Cutoff, EvidenceRequirement.Optional);
             _intake.FaultNextGap(IntakeFault.LoseReply);
             Assert.Equal(SubmissionStatus.Owed, RecordGap(Frames(3), cutoff).Status);
             Assert.Equal(SubmissionStatus.Done, RecordGap(Frames(3), cutoff).Status);
-            Assert.Equal(new[] { cutoff.GapId, cutoff.GapId }, _intake.GapRequests.Skip(4).Select(r => r.Gap.GapId).ToArray());
+            Assert.Equal(new[] { cutoff.GapId, cutoff.GapId }, _intake.GapRequests.Skip(6).Select(r => r.Gap.GapId).ToArray());
             Assert.True(_intake.IsRecorded(cutoff.GapId));
         }
 
@@ -421,6 +425,95 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_intake.SampleRequests);
             Assert.Equal(ProducerRetirementStatus.Existing, Retire(Resource(3)).Status);
             Assert.Single(_intake.Retirements);
+        }
+
+        // [Constraint] at the smallest bound (1), healthy storage and a missing-Self fact every tick: each tick's
+        //   QueueSamples first delivers the earlier fact in-run, so every machine sample is still stored, every fact
+        //   recorded, nothing dropped, and Flush delivers the last fact.
+        [Fact]
+        public void PersistentSelfFacts_AtBoundOne_NeverStarveTheStoredSeries()
+        {
+            _submission.Begin(Scope(3, 1));
+            Register(Resource(3));
+            for (int k = 0; k < 5; k++)
+            {
+                _submission.QueueSamples(One(Sample(k)));
+                _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, k, 1, k == 0 ? null : Sample(k - 1).Observed, Sample(k).Observed));
+            }
+            Assert.Equal(new long[] { 0, 1, 2, 3, 4 }, _intake.SampleRequests.Select(r => r.BatchSequence).ToArray());
+            Assert.Equal(4, _intake.GapRequests.Count);
+            SubmissionAnswer flushed = _submission.Flush(Grant(3), Cut(), CancellationToken.None);
+            Assert.True(flushed.Status == SubmissionStatus.Done && flushed.Dropped == 0 && flushed.Pending == 0, flushed.Status + " dropped " + flushed.Dropped);
+            Assert.Equal(Enumerable.Range(0, 5).Select(k => SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, k)).ToArray(), _intake.GapRequests.Select(r => r.Gap.GapId).ToArray());
+            Assert.All(Enumerable.Range(0, 5), k => Assert.NotNull(_intake.StoredBatch(Resource(3), k)));
+        }
+
+        // [Constraint] never-attempted facts coalesce only when contiguous and of the same cause: Self 3 and Self 4
+        //   become one fact (FirstDue 3, DueCount 2, first From, newest Finding, the same GapId); a changed cause, a
+        //   Self fact after it, and a Self fact after a healthy due time each stay their own fact.
+        [Fact]
+        public void NeverAttemptedFacts_CoalesceOnlyWhenContiguousAndOfTheSameCause()
+        {
+            _submission.Begin(Scope(3, 100));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 3, 1, Sample(2).Observed, Sample(3).Observed));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 4, 1, Sample(3).Observed, Sample(4).Observed));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, 5, 1, Sample(4).Observed, Sample(6).Observed));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 6, 1, Sample(4).Observed, Sample(6).Observed));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 8, 1, Sample(7).Observed, Sample(8).Observed));
+            Register(Resource(3));
+            Assert.Equal(SubmissionStatus.Done, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Status);
+
+            var gaps = _intake.GapRequests.Select(r => r.Gap).ToArray();
+            Assert.Equal(new[]
+            {
+                SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 3),
+                SamplingGapId(Resource(3), SamplingGapCause.MissedScheduledInterval, 5),
+                SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 6),
+                SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 8),
+            }, gaps.Select(g => g.GapId).ToArray());
+            Assert.True(gaps[0].From.ReceiptTick == 1002 && gaps[0].To.ReceiptTick == 1004 && gaps[0].Diagnostics == "due 3 count 2", "merged " + gaps[0].Diagnostics);
+            Assert.Equal("due 6 count 1", gaps[2].Diagnostics);
+        }
+
+        // [Constraint] a fact whose in-run attempt lost its reply is frozen: the continuing interval becomes a new
+        //   fact, and the next course retries the first one with exactly the bytes it sent before (answered Existing).
+        [Fact]
+        public void AttemptedFact_IsFrozen_AndItsRetrySendsTheSameBytes()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            _submission.QueueSamples(One(Sample(0)));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 0, 1, null, Sample(0).Observed));
+            _intake.FaultNextGap(IntakeFault.LoseReply);
+            _submission.QueueSamples(One(Sample(1)));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 1, 1, Sample(0).Observed, Sample(1).Observed));
+            _submission.QueueSamples(One(Sample(2)));
+
+            var sent = _intake.GapRequests;
+            Assert.Equal(3, sent.Count);
+            Assert.True(SourceCheckingIntake.SameGap(sent[0].Gap, sent[1].Gap) && sent[1].Gap.Diagnostics == "due 0 count 1", "the retried fact changed: " + sent[1].Gap.Diagnostics);
+            Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 1), sent[2].Gap.GapId);
+            Assert.Equal(3, _intake.SampleRequests.Count);
+        }
+
+        // [Constraint] an intake exception during the in-run gap attempt propagates, yet that call's sample is still
+        //   admitted (owed, never silently lost), and the next call retries the frozen gap and sends the sample.
+        [Fact]
+        public void IntakeFaultOnAnInRunGap_KeepsTheSample_AndTheNextCallRetriesBoth()
+        {
+            _submission.Begin(Scope(3, 100));
+            Register(Resource(3));
+            _submission.QueueSamples(One(Sample(0)));
+            _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, 0, 1, null, Sample(0).Observed));
+            _intake.ThrowNextGap();
+            Assert.Throws<InvalidOperationException>(() => _submission.QueueSamples(One(Sample(1))));
+            Assert.Single(_intake.SampleRequests);
+            _submission.QueueSamples(One(Sample(2)));
+
+            Assert.Equal(2, _intake.GapRequests.Count);
+            Assert.True(SourceCheckingIntake.SameGap(_intake.GapRequests[0].Gap, _intake.GapRequests[1].Gap), "the retried gap changed");
+            SamplesRequest batch = _intake.SampleRequests.Last();
+            Assert.Equal(new[] { 1001L, 1002L }, batch.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
         // [Constraint] a definitively refused batch becomes the Degraded interval of its samples; a batch still

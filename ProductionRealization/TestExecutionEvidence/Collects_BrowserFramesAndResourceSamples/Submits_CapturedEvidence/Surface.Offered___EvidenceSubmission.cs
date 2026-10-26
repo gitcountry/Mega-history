@@ -74,42 +74,51 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   nothing sent or retained.
         SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer. Once
-        //   that producer's registration is established, it sends the pending samples as one RecordSamples batch under
-        //   it, on that thread, under the scope's live grant, with a cut stamped once from this owner's process
-        //   TimeProvider at each attempt's entry and bounded by one sample cadence, at most one batch in flight; so the
-        //   series is stored as the run goes, never held to retirement. Before registration, or while a batch is in
-        //   flight, samples stay pending within MaxOwedRecords (the oldest dropped and counted as a Degraded interval).
-        //   A batch is formed once (PendingSubmissions.AdmitBatch): its samples are frozen and it takes the next
-        //   BatchSequence of the scope's ResourceProducer. Every delivery attempt of that batch sends the same
-        //   BatchSequence and the same samples, so an attempt whose earlier reply was lost answers Existing when it had
-        //   landed; samples queued later never join it. A definitive refusal makes the batch's interval Degraded. Each
-        //   sample keeps its own CPU interval, which runs from the loop's previous sample whether or not that one was
-        //   stored; the gaps say which intervals are stored. Missed ticks are gaps of the sampling loop, never a
-        //   property of the BatchSequence.
+        // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer: one
+        //   attempt course on that thread under one cut stamped once from this owner's process TimeProvider at entry
+        //   and bounded by one sample cadence, every attempt under the scope's live grant and only while that cut has
+        //   not lapsed. Once ResourceProducer's registration is established, it first makes one attempt for each of its
+        //   owed gaps (Required first; QueueSamplingGap's facts and its RecordGap gaps), then admits the sample and
+        //   sends the pending samples as one RecordSamples batch, at most one batch in flight; so the series and its
+        //   gaps are stored as the run goes, never held to retirement, and owed gaps cannot starve the series while
+        //   storage accepts them. Before registration, or while a batch is in flight, samples stay pending within
+        //   MaxOwedRecords (the oldest dropped and counted as a Degraded interval). A batch is formed once
+        //   (PendingSubmissions.AdmitBatch): its samples are frozen and it takes the next BatchSequence of the scope's
+        //   ResourceProducer. Every delivery attempt of that batch sends the same BatchSequence and the same samples,
+        //   so an attempt whose earlier reply was lost answers Existing when it had landed; samples queued later never
+        //   join it. A definitive refusal makes the batch's interval Degraded; a failed or unknown attempt (batch or
+        //   gap) stays bounded owed work and explicit degradation, never durable acceptance. Each sample keeps its own
+        //   CPU interval, which runs from the loop's previous sample whether or not that one was stored; the gaps say
+        //   which intervals are stored. Missed ticks are gaps of the sampling loop, never a property of the
+        //   BatchSequence.
         void QueueSamples(ImmutableArray<MachineSample> samples);
 
-        // [Constraint] called by the sampling thread, once per missing-observation fact it established; nonblocking and
-        //   local: it sends nothing, and enqueueing is not durable acceptance. After Begin it converts the fact once
-        //   into one Degraded EvidenceGap of the scope's resource-series obligation (ResourceSeries, per run, the
-        //   scope's Samples requirement), owed by ResourceProducer: GapId = ValueDigest.Of([p.ExecutionId,
+        // [Constraint] called by the sampling thread, once per missing-observation fact it established; nonblocking:
+        //   admission is local, sends nothing itself, and returning is not durable acceptance. After Begin it converts
+        //   the fact into one Degraded EvidenceGap of the scope's resource-series obligation (ResourceSeries, per run,
+        //   the scope's Samples requirement), owed by ResourceProducer: GapId = ValueDigest.Of([p.ExecutionId,
         //   p.ProducerId, p.Source's declared enum name, p.Generation as invariant base-10, "resource-sampling", the
         //   cause's declared enum name, FirstDue as invariant base-10]) with p that ResourceProducer, Stage the cause's
         //   name, From/To the fact's From/Finding unchanged (null stays null), and the due interval in fixed bounded
-        //   Diagnostics, never parsed. The same fact again is the same GapId and adds nothing. That gap is an owed
-        //   record within MaxOwedRecords: Flush makes its delivery attempt under the actual grant and only once
-        //   ResourceProducer's registration is established, and one still unrecorded at its retirement travels as a
-        //   final gap with the same GapId and content; one dropped for the bound is disclosed there. Before Begin, or
-        //   once ResourceProducer's final gaps are fixed, it is ignored.
+        //   Diagnostics, never parsed. A fact continuing an owed one of the same cause that was never attempted (its
+        //   FirstDue is exactly where that one's due interval ends) is coalesced into it: same GapId, first From,
+        //   summed DueCount, the newest Finding, no further record. Once any attempt for a fact began, its identity and
+        //   content are frozen and a continuing interval is a new fact. An owed fact under the same GapId adds nothing.
+        //   That gap is an owed record within MaxOwedRecords, delivered by the next QueueSamples attempt course and at
+        //   Flush; one still unrecorded at ResourceProducer's retirement travels as a final gap with the same GapId and
+        //   content; one dropped for the bound is disclosed there. Before Begin, or once ResourceProducer's final gaps
+        //   are fixed, it is ignored.
         void QueueSamplingGap(ResourceSamplingGap gap);
 
-        // [Constraint] one last attempt for every owed still and gap within the cut, required before optional, under
+        // [Constraint] the final attempt for every owed still and gap within the cut, required before optional, under
         //   the actual grant: first the same-identity registration of each applicable producer still owed (each on its
         //   own; one failing never holds the other's records), then each record under its own registered producer. A
         //   sample batch whose reply is unknown gets one last attempt with its same BatchSequence and samples; one
         //   still unknown after it becomes a DeliveryUnconfirmed interval (its samples may exist), and samples that
         //   never formed a sent batch become a Degraded interval; both travel as ResourceProducer's final gaps,
-        //   coalesced (O75: samples never block). A grant of another execution is Refused with nothing sent.
+        //   coalesced (O75: samples never block). Done only when nothing that Flush promises to deliver remains owed
+        //   and every unconfirmed interval is retained for its producer's retirement; otherwise Owed (Done never
+        //   certifies delivery of an unconfirmed batch). A grant of another execution is Refused with nothing sent.
         SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Protocol: last call for `producer`, after Flush; `producer` is one of the Begin-bound identities

@@ -13,10 +13,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   batch, owed gaps of both producers, each producer's registration and retirement standing, its fixed final gaps
     //   and the coalesced disclosures. Every decision below is one atomic step; no collaborator is called here.
     // [Constraint] Bound: pending samples, the formed batch's samples and owed gaps of both producers together never
-    //   exceed MaxOwedRecords. To admit a record when full, the victim is the lowest-class record not above the new
-    //   one's class: the oldest pending sample of that class first, else the oldest owed gap of a strictly lower class;
-    //   with none, the new record is the one dropped. A formed batch is never a victim. Every drop is counted and
-    //   disclosed at retirement: samples in the producer's Degraded interval, gaps per obligation and requirement.
+    //   exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch, and each owed
+    //   gap record once (a coalesced sampling fact is one record). To admit a record when full, the victim is the
+    //   lowest-class record not above the new one's class: the oldest pending sample of that class first, else the
+    //   oldest owed gap of a strictly lower class; with none, the new record is the one dropped. A formed batch is
+    //   never a victim. Every drop is counted and disclosed at retirement: samples in the producer's Degraded interval,
+    //   gaps per obligation and requirement.
     internal sealed class PendingSubmissions
     {
         private readonly object _sync = new object();
@@ -26,7 +28,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private readonly List<OwedSample> _samples = new List<OwedSample>();
         private readonly List<OwedGap> _gaps = new List<OwedGap>();
         private readonly List<DroppedGroup> _droppedGaps = new List<DroppedGroup>();
-        private readonly List<RecordedGap> _recorded = new List<RecordedGap>();
         private readonly SpanBuilder _degraded = new SpanBuilder();
         private readonly SpanBuilder _unconfirmed = new SpanBuilder();
         private PendingBatch _batch;
@@ -59,7 +60,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
                 _samples.Clear();
                 _gaps.Clear();
                 _droppedGaps.Clear();
-                _recorded.Clear();
                 _degraded.Reset();
                 _unconfirmed.Reset();
                 _batch = null;
@@ -235,35 +235,61 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] `which` is closed for retirement: its final gaps are being or have been fixed.
         internal bool Closed(ScopeProducer which) { lock (_sync) return Standing(which).Closed; }
 
-        // [Constraint] admits one gap record of `which` by its GapId within the shared bound.
+        // [Constraint] admits one gap record of `which` by its GapId within the shared bound. A recorded gap is not
+        //   remembered here (no growing record of GapIds): an exact repeat after recording is sent again and the
+        //   intake answers it Existing.
         internal GapAdmission AdmitGap(ScopeProducer which, EvidenceGap gap)
+        {
+            lock (_sync) return Admit(which, gap, null);
+        }
+
+        // [Constraint] admits one sampling fact of ResourceProducer, coalescing it into the owed fact it continues:
+        //   that fact never attempted, of the same cause, whose due interval ends exactly where this one begins (so no
+        //   handled due time lies between them). The merged fact keeps the first FirstDue (so the same GapId) and From,
+        //   adds the DueCount and takes the new fact's Finding; it uses no further record of the bound. Any other fact
+        //   is admitted as its own record. Once any attempt for a fact began it is frozen: identity and content never
+        //   change again, and a continuing interval is a new fact.
+        internal GapAdmission AdmitSamplingGap(ResourceSamplingGap fact)
         {
             lock (_sync)
             {
-                ProducerStanding standing = Standing(which);
-                if (_scope == null || which == ScopeProducer.None || standing.Closed || standing.Retired) return GapAdmission.Ignored;
-                if (Has(which, gap.GapId)) return GapAdmission.Recorded;
-                if (FindGap(which, gap.GapId) >= 0) return GapAdmission.AlreadyOwed;
-                if (OwedCount() >= _scope.MaxOwedRecords && !MakeRoom(gap.Requirement))
+                if (_scope == null || _resource.Closed || _resource.Retired) return GapAdmission.Ignored;
+                for (int i = _gaps.Count - 1; i >= 0; i--)
                 {
-                    DropGap(which, gap);
-                    return GapAdmission.Dropped;
+                    OwedGap owed = _gaps[i];
+                    if (owed.Which != ScopeProducer.Resource || owed.Fact == null || owed.Attempted || owed.Fact.Cause != fact.Cause) continue;
+                    if (owed.Fact.FirstDue > long.MaxValue - owed.Fact.DueCount || owed.Fact.FirstDue + owed.Fact.DueCount != fact.FirstDue) break;
+                    if (owed.Fact.DueCount > long.MaxValue - fact.DueCount) break;
+                    var merged = new ResourceSamplingGap(fact.Cause, owed.Fact.FirstDue, owed.Fact.DueCount + fact.DueCount, owed.Fact.From, fact.Finding);
+                    owed.Fact = merged;
+                    owed.Gap = SubmissionGapRecords.SamplingGap(_scope, merged);
+                    return GapAdmission.Merged;
                 }
-                _gaps.Add(new OwedGap(which, gap));
-                return GapAdmission.Admitted;
+                return Admit(ScopeProducer.Resource, SubmissionGapRecords.SamplingGap(_scope, fact), fact);
             }
         }
 
-        internal bool IsRecorded(ScopeProducer which, string gapId) { lock (_sync) return Has(which, gapId); }
+        // [Constraint] an attempt for `which`'s owed `gapId` begins: it is frozen from now on (never merged into) and
+        //   its current content is answered, the exact bytes this and every later attempt send; null when not owed.
+        internal EvidenceGap ClaimGapAttempt(ScopeProducer which, string gapId)
+        {
+            lock (_sync)
+            {
+                int at = FindGap(which, gapId);
+                if (at < 0) return null;
+                _gaps[at].Attempted = true;
+                return _gaps[at].Gap;
+            }
+        }
 
-        // [Constraint] the producer that already holds `gapId`, owed or recorded; None when neither does. A record's
+        // [Constraint] the producer whose owed records hold `gapId`; None when neither does. An owed record's
         //   producer is fixed when first admitted.
         internal ScopeProducer OwnerOf(string gapId)
         {
             lock (_sync)
             {
-                if (FindGap(ScopeProducer.Resource, gapId) >= 0 || Has(ScopeProducer.Resource, gapId)) return ScopeProducer.Resource;
-                if (FindGap(ScopeProducer.Frame, gapId) >= 0 || Has(ScopeProducer.Frame, gapId)) return ScopeProducer.Frame;
+                if (FindGap(ScopeProducer.Resource, gapId) >= 0) return ScopeProducer.Resource;
+                if (FindGap(ScopeProducer.Frame, gapId) >= 0) return ScopeProducer.Frame;
                 return ScopeProducer.None;
             }
         }
@@ -280,7 +306,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             {
                 int at = FindGap(which, gapId);
                 if (at >= 0) _gaps.RemoveAt(at);
-                if (!Has(which, gapId)) _recorded.Add(new RecordedGap(which, gapId));
             }
         }
 
@@ -426,13 +451,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return ImmutableArray.Create(ordered);
         }
 
-        private bool Has(ScopeProducer which, string gapId)
+        private GapAdmission Admit(ScopeProducer which, EvidenceGap gap, ResourceSamplingGap fact)
         {
-            for (int i = 0; i < _recorded.Count; i++)
+            ProducerStanding standing = Standing(which);
+            if (_scope == null || which == ScopeProducer.None || standing.Closed || standing.Retired) return GapAdmission.Ignored;
+            if (FindGap(which, gap.GapId) >= 0) return GapAdmission.AlreadyOwed;
+            if (OwedCount() >= _scope.MaxOwedRecords && !MakeRoom(gap.Requirement))
             {
-                if (_recorded[i].Which == which && string.Equals(_recorded[i].GapId, gapId)) return true;
+                DropGap(which, gap);
+                return GapAdmission.Dropped;
             }
-            return false;
+            _gaps.Add(new OwedGap(which, gap, fact));
+            return GapAdmission.Admitted;
         }
 
         private int FindGap(ScopeProducer which, string gapId)
@@ -474,13 +504,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        private sealed class RecordedGap
-        {
-            internal RecordedGap(ScopeProducer which, string gapId) { Which = which; GapId = gapId; }
-            internal readonly ScopeProducer Which;
-            internal readonly string GapId;
-        }
-
         private sealed class OwedSample
         {
             internal OwedSample(long arrival, MachineSample sample) { Arrival = arrival; Sample = sample; }
@@ -488,11 +511,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal readonly MachineSample Sample;
         }
 
+        // [Constraint] one owed gap record; Fact is the sampling fact it was converted from (null for a caller's gap),
+        //   and Attempted freezes it once any delivery attempt began.
         private sealed class OwedGap
         {
-            internal OwedGap(ScopeProducer which, EvidenceGap gap) { Which = which; Gap = gap; }
+            internal OwedGap(ScopeProducer which, EvidenceGap gap, ResourceSamplingGap fact) { Which = which; Gap = gap; Fact = fact; }
             internal readonly ScopeProducer Which;
-            internal readonly EvidenceGap Gap;
+            internal EvidenceGap Gap;
+            internal ResourceSamplingGap Fact;
+            internal bool Attempted;
         }
 
         private sealed class DroppedGroup

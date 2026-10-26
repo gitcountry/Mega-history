@@ -207,8 +207,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 
         // [Constraint] one tick: the members read, the sample (Self first, then the current Members; an absent Self
         //   is never replaced by a fabricated entry), the sample's hand-off, then each missing-observation fact once:
-        //   the missed due times since the last handled tick, an absent Self, or an unestablished read. Answers the
-        //   loop's last successful sample, unchanged by a failed read.
+        //   the missed due times since the last handled tick, an unestablished own identity, or an unestablished
+        //   machine read. A members read that fails or answers no member list still takes the machine sample with no
+        //   claimed process (an empty request is no proof that no owned process exists) and discloses
+        //   SelfUnestablished; only a machine sample that is not established is SampleReadUnestablished. A present
+        //   Self whose counters are Unavailable keeps them Unavailable in the sample and is no gap. Answers the loop's
+        //   last successful sample (the next CPU predecessor whatever its delivery), unchanged by a failed read.
         private MachineSample Tick(long tick, long lastHandled, MachineSample previous, string storageRoot, OwnedScope scope, MonotonicCut cut)
         {
             long missedFrom = lastHandled + 1;
@@ -218,15 +222,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             MachineSampleResult result = null;
             try { members = _owned.ReadMembers(scope); }
             catch (Exception) { members = null; }
-            if (members != null && !members.Members.IsDefault)
-            {
-                int offset = members.Self == null ? 0 : 1;
-                ProcessRef[] own = new ProcessRef[members.Members.Length + offset];
-                if (members.Self != null) own[0] = members.Self;
-                for (int i = 0; i < members.Members.Length; i++) own[i + offset] = members.Members[i];
-                try { result = _observation.SampleMachine(new MachineSampleRequest(storageRoot, ImmutableArray.Create(own), previous, cut), CancellationToken.None); }
-                catch (Exception) { result = null; }
-            }
+            bool membersKnown = members != null && !members.Members.IsDefault;
+            ProcessRef self = membersKnown ? members.Self : null;
+            int offset = self == null ? 0 : 1;
+            ProcessRef[] own = new ProcessRef[(membersKnown ? members.Members.Length : 0) + offset];
+            if (self != null) own[0] = self;
+            for (int i = 0; i + offset < own.Length; i++) own[i + offset] = members.Members[i];
+            try { result = _observation.SampleMachine(new MachineSampleRequest(storageRoot, ImmutableArray.Create(own), previous, cut), CancellationToken.None); }
+            catch (Exception) { result = null; }
             MachineSample sample = result != null && result.Status == ReadingStatus.Found ? result.Sample : null;
             if (sample == null)
             {
@@ -236,7 +239,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
             _submission.QueueSamples(ImmutableArray.Create(sample));
             if (missed > 0) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, missedFrom, missed, from, sample.Observed));
-            if (members.Self == null) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, tick, 1, from, sample.Observed));
+            if (self == null) _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.SelfUnestablished, tick, 1, from, sample.Observed));
             return sample;
         }
 

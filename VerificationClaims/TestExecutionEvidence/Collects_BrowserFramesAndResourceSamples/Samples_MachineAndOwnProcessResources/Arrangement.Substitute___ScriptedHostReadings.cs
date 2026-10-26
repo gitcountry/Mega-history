@@ -17,6 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<MachineSampleRequest> _requests = new List<MachineSampleRequest>();
         private readonly List<MachineSample> _answered = new List<MachineSample>();
         private readonly HashSet<int> _unreadable = new HashSet<int>();
+        private readonly HashSet<int> _selfUnavailable = new HashSet<int>();
         private readonly SemaphoreSlim _released = new SemaphoreSlim(0);
         private int _held = -1;
         private bool _heldEntered;
@@ -24,6 +25,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] call `call` (0-based) answers Unavailable with no sample.
         internal void Unreadable(int call) { lock (_gate) _unreadable.Add(call); }
+
+        // [Constraint] call `call` answers the first requested process's counters (Self when present) Unavailable.
+        internal void SelfCountersUnavailable(int call) { lock (_gate) _selfUnavailable.Add(call); }
 
         // [Constraint] call `call` waits, after recording its request, until Release (bounded).
         internal void Hold(int call) { lock (_gate) _held = call; }
@@ -68,7 +72,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             if (hold && !_released.Wait(Watchdog)) throw new TimeoutException("the case never released the held sample read");
             lock (_gate)
             {
-                MachineSample sample = _unreadable.Contains(call) ? null : Sample(call, request);
+                MachineSample sample = _unreadable.Contains(call) ? null : Sample(call, request, _selfUnavailable.Contains(call));
                 _answered.Add(sample);
                 _returned++;
                 return sample == null ? new MachineSampleResult(ReadingStatus.Unavailable, null) : new MachineSampleResult(ReadingStatus.Found, sample);
@@ -80,13 +84,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] a sample for every requested process, CPU Unavailable without Previous (as the real reader
         //   answers the first sample), and a member's private bytes Unavailable, so a counter gap stays inside it.
-        private static MachineSample Sample(int call, MachineSampleRequest request)
+        private static MachineSample Sample(int call, MachineSampleRequest request, bool firstUnavailable)
         {
             var own = new OwnProcessSample[request.OwnProcesses.Length];
             for (int i = 0; i < own.Length; i++)
             {
-                own[i] = new OwnProcessSample(request.OwnProcesses[i], new Measured<double>(Disposition.Unavailable, 0), new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(call)),
-                    new Measured<long>(i == own.Length - 1 ? Disposition.Unavailable : Disposition.Observed, 1000 + call), new Measured<long>(Disposition.Observed, 1), new Measured<long>(Disposition.Observed, 2));
+                Disposition counters = firstUnavailable && i == 0 ? Disposition.Unavailable : Disposition.Observed;
+                own[i] = new OwnProcessSample(request.OwnProcesses[i], new Measured<double>(Disposition.Unavailable, 0), new Measured<TimeSpan>(counters, TimeSpan.FromSeconds(call)),
+                    new Measured<long>(i == own.Length - 1 ? Disposition.Unavailable : counters, 1000 + call), new Measured<long>(counters, 1), new Measured<long>(counters, 2));
             }
             Disposition cpu = request.Previous == null ? Disposition.Unavailable : Disposition.Observed;
             var observed = new ObservationTime("mega-clock-test", false, 0, 1000 + call, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(1));

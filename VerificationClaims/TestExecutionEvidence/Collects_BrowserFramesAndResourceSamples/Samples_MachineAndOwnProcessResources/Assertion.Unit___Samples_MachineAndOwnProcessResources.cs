@@ -111,10 +111,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _submission.Samples.Count);
         }
 
-        // [Constraint] a late tick whose owned-process read throws hands over both facts it established: the missed
-        //   interval (no finding) and its own SampleReadUnestablished; no sample, and the loop keeps its cadence.
+        // [Constraint] a late tick whose owned-process read throws still takes the machine sample with no claimed
+        //   process and hands it over, then the missed interval and SelfUnestablished (both with that sample as
+        //   finding), never SampleReadUnestablished; that sample is the next read's Previous.
         [Fact]
-        public void LateTickWithAFailedMembersRead_HandsOverTheMissedIntervalAndTheUnestablishedRead()
+        public void LateTickWithAFailedMembersRead_KeepsTheMachineSample_AndDisclosesSelfUnestablished()
         {
             _owned.ThrowAt(1);
             Start(ExecutionCut(TimeSpan.FromMinutes(1)));
@@ -124,11 +125,31 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Tick(3);
             Join();
 
-            Assert.Equal(new[] { "sample", "MissedScheduledInterval", "SampleReadUnestablished", "sample" }, _submission.Order.ToArray());
-            ResourceSamplingGap missed = _submission.Gaps[0], unread = _submission.Gaps[1];
-            Assert.True(missed.FirstDue == 1 && missed.DueCount == 1 && missed.Finding == null, "missed " + missed.FirstDue);
-            Assert.True(unread.FirstDue == 2 && unread.DueCount == 1 && unread.Finding == null, "unread " + unread.FirstDue);
-            Assert.Same(_host.Answered[0], _host.Requests[1].Previous);
+            var answered = _host.Answered;
+            Assert.Equal(new[] { "sample", "sample", "MissedScheduledInterval", "SelfUnestablished", "sample" }, _submission.Order.ToArray());
+            Assert.Empty(_host.Requests[1].OwnProcesses);
+            Assert.Same(answered[1], _submission.Samples[1]);
+            ResourceSamplingGap missed = _submission.Gaps[0], self = _submission.Gaps[1];
+            Assert.True(missed.FirstDue == 1 && missed.DueCount == 1 && missed.Finding == answered[1].Observed, "missed " + missed.FirstDue);
+            Assert.True(self.Cause == SamplingGapCause.SelfUnestablished && self.FirstDue == 2 && self.Finding == answered[1].Observed, "self " + self.FirstDue);
+            Assert.Same(answered[1], _host.Requests[2].Previous);
+        }
+
+        // [Constraint] a present Self whose counters are Unavailable keeps them Unavailable inside the handed-over
+        //   sample and is no gap: Self's identity was established.
+        [Fact]
+        public void PresentSelfWithUnavailableCounters_KeepsThemInTheSample_WithNoGap()
+        {
+            _host.SelfCountersUnavailable(1);
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            Tick(2);
+            Join();
+
+            OwnProcessSample self = _submission.Samples[1].Own[0];
+            Assert.Same(ScriptedOwnedMembers.Self, self.Process);
+            Assert.True(self.ProcessorTime.Disposition == Disposition.Unavailable && self.PrivateBytes.Disposition == Disposition.Unavailable, "Self counters");
+            Assert.Empty(_submission.Gaps);
         }
 
         // [Constraint] Stop while the loop waits for its next due time ends the loop by itself: no read follows even

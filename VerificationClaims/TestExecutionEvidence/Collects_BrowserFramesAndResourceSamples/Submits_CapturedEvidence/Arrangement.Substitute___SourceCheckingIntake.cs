@@ -132,11 +132,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        // [Constraint] the next RecordGap throws before it applies anything.
+        internal void ThrowNextGap() { lock (_gate) _throwGap = true; }
+        private bool _throwGap;
+
         public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation)
         {
             lock (_gate)
             {
                 GapRequests.Add(request);
+                if (_throwGap)
+                {
+                    _throwGap = false;
+                    throw new InvalidOperationException("scripted evidence intake fault");
+                }
                 IntakeFault fault = Next(_gapFaults);
                 if (request.Grant.Epoch != LiveEpoch) return new GapAnswer(AcceptStatus.StaleAuthority, EvidenceRefusal.None);
                 if (fault == IntakeFault.Unavailable) return new GapAnswer(AcceptStatus.Unavailable, EvidenceRefusal.None);

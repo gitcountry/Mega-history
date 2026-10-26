@@ -58,10 +58,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   attempt: DeliveryUnconfirmed).
     internal enum BatchSettlement { Established, Refused, Unknown, AuthorityLost, Unconfirmed }
 
-    // [Constraint] what admitting one gap record did: Admitted as owed, AlreadyOwed or Recorded under its GapId
-    //   (nothing added), Dropped for MaxOwedRecords (disclosed at retirement), Ignored (no scope, or that producer's
-    //   final gaps are fixed).
-    internal enum GapAdmission { Admitted, AlreadyOwed, Recorded, Dropped, Ignored }
+    // [Constraint] what admitting one gap record did: Admitted as owed, AlreadyOwed under its GapId (nothing added),
+    //   Merged into the owed sampling fact it continues (no record added), Dropped for MaxOwedRecords (disclosed at
+    //   retirement), Ignored (no scope, or that producer's final gaps are fixed).
+    internal enum GapAdmission { Admitted, AlreadyOwed, Merged, Dropped, Ignored }
 
     // [Constraint] samples that will not be stored as recorded batches, coalesced: how many, and the Observed of the
     //   earliest and latest of them in arrival order (each null when that sample carried none). No claim of exact
