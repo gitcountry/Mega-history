@@ -290,8 +290,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
-        //   refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed or
-        //   observed, and only the one capability issued is released.
+        //   refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed
+        //   or observed, and only the one capability issued is released.
         [Fact]
         public void Register_AnAbsentPid_AnswersAlreadyExited_WhileADeniedOrUnreadPinStaysUnavailable()
         {
@@ -360,6 +360,25 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(OwnedRefusal.Invalid, unestablished.Refusal);
             Assert.Equal(RegisterStatus.Refused, early.Status);
             Assert.Equal(OwnedRefusal.Invalid, early.Refusal);
+            Assert.Equal(0, o.Host.Count("Pin"));
+        }
+
+        // [Constraint] A pid not above zero is Refused Invalid before any Pin, also with an established start time.
+        //   The port is scripted to answer Absent, as the real open of pid 0 does (ERROR_INVALID_PARAMETER), so a
+        //   missing refusal would surface as AlreadyExited.
+        [Fact]
+        public void Register_APidNotAboveZero_IsRefusedInvalid_BeforeAnyPin()
+        {
+            var o = new ControlledOwnedProcesses();
+            o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87);
+
+            RegisterResult zero = o.Processes.Register(o.Register(0, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult negative = o.Processes.Register(o.Register(-1, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.Refused, zero.Status);
+            Assert.Equal(OwnedRefusal.Invalid, zero.Refusal);
+            Assert.Equal(RegisterStatus.Refused, negative.Status);
+            Assert.Equal(OwnedRefusal.Invalid, negative.Refusal);
             Assert.Equal(0, o.Host.Count("Pin"));
         }
 

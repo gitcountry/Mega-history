@@ -1,6 +1,7 @@
 // ◆ The compiled children the real cases start, and their owned roots: a worker, a tree worker with a real grandchild,
 //   an inheritance probe and a launcher that drives the actual host or protocol from inside an owned Job, plus the
-//   console probe (cmd.exe) and the launcher-owned standard pipes of the stdio cases. No outcome is scripted here.
+//   console probe (cmd.exe) and the launcher-owned standard pipes of the stdio cases, and the test's own read of who
+//   holds a pid now (PidHolder). No outcome is scripted here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
