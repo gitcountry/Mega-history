@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -57,7 +58,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Finalization.OnBind = r => { HandoffBound = true; return new HandoffAnswer(HandoffStatus.Bound, RecoveryFacts.BoundHandoff(Epoch), HandoffOwedReason.None, EvidenceRefusal.None); };
             Video.OnProcess = r => Complete(r.Job);
             Finalization.OnCleanup = r => { RecordScratch(r); return new CleanupAnswer(CleanupStatus.Done, EvidenceRefusal.None); };
-            Jobs.OnRetireInputs = r => new RetireInputsAnswer(RetireInputsStatus.Retired, r.Inputs, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
+            Jobs.OnRetireInputs = r => { foreach (EvidenceReference input in r.Inputs) _deleted.Add(input.ItemId); return new RetireInputsAnswer(RetireInputsStatus.Retired, r.Inputs, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None); };
             Finalization.OnSeal = r => { Sealed = true; return new SealAnswer(SealStatus.Sealed, RecoveryFacts.Manifest(), ImmutableArray<SealNotReadyReason>.Empty, EvidenceRefusal.None); };
             Publication.OnPublish = r => new PublicationResult(PublicationStatus.Completed, RecoveryFacts.Publication(), null);
         }
@@ -96,6 +97,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal Func<int, string[]> FramesOf { get; set; } = n => n == 1 ? new[] { "frame-1", "frame-2" } : new[] { "input-" + n };
         private readonly Dictionary<int, JobDisposition> _dispositions = new Dictionary<int, JobDisposition>();
         private readonly HashSet<int> _scratchRecorded = new HashSet<int>();
+        // [Constraint] inputs whose deletion the default RetireInputs established; frame-2's is established from the
+        //   start, so job 1's only unretired input is frame-1.
+        private readonly HashSet<string> _deleted = new HashSet<string>();
 
         internal static int Number(JobRef job) { return int.Parse(job.JobId.Substring("job-".Length), CultureInfo.InvariantCulture); }
 
@@ -168,14 +172,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 new ProducerSummary(RecoveryFacts.Capture(1), ProducerStanding.Retired, GrantPurpose.Live));
             var jobs = ImmutableArray.CreateBuilder<JobSummary>();
             var duties = ImmutableArray.CreateBuilder<CleanupDuty>();
+            var items = ImmutableArray.CreateBuilder<ItemSummary>();
             for (int number = 1; number <= JobCount; number++)
             {
                 JobDisposition disposition = DispositionOf(number);
                 jobs.Add(RecoveryFacts.JobSummary(number, disposition, FramesOf(number)));
                 if (disposition != JobDisposition.Pending && !_scratchRecorded.Contains(number)) duties.Add(RecoveryFacts.ScratchDuty(number, false));
+                foreach (string frame in FramesOf(number))
+                {
+                    if (!items.Any(i => i.Item.ItemId == frame)) items.Add(RecoveryFacts.Item(frame, frame == "frame-2" || _deleted.Contains(frame)));
+                }
             }
             if (FramesDutyOpen) duties.Add(RecoveryFacts.FramesDuty(false));
-            return RecoveryFacts.Inventory(producers, jobs.ToImmutable(),HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
+            return RecoveryFacts.Inventory(producers, jobs.ToImmutable(), items.ToImmutable(), HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
         }
     }
 }

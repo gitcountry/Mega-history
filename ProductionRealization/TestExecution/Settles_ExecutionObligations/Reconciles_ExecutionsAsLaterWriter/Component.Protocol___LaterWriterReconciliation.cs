@@ -34,10 +34,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   earlier holder's producer can no longer write) -> remove this execution's temporary frames under this Recovery
     //   grant (RemoveExecutionFrames; Incomplete or Unfinished never blocks) -> BindHandoff when unbound (it requires
     //   every producer retired; TemporaryFramesRemoved is true only on Removed or AlreadyAbsent, otherwise the binding
-    //   records a TemporaryFrames duty) -> the job pass (ProcessJobs: each owed job through Encodes_EvidenceVideos,
-    //   then each returned Scratch outcome recorded with RecordCleanup) -> RetireInputs for every Completed job whose
-    //   eligible inputs are unretired or still marked (not only jobs processed in this attempt, and also when the pass
-    //   left another job unresolved, which then stops the attempt here) -> seal when ready -> publish (a publication
+    //   records a TemporaryFrames duty) -> the job pass (ProcessJobs: RetireInputs for jobs already Completed, then
+    //   each owed job through Encodes_EvidenceVideos, each returned Scratch outcome recorded with RecordCleanup at
+    //   once) -> RetireInputs (RetireCompletedInputs) for every Completed job whose eligible inputs are unretired or
+    //   still marked (not only jobs processed in this attempt, and also when the pass left another job unresolved,
+    //   which then stops the attempt here: Unresolved) -> seal when ready -> publish (a publication
     //   that reads Found or Failed is discharged: Failed is the durable finalization outcome, never retried) ->
     //   auxiliary cleanup -> Release.
     // [Constraint] Protocol: auxiliary cleanup, for every open duty in EvidenceSnapshot.OpenCleanup, also after seal
@@ -48,11 +49,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   a shared worker from its idle exit, and the next census selects it again. Accepted payloads are never named by
     //   a duty, so none is touched.
     // [Constraint] Protocol: mapping of the steps' answers. The first step that does not establish its fact stops the
-    //   attempt, except a job-local answer inside the job pass (ProcessJobs): a lost reply (Uncertain) is
+    //   attempt, except a job-local answer in the job pass or the RetireInputs step: a lost reply (Uncertain) is
     //   Pending(UncertainCommit); a stale grant is Busy (a later writer holds a newer epoch); Refused, Unavailable,
     //   Expired and Cancelled are answered as such. An unbound handoff the inventory answers Owed, or a recovered
     //   Cleanup that is not Observed, is Pending(ReleaseOwed); a job pass left unresolved answers its aggregate
-    //   (ProcessJobs) after the RetireInputs step and before the seal; a seal NotReady is JobsPending for
+    //   (Unresolved) after the RetireInputs step and before the seal; a seal NotReady is JobsPending for
     //   JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete; a Failed publication
     //   discharges only with its durable failure record set (Settled then carries no failure detail: the publication
     //   owner holds it), otherwise it is Unavailable. Settled only when nothing is pending.
@@ -87,6 +88,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const string RecoveryHolder = "Settles_ExecutionObligations.LaterWriterReconciliation";
         private static readonly TimeSpan ReleaseBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan ScopeCleanupBudget = TimeSpan.FromSeconds(5);
+        private const int JobsWaiting = 1;
+        private const int JobsRefused = 2;
+        private const int JobsUnavailable = 4;
         private readonly RetainedOwnership _ownership = new RetainedOwnership();
         private readonly JobContinuation _continuation = new JobContinuation();
 
@@ -278,10 +282,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
 
-            ReconcileStatus? unresolved;
-            ReconcileStatus? jobs = ProcessJobs(key, grant, cut, ref pending, out unresolved, cancellation);
+            int open = 0;
+            ReconcileStatus? jobs = ProcessJobs(key, grant, cut, ref pending, ref open, cancellation);
             if (jobs.HasValue) return jobs;
-            ReconcileStatus? finished = SealAndPublish(grant, cut, unresolved, ref pending, ref publication, cancellation);
+            EvidenceAnswer afterJobs = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            ReconcileStatus? afterUnread = UnreadFound(afterJobs);
+            if (afterUnread.HasValue) return afterUnread;
+            ReconcileStatus? retired = RetireCompletedInputs(grant, cut, afterJobs.Snapshot, ref pending, ref open, cancellation);
+            if (retired.HasValue) return retired;
+            ReconcileStatus? unresolved = Unresolved(open);
+            if (unresolved.HasValue) return unresolved;
+            ReconcileStatus? finished = SealAndPublish(grant, cut, afterJobs.Snapshot, ref pending, ref publication, cancellation);
             if (finished.HasValue) return finished;
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
         }
@@ -373,25 +384,30 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //     verification is not by itself an uncertain commit), Refused and Unavailable;
         //   - global, which stop it at once with no further effect: StaleAuthority (Busy), Expired, Cancelled, the cut
         //     or token already ended before a call, or an unread or unusable census. An exception propagates unchanged:
-        //     the call may still be acting, so it is never a finished job-local answer.
-        //   After a whole pass, every Completed or Irrecoverable answer's Scratch outcome is recorded against its duty,
-        //   whatever another job answered. unresolved is then Refused when any job was refused, else Unavailable when
-        //   any was, else Pending while any job waits (JobsPending is owed whenever a job waits); null when none.
+        //     the call may still be acting, so it is never a finished job-local answer. Refused carries no reason, so
+        //     a refusal the encoder meant globally (for example its own refused read) is still taken as job-local.
+        //   A Completed or Irrecoverable answer's Scratch outcome is recorded at once, before the next call (after the
+        //   cut and token are checked again), so no later answer or stop discards it. Before the first call, the
+        //   inputs of jobs the census already lists Completed go to RetireInputs (RetireCompletedInputs; its
+        //   job-local answers are left to the same step after the pass, which reports them), so a job that spends
+        //   every attempt's budget never keeps a finished sibling's inputs on disk. open collects JobsWaiting,
+        //   JobsRefused and JobsUnavailable for Unresolved; JobsPending is owed whenever a job waits.
         // [Constraint] a job's EncoderScratch duty is committed by its first processing, so the duty a Scratch outcome
         //   closes is found by a read after processing, never in the read that listed the job.
-        // [Constraint] Bound: the job whose call is current stays held until a pass visits every job, so a pass that a
-        //   global stop or a budget-long job ends resumes at that job, never again from the first job ahead of it.
-        private ReconcileStatus? ProcessJobs(string key, WriterGrant grant, MonotonicCut cut, ref int pending, out ReconcileStatus? unresolved, CancellationToken cancellation)
+        // [Constraint] Bound: the job whose call is current stays held until a pass visits every job. When that call
+        //   itself ends the pass (Expired, Cancelled, StaleAuthority, an exception) or its recording does, the next
+        //   pass starts at that job (the encoder resumes an unfinished call only for the same job; a Completed one is
+        //   skipped); when a budget-long job answers job-locally, the pass ends at the next job's check, so the next
+        //   pass starts at that next job. Never again from the first job ahead of it.
+        private ReconcileStatus? ProcessJobs(string key, WriterGrant grant, MonotonicCut cut, ref int pending, ref int open, CancellationToken cancellation)
         {
-            unresolved = null;
             EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
             ReconcileStatus? unread = UnreadFound(inventory);
             if (unread.HasValue) return unread;
+            int aheadPending = 0, aheadOpen = 0;
+            ReconcileStatus? ahead = RetireCompletedInputs(grant, cut, inventory.Snapshot, ref aheadPending, ref aheadOpen, cancellation);
+            if (ahead.HasValue) return ahead;
             ImmutableArray<JobSummary> jobs = inventory.Snapshot.Jobs;
-            bool waiting = false, refused = false, unavailable = false;
-            var finishedJobs = new JobRef[jobs.Length];
-            var outcomes = new CleanupOutcome[jobs.Length];
-            int finished = 0;
             int start = HeldIndex(jobs, _continuation.Held(key));
             for (int n = 0; n < jobs.Length; n++)
             {
@@ -405,43 +421,50 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 {
                     case VideoProcessingStatus.Completed:
                     case VideoProcessingStatus.Irrecoverable:
-                        if (processed.Scratch.HasValue)
-                        {
-                            finishedJobs[finished] = job.Job;
-                            outcomes[finished++] = processed.Scratch.Value;
-                        }
+                        if (!processed.Scratch.HasValue) break;
+                        ReconcileStatus? recorded = RecordReturnedScratch(grant, cut, job.Job, processed.Scratch.Value, ref pending, cancellation);
+                        if (recorded.HasValue) return recorded;
                         break;
                     case VideoProcessingStatus.Pending:
                     case VideoProcessingStatus.Busy:
                     case VideoProcessingStatus.Uncertain:
-                        waiting = true;
+                        open |= JobsWaiting;
+                        pending |= Bit(ReconcilePending.JobsPending);
                         break;
                     case VideoProcessingStatus.Refused:
-                        refused = true;
+                        open |= JobsRefused;
                         break;
                     case VideoProcessingStatus.StaleAuthority: return ReconcileStatus.Busy;
                     case VideoProcessingStatus.Expired: return ReconcileStatus.Expired;
                     case VideoProcessingStatus.Cancelled: return ReconcileStatus.Cancelled;
                     default:
-                        unavailable = true;
+                        open |= JobsUnavailable;
                         break;
                 }
             }
             _continuation.Clear(key);
-            if (finished > 0)
-            {
-                EvidenceAnswer after = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
-                ReconcileStatus? afterUnread = UnreadFound(after);
-                if (afterUnread.HasValue) return afterUnread;
-                for (int i = 0; i < finished; i++)
-                {
-                    ReconcileStatus? scratch = RecordScratch(grant, cut, after.Snapshot.OpenCleanup, finishedJobs[i], outcomes[i], ref pending, cancellation);
-                    if (scratch.HasValue) return scratch;
-                }
-            }
-            if (waiting) unresolved = Owe(ref pending, ReconcilePending.JobsPending);
-            if (unavailable) unresolved = ReconcileStatus.Unavailable;
-            if (refused) unresolved = ReconcileStatus.Refused;
+            return null;
+        }
+
+        private ReconcileStatus? RecordReturnedScratch(WriterGrant grant, MonotonicCut cut, JobRef job, CleanupOutcome scratch, ref int pending, CancellationToken cancellation)
+        {
+            ReconcileStatus? ended = Ended(cut, cancellation);
+            if (ended.HasValue) return ended;
+            EvidenceAnswer after = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            ReconcileStatus? unread = UnreadFound(after);
+            if (unread.HasValue) return unread;
+            return RecordScratch(grant, cut, after.Snapshot.OpenCleanup, job, scratch, ref pending, cancellation);
+        }
+
+        // [Constraint] the aggregate of a job pass and its RetireInputs step that left work unresolved: Pending while
+        //   any job waits (a waiting job keeps the shared worker, so a refused sibling is offered again only while
+        //   something genuinely waits), else Unavailable, else Refused; null when nothing is unresolved. Refused
+        //   alone would end that binding's product work for the rest of the dispatch run (DispatchLoop).
+        private static ReconcileStatus? Unresolved(int open)
+        {
+            if ((open & JobsWaiting) != 0) return ReconcileStatus.Pending;
+            if ((open & JobsUnavailable) != 0) return ReconcileStatus.Unavailable;
+            if ((open & JobsRefused) != 0) return ReconcileStatus.Refused;
             return null;
         }
 
@@ -458,15 +481,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return 0;
         }
 
-        // [Constraint] RetireInputs runs for every Completed job also while the job pass left another job unresolved
-        //   (a sibling never holds a finished job's retirement back); which inputs may go is the inventory's retention
-        //   decision, so every unretired input is sent unfiltered. An unresolved pass then stops before the seal.
-        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, ReconcileStatus? unresolved, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
+        // [Constraint] Protocol: the RetireInputs step, before the job pass and again after it: every Completed job
+        //   whose inputs are unretired or still marked is sent, also while another job stays unresolved (a sibling
+        //   never holds a finished job's retirement back). Which inputs may go is the inventory's retention decision,
+        //   so every unretired input is sent unfiltered. Retired and Partial pass; StaleAuthority (Busy), Expired and
+        //   Cancelled stop at once; the rest is that job's own: Uncertain owes UncertainCommit and waits, Refused and
+        //   Unavailable mark open (Unresolved), and the next Completed job is still sent.
+        private ReconcileStatus? RetireCompletedInputs(WriterGrant grant, MonotonicCut cut, EvidenceSnapshot current, ref int pending, ref int open, CancellationToken cancellation)
         {
-            EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
-            ReconcileStatus? unread = UnreadFound(inventory);
-            if (unread.HasValue) return unread;
-            EvidenceSnapshot current = inventory.Snapshot;
             ImmutableArray<JobSummary> jobs = current.Jobs;
             for (int i = 0; i < jobs.Length; i++)
             {
@@ -480,16 +502,28 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     case RetireInputsStatus.Retired:
                     case RetireInputsStatus.Partial:
                         break;
-                    case RetireInputsStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
+                    case RetireInputsStatus.Uncertain:
+                        open |= JobsWaiting;
+                        pending |= Bit(ReconcilePending.UncertainCommit);
+                        break;
                     case RetireInputsStatus.StaleAuthority: return ReconcileStatus.Busy;
-                    case RetireInputsStatus.Refused: return ReconcileStatus.Refused;
                     case RetireInputsStatus.Expired: return ReconcileStatus.Expired;
                     case RetireInputsStatus.Cancelled: return ReconcileStatus.Cancelled;
-                    default: return ReconcileStatus.Unavailable;
+                    case RetireInputsStatus.Refused:
+                        open |= JobsRefused;
+                        break;
+                    default:
+                        open |= JobsUnavailable;
+                        break;
                 }
             }
-            if (unresolved.HasValue) return unresolved;
+            return null;
+        }
 
+        // [Constraint] Precondition: current is the read the RetireInputs step used after a job pass that left nothing
+        //   unresolved.
+        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, EvidenceSnapshot current, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
+        {
             string digest = current.SealedManifestDigest;
             if (string.IsNullOrEmpty(digest))
             {
@@ -573,8 +607,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         // [Constraint] an unestablished outcome records nothing; Remaining, or a record reply other than Done or
-        //   Existing, leaves the duty Pending(CleanupOwed), which is auxiliary and never stops the attempt; only a
-        //   lapse or cancellation does.
+        //   Existing (a refusal included), leaves the duty Pending(CleanupOwed), which is auxiliary and never stops the
+        //   attempt; only a lapse, a cancellation or a stale grant (Busy: the grant is lost) does.
         private ReconcileStatus? RecordDuty(WriterGrant grant, MonotonicCut cut, string dutyId, CleanupOutcome? outcome, ref int pending, CancellationToken cancellation)
         {
             if (!outcome.HasValue)
@@ -585,6 +619,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             CleanupAnswer recorded = _finalization.RecordCleanup(new CleanupRequest(grant, dutyId, outcome.Value, cut), cancellation);
             if (recorded.Status == CleanupStatus.Expired) return ReconcileStatus.Expired;
             if (recorded.Status == CleanupStatus.Cancelled) return ReconcileStatus.Cancelled;
+            if (recorded.Status == CleanupStatus.StaleAuthority) return ReconcileStatus.Busy;
             bool closed = (recorded.Status == CleanupStatus.Done || recorded.Status == CleanupStatus.Existing) && outcome.Value != CleanupOutcome.Remaining;
             if (!closed) pending |= Bit(ReconcilePending.CleanupOwed);
             return null;

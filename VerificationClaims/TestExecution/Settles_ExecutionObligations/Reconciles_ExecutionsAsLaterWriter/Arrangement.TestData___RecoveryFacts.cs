@@ -102,9 +102,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new Handoff(TerminalId, 1, ImmutableArray.Create(new OwedWork(OwedWorkKind.Job, Job(), ImmutableArray.Create(Frame("frame-1"))), new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty)), 5, epoch);
         }
 
+        internal static ItemSummary Item(string itemId, bool deleted) { return new ItemSummary(Frame(itemId), Capture(2), null, ImmutableArray<ItemUse>.Empty, deleted, deleted); }
+
         internal static EvidenceAnswer Inventory(ImmutableArray<ProducerSummary> producers, ImmutableArray<JobSummary> jobs, Handoff handoff, string sealedDigest, ImmutableArray<CleanupDuty> duties)
         {
-            var snapshot = new EvidenceSnapshot(6, handoff == null ? EvidenceStage.Open : (sealedDigest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed), producers, Items(), ImmutableArray<EvidenceGap>.Empty, null, jobs, handoff, sealedDigest, Completeness.Unknown, ImmutableArray<string>.Empty, duties);
+            return Inventory(producers, jobs, Items(), handoff, sealedDigest, duties);
+        }
+
+        internal static EvidenceAnswer Inventory(ImmutableArray<ProducerSummary> producers, ImmutableArray<JobSummary> jobs, ImmutableArray<ItemSummary> items, Handoff handoff, string sealedDigest, ImmutableArray<CleanupDuty> duties)
+        {
+            var snapshot = new EvidenceSnapshot(6, handoff == null ? EvidenceStage.Open : (sealedDigest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed), producers, items, ImmutableArray<EvidenceGap>.Empty, null, jobs, handoff, sealedDigest, Completeness.Unknown, ImmutableArray<string>.Empty, duties);
             return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
         }
 

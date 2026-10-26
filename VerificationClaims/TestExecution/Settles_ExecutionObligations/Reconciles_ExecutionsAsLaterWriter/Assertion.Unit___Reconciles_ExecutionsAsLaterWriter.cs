@@ -93,7 +93,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         // [Constraint] an execution whose record, producers, handoff and seal are already established repeats none of
-        //   those writes and touches no process: only the reads, the idempotent publication and the release.
+        //   those writes and touches no process: only the reads, the Completed job's one input retirement (sent before
+        //   any job processing), the idempotent publication and the release.
         [Fact]
         public void ReconcileExecution_RepeatsNoEstablishedStep_WhenOnlyPublicationRemains()
         {
@@ -110,7 +111,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
 
             Assert.True(answer.Status == ReconcileStatus.Settled, answer.Status + ": " + string.Join(",", answer.Pending));
-            Assert.Equal("Acquire,ReadExecution,ReadEvidence,ReadEvidence,ReadEvidence,RetireInputs,PublishReview,ReadEvidence,Release", Course(world));
+            Assert.Equal("Acquire,ReadExecution,ReadEvidence,ReadEvidence,RetireInputs,ReadEvidence,PublishReview,ReadEvidence,Release", Course(world));
         }
 
         // [Constraint] the consumer course of the approved ProducerLost gap: a lost reply after the retirement was sent
@@ -211,7 +212,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         // [Constraint] ProcessJobs: a job-local answer of the first job (Uncertain, Refused, Unavailable, Pending or
         //   Busy) never stops the job pass: both later healthy jobs are processed once each, in list order, complete,
-        //   get their scratch recorded and their inputs retired; the attempt then stops before the seal with the
+        //   get their scratch recorded right after their answers and their inputs retired; the attempt then stops
+        //   before the seal with the
         //   aggregate (an Uncertain job is JobsPending, never UncertainCommit). All three healthy settle and publish.
         [Fact]
         public void ReconcileExecution_ProcessesEveryLaterJob_AfterAnEarlierJobAnswersJobLocally()
@@ -234,7 +236,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(world.DispositionOf(1) == JobDisposition.Pending && world.DispositionOf(2) == JobDisposition.Completed && world.DispositionOf(3) == JobDisposition.Completed, row.First + ": dispositions");
                 Assert.Equal("duty-scratch-2=Removed,duty-scratch-3=Removed", Recorded(world));
                 Assert.Equal(new[] { "job-2", "job-3" }, RetiredJobs(world));
-                Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,RecordCleanup,ReadEvidence,RetireInputs,RetireInputs,Release", Course(world));
+                Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ReadEvidence,RecordCleanup,ReadEvidence,RetireInputs,RetireInputs,Release", Course(world));
                 Assert.True(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo").All(r => r.Grant.Epoch == RecoveryFacts.RecoveryEpoch && SameCut(world, r.Cut)), row.First + ": grant or cut");
             }
 
@@ -247,10 +249,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         // [Constraint] ProcessJobs: every scratch outcome a Completed or Irrecoverable answer returned is recorded
-        //   after the whole pass, by a read made after the last processing, whatever an earlier or later job answered
-        //   (Uncertain, Refused, Unavailable); a job-local answer that carries none records nothing. The aggregate is
-        //   Refused over Unavailable over Pending, with JobsPending owed whenever a job waits. A RecordCleanup the
-        //   inventory refuses leaves only that duty owed (CleanupOwed): the next job's outcome is still recorded.
+        //   right after that answer, by a read made after its processing and before the next job's call, whatever an
+        //   earlier or later job answered (Uncertain, Refused, Unavailable); a job-local answer that carries none
+        //   records nothing. Unresolved: Pending while any job waits, else Unavailable, else Refused; JobsPending is
+        //   owed whenever a job waits. A RecordCleanup the inventory refuses leaves only that duty owed (CleanupOwed):
+        //   the next job's outcome is still recorded.
         [Fact]
         public void ReconcileExecution_RecordsEveryReturnedScratchOutcome_WhateverAnotherJobAnswered()
         {
@@ -269,18 +272,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 }
             };
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
-            Assert.True(answer.Status == ReconcileStatus.Refused && answer.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), Describe(answer));
+            Assert.True(answer.Status == ReconcileStatus.Pending && answer.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), Describe(answer));
             Assert.Equal(new[] { "job-1", "job-2", "job-3", "job-4", "job-5" }, ProcessedJobs(world));
             Assert.Equal("duty-scratch-1=Removed,duty-scratch-3=AlreadyAbsent", Recorded(world));
-            string[] course = world.Calls.Operations;
-            int lastProcess = Array.LastIndexOf(course, "ProcessVideo");
-            Assert.True(course[lastProcess + 1] == "ReadEvidence" && course[lastProcess + 2] == "RecordCleanup", Course(world));
+            Assert.EndsWith("BindHandoff,ReadEvidence,ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ProcessVideo,ReadEvidence,RetireInputs,Release", Course(world));
             Assert.Equal(new[] { "job-1" }, RetiredJobs(world));
 
             var unavailable = new RecoveryWorld { JobCount = 3 };
-            unavailable.Video.OnProcess = r => RecoveryWorld.Number(r.Job) == 1 ? Answered(VideoProcessingStatus.Uncertain) : RecoveryWorld.Number(r.Job) == 2 ? Answered(VideoProcessingStatus.Unavailable) : unavailable.Complete(r.Job);
+            unavailable.Video.OnProcess = r => RecoveryWorld.Number(r.Job) == 1 ? Answered(VideoProcessingStatus.Refused) : RecoveryWorld.Number(r.Job) == 2 ? Answered(VideoProcessingStatus.Unavailable) : unavailable.Complete(r.Job);
             ReconcileAnswer unread = unavailable.Subject().ReconcileExecution(Request(unavailable), CancellationToken.None);
-            Assert.True(unread.Status == ReconcileStatus.Unavailable && unread.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), "unavailable: " + Describe(unread));
+            Assert.True(unread.Status == ReconcileStatus.Unavailable && unread.Pending.IsEmpty, "unavailable: " + Describe(unread));
             Assert.Equal("duty-scratch-3=Removed", Recorded(unavailable));
 
             var refusedRecord = new RecoveryWorld { JobCount = 3 };
@@ -298,10 +299,62 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-1", "job-3" }, RetiredJobs(refusedRecord));
         }
 
-        // [Constraint] ProcessJobs: a global answer stops the job pass at once with no further effect, not even the
-        //   recording of a scratch outcome an earlier job already returned: StaleAuthority (Busy), Expired or Cancelled
-        //   from a job, the cut lapsing or the caller withdrawing while an earlier job acted (the next job is then
-        //   never called), and an unread or unusable job census (before any job) or post-pass read.
+        // [Constraint] Unresolved: a refused job never ends a waiting sibling's work. With job 1 refused and job 2
+        //   pending (CPU-paused), the attempt answers Pending(JobsPending), which keeps the shared worker
+        //   (DispatchLoop: Pending with product work); the next attempt offers both again, job 2 completes and only
+        //   then, with nothing waiting, the answer is Refused.
+        [Fact]
+        public void ReconcileExecution_KeepsAWaitingSiblingOwed_WhenAnotherJobIsRefused()
+        {
+            var world = new RecoveryWorld { JobCount = 2 };
+            bool paused = true;
+            world.Video.OnProcess = r => RecoveryWorld.Number(r.Job) == 1 ? Answered(VideoProcessingStatus.Refused) : paused ? Answered(VideoProcessingStatus.Pending) : world.Complete(r.Job);
+            var subject = world.Subject();
+            ReconcileAnswer waiting = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.True(waiting.Status == ReconcileStatus.Pending && waiting.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), "waiting: " + Describe(waiting));
+
+            paused = false;
+            world.Calls.Clear();
+            ReconcileAnswer refused = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.Equal(new[] { "job-1", "job-2" }, ProcessedJobs(world));
+            Assert.True(refused.Status == ReconcileStatus.Refused && refused.Pending.IsEmpty, "refused: " + Describe(refused));
+            Assert.True(world.DispositionOf(2) == JobDisposition.Completed && world.ScratchRecordedFor(2), "job 2 not completed");
+            Assert.Equal(new[] { "job-2" }, RetiredJobs(world));
+        }
+
+        // [Constraint] RetireCompletedInputs: one Completed job's refused or uncertain retirement is its own: before
+        //   the pass it neither blocks the next Completed job's retirement nor the pending job's processing, and after
+        //   the pass the step is tried again and reported (Refused when nothing waits; Uncertain owes UncertainCommit
+        //   and waits), never sealing.
+        [Fact]
+        public void ReconcileExecution_RetiresAndProcessesTheOtherJobs_WhenOneJobsRetirementIsNotEstablished()
+        {
+            var rows = new[]
+            {
+                new { Answer = RetireInputsStatus.Refused, Status = ReconcileStatus.Refused, Pending = new ReconcilePending[0] },
+                new { Answer = RetireInputsStatus.Uncertain, Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.UncertainCommit } },
+            };
+            foreach (var row in rows)
+            {
+                var world = new RecoveryWorld { JobCount = 3 };
+                world.Settle(1, JobDisposition.Completed);
+                world.Settle(2, JobDisposition.Completed);
+                Func<RetireInputsRequest, RetireInputsAnswer> healthy = world.Jobs.OnRetireInputs;
+                world.Jobs.OnRetireInputs = r => r.Job.JobId == "job-1" ? new RetireInputsAnswer(row.Answer, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.Conflict) : healthy(r);
+                ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
+                Assert.True(answer.Status == row.Status && row.Pending.SequenceEqual(answer.Pending), row.Answer + ": " + Describe(answer));
+                Assert.Equal(new[] { "job-3" }, ProcessedJobs(world));
+                Assert.Equal(new[] { "job-1", "job-2", "job-1", "job-3" }, RetiredJobs(world));
+                Assert.EndsWith("RetireInputs,RetireInputs,Release", Course(world));
+                Assert.False(world.Calls.Operations.Contains("SealEvidenceSource"), row.Answer + ": sealed");
+            }
+        }
+
+        // [Constraint] ProcessJobs: a global answer stops the job pass at once with no further effect, while a scratch
+        //   outcome an earlier job returned before the stop is already recorded: StaleAuthority (Busy), Expired or
+        //   Cancelled from job 2 (job 1's outcome recorded); the cut lapsing or the caller withdrawing while job 1
+        //   acted (its outcome and job 2 then never reached); a stale grant at job 1's RecordCleanup (Busy); and an
+        //   unread or unusable job census (before any job) or recording read.
         [Fact]
         public void ReconcileExecution_StopsTheJobPassWithNoFurtherEffect_OnAGlobalAnswer()
         {
@@ -332,7 +385,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Assert.True(answer.Status == row.Status && answer.Pending.IsEmpty, row.Name + ": " + Describe(answer));
                     Assert.Equal(new[] { "job-1", "job-2", "job-3" }.Take(row.Processed).ToArray(), ProcessedJobs(world));
                     Assert.EndsWith("ProcessVideo,Release", Course(world));
-                    Assert.True(world.DispositionOf(3) == JobDisposition.Pending && !world.ScratchRecordedFor(1), row.Name + ": a further effect");
+                    Assert.True(world.DispositionOf(3) == JobDisposition.Pending && world.ScratchRecordedFor(1) == (row.Processed == 2), row.Name + ": job 1 recorded " + world.ScratchRecordedFor(1));
+                    Assert.Equal(row.Processed == 2 ? "duty-scratch-1=Removed" : "", Recorded(world));
+                    Assert.False(world.Calls.Operations.Contains("RetireInputs"), row.Name + ": a further effect");
                     Assert.True(world.Held == null, row.Name + ": not released");
                 }
             }
@@ -341,7 +396,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             {
                 new { Name = "census refused", Read = 2, Answer = new EvidenceAnswer(EvidenceReadStatus.Refused, null, EvidenceRefusal.Conflict), Status = ReconcileStatus.Refused, Processed = 0 },
                 new { Name = "census unusable", Read = 2, Answer = new EvidenceAnswer(EvidenceReadStatus.Found, null, EvidenceRefusal.None), Status = ReconcileStatus.Unavailable, Processed = 0 },
-                new { Name = "post-pass read lapsed", Read = 3, Answer = new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None), Status = ReconcileStatus.Expired, Processed = 3 },
+                new { Name = "recording read lapsed", Read = 3, Answer = new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None), Status = ReconcileStatus.Expired, Processed = 1 },
             };
             foreach (var row in reads)
             {
@@ -354,6 +409,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.EndsWith("ReadEvidence,Release", Course(world));
                 Assert.False(world.Calls.Operations.Contains("RecordCleanup") || world.Calls.Operations.Contains("RetireInputs"), row.Name + ": a further effect");
             }
+
+            var staleRecord = new RecoveryWorld { JobCount = 3 };
+            staleRecord.Finalization.OnCleanup = r => new CleanupAnswer(CleanupStatus.StaleAuthority, EvidenceRefusal.None);
+            ReconcileAnswer stale = staleRecord.Subject().ReconcileExecution(Request(staleRecord), CancellationToken.None);
+            Assert.True(stale.Status == ReconcileStatus.Busy && stale.Pending.IsEmpty, "stale record: " + Describe(stale));
+            Assert.Equal(new[] { "job-1" }, ProcessedJobs(staleRecord));
+            Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,Release", Course(staleRecord));
         }
 
         // [Constraint] ProcessJobs: an exception from a job's processing (a call that may still be acting) propagates
@@ -388,7 +450,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         // [Constraint] ProcessJobs Bound: a first job whose call spends the attempt's whole 30 s budget (and stays
         //   Uncertain) ends every pass before the next job; without a continuation each later attempt would spend its
         //   budget on that same job again. The next attempt, under its own cut, starts at the job the stopped pass
-        //   reached, so the later jobs complete before the budget-long job is tried again.
+        //   reached, so the later jobs complete, and their scratch outcomes are recorded, before the budget-long job is
+        //   tried again and spends that cut too. The attempt after that retires their inputs before calling the
+        //   budget-long job, so it never keeps finished jobs' inputs on disk.
         [Fact]
         public void ReconcileExecution_ResumesAtTheJobItsLastPassStoppedAt_WhenTheFirstJobSpendsTheWholeBudget()
         {
@@ -410,6 +474,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer next = subject.ReconcileExecution(Request(world), CancellationToken.None);
             Assert.Equal(new[] { "job-2", "job-3", "job-1" }, ProcessedJobs(world));
             Assert.True(next.Status == ReconcileStatus.Expired && world.DispositionOf(2) == JobDisposition.Completed && world.DispositionOf(3) == JobDisposition.Completed, Describe(next));
+            Assert.Equal("duty-scratch-2=Removed,duty-scratch-3=Removed", Recorded(world));
+            Assert.Empty(RetiredJobs(world));
+
+            world.Calls.Clear();
+            world.RequestCut = new MonotonicCut(world.Clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+            subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.Equal(new[] { "job-2", "job-3" }, RetiredJobs(world));
+            Assert.Contains("ReadEvidence,ReadEvidence,RetireInputs,RetireInputs,ProcessVideo", Course(world));
+            Assert.Equal(new[] { "job-1" }, ProcessedJobs(world));
         }
 
         // [Constraint] RetireInputs after the job pass: a Completed job's inputs are sent for retirement while its
