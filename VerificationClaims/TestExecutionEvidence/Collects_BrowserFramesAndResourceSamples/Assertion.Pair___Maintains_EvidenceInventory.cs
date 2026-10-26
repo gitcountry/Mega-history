@@ -117,7 +117,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] the inventory's own bound refuses a second job (MaxVideoJobs 1): capture abandons that window
         //   and records its CandidateRefused footage gap, which the inventory accepts under the BrowserFrames producer
-        //   with capture's stable use-gap id and the FailureVideo obligation; the first window's job stands.
+        //   with capture's stable use-gap id and the FailureVideo obligation; the first window's job stands, and its
+        //   JobWindow.Missing gaps, committed with that job, are the record's only other gaps.
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefusedInTheInventory_WhenItRefusesTheWindowJob()
         {
@@ -131,9 +132,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowAbandoned, pair.Boundary(second, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 14, false).Status);
 
                 EvidenceSnapshot record = pair.Read();
-                Assert.Single(record.Jobs);
+                JobSummary accepted = Assert.Single(record.Jobs);
                 string expected = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-use", "FailureVideo", "cmd-b", "BlockingFailure"));
-                EvidenceGap gap = Assert.Single(record.Gaps);
+                JobWindow acceptedWindow = Assert.Single(accepted.Windows);
+                Assert.All(acceptedWindow.Missing, m => Assert.Contains(record.Gaps, g => g.GapId == m.GapId));
+                Assert.Equal(acceptedWindow.Missing.Length + 1, record.Gaps.Length);
+                EvidenceGap gap = Assert.Single(record.Gaps, g => g.Kind == GapKind.CandidateRefused);
                 Assert.Equal(expected, gap.GapId);
                 Assert.Equal(GapKind.CandidateRefused, gap.Kind);
                 Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
