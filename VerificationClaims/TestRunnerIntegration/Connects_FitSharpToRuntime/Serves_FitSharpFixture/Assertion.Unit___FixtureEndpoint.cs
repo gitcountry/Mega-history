@@ -366,6 +366,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Execute_WhoseReplyIsLostAfterTheWrite_IsUnestablishedStop_AndTheRowIsNeverSentAgain()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Status(ChannelReplyStatus.Disconnected);
+            c.Answer(new LineAnswer(LineStatus.Passed, "a replayed effect", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.StartsWith("Unestablished: ", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("EnterText", "#name", "Ada"), CancellationToken.None);
+            Assert.False(later.ContinueScript);
+            Assert.StartsWith("Refused: ", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.Equal(1, c.Channel.PendingReplies);
+        }
+
+        [Fact]
         public void AfterAnUndeliveredExecute_TheEndAndReleaseExitStillRuns_AndOnlyItsReleaseOpensTheNextTest()
         {
             var c = new Case();

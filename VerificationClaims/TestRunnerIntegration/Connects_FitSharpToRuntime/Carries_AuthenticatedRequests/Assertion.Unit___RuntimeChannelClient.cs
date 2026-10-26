@@ -174,6 +174,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         // [Constraint] OverBound (2), id "r1", empty payload: the host's Busy refusal, written out by hand.
         [Fact]
+        public void Send_InOneClient_APostWriteOverBoundReadEndsTheChannel_SoALaterRetireFrameWritesNothing()
+        {
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport);
+            transport.QueueRead(TransportStatus.OverBound, null);
+            Assert.Equal(ChannelReplyStatus.Disconnected, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            ChannelReply retired = client.Send(RetireFrame(), Cut, CancellationToken.None);
+            Assert.Equal(ChannelReplyStatus.Disconnected, retired.Status);
+            Assert.Equal(new[] { ChannelVectors.ExecuteR1 }, transport.Written);
+            Assert.Equal(1, transport.ReadCalls);
+            var healthy = new ScriptedTransport();
+            RuntimeChannelClient other = Connected(healthy);
+            healthy.QueueRead(TransportStatus.Done, AnsweredR1);
+            Assert.Equal(ChannelReplyStatus.Answered, other.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(ChannelReplyStatus.Disconnected, other.Send(RetireFrame(), Cut, CancellationToken.None).Status);
+            Assert.Equal(new[] { ChannelVectors.ExecuteR1, RetireR9 }, healthy.Written);
+            Assert.Equal(1, healthy.ReadCalls);
+            Assert.Equal(ChannelReplyStatus.Disconnected, other.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
+            Assert.Equal(2, healthy.Written.Length);
+        }
+
+        [Fact]
         public void Send_ReturnsADecodedHostBusyAsOverBound_AndLaterSendsStillWork()
         {
             var transport = new ScriptedTransport();
