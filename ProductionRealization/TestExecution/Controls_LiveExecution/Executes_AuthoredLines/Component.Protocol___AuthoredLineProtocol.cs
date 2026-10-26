@@ -64,8 +64,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   it (its settlement of this process's own landed issuance would answer FreshIssued, a new permission). The line
     //   records under its original attempt only when that read shows this attempt issued; a Changing, unreadable,
     //   stale or foreign read, another attempt or a still-unsettled write keeps its real refusal or owed standing.
-    //   When the line's own cut has ended, its frozen facts stay for SettleOwed under that later call's own cut: no
-    //   effect budget restarts and no new attempt is made to keep them.
+    //   Cuts: the line's arrival cut (MonotonicCut(ArrivalTimestamp, the line's budget), never restarted or
+    //   enlarged) covers admission, the Start boundary, the session lookup and all browser work, and is passed
+    //   unchanged to each of those seams. Once the operation has answered, Run stamps one settlement cut
+    //   (SettlementBound from that moment) for recording the already-obtained answer: Participant facts, the result or
+    //   uncertainty and the closing boundary. That cut authorizes no browser operation, issuance, replay or fresh
+    //   lookup and changes no frozen fact (elapsed time, result, original attempt, ending phase, endpoint), so a
+    //   delay in recording adds no footage and changes no verdict; every stage and retry within it consumes its same
+    //   remaining budget. A value the record could not make durable within it (expired, unavailable or refused) stays
+    //   owed in LineCustody for SettleOwed under that later call's own cut: no effect budget restarts and no new
+    //   attempt is made, and the line answers Unestablished, never FailedContinue over an owed result. The caller's
+    //   withdrawal and the execution deadline keep their authority: the caller's token reaches every record and
+    //   capture call.
     // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
     //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
     //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing
@@ -80,6 +90,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
         //   PerformRequest; it never repeats an action.
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
+        // [Constraint] the one bounded attempt to record an operation's already-obtained answer (Participant facts,
+        //   then the result or uncertainty, then the closing boundary): ten seconds, private to this owner and stamped
+        //   once from the moment the operation returned. It is not an operation budget, never restarts or extends the
+        //   line's cut, and authorizes no browser call.
+        private static readonly TimeSpan SettlementBound = TimeSpan.FromSeconds(10);
         private readonly IExecutionHistoryRecord _history;
         private readonly IExecutionRead _read;
         private readonly IBrowserSessions _sessions;
@@ -130,12 +145,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 _capture.RecordCommandBoundary(new BoundaryRequest(context.Grant, admission.Reference, BoundaryPhase.Start, null, verification, budget, context.Arrival, cut), cancellation);
                 OwedLine frozen = Operate(context, line, admission, current, unasked, verification, budget, cut, cancellation, out endedByLoss);
                 if (frozen == null) return LineOutcomeRules.Plain(LineStatus.Unestablished);
+                var settlement = new MonotonicCut(_time.GetTimestamp(), SettlementBound);
                 attributed = admission.Reference;
                 _custody.Freeze(frozen);
                 OwedLine settled = frozen;
                 try
                 {
-                    Settle(ref settled, cut, cancellation);
+                    Settle(ref settled, settlement, cancellation);
                 }
                 finally
                 {
