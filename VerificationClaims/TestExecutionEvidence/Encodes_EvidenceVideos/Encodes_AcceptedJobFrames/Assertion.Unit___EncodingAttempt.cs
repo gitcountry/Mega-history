@@ -6,6 +6,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
@@ -801,6 +802,70 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(CleanupOutcome.Removed, done.Scratch);
                 Assert.False(File.Exists(parts.Locator(job)));
                 Assert.Contains(scratch.Evidence.Requests(), r => r.Item.ItemId == "blue");
+            }
+        }
+
+        // [Constraint] Native: a fresh root whose scratch root no session has created yet (the real encoder over the
+        //   setup's root\scratch, absent at the start), sampled through this host's actual free-disk call at the
+        //   request's storage root (EncoderScratchSetup.FreeDisk). Every sample is of that scratch root and
+        //   carries an Observed free-disk reading of its volume, never the path-not-found Unavailable that admission's
+        //   table answers ResourcesUnknown on every pass; the root exists after the priming call, and the first encode
+        //   completes and removes its scratch.
+        [Fact]
+        public void RealEncoder_AFreshRootWithoutItsScratchDirectory_SamplesTheScratchVolume_AndCompletesItsFirstEncode()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                string root = Path.Combine(scratch.Root, "scratch");
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, root);
+                parts.Machine.DiskAt = EncoderScratchSetup.FreeDisk;
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "fresh-job", "trigger-fresh", 7);
+                parts.Accept(job);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                Assert.False(Directory.Exists(root));
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+                Assert.True(Directory.Exists(root));
+
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                Assert.True(VideoProcessingStatus.Completed == done.Status, "answered " + done.Status + " " + done.Pending + ": " + done.IrrecoverableReason);
+                Assert.All(parts.Machine.Requests(), r => Assert.Equal(root, r.StorageRoot));
+                Assert.All(parts.Machine.Samples(), s => Assert.True(s.FreeDiskBytes.Disposition == Disposition.Observed && s.FreeDiskBytes.Value > 0, "free disk " + s.FreeDiskBytes.Disposition + " " + s.FreeDiskBytes.Value));
+                Assert.NotEmpty(parts.Admission.Inputs());
+                Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+                Assert.False(File.Exists(parts.Locator(job)));
+            }
+        }
+
+        // [Constraint] A scratch root under a missing parent cannot be provided: nothing is created (neither the root
+        //   nor its parent), this host's actual free-disk call there fails, and the sample handed to admission carries
+        //   free disk Unavailable, never an Observed value admission could read as low space. Admission's answer for
+        //   an unread disk (ResourcesUnknown, as Admits_EncodingByHostCapacity's table decides) is scripted here; the
+        //   attempt then ends Pending(ResourcesUnknown) with no Processing commit and no encode.
+        [Fact]
+        public void AScratchRootThatCannotBeProvided_LeavesTheDiskUnreadable_NeverLowSpace_AndTheAttemptDefers()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                string parent = Path.Combine(scratch.Root, "missing-data-root");
+                string root = Path.Combine(parent, ".video-scratch");
+                var encoder = new MediaFoundationEncoder(root, scratch.Evidence, TimeProvider.System);
+                var parts = new AttemptParts(TimeProvider.System, encoder, root);
+                parts.Machine.DiskAt = EncoderScratchSetup.FreeDisk;
+                parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown));
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "orphan-job", "trigger-orphan", 7);
+                parts.Accept(job);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+
+                VideoProcessingAnswer deferred = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                Assert.Equal(VideoProcessingStatus.Pending, deferred.Status);
+                Assert.Equal(PendingReason.ResourcesUnknown, deferred.Pending);
+                Assert.False(Directory.Exists(parent));
+                Assert.Equal(2, parts.Machine.Samples().Length);
+                Assert.All(parts.Machine.Samples(), s => Assert.Equal(Disposition.Unavailable, s.FreeDiskBytes.Disposition));
+                Assert.Equal(Disposition.Unavailable, Assert.Single(parts.Admission.Inputs()).Sample.FreeDiskBytes.Disposition);
+                Assert.DoesNotContain(parts.Jobs.Requests(), r => r.Kind == ProgressKind.Processing);
+                Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60)), CancellationToken.None).Status);
             }
         }
 

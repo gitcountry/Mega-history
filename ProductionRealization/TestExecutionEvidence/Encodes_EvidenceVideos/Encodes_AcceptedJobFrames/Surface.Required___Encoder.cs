@@ -25,6 +25,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         // [Constraint] Removed: this call deleted the file and its absence was then established; AlreadyAbsent: a
         //   successful query found no file before any deletion; Remaining: anything else, the file kept or unknown.
         CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Makes the encoder's scratch root itself exist, so the volume a session will write on can be
+        //   sampled before any session has created it: creates only the root directory, when it is absent and its
+        //   parent exists; never a missing ancestor and never a job's scratch. Nothing is created when the cut or token
+        //   ended first or the query or creation fails; the root then stays absent and a disk sample there stays
+        //   unreadable.
+        void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] Retired only after every native call this encoder admitted has returned and its native context
         //   was torn down on the encoder's own native thread; Owed while one still acts, then Retired once it returned
         //   (never Retired while one may still act); abandons no call. Construction creates no native context; the
