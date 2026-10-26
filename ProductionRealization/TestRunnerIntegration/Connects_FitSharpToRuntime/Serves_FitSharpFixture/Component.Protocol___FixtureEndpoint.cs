@@ -22,11 +22,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     // [Constraint] Protocol: Activate: NextTestGate.TryCloseForInvocation(invocation id, the host StartOwnedRuntime
     //   launched) before the first Activate frame (a gate already closed for an earlier execution stays as it is and is
     //   named in this request). A runtime answer of Uncertain, Unavailable or Expired is re-asked with the same
-    //   invocation id and request within this activation's budget, each re-ask after one IRetryPause interval; the
-    //   runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or Disconnected, an
-    //   Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding refines the gate
-    //   (CloseFor). Only Activated or Existing lets setup or test activity begin; every other outcome fails the test
-    //   visibly, and cleanup never turns it into a successful activation.
+    //   invocation id and request within this activation's budget, each re-ask after one IRetryPause interval and
+    //   only while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
+    //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
+    //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
+    //   refines the gate (CloseFor). Only Activated or Existing lets setup or test activity begin; every other outcome
+    //   fails the test visibly, and cleanup never turns it into a successful activation.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
@@ -182,10 +183,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string message;
             while (true)
             {
-                if (Lapsed(cut))
+                CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                if (ended == CutEnd.Expired)
                 {
                     outcome = ScriptActivateStatus.Expired;
                     message = "the activation budget ended";
+                    break;
+                }
+                if (ended == CutEnd.Withdrawn)
+                {
+                    outcome = ScriptActivateStatus.Cancelled;
+                    message = "withdrawn before the activation was asked again";
                     break;
                 }
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Activate, NextId(), payload), cut, cancellation);
@@ -389,11 +397,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private MonotonicCut Stamp(TimeSpan budget)
         {
             return new MonotonicCut(_time.GetTimestamp(), budget);
-        }
-
-        private bool Lapsed(MonotonicCut cut)
-        {
-            return cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp));
         }
 
         private string NextId()

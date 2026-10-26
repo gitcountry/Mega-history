@@ -469,6 +469,39 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void AWithdrawalDuringAPause_SendsNothingMore_AnsweringCancelled_ForActivationAndForTheReleasePoll()
+        {
+            var activating = new Case();
+            activating.Start();
+            activating.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            activating.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None));
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                activating.Pause.OnPause = withdrawal.Cancel;
+                ScriptActivateAnswer answer = activating.Subject.Activate(new ScriptActivateRequest("inv-1", null, null, null, Budget, Budget), withdrawal.Token);
+                Assert.Equal(ScriptActivateStatus.Cancelled, answer.Status);
+            }
+            Assert.Equal(new[] { ChannelFrameKind.Activate }, activating.Kinds());
+            Assert.Equal(1, activating.Channel.PendingReplies);
+            Assert.False(activating.Gate.Read().ActivationAcknowledged);
+            var ending = new Case();
+            ending.Activated();
+            ending.Answer(new EndAnswer(EndStatus.TerminalReported, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved)));
+            ending.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty));
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ending.Pause.OnPause = withdrawal.Cancel;
+                ScriptEndAnswer answer = ending.Subject.EndExecution(new ScriptEndRequest(Budget), withdrawal.Token);
+                Assert.Equal(ScriptEndStatus.Cancelled, answer.Status);
+                Assert.Contains("CleanupNotObserved", answer.Message);
+            }
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, ending.Kinds());
+            Assert.Equal(1, ending.Channel.PendingReplies);
+            Assert.Equal(PredecessorStanding.Unreleased, ending.Gate.Read().Standing);
+        }
+
+        [Fact]
         public void EndExecution_NeverRepeatsEnd_NorReAsksAReleaseThatDidNotAnswerOwed()
         {
             var busy = new Case();
