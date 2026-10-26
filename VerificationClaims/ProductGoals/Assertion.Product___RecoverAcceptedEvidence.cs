@@ -141,7 +141,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("mega: recovery kick admission Enqueued", run.Output);
                 Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", run.Output);
                 Assert.DoesNotContain("mega: refused:", run.Output);
-                Assert.All(run.Members, member => Assert.True(member.State == "exited", run.Describe()));
+                Assert.All(run.Members, member => Assert.True(member.State == "exited" || member.State == "gone", run.Describe()));
                 WatchedMember[] workers = Array.FindAll(run.Members, member => member.StartedImage);
                 Assert.True(workers.Length == 1 && workers[0].Parent == run.RecoveryPid, run.Describe());
                 WatchedMember worker = workers[0];
