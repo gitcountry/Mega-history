@@ -178,7 +178,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 PinnedProcess pin = ScriptedProcessHost.Process(pid);
                 pins.Add(pin);
-                return pin;
+                return ScriptedProcessHost.Pinned(pin);
             };
             RegisterResult inA = processes.Register(new RegisterRequest(scopeA, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);
             processes.Register(new RegisterRequest(scopeB, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);

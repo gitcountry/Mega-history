@@ -76,13 +76,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             o.Host.OnPin = (pid, cut, token) =>
             {
                 duringPin = o.Retire();
-                return new PinnedProcess(pid, ScriptedProcessHost.StartOf.AddTicks(1), ScriptedProcessHost.Process(pid).Handle);
+                return ScriptedProcessHost.Pinned(new PinnedProcess(pid, ScriptedProcessHost.StartOf.AddTicks(1), ScriptedProcessHost.Process(pid).Handle));
             };
             o.Host.OnRelease = process => duringRelease = o.Retire();
 
-            RegisterResult foreign = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
+            RegisterResult replaced = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
 
-            Assert.Equal(RegisterStatus.Refused, foreign.Status);
+            Assert.Equal(RegisterStatus.AlreadyExited, replaced.Status);
             Assert.Equal(RetireOwnedStatus.Owed, duringPin.Status);
             Assert.Empty(duringPin.StillOwned);
             Assert.Equal(RetireOwnedStatus.Owed, duringRelease.Status);
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Register_RefusesSelf_WithoutMembershipOrTermination_AndOrdinaryAdoptionStillWorks()
         {
             var o = new ControlledOwnedProcesses();
-            o.Host.OnPin = (pid, cut, token) => new PinnedProcess(pid, pid == ScriptedProcessHost.SelfPid ? ScriptedProcessHost.SelfStart : ScriptedProcessHost.StartOf, ScriptedProcessHost.Process(pid).Handle);
+            o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Pinned(new PinnedProcess(pid, pid == ScriptedProcessHost.SelfPid ? ScriptedProcessHost.SelfStart : ScriptedProcessHost.StartOf, ScriptedProcessHost.Process(pid).Handle));
 
             RegisterResult self = o.Processes.Register(o.Register(ScriptedProcessHost.SelfPid, ScriptedProcessHost.SelfStart, o.Cut()), CancellationToken.None);
             RegisterResult ordinary = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
@@ -439,7 +439,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = new ControlledOwnedProcesses();
             using (var withdrawal = new CancellationTokenSource())
             {
-                o.Host.OnPin = (pid, cut, token) => new PinnedProcess(pid, ScriptedProcessHost.SelfStart, ScriptedProcessHost.Process(pid).Handle);
+                o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Pinned(new PinnedProcess(pid, ScriptedProcessHost.SelfStart, ScriptedProcessHost.Process(pid).Handle));
                 o.Host.OnRelease = process =>
                 {
                     o.Lapse();

@@ -91,7 +91,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public enum RegisterStatus { Registered, AlreadyExited, Refused, Expired, Cancelled, Unavailable }
 
     // [Constraint] Registered only for the exact process admitted within the cut and before cancellation; Process is
-    //   then its identity. Once Pin returned to this call, every other answer is given after this call released the
+    //   then its identity. AlreadyExited carries no Process (IOwnedProcessControl.Register says what it establishes). Once Pin returned to this call, every other answer is given after this call released the
     //   pin it did not admit (never terminating it) and is classified at that point: elapsed first, then
     //   cancellation, else the reason established in time.
     // [Constraint] An answer given while Pin still acts is a bounded snapshot: Expired when the cut lapsed, Cancelled

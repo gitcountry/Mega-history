@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 var host = new NativeProcessHost(TimeProvider.System);
 
-                PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None);
+                PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
 
                 Assert.NotNull(pin);
                 Assert.Equal(child.Pid, pin.Pid);
@@ -52,12 +52,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             using (var child = new OwnedChildSetup())
             {
                 var host = new NativeProcessHost(TimeProvider.System);
-                PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None);
+                PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
                 Assert.NotNull(pin);
                 child.Finish();
 
                 NativeExitOutcome exited = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
-                PinnedProcess again = host.Pin(child.Pid, SystemCut(), CancellationToken.None);
+                PinnedProcess again = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
 
                 Assert.Equal(NativeExitStatus.Exited, exited.Status);
                 Assert.Equal(OwnedChildSetup.ExitCode, exited.ExitCode);
@@ -81,13 +81,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 var clock = new UndeliveredTimerClock();
                 var host = new NativeProcessHost(clock);
                 withdrawal.Cancel();
-                PinnedProcess pin = host.Pin(child.Pid, LiveCut(clock), CancellationToken.None);
+                PinnedProcess pin = host.Pin(child.Pid, LiveCut(clock), CancellationToken.None).Process;
                 Assert.NotNull(pin);
                 var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 clock.Advance(TimeSpan.FromSeconds(2));
 
-                Assert.Null(host.Pin(child.Pid, lapsed, CancellationToken.None));
-                Assert.Null(host.Pin(child.Pid, LiveCut(clock), withdrawal.Token));
+                Assert.Equal(NativePinStatus.Expired, host.Pin(child.Pid, lapsed, CancellationToken.None).Status);
+                Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, LiveCut(clock), withdrawal.Token).Status);
                 Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, CancellationToken.None).Status);
                 Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, LiveCut(clock), withdrawal.Token).Status);
                 Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, LiveCut(clock), CancellationToken.None).Status);
@@ -102,13 +102,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
-        //   this), so the open itself is refused.
+        //   this), so the open itself is refused with the system's no-such-process answer.
         [Fact]
-        public void Pin_AnswersNull_ForAPidThatCannotBeOpened()
+        public void Pin_AnswersAbsentWithoutACapability_ForAPidNoProcessHas()
         {
             var host = new NativeProcessHost(TimeProvider.System);
 
-            Assert.Null(host.Pin(0x7FFFFFFE, SystemCut(), CancellationToken.None));
+            NativePin absent = host.Pin(0x7FFFFFFE, SystemCut(), CancellationToken.None);
+
+            Assert.Equal(NativePinStatus.Absent, absent.Status);
+            Assert.Null(absent.Process);
+            Assert.Equal(87, absent.Win32Error);
         }
 
         // [Constraint] A leak of one handle per call would add a thousand to the count; other cases running in
@@ -134,7 +138,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(Process.GetCurrentProcess().Id, observed.Pid);
             Assert.Equal(independent, observed.StartTime.UtcDateTime);
             Assert.True(handlesAfter - handlesBefore < 500, "ObserveSelf left handles open: " + handlesBefore + " before, " + handlesAfter + " after");
-            PinnedProcess pin = host.Pin(observed.Pid, SystemCut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(observed.Pid, SystemCut(), CancellationToken.None).Process;
             Assert.NotNull(pin);
             Assert.Equal(observed.StartTime, pin.StartTime);
             host.Release(pin);
@@ -201,7 +205,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var host = new NativeProcessHost(TimeProvider.System);
-            PinnedProcess keeper = host.Pin(child.Pid, Cut(), CancellationToken.None);
+            PinnedProcess keeper = host.Pin(child.Pid, Cut(), CancellationToken.None).Process;
             Assert.NotNull(keeper);
             child.Finish();
             var recorder = new RecordingProcessHost(host, null);
@@ -217,36 +221,86 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(keeper);
         }
 
+        // [Constraint] The recovery course over a real process: the child's exact identity is recorded while it runs,
+        //   then the child ends, its Job finishes and nothing of this case holds it, and the case waits (watchdog)
+        //   until its own open of the pid no longer finds that identity. A fresh registration of the recorded identity
+        //   answers AlreadyExited from the pid found Absent (or, should the pid already name a new process, held with
+        //   another start time), with no process, no member, no kill and no exit observation.
         [Fact]
-        public void Register_RealForeignStartTime_IsRefused_AndTheProcessRunsOnUntouched()
+        public void Register_RealChildThatEndedAndIsGone_AnswersAlreadyExited_ForItsRecordedIdentity()
+        {
+            OwnedChildSetup child = Child();
+            int pid = child.Pid;
+            DateTimeOffset recorded = child.IndependentStartTime;
+            Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            string holder = LaunchedChild.PidHolder(pid, recorded);
+            while (holder == "same" && waited.Elapsed < Watchdog)
+            {
+                Thread.Sleep(20);
+                holder = LaunchedChild.PidHolder(pid, recorded);
+            }
+            Assert.True(holder == "absent" || holder == "other", "the ended child's pid still read as " + holder);
+            var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
+            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+
+            RegisterResult exited = processes.Register(new RegisterRequest(_scope, pid, recorded, Cut()), CancellationToken.None);
+
+            Assert.Equal(RegisterStatus.AlreadyExited, exited.Status);
+            Assert.Null(exited.Process);
+            NativePin observed = recorder.Pins.Single();
+            Assert.True(observed.Status == NativePinStatus.Absent || (observed.Status == NativePinStatus.Pinned && observed.Process.StartTime != recorded), "the registration's pin was " + observed.Status);
+            Assert.Equal(observed.Process == null ? 0 : 1, recorder.Released.Count);
+            Assert.Equal(0, recorder.Terminations);
+            Assert.Empty(recorder.ObservedCuts);
+            Assert.Empty(processes.ReadMembers(_scope).Members);
+        }
+
+        // [Constraint] The seam for a reused pid: the recorded identity is a live child's pid with another start time,
+        //   as if an earlier process had held that pid. The child now holding it is pinned only to read its start time
+        //   and released: never adopted, killed or observed for exit, and it runs on to its own exit.
+        [Fact]
+        public void Register_RealPidHeldWithAnotherStartTime_AnswersAlreadyExited_AndNeverActsOnTheHolder()
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
+            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
 
-            RegisterResult foreign = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime.AddTicks(1), Cut()), CancellationToken.None);
+            RegisterResult replaced = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime.AddTicks(-1), Cut()), CancellationToken.None);
 
-            Assert.Equal(RegisterStatus.Refused, foreign.Status);
-            Assert.Equal(OwnedRefusal.Foreign, foreign.Refusal);
+            Assert.Equal(RegisterStatus.AlreadyExited, replaced.Status);
+            Assert.Equal(OwnedRefusal.None, replaced.Refusal);
+            Assert.Null(replaced.Process);
+            Assert.Equal(child.IndependentStartTime, recorder.Pins.Single().Process.StartTime);
             Assert.True(recorder.Released.Single().Handle.IsClosed);
             Assert.Equal(0, recorder.Terminations);
+            Assert.Empty(recorder.ObservedCuts);
+            Assert.Empty(processes.ReadMembers(_scope).Members);
             Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
         }
 
+        // [Constraint] This test process's own current identity is refused Invalid; an earlier identity of its pid (an
+        //   hour before its start) answers AlreadyExited with no action on this process; a pid no process has answers
+        //   AlreadyExited from its Absent pin.
         [Fact]
-        public void Register_RealSelf_IsRefusedInvalid_AndAnUnopenablePid_IsUnavailable()
+        public void Register_RealSelf_IsRefusedInvalid_WhileAnEarlierIdentityOfItsPidAndAnAbsentPid_AnswerAlreadyExited()
         {
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
             var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
             NativeSelf self = recorder.ObserveSelf();
 
             RegisterResult refused = processes.Register(new RegisterRequest(_scope, self.Pid, self.StartTime, Cut()), CancellationToken.None);
-            RegisterResult unopenable = processes.Register(new RegisterRequest(_scope, 0x7FFFFFFE, self.StartTime, Cut()), CancellationToken.None);
+            RegisterResult earlier = processes.Register(new RegisterRequest(_scope, self.Pid, self.StartTime.AddHours(-1), Cut()), CancellationToken.None);
+            RegisterResult absent = processes.Register(new RegisterRequest(_scope, 0x7FFFFFFE, self.StartTime, Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.Refused, refused.Status);
             Assert.Equal(OwnedRefusal.Invalid, refused.Refusal);
-            Assert.True(recorder.Released.Single().Handle.IsClosed);
+            Assert.Equal(RegisterStatus.AlreadyExited, earlier.Status);
+            Assert.Equal(RegisterStatus.AlreadyExited, absent.Status);
+            Assert.Equal(new[] { NativePinStatus.Pinned, NativePinStatus.Pinned, NativePinStatus.Absent }, recorder.Pins.Select(pin => pin.Status).ToArray());
+            Assert.Equal(2, recorder.Released.Count);
+            Assert.True(recorder.Released.All(pin => pin.Handle.IsClosed));
             Assert.Equal(0, recorder.Terminations);
-            Assert.Equal(RegisterStatus.Unavailable, unopenable.Status);
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
@@ -346,6 +400,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RegisterResult adopted = processes.Register(new RegisterRequest(_scope, permitted.Pid, permittedStart, Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.Unavailable, unavailable.Status);
+            Assert.Equal(NativePinStatus.Unavailable, recorder.Pins[0].Status);
+            Assert.Equal(5, recorder.Pins[0].Win32Error);
             Assert.True(refused.Running(), "the refused registration touched the worker");
             Assert.Equal(RegisterStatus.Registered, adopted.Status);
             Assert.Equal(permitted.Pid, processes.ReadMembers(_scope).Members.Single().Pid);

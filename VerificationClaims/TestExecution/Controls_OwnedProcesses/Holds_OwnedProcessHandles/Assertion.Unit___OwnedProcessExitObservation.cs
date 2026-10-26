@@ -54,7 +54,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             o.Host.OnPin = (pid, cut, token) =>
             {
                 o.Lapse();
-                return ScriptedProcessHost.Process(pid);
+                return ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid));
             };
             RegisterResult duringPin = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             var other = new ControlledOwnedProcesses();
@@ -83,7 +83,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 o.Host.OnPin = (pid, cut, token) =>
                 {
                     withdrawal.Cancel();
-                    return ScriptedProcessHost.Process(pid);
+                    return ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid));
                 };
 
                 RegisterResult cancelled = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), withdrawal.Token);

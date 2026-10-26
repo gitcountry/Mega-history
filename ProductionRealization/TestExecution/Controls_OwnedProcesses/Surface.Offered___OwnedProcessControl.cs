@@ -17,6 +17,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //   scope: the same process may be held in two scopes, nothing is transferred between them, and operating or
         //   releasing one scope's pin never releases the other's (the owned-process unit's fact
         //   ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes).
+        // [Constraint] The caller supplies a previously established exact identity. AlreadyExited answers only that
+        //   this identity is not running now: its exit was observed, no process has its pid, or its pid is held by a
+        //   process with another start time, which is never adopted or acted on. It states no exit time, code or
+        //   cause, no intervention, and nothing about any other process, Job or tree; Unavailable when that cannot be
+        //   established (access denied included).
         RegisterResult Register(RegisterRequest request, CancellationToken cancellation);
 
         // [Constraint] InterveneOwnedProcess [REQ-014, REQ-021]: Stop or kill one exact owned process through its

@@ -24,10 +24,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] A capability for control: one handle with SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION and
         //   PROCESS_TERMINATE on the exact process, bound to the start time read through that same handle; never
-        //   ALL_ACCESS and never a later reopen by pid. Null, with nothing left open, when those rights cannot be
-        //   acquired or the start time cannot be established, so a process that cannot be controlled is never adopted
-        //   and its target is never terminated.
-        PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation);
+        //   ALL_ACCESS and never a later reopen by pid. Without a capability (NativePin), with nothing left open, when
+        //   those rights cannot be acquired or the start time cannot be established, so a process that cannot be
+        //   controlled is never adopted and its target is never terminated; Absent only when the system answered that
+        //   no process has that pid.
+        NativePin Pin(int pid, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] acts through the capability's retained handle only, with or without an established start
         //   identity; never by pid.
         NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation);
@@ -160,6 +161,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   Cancelled: the caller had withdrawn before submission (elapsed first). Failed carries the observed Win32 error,
     //   or 0 when a native call failed with no established error code (a failure of unknown cause, never a success).
     internal enum NativeLaunchStatus { Created, Failed, Expired, Cancelled }
+
+    // [Constraint] Pin's answer. Pinned alone carries the capability; every other status carries none and leaves
+    //   nothing open. Absent: the open was refused with ERROR_INVALID_PARAMETER, the system's answer that no process
+    //   has that pid now; it says nothing about when or how any earlier process with that pid ended. Unavailable: the
+    //   open was refused for any other reason (access denied included), or the start time could not be read through
+    //   the opened handle; Win32Error is the refusal's error (0 when none was read), and nothing about the pid is
+    //   established. Expired / Cancelled: the check before the open or before the start-time read found the cut
+    //   lapsed or the caller withdrawn (elapsed first).
+    internal enum NativePinStatus { Pinned, Absent, Unavailable, Expired, Cancelled }
+
+    internal sealed class NativePin
+    {
+        internal NativePin(NativePinStatus status, PinnedProcess process, int win32Error) { Status = status; Process = process; Win32Error = win32Error; }
+        internal NativePinStatus Status { get; }
+        internal PinnedProcess Process { get; }
+        internal int Win32Error { get; }
+    }
 
     internal sealed class NativeLaunchOutcome
     {

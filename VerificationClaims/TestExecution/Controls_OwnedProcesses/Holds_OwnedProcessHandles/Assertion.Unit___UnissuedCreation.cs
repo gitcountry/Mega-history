@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var host = new NativeProcessHost(TimeProvider.System);
-            PinnedProcess pin = host.Pin(child.Pid, Cut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(child.Pid, Cut(), CancellationToken.None).Process;
             Assert.NotNull(pin);
             host.KeepUnissued(pin.Handle, IntPtr.Zero);
             Assert.False(pin.Handle.IsClosed);
@@ -79,7 +79,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             SafeWaitHandle refused = LaunchedChild.OpenWithoutTerminate(stopping.Pid);
             host.KeepUnissued(refused, IntPtr.Zero);
             Assert.Equal(UnissuedStatus.Owed, host.SettleUnissued(UnissuedCourse.Stop, Cut(), CancellationToken.None).Status);
-            PinnedProcess pin = host.Pin(independent.Pid, Cut(), CancellationToken.None);
+            PinnedProcess pin = host.Pin(independent.Pid, Cut(), CancellationToken.None).Process;
             Assert.NotNull(pin);
             host.KeepUnissued(pin.Handle, IntPtr.Zero);
 

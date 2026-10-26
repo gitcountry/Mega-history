@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf,
+    // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf, Pinned,
     //   Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
     //   answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
     //   SelfPid with SelfStart. A script runs
@@ -55,7 +55,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal ScriptedProcessHost() { }
 
         internal Func<NativeLaunchSpec, MonotonicCut, CancellationToken, NativeLaunchOutcome> OnCreate { get; set; }
-        internal Func<int, MonotonicCut, CancellationToken, PinnedProcess> OnPin { get; set; }
+        internal Func<int, MonotonicCut, CancellationToken, NativePin> OnPin { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnTerminate { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnObserveExit { get; set; }
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnRequestKill { get; set; }
@@ -85,6 +85,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static PinnedProcess Process(int pid)
         {
             return new PinnedProcess(pid, StartOf, Inert());
+        }
+
+        internal static NativePin Pinned(PinnedProcess process)
+        {
+            return new NativePin(NativePinStatus.Pinned, process, 0);
+        }
+
+        // [Constraint] An answer without a capability: Absent (error 87), Unavailable (the given error, 5 for access
+        //   denied), Expired or Cancelled.
+        internal static NativePin Unpinned(NativePinStatus status, int win32Error)
+        {
+            return new NativePin(status, null, win32Error);
         }
 
         internal static NativeExitOutcome Exited()
@@ -144,11 +156,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return script != null ? script(spec, cut, cancellation) : Created(NewProcess());
         }
 
-        public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
+        public NativePin Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
         {
             Record(new Call("Pin", pid, cut, cancellation));
             var script = OnPin;
-            return script != null ? script(pid, cut, cancellation) : Process(pid);
+            return script != null ? script(pid, cut, cancellation) : Pinned(Process(pid));
         }
 
         public NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation)
