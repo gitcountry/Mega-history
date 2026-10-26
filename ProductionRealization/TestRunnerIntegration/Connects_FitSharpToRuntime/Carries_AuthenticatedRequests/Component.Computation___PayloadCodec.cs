@@ -13,7 +13,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     // [Constraint] Each field is written in IPayloadCodec's fixed version-1 order by its own statement here, never by
-    //   reflection or constructor order; every write first checks that the payload stays within the ceiling.
+    //   reflection or constructor order; every write first checks that the payload stays within the ceiling, and
+    //   every enum write that its value is a declared member.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 1;
@@ -102,8 +103,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteInt(s, w, (int)line.Intent);
-                        WriteInt(s, w, (int)line.WaitIntent);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.WaitCondition);
+                        WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
                         WriteText(s, w, line.Target);
@@ -248,11 +249,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
                     Head(s, w, ActivationAnswerTag);
-                    WriteInt(s, w, (int)answer.Status);
+                    WriteEnum(s, w, (int)answer.Status, (int)RunActivationStatus.Cancelled);
                     WriteBinding(s, w, answer.Binding);
                     WriteFlag(s, w, answer.Policy.HasValue);
-                    if (answer.Policy.HasValue) WriteInt(s, w, (int)answer.Policy.Value);
-                    WriteInt(s, w, (int)answer.Refusal);
+                    if (answer.Policy.HasValue) WriteEnum(s, w, (int)answer.Policy.Value, (int)FrozenPolicyKind.Unavailable);
+                    WriteEnum(s, w, (int)answer.Refusal, (int)RefusalExplanation.CommandLimitReached);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -291,11 +292,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
                     Head(s, w, LineAnswerTag);
-                    WriteInt(s, w, (int)answer.Status);
+                    WriteEnum(s, w, (int)answer.Status, (int)LineStatus.Unestablished);
                     WriteText(s, w, answer.Message);
-                    WriteInt(s, w, (int)answer.Continuation);
+                    WriteEnum(s, w, (int)answer.Continuation, (int)ContinuationKind.Stop);
                     WriteTerminal(s, w, answer.Terminal);
-                    WriteInt(s, w, (int)answer.Persistence);
+                    WriteEnum(s, w, (int)answer.Persistence, (int)TerminalPersistence.Durable);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -334,7 +335,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
                     Head(s, w, EndAnswerTag);
-                    WriteInt(s, w, (int)answer.Status);
+                    WriteEnum(s, w, (int)answer.Status, (int)EndStatus.Cancelled);
                     WriteTerminal(s, w, answer.Terminal);
                     WriteFlag(s, w, answer.ReleaseOwed);
                     WriteBlockers(s, w, answer.Blockers);
@@ -375,7 +376,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
                     Head(s, w, ReleaseAnswerTag);
-                    WriteInt(s, w, (int)answer.Status);
+                    WriteEnum(s, w, (int)answer.Status, (int)ReleaseStatus.Cancelled);
                     WriteBlockers(s, w, answer.Blockers);
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -413,8 +414,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     Head(s, w, TimeoutTag);
                     WriteTime(s, w, notice.Lapsed);
-                    WriteInt(s, w, (int)notice.Stop);
-                    WriteInt(s, w, (int)notice.Persistence);
+                    WriteEnum(s, w, (int)notice.Stop, (int)StopStanding.Unknown);
+                    WriteEnum(s, w, (int)notice.Persistence, (int)TerminalPersistence.Durable);
                     WriteTerminal(s, w, notice.Terminal);
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -490,6 +491,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             w.Write(value);
         }
 
+        // [Constraint] refuses (ArgumentException, caught by the encoder) a value outside 0..last, the same declared
+        //   range ReadEnum admits, so no encoded enum is one the receiver must refuse.
+        private void WriteEnum(MemoryStream s, BinaryWriter w, int value, int last)
+        {
+            if (value < 0 || value > last) throw new ArgumentException("enum");
+            WriteInt(s, w, value);
+        }
+
         private static bool ReadFlag(BinaryReader r)
         {
             byte value = r.ReadByte();
@@ -556,7 +565,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 return;
             }
             WriteInt(s, w, values.Length);
-            foreach (ReleaseBlocker value in values) WriteInt(s, w, (int)value);
+            foreach (ReleaseBlocker value in values) WriteEnum(s, w, (int)value, (int)ReleaseBlocker.LineFactRefused);
         }
 
         private static ImmutableArray<ReleaseBlocker> ReadBlockers(MemoryStream s, BinaryReader r)
@@ -610,7 +619,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteFlag(s, w, value.Scope != null);
             if (value.Scope == null) return;
             WriteText(s, w, value.Scope.ScopeId);
-            WriteInt(s, w, (int)value.Scope.Kind);
+            WriteEnum(s, w, (int)value.Scope.Kind, (int)OwnedScopeKind.SharedWorker);
         }
 
         private static ProcessRef ReadProcess(MemoryStream s, BinaryReader r)
@@ -652,7 +661,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteInt(s, w, (int)value.Standing);
+            WriteEnum(s, w, (int)value.Standing, (int)PredecessorStanding.Unreleased);
             WriteText(s, w, value.InvocationId);
             WriteBinding(s, w, value.Execution);
             WriteText(s, w, value.ReportedTerminalIdentity);
@@ -680,10 +689,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteFlag(s, w, value.SourceKnown);
             WriteLong(s, w, value.SourceTick);
             WriteLong(s, w, value.ReceiptTick);
-            WriteInt(s, w, (int)value.UtcDisposition);
+            WriteEnum(s, w, (int)value.UtcDisposition, (int)Disposition.Unavailable);
             WriteMoment(s, w, value.UtcBefore);
             WriteMoment(s, w, value.UtcAfter);
-            WriteInt(s, w, (int)value.Shape);
+            WriteEnum(s, w, (int)value.Shape, (int)TimeShape.Interval);
             WriteLong(s, w, value.Precision.Ticks);
         }
 
@@ -707,13 +716,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteFlag(s, w, value != null);
             if (value == null) return;
             WriteText(s, w, value.Identity);
-            WriteInt(s, w, (int)value.Outcome);
+            WriteEnum(s, w, (int)value.Outcome, (int)TerminalOutcome.Interrupted);
             WriteLong(s, w, value.AdmittedThroughSequence);
             WriteLong(s, w, value.Revision);
             WriteTime(s, w, value.Observed);
             WriteFlag(s, w, value.Basis != null);
             if (value.Basis == null) return;
-            WriteInt(s, w, (int)value.Basis.Kind);
+            WriteEnum(s, w, (int)value.Basis.Kind, (int)BasisKind.Lifecycle);
             WriteText(s, w, value.Basis.FactId);
         }
 

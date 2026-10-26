@@ -25,9 +25,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   IRunControl for the frame's kind (Activate supplies this server as IScriptStop), then
     //   OutstandingRequests.TryAnswerFirst(id, reply, that cut), and when it answers First,
     //   IRunnerConnection.NotifyReplyQueued() outside the State's gate. Every reply is Answered with the codec's
-    //   Result payload of the request's own answer type. When the codec answers no payload (the answer would exceed
-    //   the maxFrameBytes ceiling), the reply is OverBound with a missing payload, distinct from a Busy refusal's empty
-    //   one: the dispatched answer is not delivered and nothing is truncated or made up in its place.
+    //   Result payload of the request's own answer type, unless it cannot be delivered (next Constraint).
+    // [Constraint] Protocol: one course (Undelivered) for a reply that cannot be delivered as Answered: the codec
+    //   answered no payload (over the ceiling, an undeclared enum value, or a null answer or notice), or the whole
+    //   reply envelope (ChannelEnvelope.Length: 9 bytes, 2 per request id unit, the payload) exceeds maxFrameBytes, so
+    //   the peer's read would refuse it and end its channel. Such a frame is never written; the reply is OverBound with
+    //   a missing payload, distinct from a Busy refusal's empty one. For a dispatched request the answer is not
+    //   delivered and its outcome is unknown to the peer; nothing is truncated or made up in its place. Root's ruling
+    //   on a distinct status for this course is pending (OverBound is kept until then).
     // [Constraint] Protocol: decoding, through IPayloadCodec. An Activate payload decodes into RunActivationRequest
     //   with its Predecessor field for field, ActivationAcknowledged unchanged (true stays true, false stays false). A
     //   payload missing a required field, that one included, or truncated before it is malformed: it is answered
@@ -35,22 +40,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   with a defaulted false. An Execute payload decodes into ExecuteRequest and its typed AuthoredLine field for
     //   field. A payload missing a required field (Intent, WaitIntent and OperationTimeout, present or null, included)
     //   or truncated before it is malformed: it is answered LineStatus.Refused with Continuation Stop, no terminal and
-    //   NotApplicable, never dispatched to IRunControl and never decoded with a defaulted value. A malformed End is
-    //   answered EndStatus.Refused (ReleaseOwed, no blockers) and a malformed AwaitRelease ReleaseStatus.Refused, each
-    //   undispatched. An Observe frame has no version-1 payload: it is answered with an empty payload, undispatched.
+    //   NotApplicable, never dispatched to IRunControl and never decoded with a defaulted value. Refused because the
+    //   line was not admitted (an established fact, not Unestablished); Stop because the two sides disagree about the
+    //   wire, and later lines must not run past a line that was skipped. A malformed End is answered EndStatus.Refused
+    //   (ReleaseOwed, no blockers) and a malformed AwaitRelease ReleaseStatus.Refused, each undispatched. An Observe
+    //   frame has no version-1 payload: it gets an undispatched refusal, Answered with an empty payload that no v1
+    //   decoder accepts; it is no answer.
     // [Constraint] Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
     //   TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued after
     //   IRunnerConnection.NotifyReplyQueued() (outside the State's gate); AlreadyAnswered or
     //   NoOutstanding answer NoOutstanding; ChannelGone answers ChannelGone. It never waits for the blocked dispatch or
     //   for storage, so a timeout still answers while dispatch is blocked; the first answer wins and a later one is
     //   dropped. The timeout reply is Answered with the codec's Timeout payload of the request's TimeoutNotice, or
-    //   OverBound with a missing payload when the codec answers none.
+    //   takes the Undelivered course.
     // [Constraint] Protocol: a Retire frame from the authenticated peer, or a definitive loss of its channel (onLoss:
     //   transport loss, failed write or peer overrun), is reported once to IRunControl.ObserveBoundary(Runner,
     //   Disconnected) with its observation time (IHostObservation.ReadClock), the invocation id of the Activate frame
     //   this server relayed (known before any reply) and the binding a reply named, if any: the channel is known
     //   closed, so terminal delivery becomes Undeliverable. The controller latches it at once without its lifecycle
-    //   attempt slot and answers Recorded, so one report suffices; OutstandingRequests is then closed. A request that
+    //   attempt slot and answers Recorded, so one report suffices; OutstandingRequests is then closed, in every course:
+    //   a ReadClock or ObserveBoundary that throws still leaves admission closed, so Retire can proceed. A request that
     //   merely timed out, or silence, is not reported as a loss and is never Delivered. When ReadClock answers null
     //   (no reading was established), the report's Observed is null: no time, zero, endpoint or budget is made up.
     // [Constraint] Protocol: Retire(budget): stamps one cut for this call; while the authenticated peer is still
@@ -73,9 +82,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private readonly string _endpoint;
         private readonly TimeSpan _exchangeBudget;
         private readonly TimeProvider _time;
+        private readonly int _maxFrameBytes;
 
-        internal RuntimeChannelServer(IRunControl run, IHostObservation observation, ITransport transport, OutstandingRequests requests, IRunnerConnection connection, IPayloadCodec codec, string endpoint, TimeSpan exchangeBudget, TimeProvider time)
+        // [Constraint] maxFrameBytes: the same whole-frame bound the connection reads with and the codec's ceiling.
+        internal RuntimeChannelServer(IRunControl run, IHostObservation observation, ITransport transport, OutstandingRequests requests, IRunnerConnection connection, IPayloadCodec codec, int maxFrameBytes, string endpoint, TimeSpan exchangeBudget, TimeProvider time)
         {
+            _maxFrameBytes = maxFrameBytes;
             _run = run;
             _observation = observation;
             _transport = transport;
@@ -131,9 +143,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (_requests.TryAnswerFirst(frame.RequestId, reply, cut) == AnswerAdmission.First) _connection.NotifyReplyQueued();
         }
 
-        private static ChannelReply Reply(string requestId, ImmutableArray<byte> payload)
+        private ChannelReply Reply(string requestId, ImmutableArray<byte> payload)
         {
-            return new ChannelReply(payload.IsDefault ? ChannelReplyStatus.OverBound : ChannelReplyStatus.Answered, requestId, payload);
+            if (payload.IsDefault || ChannelEnvelope.Length(requestId, payload) > _maxFrameBytes) return Undelivered(requestId);
+            return new ChannelReply(ChannelReplyStatus.Answered, requestId, payload);
+        }
+
+        // [Constraint] the one place the Undelivered course's reply is made.
+        private static ChannelReply Undelivered(string requestId)
+        {
+            return new ChannelReply(ChannelReplyStatus.OverBound, requestId, default(ImmutableArray<byte>));
         }
 
         private ImmutableArray<byte> Answer(ChannelFrame frame, MonotonicCut cut)
@@ -145,7 +164,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     if (activation == null) return _codec.EncodeActivationAnswer(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid));
                     _standing.Relayed(activation.InvocationId);
                     RunActivationAnswer activated = _run.Activate(activation, this, CancellationToken.None);
-                    if (activated.Binding != null) _standing.Named(activated.Binding);
+                    if (activated != null && activated.Binding != null) _standing.Named(activated.Binding);
                     return _codec.EncodeActivationAnswer(activated);
                 case ChannelFrameKind.Execute:
                     ExecuteRequest line = _codec.DecodeExecute(frame.Payload, frame.RequestId);
@@ -167,10 +186,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private void OnLoss(ConnectionLoss loss)
         {
             if (!_standing.TryClaimLoss()) return;
-            ClockReading reading = _observation.ReadClock();
-            ObservationTime observed = reading == null ? null : reading.Observed;
-            _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, _standing.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, _standing.Runner, observed), CancellationToken.None);
-            _requests.Close();
+            try
+            {
+                ClockReading reading = _observation.ReadClock();
+                ObservationTime observed = reading == null ? null : reading.Observed;
+                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, _standing.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, _standing.Runner, observed), CancellationToken.None);
+            }
+            finally
+            {
+                _requests.Close();
+            }
         }
     }
 }

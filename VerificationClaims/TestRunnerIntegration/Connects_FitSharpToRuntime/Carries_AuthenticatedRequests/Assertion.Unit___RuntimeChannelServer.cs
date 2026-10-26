@@ -329,6 +329,83 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void AwaitRelease_DecodesTheLiteralVector_DispatchesItWithTheReceiptCut_AndAnswersTheEncodedRelease()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Clock.Advance(TimeSpan.FromSeconds(9));
+            QueuedReply reply = h.Receive(Frame(ChannelFrameKind.AwaitRelease, "r6", PayloadVectors.AwaitReleaseT), 88);
+            AwaitReleaseRequest release = h.Run.Releases.Single();
+            Assert.Equal("r", release.Binding.Root.Identity);
+            Assert.Equal("e1", release.Binding.ExecutionId);
+            Assert.Equal("a1", release.Binding.ActivationId);
+            Assert.Equal("t", release.TerminalIdentity);
+            Assert.Equal(88, release.Cut.EntryTimestamp);
+            Assert.Equal(ExchangeBudget, release.Cut.Bound);
+            Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
+            Assert.Equal(PayloadVectors.ReleasedEmpty, reply.Reply.Payload.ToArray());
+            Assert.Equal(88, reply.Cut.EntryTimestamp);
+            var truncated = new Harness();
+            truncated.Serve();
+            ReleaseAnswer refused = new PayloadCodec(4096).DecodeReleaseAnswer(truncated.Receive(Frame(ChannelFrameKind.AwaitRelease, "r6", Cut(PayloadVectors.AwaitReleaseT, PayloadVectors.AwaitReleaseTerminalIdentityOffset + 4)), 88).Reply.Payload);
+            Assert.Equal(ReleaseStatus.Refused, refused.Status);
+            Assert.Empty(truncated.Run.Releases);
+        }
+
+        [Fact]
+        public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
+        {
+            // [Constraint] a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
+            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
+            Assert.Equal(89, new PayloadCodec(100).EncodeLineAnswer(over).Length);
+            var edge = new Harness(100);
+            edge.Serve();
+            edge.Run.LineAnswer = fits;
+            QueuedReply answered = edge.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Equal(ChannelReplyStatus.Answered, answered.Reply.Status);
+            Assert.Equal(100, ChannelEnvelope.EncodeReply(answered.Reply).Length);
+            var beyond = new Harness(100);
+            beyond.Serve();
+            beyond.Run.LineAnswer = over;
+            QueuedReply undelivered = beyond.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
+            Assert.Single(beyond.Run.Lines);
+            Assert.Equal(ChannelReplyStatus.OverBound, undelivered.Reply.Status);
+            Assert.True(undelivered.Reply.Payload.IsDefault);
+            Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= 100);
+            Assert.Equal(1, beyond.Connection.Notified);
+        }
+
+        [Fact]
+        public void ANullActivationAnswer_TakesTheUndeliveredCourse_WithoutFailingTheDispatch()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Run.ActivateAnswer = null;
+            QueuedReply reply = h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
+            Assert.Equal(ChannelReplyStatus.OverBound, reply.Reply.Status);
+            Assert.True(reply.Reply.Payload.IsDefault);
+        }
+
+        [Fact]
+        public void Loss_WhoseReportThrows_StillClosesAdmission_SoRetireProceeds()
+        {
+            foreach (bool clockThrows in new[] { false, true })
+            {
+                var h = new Harness();
+                h.Serve();
+                h.Observation.ThrowOnRead = clockThrows;
+                h.Run.ThrowOnBoundary = !clockThrows;
+                Assert.Throws<InvalidOperationException>(() => h.Connection.Lose());
+                Assert.True(h.Requests.IsClosed);
+                h.Connection.Lose();
+                Assert.Equal(clockThrows ? 0 : 1, h.Run.Boundaries.Count);
+                Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+            }
+        }
+
+        [Fact]
         public void OverTheRealConnection_AnActivateFrameIsAnswered_ThePeersEndIsReported_AndRetireThenRetires()
         {
             var clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));
@@ -338,7 +415,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
             var observation = new ScriptedObservation();
             var connection = new RunnerConnection(transport, requests, 4096, clock);
-            var server = new RuntimeChannelServer(run, observation, transport, requests, connection, new PayloadCodec(4096), "endpoint-1", ExchangeBudget, clock);
+            var server = new RuntimeChannelServer(run, observation, transport, requests, connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
             transport.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged)).ToArray());
             Assert.True(transport.AwaitWrites(1));
@@ -370,7 +447,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
             internal Harness(int ceiling = 4096)
             {
-                Subject = new RuntimeChannelServer(Run, Observation, Transport, Requests, Connection, new PayloadCodec(ceiling), "endpoint-1", ExchangeBudget, Clock);
+                Subject = new RuntimeChannelServer(Run, Observation, Transport, Requests, Connection, new PayloadCodec(ceiling), ceiling, "endpoint-1", ExchangeBudget, Clock);
             }
 
             internal ServeAnswer Serve()
@@ -434,6 +511,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             internal ClockReading Reading;
             internal int Reads;
+            internal bool ThrowOnRead;
 
             public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
             {
@@ -448,6 +526,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             public ClockReading ReadClock()
             {
                 Interlocked.Increment(ref Reads);
+                if (ThrowOnRead) throw new InvalidOperationException("scripted clock failure");
                 return Reading;
             }
         }
@@ -459,6 +538,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal LineAnswer LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty);
             internal RunRetireStatus RetireAnswer = RunRetireStatus.Retired;
+            internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
             internal readonly ManualResetEventSlim ExecuteGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim ExecuteEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim BoundaryReported = new ManualResetEventSlim(false);
@@ -470,6 +550,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly List<BoundaryObservationRequest> Boundaries = new List<BoundaryObservationRequest>();
             internal readonly List<RunRetireRequest> Retires = new List<RunRetireRequest>();
             internal int Calls;
+            internal bool ThrowOnBoundary;
 
             public RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation)
             {
@@ -502,6 +583,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Boundaries.Add(request);
                 }
                 BoundaryReported.Set();
+                if (ThrowOnBoundary) throw new InvalidOperationException("scripted report failure");
                 return ObservationAnswer.Recorded;
             }
 
@@ -521,7 +603,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 {
                     Calls++;
                     Releases.Add(request);
-                    return new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
+                    return ReleaseAnswer;
                 }
             }
 

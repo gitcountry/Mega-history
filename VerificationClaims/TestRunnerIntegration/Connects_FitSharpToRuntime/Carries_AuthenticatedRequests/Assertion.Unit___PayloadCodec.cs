@@ -252,6 +252,101 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ReceiverCut.EntryTimestamp, decoded.Cut.EntryTimestamp);
         }
 
+        private static ImmutableArray<byte> Replaced(byte[] bytes, int at, byte[] replacement)
+        {
+            byte[] copy = (byte[])bytes.Clone();
+            Array.Copy(replacement, 0, copy, at, replacement.Length);
+            return ImmutableArray.Create(copy);
+        }
+
+        private static readonly DateTimeOffset AtPlusOne = new DateTimeOffset(0x900000000L, TimeSpan.FromHours(1));
+
+        [Fact]
+        public void AwaitRelease_WritesTheBindingThenTheTerminalIdentity_AndRefusesATruncatedIdentity()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
+            Assert.Equal(PayloadVectors.AwaitReleaseT, Codec.EncodeAwaitRelease(new AwaitReleaseRequest(binding, "t", SenderCut)).ToArray());
+            AwaitReleaseRequest decoded = Codec.DecodeAwaitRelease(Of(PayloadVectors.AwaitReleaseT), ReceiverCut);
+            Assert.Equal("r", decoded.Binding.Root.Identity);
+            Assert.Equal("e1", decoded.Binding.ExecutionId);
+            Assert.Equal("a1", decoded.Binding.ActivationId);
+            Assert.Equal("t", decoded.TerminalIdentity);
+            Assert.Equal(ReceiverCut.EntryTimestamp, decoded.Cut.EntryTimestamp);
+            Assert.Null(Codec.DecodeAwaitRelease(Cut(PayloadVectors.AwaitReleaseT, PayloadVectors.AwaitReleaseTerminalIdentityOffset), ReceiverCut));
+            Assert.Null(Codec.DecodeAwaitRelease(Cut(PayloadVectors.AwaitReleaseT, PayloadVectors.AwaitReleaseT.Length - 1), ReceiverCut));
+        }
+
+        [Fact]
+        public void TimeoutNotice_WritesEveryNestedShapeInTheFixedOrder_OfTheHandWrittenVector()
+        {
+            var lapsed = new ObservationTime("d", true, 3, 4, Disposition.Unavailable, AtPlusOne, new DateTimeOffset(0xA00000000L, TimeSpan.Zero), TimeShape.Interval, TimeSpan.FromTicks(5));
+            var terminal = new TerminalSnapshot("t", TerminalOutcome.Interrupted, 6, 7, null, new TerminalBasis(BasisKind.Lifecycle, "f"));
+            Assert.Equal(PayloadVectors.TimeoutFull, Codec.EncodeTimeout(new TimeoutNotice(lapsed, StopStanding.Observed, TerminalPersistence.Durable, terminal)).ToArray());
+            TimeoutNotice decoded = Codec.DecodeTimeout(Of(PayloadVectors.TimeoutFull));
+            Assert.Equal("d", decoded.Lapsed.ClockDomain);
+            Assert.True(decoded.Lapsed.SourceKnown);
+            Assert.Equal(3, decoded.Lapsed.SourceTick);
+            Assert.Equal(4, decoded.Lapsed.ReceiptTick);
+            Assert.Equal(Disposition.Unavailable, decoded.Lapsed.UtcDisposition);
+            Assert.Equal(0x900000000L, decoded.Lapsed.UtcBefore.Ticks);
+            Assert.Equal(TimeSpan.FromHours(1), decoded.Lapsed.UtcBefore.Offset);
+            Assert.Equal(0xA00000000L, decoded.Lapsed.UtcAfter.Ticks);
+            Assert.Equal(TimeSpan.Zero, decoded.Lapsed.UtcAfter.Offset);
+            Assert.Equal(TimeShape.Interval, decoded.Lapsed.Shape);
+            Assert.Equal(TimeSpan.FromTicks(5), decoded.Lapsed.Precision);
+            Assert.Equal(StopStanding.Observed, decoded.Stop);
+            Assert.Equal(TerminalPersistence.Durable, decoded.Persistence);
+            Assert.Equal("t", decoded.Terminal.Identity);
+            Assert.Equal(TerminalOutcome.Interrupted, decoded.Terminal.Outcome);
+            Assert.Equal(6, decoded.Terminal.AdmittedThroughSequence);
+            Assert.Equal(7, decoded.Terminal.Revision);
+            Assert.Null(decoded.Terminal.Observed);
+            Assert.Equal(BasisKind.Lifecycle, decoded.Terminal.Basis.Kind);
+            Assert.Equal("f", decoded.Terminal.Basis.FactId);
+        }
+
+        [Fact]
+        public void Activate_WritesEveryNestedRequestShapeInTheFixedOrder_OfTheHandWrittenVector()
+        {
+            var runner = new ProcessRef(42, AtPlusOne, new OwnedScope("s", OwnedScopeKind.SharedWorker));
+            var predecessor = new RunnerPredecessor(PredecessorStanding.Unreleased, "p", new ExecutionBinding(null, "e", null), "t", true, null);
+            var request = new RunActivationRequest("i", new ExternalReferences("a", null, "b"), true, TimeSpan.FromTicks(8), false, 0, runner, predecessor, SenderCut);
+            Assert.Equal(PayloadVectors.ActivateFull, Codec.EncodeActivate(request).ToArray());
+            RunActivationRequest decoded = Codec.DecodeActivate(Of(PayloadVectors.ActivateFull), ReceiverCut);
+            Assert.Equal("a", decoded.ExternalReferences.Run);
+            Assert.Null(decoded.ExternalReferences.Test);
+            Assert.Equal("b", decoded.ExternalReferences.Attempt);
+            Assert.Equal(TimeSpan.FromTicks(8), decoded.Duration);
+            Assert.Equal(42, decoded.Runner.Pid);
+            Assert.Equal(0x900000000L, decoded.Runner.StartTime.Ticks);
+            Assert.Equal(TimeSpan.FromHours(1), decoded.Runner.StartTime.Offset);
+            Assert.Equal("s", decoded.Runner.Scope.ScopeId);
+            Assert.Equal(OwnedScopeKind.SharedWorker, decoded.Runner.Scope.Kind);
+            Assert.Null(decoded.Predecessor.Execution.Root);
+            Assert.Equal("e", decoded.Predecessor.Execution.ExecutionId);
+            Assert.Null(decoded.Predecessor.Execution.ActivationId);
+            Assert.Equal("t", decoded.Predecessor.ReportedTerminalIdentity);
+            Assert.Null(decoded.Predecessor.Host);
+        }
+
+        [Fact]
+        public void DecodeActivate_RefusesAnOffsetThatIsNotWholeMinutes_OrBeyondFourteenHours()
+        {
+            int at = PayloadVectors.ActivateFullRunnerOffsetAt;
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateFull, at, 0x01), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Replaced(PayloadVectors.ActivateFull, at, new byte[] { 0x00, 0x18, 0x82, 0xBA, 0x7D, 0x00, 0x00, 0x00 }), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Replaced(PayloadVectors.ActivateFull, at, new byte[] { 0x00, 0xE8, 0x7D, 0x45, 0x82, 0xFF, 0xFF, 0xFF }), ReceiverCut));
+        }
+
+        [Fact]
+        public void Encode_AnswersNoPayloadForAnUndeclaredEnumValue_TheSameRangeTheDecoderAdmits()
+        {
+            Assert.True(Codec.EncodeLineAnswer(new LineAnswer((LineStatus)9, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable)).IsDefault);
+            Assert.True(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray.Create((ReleaseBlocker)(-1)))).IsDefault);
+            var scoped = new ProcessRef(42, AtPlusOne, new OwnedScope("s", (OwnedScopeKind)2));
+            Assert.True(Codec.EncodeActivate(new RunActivationRequest("i", null, false, TimeSpan.Zero, false, 0, scoped, null, SenderCut)).IsDefault);
+        }
+
         [Fact]
         public void Encode_AnswersNoPayload_NeverAnEmptyOne_ForANullValue()
         {

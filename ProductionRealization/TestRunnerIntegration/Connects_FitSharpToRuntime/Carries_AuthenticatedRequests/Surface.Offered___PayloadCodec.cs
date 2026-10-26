@@ -31,12 +31,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   domain-tagged ObservationTime is carried as data; a receiver never derives an operation cut from it.
     // [Constraint] Bound: the codec's byte ceiling is the connection's configured maxFrameBytes, received at
     //   construction. Encoding answers default(ImmutableArray<byte>), meaning no encoded payload (never a valid empty
-    //   payload), when its value is null or the payload would exceed the ceiling; it checks each field's size before
-    //   writing it. Decoding answers null (malformed: never dispatched, never decoded with a default) for a payload over
-    //   the ceiling, another version, another tag, a missing or truncated field, an invalid bool, presence, enum, count
-    //   or offset, or trailing bytes; every string and list count is checked against the remaining bytes before
-    //   anything is allocated for it. No process-local MonotonicCut, TimeProvider timestamp, token, callback or
-    //   capability is ever encoded: a request's cut and request id are not on the wire (the request id is the frame's
+    //   payload), when its value is null, holds an enum value outside its declared members, or would exceed the
+    //   ceiling; it checks each field's size and each enum's range before writing it. Decoding answers null
+    //   (malformed: never dispatched, never decoded with a default) for a payload over the ceiling, another version,
+    //   another tag, a missing or truncated field, an invalid bool, presence, enum, count or offset, or trailing
+    //   bytes; every string and list count is checked against the remaining bytes before anything is allocated for it.
+    //   No process-local MonotonicCut, TimeProvider timestamp, token, callback or capability is ever encoded: a request's cut and request id are not on the wire (the request id is the frame's
     //   own; the receiving server supplies the cut it stamped at that frame's receipt).
     public interface IPayloadCodec
     {
