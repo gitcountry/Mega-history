@@ -420,12 +420,11 @@ namespace Mega.Tests.ProductGoals
         //   TAB's empty last cell is the Expected "" that #empty satisfies (without it the row is refused for a
         //   missing field); empty fields give EndSession its one empty Target; a row the entry refuses sends nothing,
         //   so the timeline holds exactly the forwarded rows' commands; End returns Released with outcome Failed.
-        // [Constraint] Bound: Row, Command, Group, Page and OriginalFields as recorded are not exposed by any shipping
-        //   read and are proved at their owners: Serves_FitSharpFixture FitSharpVocabulary (the typed line's Row,
-        //   OriginalFields, Group and Page), Executes_AuthoredLines CommandSemantics (OriginalFields into the
-        //   recorded meaning) and Carries_AuthenticatedRequests PayloadCodec
+        // [Constraint] Bound: Row, Command, Group, Page and OriginalFields as recorded are read back through the
+        //   shipping rows view by ReviewTimelineProductTest, and proved at their owners by Serves_FitSharpFixture
+        //   FitSharpVocabulary (the typed line), Executes_AuthoredLines CommandSemantics (the recorded meaning) and
+        //   Carries_AuthenticatedRequests PayloadCodec
         //   Execute_CarriesTheTypedLine_WithOperationTimeoutPresentOrNull_AndTheFramesRequestId (on the wire).
-        //   REQ-022 and REQ-038 ask the review timeline for them; the shipping rows view does not show them.
         [Fact]
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
