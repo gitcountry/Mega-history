@@ -1,8 +1,8 @@
 # Stages the two shipping folders of ONE fresh verified build, whole, into a fresh owned short root, and writes the
-# dependency inventory and transfer instructions that tie the stage to its exact source commit. Three modes:
+# dependency inventory and transfer instructions that tie the stage to its exact source commit. Three modes (a failed stage run leaves its half-written StageRoot behind, which has no manifest and which -Verify refuses; a stage is never reused):
 #   stage (default): -BuildName out-X -StageRoot C:\short\new-path [-EvidenceDir ...] [-RunnerPackage ...] [-ChromeImage ...]
 #   -Prove: run the staged Entry from the stage, each child in its own owned kill-on-close Job with an exactly given environment, through its refusal cases (runs from the source tree: it uses the Job facility there)
-#   -Verify: re-hash a (transferred) stage against its stage-manifest.json; needs nothing but the stage itself
+#   -Verify: re-hash a (transferred) stage against its stage-manifest.json, hidden files included; needs nothing but the stage itself. Pass -ExpectedManifestSha256 (carried apart from the stage) to bind the manifest too, and it prints this host's Chrome and Media Foundation facts for the receiving side to record
 # The shipped set is the whole resolved output folder of each Role=Entry project in the build's inventory.json (no file
 # list), plus the whole stock FitSharp runner variant folder. Nothing is installed; no machine or user environment, registry,
 # PATH or policy is changed; the package cache and every other tree are only read. Writes go under StageRoot (and EvidenceDir).
@@ -14,6 +14,8 @@ param(
   [string]$RunnerVariant = 'net462',
   [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
   [string]$EncoderEvidence = '',
+  [string]$EncoderEvidenceCase = 'QueuedVideoNextTestCooperationTest',
+  [string]$ExpectedManifestSha256 = '',
   [switch]$Prove,
   [switch]$Verify
 )
@@ -34,7 +36,7 @@ function Under([string]$Path, [string]$Folder) {
 function Files-Of([string]$Folder) {
   $base = [IO.Path]::GetFullPath($Folder).TrimEnd('\') + '\'
   $list = @()
-  foreach ($f in @(Get-ChildItem -LiteralPath $Folder -Recurse -File | Sort-Object FullName)) {
+  foreach ($f in @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | Sort-Object FullName)) {
     $list += [pscustomobject]@{ Path = $f.FullName.Substring($base.Length); Full = $f.FullName; Size = $f.Length; Sha256 = (Get-Sha $f.FullName) }
   }
   return $list
@@ -50,30 +52,57 @@ function Copy-Whole([string]$From, [string]$To) {
   return $b
 }
 
+# Observations of THIS host, read only; a Media Foundation DLL's presence is not an encoder outcome.
+function Get-HostEvidence([string]$Chrome) {
+  $c = [ordered]@{ path = $Chrome; present = (Test-Path -LiteralPath $Chrome -PathType Leaf) }
+  if ($c.present) { $vi = (Get-Item -LiteralPath $Chrome).VersionInfo; $c['fileVersion'] = $vi.FileVersion; $c['productVersion'] = $vi.ProductVersion; $c['sha256'] = (Get-Sha $Chrome); $c['size'] = (Get-Item -LiteralPath $Chrome).Length }
+  $mf = Join-Path $env:windir 'System32\mfreadwrite.dll'
+  $mi = [ordered]@{ path = $mf; present = (Test-Path -LiteralPath $mf); meaning = 'presence only; a Media Foundation DLL is not an encoder outcome' }
+  if ($mi.present) { $mi['fileVersion'] = (Get-Item -LiteralPath $mf).VersionInfo.FileVersion; $mi['sha256'] = (Get-Sha $mf) }
+  $os = Get-CimInstance Win32_OperatingSystem
+  $release = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release
+  return [ordered]@{ machine = $env:COMPUTERNAME; os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $c; mediaFoundation = $mi }
+}
+
+# Re-hashes a stage against its stage-manifest.json, hidden files included; returns the problems found (empty when it matches).
+function Test-Stage([string]$Stage, $Manifest) {
+  $bad = @()
+  $expected = @{}
+  foreach ($folder in @($Manifest.folders) + @($Manifest.runner)) {
+    foreach ($f in @($folder.files)) { $expected[(Join-Path $folder.stageName $f.path)] = $f.sha256 }
+  }
+  foreach ($f in @($Manifest.loose)) { $expected[$f.path] = $f.sha256 }
+  foreach ($key in $expected.Keys) {
+    $p = Join-Path $Stage $key
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { $bad += "missing: $key"; continue }
+    if ((Get-Sha $p) -ne $expected[$key]) { $bad += "changed: $key" }
+  }
+  $base = [IO.Path]::GetFullPath($Stage).TrimEnd('\') + '\'
+  foreach ($f in @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Force)) {
+    $rel = $f.FullName.Substring($base.Length)
+    if ($rel -ne $ManifestName -and -not $expected.ContainsKey($rel)) { $bad += "extra: $rel" }
+  }
+  return $bad
+}
+
 # ---------------------------------------------------------------------------------------------------------------- Verify
 if ($Verify) {
   if (-not $StageRoot) { Fail '-Verify needs -StageRoot' }
   $manifestPath = Join-Path $StageRoot $ManifestName
   if (-not (Test-Path -LiteralPath $manifestPath)) { Fail "no $ManifestName in $StageRoot" }
+  $manifestSha = Get-Sha $manifestPath
+  if ($ExpectedManifestSha256 -and $ExpectedManifestSha256.ToLowerInvariant() -ne $manifestSha) { Fail "$ManifestName hashes to $manifestSha, not the expected $ExpectedManifestSha256" }
   $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-  $bad = @()
-  $expected = @{}
-  foreach ($folder in @($m.folders) + @($m.runner)) {
-    foreach ($f in @($folder.files)) { $expected[(Join-Path $folder.stageName $f.path)] = $f.sha256 }
-  }
-  foreach ($f in @($m.loose)) { $expected[$f.path] = $f.sha256 }
-  foreach ($key in $expected.Keys) {
-    $p = Join-Path $StageRoot $key
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { $bad += "missing: $key"; continue }
-    if ((Get-Sha $p) -ne $expected[$key]) { $bad += "changed: $key" }
-  }
-  $base = [IO.Path]::GetFullPath($StageRoot).TrimEnd('\') + '\'
-  foreach ($f in @(Get-ChildItem -LiteralPath $StageRoot -Recurse -File)) {
-    $rel = $f.FullName.Substring($base.Length)
-    if ($rel -ne $ManifestName -and -not $expected.ContainsKey($rel)) { $bad += "extra: $rel" }
-  }
+  $bad = @(Test-Stage $StageRoot $m)
   if ($bad.Count) { $bad | ForEach-Object { Write-Output $_ }; Fail "stage $StageRoot does not match $ManifestName (commit $($m.source.commit))" }
-  Write-Output ("PASS stage $StageRoot matches ${ManifestName}: " + $expected.Count + " files, commit " + $m.source.commit)
+  $count = @($m.folders | ForEach-Object { $_.files.Count } | Measure-Object -Sum).Sum + $m.runner.files.Count + @($m.loose).Count
+  Write-Output ("PASS stage $StageRoot matches ${ManifestName}: $count files, commit " + $m.source.commit + "; manifest sha256 $manifestSha" + $(if ($ExpectedManifestSha256) { ' (equals the expected hash)' } else { ' (NOT bound to a hash carried apart from the stage)' }))
+  $hostNow = Get-HostEvidence $ChromeImage
+  Write-Output ('this host: ' + ($hostNow | ConvertTo-Json -Depth 4 -Compress))
+  if ($EvidenceDir) {
+    New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
+    ($hostNow | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath (Join-Path $EvidenceDir 'receiving-host-evidence.json') -Encoding UTF8
+  }
   exit 0
 }
 
@@ -81,6 +110,9 @@ if ($Verify) {
 if ($Prove) {
   if (-not $StageRoot -or -not $EvidenceDir) { Fail '-Prove needs -StageRoot and -EvidenceDir' }
   $m = Get-Content -LiteralPath (Join-Path $StageRoot $ManifestName) -Raw | ConvertFrom-Json
+  # The stage must be exactly what its manifest records before anything is run from it.
+  $stageProblems = @(Test-Stage $StageRoot $m)
+  if ($stageProblems.Count) { $stageProblems | ForEach-Object { Write-Output $_ }; Fail "-Prove: stage $StageRoot does not match $ManifestName; nothing was run" }
   $entry = @($m.folders | Where-Object { $_.assembly -like '*Runs_RuntimeCommands.Entry' })
   if ($entry.Count -ne 1) { Fail 'the stage names no single Runs_RuntimeCommands.Entry folder' }
   $exe = Join-Path (Join-Path $StageRoot $entry[0].stageName) ($entry[0].assembly + '.exe')
@@ -116,8 +148,8 @@ if ($Prove) {
     @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
     @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
     @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
-    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0, 1), ''),
-    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0, 1), '')
+    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversal complete: true', 'items: 0')),
+    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $scratch 'final-wait-ran.txt'))
   )
   $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
   if (-not (Test-Path -LiteralPath $facility)) { Fail "-Prove runs each child in the owned Job facility of the source tree; no $facility" }
@@ -135,11 +167,11 @@ if ($Prove) {
     # The child is created inside a fresh kill-on-close Job and gets exactly this environment, nothing of this process's own.
     $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::RunWithEnvironment(($quoted -join ' '), (Split-Path -Parent $exe), $env_, $stdout, $stderr, 30000)
     $text = ''; foreach ($p in $stdout, $stderr) { if (Test-Path -LiteralPath $p) { $text += [IO.File]::ReadAllText($p) } }
-    $ok = $job.NormalCompletion -and $job.SingleProcess -and ($case[3] -contains $job.ExitCode) -and ($case[4] -eq '' -or $text.Contains($case[4]))
+    $ok = $job.NormalCompletion -and $job.SingleProcess -and ($case[3] -contains $job.ExitCode) -and (@($case[4] | Where-Object { $_ -ne '' -and -not $text.Contains($_) }).Count -eq 0) -and (-not $case[5] -or (Test-Path -LiteralPath $case[5] -PathType Leaf))
     if (-not $ok) { $failed++ }
     $results += [pscustomobject]@{
       name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); exitCode = $job.ExitCode
-      acceptedExit = @($case[3]); mustContain = $case[4]; ok = $ok
+      acceptedExit = @($case[3]); mustContain = @($case[4]); mustExist = $case[5]; ok = $ok
       job = [ordered]@{ normalCompletion = $job.NormalCompletion; rootExitEstablished = $job.RootExitEstablished; timedOut = $job.TimedOut; childPid = $job.ChildPid
         totalProcesses = $job.TotalProcesses; accountedActive = $job.AccountedActive; liveMembers = $job.LiveMembers; forcedCleanup = $job.ForcedCleanup
         cleanupConfirmed = $job.CleanupConfirmed; membershipChanged = $job.MembershipChanged; unestablished = $job.Unestablished; elapsedMs = $job.ElapsedMs
@@ -148,7 +180,7 @@ if ($Prove) {
     }
   }
   $record = [ordered]@{
-    stage = $StageRoot; executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
+    stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
     note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the raw Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode.'
     cases = $results
   }
@@ -187,8 +219,32 @@ $inventory = Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw | C
 $entries = @($inventory.Projects | Where-Object { $_.Role -eq 'Entry' })
 if ($entries.Count -eq 0) { Fail 'the build inventory names no Role=Entry project' }
 
-New-Item -ItemType Directory -Path $StageRoot | Out-Null
+# Preflight, all before the stage root exists: the build output of every staged folder is exactly what the build provenance hashed
+# (a file deleted or added since the build is a refusal, not a silent omission), the inventory and manifests read below are the
+# hashed ones, and the pinned runner package is the one its own .sha512 names.
 $provArtifacts = @{}; foreach ($p in $provenance.artifacts.PSObject.Properties) { $provArtifacts[$p.Name] = $p.Value }
+foreach ($e in $entries) {
+  $src = Join-Path (Join-Path $out 'bin') ([IO.Path]::GetFileNameWithoutExtension($e.Project))
+  if (-not (Test-Path -LiteralPath $src)) { Fail "no output folder $src" }
+  $onDisk = @{}; foreach ($f in (Files-Of $src)) { $onDisk[(Join-Path $src $f.Path)] = $f.Sha256 }
+  foreach ($k in @($provArtifacts.Keys | Where-Object { $_.StartsWith($src + '\', [StringComparison]::OrdinalIgnoreCase) })) {
+    if (-not $onDisk.ContainsKey($k)) { Fail "the build hashed $k but it is gone from the build output (deleted after the build?); nothing was staged" }
+    if ($onDisk[$k] -ne $provArtifacts[$k]) { Fail "$k changed since the build hashed it; nothing was staged" }
+  }
+  foreach ($k in $onDisk.Keys) { if (-not $provArtifacts.ContainsKey($k)) { Fail "$k is in the build output but was never hashed by the build; nothing was staged" } }
+  $mpath = Join-Path (Join-Path $out 'manifest') ($e.Assembly + '.txt')
+  if (-not $provArtifacts.ContainsKey($mpath) -or $provArtifacts[$mpath] -ne (Get-Sha $mpath)) { Fail "$mpath is not the manifest the build hashed" }
+}
+$invPath = Join-Path $out 'inventory.json'
+if (-not $provArtifacts.ContainsKey($invPath) -or $provArtifacts[$invPath] -ne (Get-Sha $invPath)) { Fail "$invPath is not the inventory the build hashed" }
+$runnerVersionEarly = Split-Path $RunnerPackage -Leaf
+$nupkgEarly = Join-Path $RunnerPackage "fitsharp.$runnerVersionEarly.nupkg"
+if (-not (Test-Path -LiteralPath $nupkgEarly)) { Fail "no $nupkgEarly" }
+$wantSha512 = (Get-Content -LiteralPath ($nupkgEarly + '.sha512') -Raw).Trim()
+$haveSha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($nupkgEarly)))
+if ($wantSha512 -ne $haveSha512) { Fail "$nupkgEarly does not hash to the SHA-512 its own .sha512 records; nothing was staged" }
+
+New-Item -ItemType Directory -Path $StageRoot | Out-Null
 $folders = @(); $manifests = @()
 foreach ($e in $entries) {
   $name = [IO.Path]::GetFileNameWithoutExtension($e.Project)
@@ -245,7 +301,9 @@ $dotnet = Join-Path $env:USERPROFILE '.dotnet'
 $sdkFiles = @()
 foreach ($p in $provArtifacts.Keys) {
   if ($p.StartsWith($dotnet, [StringComparison]::OrdinalIgnoreCase) -and ($p -like '*\dotnet.exe' -or $p -like '*\MSBuild.dll' -or $p -like '*\csc.dll' -or $p -like '*\Microsoft.CodeAnalysis*.dll' -or $p -like '*NuGet.Versioning.dll')) {
-    $sdkFiles += [pscustomobject]@{ path = $p; sha256 = $provArtifacts[$p] }
+    $now = if (Test-Path -LiteralPath $p -PathType Leaf) { Get-Sha $p } else { 'missing' }
+    if ($now -ne $provArtifacts[$p]) { Fail "SDK file $p is not what the build hashed (now $now)" }
+    $sdkFiles += [pscustomobject]@{ path = $p; sha256 = $now }
   }
 }
 $global = Get-Content -LiteralPath (Join-Path $root 'global.json') -Raw | ConvertFrom-Json
@@ -348,21 +406,37 @@ foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCom
 }
 if ($startupConstraint.Count -eq 0) { Fail 'StartupPaths lost its path Constraint; the generator needs review' }
 
-# host evidence slots (read-only observations of this machine; not a capability proof)
-$chrome = [ordered]@{ path = $ChromeImage; present = (Test-Path -LiteralPath $ChromeImage -PathType Leaf) }
-if ($chrome.present) { $vi = (Get-Item -LiteralPath $ChromeImage).VersionInfo; $chrome['fileVersion'] = $vi.FileVersion; $chrome['productVersion'] = $vi.ProductVersion; $chrome['sha256'] = (Get-Sha $ChromeImage); $chrome['size'] = (Get-Item -LiteralPath $ChromeImage).Length }
-$mf = Join-Path $env:windir 'System32\mfreadwrite.dll'
-$mfInfo = [ordered]@{ path = $mf; present = (Test-Path -LiteralPath $mf); meaning = 'presence only; a Media Foundation DLL is not an encoder outcome' }
-if ($mfInfo.present) { $mfInfo['fileVersion'] = (Get-Item -LiteralPath $mf).VersionInfo.FileVersion; $mfInfo['sha256'] = (Get-Sha $mf) }
-$encoder = [ordered]@{ recorded = $false; meaning = 'real encoder outcome evidence is owed: a Media Foundation encode/qualification receipt (Root R4) is not yet supplied' }
+# host evidence (read-only observations of this machine, recorded as the STAGING host; not a capability proof)
+$host_ = Get-HostEvidence $ChromeImage
+$chrome = $host_.chrome; $mfInfo = $host_.mediaFoundation
+$os = [pscustomobject]@{ Caption = $host_.os; Version = $host_.osVersion; OSArchitecture = $host_.osArchitecture }; $release = $host_.dotNetFrameworkRelease
+# Real encoder outcome: recorded only for an Invoke-Acceptance receipt of the form the queue-join run produces: verdict PASS, a
+# non-empty expected set equal to the executed set, nothing not passed, no failures, and at least one expected case whose
+# identity contains $EncoderEvidenceCase. Anything else is rejected with its reason and the slot stays NOT RECORDED.
+$encoder = [ordered]@{ recorded = $false; rejected = $null; meaning = 'real encoder outcome evidence is owed: a passing Media Foundation encode acceptance receipt from the queue-join run (Root R4) is not yet supplied' }
 if ($EncoderEvidence) {
   if (-not (Test-Path -LiteralPath $EncoderEvidence -PathType Leaf)) { Fail "no encoder evidence file $EncoderEvidence" }
-  $encoder = [ordered]@{ recorded = $true; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); meaning = 'receipt supplied by the caller; its content is the encoding owner''s claim' }
+  $why = $null; $receipt = $null
+  try { $receipt = Get-Content -LiteralPath $EncoderEvidence -Raw | ConvertFrom-Json } catch { $why = 'not JSON' }
+  if (-not $why) {
+    if ($receipt.verdict -ne 'PASS') { $why = "verdict is '$($receipt.verdict)', not PASS" }
+    elseif (-not @($receipt.expected).Count) { $why = 'no expected cases' }
+    elseif (@($receipt.notPassed).Count -or @($receipt.failures).Count) { $why = 'the receipt lists cases not passed or failures' }
+    elseif (@(Compare-Object @($receipt.expected) @($receipt.executed)).Count) { $why = 'executed cases differ from expected cases' }
+    elseif (-not @($receipt.expected | Where-Object { $_ -like "*$EncoderEvidenceCase*" }).Count) { $why = "no expected case contains '$EncoderEvidenceCase'" }
+  }
+  if ($why) { $encoder['rejected'] = "${EncoderEvidence}: $why"; Write-Output "NOTE encoder evidence not recorded: $why" }
+  else {
+    $encoder = [ordered]@{ recorded = $true; rejected = $null; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); run = $receipt.run; build = $receipt.build
+      cases = @($receipt.expected | Where-Object { $_ -like "*$EncoderEvidenceCase*" })
+      meaning = 'an acceptance receipt that names passing cases; the claim about the encoder is the encoding owner''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
+  }
 }
-$os = Get-CimInstance Win32_OperatingSystem
-$release = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release
-$host_ = [ordered]@{ os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $chrome; mediaFoundation = $mfInfo; encoderOutcome = $encoder }
+$host_['encoderOutcome'] = $encoder
 
+$longest = 0
+foreach ($set in @($folders) + @($runner)) { foreach ($x in $set.files) { $len = ($StageRoot + '\' + $set.stageName + '\' + $x.Path).Length; if ($len -gt $longest) { $longest = $len } } }
+if ($longest -ge 260) { Fail "the longest staged path is $longest characters; stage into a shorter root" }
 # TRANSFER.md
 $entryRid = (($manifests | Where-Object { $_.Assembly -like '*Runs_RuntimeCommands.Entry' } | Select-Object -First 1).Lines | Where-Object { $_ -like 'runtimeidentifier=*' } | Select-Object -First 1) -replace 'runtimeidentifier=', ''
 $perFolder = @{}
@@ -379,12 +453,12 @@ Line "  - ``runner\``: $($runnerCopied.Count) files, FitSharp $($runner.version)
 Line ""
 Line "## 1. Verify the copy after transfer"
 Line ""
-Line "``powershell -NoProfile -ExecutionPolicy Bypass -File <stage>\$ScriptName -Verify -StageRoot <stage>`` re-hashes every file against ``$ManifestName`` and names missing, changed and extra files. Keep the stage root short (this one is $($StageRoot.Length) characters; the longest staged path must stay under 260)."
+Line "``powershell -NoProfile -ExecutionPolicy Bypass -File <stage>\$ScriptName -Verify -StageRoot <stage> -ExpectedManifestSha256 <hash>`` re-hashes every file (hidden files included) against ``$ManifestName`` and names missing, changed and extra files. The manifest is trusted only as far as the hash you give: carry the manifest's sha256 SEPARATELY from the stage (the staging output prints it and records it as ``stage-manifest.sha256.txt``), and always pass it. Without it, -Verify proves only that the stage matches its own manifest. Keep the stage root short: this one is $($StageRoot.Length) characters and its longest staged path is $longest (limit 260)."
 Line ""
 Line "## 2. What the staged product needs, and what it does not"
 Line ""
 Line "- Runtime prerequisites on the receiving host, reported, not installed: Windows 10 or Server 2016 or later (creation-time job containment; unsupported hosts refuse), .NET Framework 4.7.2 or later (the Entry builds for ``$entryRid``), Chrome for the live mode (``MEGA_BROWSER_EXECUTABLE``), the OS Media Foundation H.264 encoder for video jobs. Starting the program is not proof that video encoding works."
-Line "- Not needed to run the staged copy: the .NET SDK, the 4.7.2 targeting pack, the NuGet package cache, this source tree or any ``out-*`` folder. They are needed only to REBUILD from source; their exact inputs are in ``$ManifestName`` (``inputs``) and below."
+Line "- Rebuild-only inputs: the .NET SDK, the 4.7.2 targeting pack and the NuGet package cache are inputs of REBUILDING from source, listed with their hashes in ``$ManifestName`` (``inputs``). No staged assembly references them (closure check, section 8), and the staged-EXE runs of the freeze were made with none of them named in the child's environment, PATH or working directory. Evidence limit: those runs covered refusal and read modes only, on the staging host where the SDK, cache and source tree were present but not reachable from the child's environment. Live, worker and recovery modes, Chrome, the encoder and the Unsafe redirects have not been exercised from the stage."
 Line "- Every assembly reference of every staged assembly resolves to a staged file or a .NET Framework 4 file on the staging host (closure check, section 8); the receiving host must provide the same Framework files."
 Line ""
 Line "- The tables below follow the source at the commit above and are regenerated with it; a requirement the owners later change (for example a mode's read budget) changes the table, not this prose."
@@ -419,10 +493,12 @@ Line "Cross-side agreement (the two sides are configured separately): ``MEGA_RUN
 Line ""
 Line "## 6. Host evidence"
 Line ""
-Line ("- Chrome image: " + $(if ($chrome.present) { "``$($chrome.path)``, file version $($chrome.fileVersion), product version $($chrome.productVersion), $($chrome.size) bytes, sha256 ``$($chrome.sha256)``." } else { "NOT FOUND at ``$ChromeImage``; record the image path, version and sha256 on the receiving host." }) + " Chrome is a host prerequisite, not part of the stage.")
-Line ("- Media Foundation: " + $(if ($mfInfo.present) { "``mfreadwrite.dll`` $($mfInfo.fileVersion) present (presence only)." } else { "``mfreadwrite.dll`` NOT present." }))
-Line ("- Real encoder outcome: " + $(if ($encoder.recorded) { "evidence ``$($encoder.path)`` sha256 ``$($encoder.sha256)``." } else { "NOT RECORDED. $($encoder.meaning)." }))
+Line "Recorded on the STAGING host ($($host_.machine)). Nothing here is a fact about the receiving host."
+Line ("- Chrome image (staging host): " + $(if ($chrome.present) { "``$($chrome.path)``, file version $($chrome.fileVersion), product version $($chrome.productVersion), $($chrome.size) bytes, sha256 ``$($chrome.sha256)``." } else { "NOT FOUND at ``$ChromeImage``." }) + " Chrome is a host prerequisite, not part of the stage.")
+Line ("- Media Foundation (staging host): " + $(if ($mfInfo.present) { "``mfreadwrite.dll`` $($mfInfo.fileVersion) present (presence only)." } else { "``mfreadwrite.dll`` NOT present." }))
+Line ("- Real encoder outcome: " + $(if ($encoder.recorded) { "receipt ``$($encoder.path)`` (run ``$($encoder.run)``, build ``$($encoder.build)``), sha256 ``$($encoder.sha256)``, naming $(@($encoder.cases).Count) passing case(s) containing ``$EncoderEvidenceCase``. Caveat: " + $encoder.meaning + "." } else { "NOT RECORDED. $($encoder.meaning)." + $(if ($encoder.rejected) { " A supplied receipt was rejected: $($encoder.rejected)." } else { '' }) }))
 Line "- Staging host: $($os.Caption) $($os.Version) $($os.OSArchitecture), .NET Framework release $release."
+Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDir``, writes ``receiving-host-evidence.json``: Chrome path, version and sha256, Media Foundation presence, OS and Framework release). Record the receiving host's encoder outcome as its own acceptance receipt; the stage cannot produce it."
 Line ""
 Line "## 7. Rebuild inputs (not needed to run the stage)"
 Line ""
@@ -438,7 +514,6 @@ $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
 [IO.File]::WriteAllText($transferPath, $transferText, (New-Object System.Text.UTF8Encoding($false)))
 Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $StageRoot $ScriptName)
-$provCopy = $null
 
 $loose = @(
   [pscustomobject]@{ path = $TransferName; sha256 = (Get-Sha $transferPath) },
@@ -465,11 +540,14 @@ $manifest = [ordered]@{
 $manifestPath = Join-Path $StageRoot $ManifestName
 ($manifest | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath ($manifestPath + '.tmp') -Encoding UTF8
 Move-Item -LiteralPath ($manifestPath + '.tmp') -Destination $manifestPath
+$manifestSha = Get-Sha $manifestPath
 if ($EvidenceDir) {
   New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
   Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $EvidenceDir $ManifestName)
   Copy-Item -LiteralPath $transferPath -Destination (Join-Path $EvidenceDir $TransferName)
+  [IO.File]::WriteAllText((Join-Path $EvidenceDir 'stage-manifest.sha256.txt'), $manifestSha + "`r`n")
 }
-$total = ($folders | ForEach-Object { $_.files.Count } | Measure-Object -Sum).Sum + $runnerCopied.Count
-Write-Output ("PASS staged $total product files in " + $folders.Count + " folders plus the runner into $StageRoot for commit $commit; $ManifestName and $TransferName written")
+$productFiles = ($folders | ForEach-Object { $_.files.Count } | Measure-Object -Sum).Sum
+Write-Output ("PASS staged $productFiles product files in " + $folders.Count + " folders plus $($runnerCopied.Count) runner files into $StageRoot for commit $commit; $ManifestName and $TransferName written; longest staged path $longest")
+Write-Output "manifest sha256 $manifestSha  (carry this apart from the stage; -Verify -ExpectedManifestSha256 binds the manifest to it)"
 exit 0
