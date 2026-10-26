@@ -1071,11 +1071,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] before any provider call (the Start boundary throws): nothing was issued, so the held line
-        //   records nothing and SettleOwed closes its protection NotPerformed with no read-back; until then no further
-        //   line is admitted, and afterwards the next line runs (healthy neighbour) with one provider call of its own.
+        //   records nothing and SettleOwed closes its protection NotPerformed with no read-back. The unit admits no
+        //   further line, before or after that settlement, and the provider is never called; the healthy neighbour
+        //   (the same line without the fault) passes.
         [Fact]
         public void StartBoundaryException_SettlesNotPerformed_WithNoRecordWriteOrProviderCall()
         {
+            var neighbour = new LineArrangement();
+            Assert.Equal(LineStatus.Passed, neighbour.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")).Status);
+
             var arrangement = new LineArrangement();
             var failure = new InvalidOperationException("capture defect");
             arrangement.Capture.OnBoundary = request => { throw failure; };
@@ -1084,28 +1088,31 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Capture.OnBoundary = null;
             LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
             OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
-            LineAnswer next = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+            LineAnswer after = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
+            OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Refused, held.Status);
             Assert.Equal(OwedLineFacts.None, settled);
-            Assert.Equal(LineStatus.Passed, next.Status);
+            Assert.Equal(LineStatus.Refused, after.Status);
+            Assert.Equal(OwedLineFacts.None, again);
             Assert.Empty(arrangement.Record.Reads);
             Assert.Empty(arrangement.Record.Uncertainties);
-            Assert.Single(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
             BoundaryRequest closed = arrangement.Capture.Boundaries[1];
             Assert.Same(arrangement.Capture.Boundaries[0].Command, closed.Command);
             Assert.Equal(BoundaryPhase.NotPerformed, closed.Phase);
             Assert.Equal(LaterCut, closed.Cut);
-            Assert.Single(arrangement.Browser.Performs);
-            Assert.Equal("a-2", arrangement.Record.Admits[1].Meaning.AuthoredId);
-            Assert.Equal(2, arrangement.Record.Admits.Count);
+            Assert.Empty(arrangement.Browser.Performs);
+            Assert.Single(arrangement.Record.Admits);
         }
 
         // [Constraint] after the provider call was asked (it throws), issuance may have happened: the held line is
         //   settled only by the exact read-back. This attempt issued: Uncertain(DeliveryUnconfirmed) under the original
         //   attempt with no observations, then EndFailed with no class and no endpoint. A settled revision holding the
         //   command Admitted with no issuance: nothing recorded, NotPerformed. Changing: owed, read again later. The
-        //   provider is never called again for the line; the healthy neighbour (answered) needs no read-back.
+        //   provider is never called again for the line and the unit admits no further line; the healthy neighbour
+        //   (answered) needs no read-back.
         [Fact]
         public void ProviderException_IsSettledByTheExactReadBack_UnderTheOriginalAttempt()
         {
@@ -1156,30 +1163,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Admits);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
-            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
+            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
+            Assert.Single(arrangement.Browser.Performs);
             return arrangement;
         }
 
-        // [Constraint] a read-only line whose provider call threw has no record route for a missing response (owed
-        //   input from Root): it stays owed, nothing is read or recorded for it, and no further line is admitted.
+        // [Constraint] a read-only line whose provider call was asked and returned no response is not NotPerformed:
+        //   nothing is read or recorded for it (no result, observations, issuance, CompletionUnobserved or
+        //   ProviderLost), its command stays as committed, and SettleOwed closes its protection EndFailed with no class
+        //   and no endpoint; the unit admits no further line. Its healthy neighbour (answered) records its result.
         [Fact]
-        public void ReadOnlyProviderException_StaysOwed_WithNoRecordRoute()
+        public void ReadOnlyProviderException_ClosesEndFailed_WithNothingRecordedOrFabricated()
         {
+            var neighbour = new LineArrangement();
+            neighbour.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
+            Assert.Single(neighbour.Record.Results);
+
             var arrangement = new LineArrangement();
             var failure = new InvalidOperationException("provider defect");
             arrangement.Browser.OnPerform = request => { throw failure; };
 
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"))));
             arrangement.Browser.OnPerform = null;
-            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
             LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
 
-            Assert.Equal(OwedLineFacts.Owed, owed);
+            Assert.Equal(OwedLineFacts.None, settled);
             Assert.Equal(LineStatus.Refused, held.Status);
             Assert.Empty(arrangement.Record.Reads);
             Assert.Empty(arrangement.Record.Results);
             Assert.Empty(arrangement.Record.Uncertainties);
-            Assert.Single(arrangement.Capture.Boundaries);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            BoundaryRequest closed = arrangement.Capture.Boundaries[1];
+            Assert.Equal(BoundaryPhase.EndFailed, closed.Phase);
+            Assert.Null(closed.TriggerClass);
+            Assert.Null(closed.Observed);
+            Assert.True(closed.Verification);
             Assert.Single(arrangement.Browser.Performs);
         }
 

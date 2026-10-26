@@ -29,12 +29,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //     observations, then closes EndFailed with no class and no endpoint; a settled revision holding the command
     //     Admitted with no issuance records nothing and closes NotPerformed; another attempt or no such command is
     //     kept refused (EndFailed, no class); a Changing or unreadable read stays owed and is read again. A line that
-    //     asked no issuance (a read-only verification or wait) has no record route for a missing response, so it stays
-    //     owed (input owed by Root).
-    //   While that line is owed or refused no further line begins (Run answers Refused); AttributedCommand names no
-    //   loss for it. ExecutionLifecycle drives the settlement through SettleOwed at Execute entry, its late facts and
-    //   its ending; no other line or runner End is needed. An exception from AdmitCommand itself holds nothing: no
-    //   admitted identity is known, and the record alone decides whether that admission landed.
+    //     asked no issuance (a read-only verification or wait) and returned no response is not NotPerformed: its
+    //     command stays as committed (Admitted, unfinished), nothing is recorded or fabricated for it (no result,
+    //     observations, CompletionUnobserved or ProviderLost), and its protection closes EndFailed with no class and
+    //     no endpoint (Unresolved).
+    //   After an exit before a frozen answer (Unasked or Unanswered) no further line begins in this unit (Run
+    //   answers Refused), even once it is settled, so nothing replays or follows it, and AttributedCommand names no
+    //   loss for it; after a frozen answer the line is held only until its facts are established. ExecutionLifecycle
+    //   drives the settlement through SettleOwed at Execute entry, its late facts and its ending, and closes its own
+    //   admission on the caught exception; no other line or runner End is needed. An exception from AdmitCommand
+    //   itself holds nothing: no admitted identity is known, and the record alone decides whether that admission
+    //   landed.
     // [Constraint] Protocol: clock. The line reads no arrival clock: it runs only on the raw arrival timestamp and
     //   observation of one returned ClockReading. When ReadClock answered null, no reading exists and
     //   ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect
@@ -297,13 +302,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] an Unanswered line's settlement, by the one exact read-back (IExecutionRead, the binding, pinned
         //   at the admission's revision, this call's cut); never AuthorizeEffect, never a browser call. A line that
-        //   asked no issuance (a read-only verification or wait) has no record route for a missing response and stays
-        //   owed. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no observations, under that
-        //   attempt. NotIssued: nothing is recorded and its protection closes NotPerformed. Foreign: kept refused.
+        //   asked no issuance (a read-only verification or wait) has nothing the record can hold for a missing
+        //   response: Unresolved, with no read. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no
+        //   observations, under that attempt. NotIssued: nothing is recorded and its protection closes NotPerformed.
+        //   Foreign: kept refused.
         //   Owed: kept owed and read again by the next SettleOwed.
         private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (line.OriginalAttempt == null) return WithResult(line, null, false, FactStanding.Owed, null);
+            if (line.OriginalAttempt == null) return WithConclusion(line, LineOutcomeRules.Unresolved());
             ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
             if (verdict == ReadBackVerdict.Owed) return WithResult(line, null, false, FactStanding.Owed, null);

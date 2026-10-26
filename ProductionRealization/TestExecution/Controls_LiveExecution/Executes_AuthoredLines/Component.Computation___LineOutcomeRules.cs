@@ -201,12 +201,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] the closing boundary's phase: Nothing recorded, or Unasked (no provider call, so nothing was
         //   issued), is NotPerformed; a success, or a Neutral wait's expiry (no failure), EndSucceeded; every failure,
-        //   unobservable result and uncertainty, and an Unanswered line whose read-back never settled, EndFailed.
+        //   unobservable result and uncertainty, an Unanswered line whose read-back never settled, and an Unresolved
+        //   line, EndFailed.
         internal static BoundaryPhase EndingPhase(OwedLine line)
         {
             LineConclusion conclusion = line.Conclusion;
             if (conclusion.Recording == LineRecording.Nothing || conclusion.Recording == LineRecording.Unasked) return BoundaryPhase.NotPerformed;
-            if (conclusion.Recording == LineRecording.Uncertainty || conclusion.Recording == LineRecording.Unanswered) return BoundaryPhase.EndFailed;
+            if (conclusion.Recording == LineRecording.Uncertainty || conclusion.Recording == LineRecording.Unanswered || conclusion.Recording == LineRecording.Unresolved) return BoundaryPhase.EndFailed;
             ObjectiveResultKind kind = conclusion.Result.Kind;
             if (kind == ObjectiveResultKind.Succeeded) return BoundaryPhase.EndSucceeded;
             if (kind == ObjectiveResultKind.WaitExpired && line.Classification == EffectiveClassification.Neutral) return BoundaryPhase.EndSucceeded;
@@ -222,7 +223,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             if (EndingPhase(line) != BoundaryPhase.EndFailed) return null;
             LineConclusion conclusion = line.Conclusion;
-            if (conclusion.Recording == LineRecording.Unanswered) return null;
+            if (conclusion.Recording == LineRecording.Unanswered || conclusion.Recording == LineRecording.Unresolved) return null;
             if (conclusion.Recording == LineRecording.Uncertainty)
             {
                 if (conclusion.Uncertainty == UncertaintyKind.ProviderLost) return TriggerClass.InterruptionOrBoundaryLoss;
@@ -264,6 +265,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static LineConclusion IssuedWithoutAnswer(string attempt)
         {
             return new LineConclusion(LineRecording.Uncertainty, null, UncertaintyKind.DeliveryUnconfirmed, null, attempt, false);
+        }
+
+        // [Constraint] the settlement of an Unanswered read-only line: nothing can be recorded for a missing response
+        //   and nothing is fabricated; the command stays as committed and only the closing boundary remains.
+        internal static LineConclusion Unresolved()
+        {
+            return new LineConclusion(LineRecording.Unresolved, null, UncertaintyKind.None, null, null, false);
         }
 
         // [Constraint] the settlement of an Unanswered line whose settled read-back shows its command Admitted with no

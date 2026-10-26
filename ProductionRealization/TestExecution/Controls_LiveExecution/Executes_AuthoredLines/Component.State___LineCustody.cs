@@ -9,7 +9,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   or dropped before its facts are established. Once admitted, the line in progress is held as its provisional
     //   owed line (exact CommandReference, original attempt and frozen line terms; Unasked, then Unanswered once its
     //   provider call is asked) before any capture or provider call; its frozen answer replaces it. A line that ends
-    //   without a frozen answer leaves that provisional line owed, unclaimed, for SettleOwed, and names no loss.
+    //   without a frozen answer leaves that provisional line owed, unclaimed, for SettleOwed, names no loss, and closes
+    //   this unit to further lines for good.
     //   Whoever holds the claim alone sends the owed line (Run for its own line, or one SettleOwed call); another
     //   caller finds it Busy and sends nothing. The attribution pair is the last answered line's reference and its
     //   answer's EndedByLoss, cleared when a line begins. An owed line stays held, refused facts included, until
@@ -24,13 +25,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private long _endedByLoss;
         private OwedLine _owed;
         private bool _claimed;
+        private bool _faulted;
 
-        // [Constraint] false, changing nothing, while a line is in progress or an owed line is held.
+        // [Constraint] false, changing nothing, while a line is in progress or an owed line is held, and for good once
+        //   an admitted line ended without a frozen answer.
         internal bool TryBegin()
         {
             lock (_gate)
             {
-                if (_inProgress || _owed != null) return false;
+                if (_inProgress || _owed != null || _faulted) return false;
                 _inProgress = true;
                 _acting = null;
                 _answered = false;
@@ -74,6 +77,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (_acting != null && !_answered)
                 {
                     _owed = _acting;
+                    _faulted = true;
                     _claimed = false;
                     _acting = null;
                     _attributed = null;

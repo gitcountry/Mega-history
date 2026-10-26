@@ -57,8 +57,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] an admitted line that ends without a frozen answer leaves its provisional owed line held,
-        //   unclaimed and exactly as Acting gave it: it names no loss and no later line begins until it is settled. A
-        //   line that froze its answer, or was never admitted, leaves no such line.
+        //   unclaimed and exactly as Acting gave it: it names no loss and no later line begins, even once it is
+        //   settled. A line that froze its answer, or was never admitted, leaves no such line.
         [Fact]
         public void Returned_WithoutAFrozenAnswer_LeavesTheProvisionalLineOwed()
         {
@@ -90,6 +90,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(unanswered.TryBegin());
             Assert.Equal(OwedLineClaim.Claimed, unanswered.TryClaim(out held));
             Assert.Same(provisional, held);
+            unanswered.Release(held, true);
+            Assert.False(unanswered.TryBegin());
         }
 
         // [Constraint] the pair names only the returned line, only for its own sequence, and is cleared as the next
