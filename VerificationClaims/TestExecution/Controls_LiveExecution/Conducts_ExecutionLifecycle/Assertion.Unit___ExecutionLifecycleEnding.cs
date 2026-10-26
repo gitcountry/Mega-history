@@ -413,7 +413,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
         //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
         //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
-        //   Cleanup recorded, while close, handoff and release stay held (LineFactRefused). Twin: a refused result
+        //   Cleanup recorded, while the course holds before step 5: no Delivery fact, and close, handoff and release
+        //   stay held (LineFactRefused). Twin: a refused result
         //   holds NormalEnd itself (the case above).
         [Fact]
         public void ParticipantOnlyRefusal_RefusesNewWork_LetsTheNormalEndElect_AndHoldsCloseHandoffAndRelease()
@@ -437,6 +438,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(rig.Record.FactIndex("loss:1") < rig.Record.FactIndex(LifecycleTranslation.NormalEndIdentity));
                 Assert.Single(rig.Capture.RetireRequests);
                 Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
                 Assert.Empty(rig.Record.CloseRequests);
                 Assert.Empty(rig.Obligations.HandoffRequests);
                 Assert.Empty(rig.Authority.ReleaseRequests);
@@ -592,8 +594,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] Root's window ruling 3: once the Deadline terminal is durable, no line is in progress and step 2
         //   has run SettleOwed, a definitive refusal does not gate RetireCapture (actual basis, class and the lapse
-        //   cutoff) or the Cleanup fact; recording close, handoff and release stay held on LineFactRefused. Twin: a
-        //   transient Owed retires no capture, keeping the frozen endpoints and joins.
+        //   cutoff) or the Cleanup fact; the course then holds before step 5 (no Delivery fact), so recording close,
+        //   handoff and release stay held on LineFactRefused. Twin: a transient Owed retires no capture, keeping the
+        //   frozen endpoints and joins.
         [Fact]
         public void RefusedLineFact_AfterADurableDeadline_StillRetiresCapture_AndHoldsCloseHandoffAndRelease()
         {
@@ -618,6 +621,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TriggerClass.ExecutionTimeout, retired.TerminalClass);
                 Assert.Same(refused.Record.Fact(LifecycleTranslation.DeadlineIdentity).Observed, retired.TerminalBoundary);
                 Assert.Equal(ObservedEffect.Observed, refused.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Null(refused.Record.Fact(LifecycleTranslation.DeliveryIdentity));
                 Assert.Empty(refused.Record.CloseRequests);
                 Assert.Empty(refused.Obligations.HandoffRequests);
                 Assert.Empty(refused.Authority.ReleaseRequests);
