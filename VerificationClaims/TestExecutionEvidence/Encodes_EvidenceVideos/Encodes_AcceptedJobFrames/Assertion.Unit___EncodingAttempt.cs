@@ -195,6 +195,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ProgressRequest[] progress = parts.Jobs.Requests();
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Processing, ProgressKind.Completed }, progress.Select(p => p.Kind).ToArray());
             Assert.Equal(PendingReason.Paused, progress[1].Pending);
+            Assert.Same(progress[0].Opening, progress[1].Opening);
+            Assert.Same(progress[2].Opening, progress[3].Opening);
             Assert.Equal(3, progress.Where(p => p.Kind == ProgressKind.Processing).Select(p => p.Opening.AttemptId).Distinct().Count());
             Assert.DoesNotContain(progress, p => p.Kind == ProgressKind.Irrecoverable);
             Assert.Equal(2, parts.Encoder.Count("Abandon"));
@@ -235,6 +237,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(PendingReason.StartupFailed, failed.Pending);
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
             Assert.Equal(PendingReason.StartupFailed, parts.Jobs.Requests()[1].Pending);
+            Assert.Same(parts.Jobs.Requests()[0].Opening, parts.Jobs.Requests()[1].Opening);
             Assert.Equal(2, parts.Admission.Released().Length);
             Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
             Assert.Equal(2, parts.Encoder.Count("Begin"));
@@ -326,9 +329,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Admission.Released().Length);
         }
 
-        // [Constraint] A deferral while running (DiskInsufficient) abandons the same way and records its own reason,
-        //   and an abandonment that answers Unfinished keeps the slot: that call answers Expired without recording,
-        //   and the next call resumes the same abandonment and records the reason noted for it.
+        // [Constraint] A deferral while running (DiskInsufficient) abandons the same way and records its own reason. An
+        //   abandonment that answers Unfinished (its native tail still acts) records Pending with no opening, so the
+        //   attempt stays Open, and keeps the slot and exclusion; the next call resumes the same abandonment and, once
+        //   it joined, records the keyed Pending with the attempt's exact frozen opening, ending it as Deferred.
         [Fact]
         public void RunningDeferral_Abandons_AnUnfinishedAbandonmentIsResumed_AndRecordsTheSameReason()
         {
@@ -339,17 +343,44 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
             parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.DiskInsufficient));
             parts.Encoder.AbandonAnswers.Enqueue(EncodeStatus.Unfinished);
-            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
-            Assert.Single(parts.Jobs.Requests());
+            VideoProcessingAnswer unjoined = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Pending, unjoined.Status);
+            Assert.Equal(PendingReason.DiskInsufficient, unjoined.Pending);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Null(parts.Jobs.Requests()[1].Opening);
             Assert.Single(parts.Admission.Released());
 
             VideoProcessingAnswer resumed = parts.Attempt.ProcessVideo(parts.Request(job), None);
             Assert.Equal(VideoProcessingStatus.Pending, resumed.Status);
             Assert.Equal(PendingReason.DiskInsufficient, resumed.Pending);
-            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, parts.Jobs.Requests().Select(p => p.Kind).ToArray());
-            Assert.Equal(PendingReason.DiskInsufficient, parts.Jobs.Requests()[1].Pending);
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending, ProgressKind.Pending }, progress.Select(p => p.Kind).ToArray());
+            Assert.Equal(PendingReason.DiskInsufficient, progress[2].Pending);
+            Assert.Same(progress[0].Opening, progress[2].Opening);
             Assert.Equal(1, parts.Encoder.Count("Begin"));
             Assert.Equal(2, parts.Admission.Released().Length);
+        }
+
+        // [Constraint] The keyed deferral sends the attempt's frozen opening and nothing else: when the inventory
+        //   refuses it as a Conflict (an opening that is not the open attempt's), the call answers Refused, resends
+        //   nothing, rebuilds no opening, and releases the joined session's slot and exclusion.
+        [Fact]
+        public void KeyedDeferral_RefusedAsConflict_AnswersRefused_WithoutRebuildingOrResending()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Start, PendingReason.None));
+            parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Pause, PendingReason.Paused));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Refusal(EvidenceRefusal.Conflict));
+            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            ProgressRequest[] progress = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, progress.Select(p => p.Kind).ToArray());
+            Assert.Same(progress[0].Opening, progress[1].Opening);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Abandon"));
         }
 
         // [Constraint] A terminal job is never encoded again: Completed with an open EncoderScratch duty of this job

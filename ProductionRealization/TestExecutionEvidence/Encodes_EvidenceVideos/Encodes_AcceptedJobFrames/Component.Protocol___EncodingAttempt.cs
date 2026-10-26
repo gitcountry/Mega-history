@@ -22,8 +22,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   no previous sample takes the priming sample and answers Pending(NotStarted) with no commit, and the first
     //   decision is made by a later call over the interval since that sample. Start below the start percent; after
     //   each slice sample again and continue below the pause percent. Pause at or above it, or a deferral while
-    //   running, abandons the session at once (joined) and records Pending with that reason, never Irrecoverable;
-    //   the slot and exclusion are released and a later call starts over. An unreadable sample or insufficient disk
+    //   running, abandons the session at once and, once that abandonment joined, records Pending with that reason
+    //   keyed by the attempt's frozen AttemptOpening (ending it as Deferred), never Irrecoverable; the slot and
+    //   exclusion are released and a later call starts over. A Pending recorded while native work still acts
+    //   carries no opening, so that attempt stays Open. An unreadable sample or insufficient disk
     //   for the maximum output defers.
     // [Constraint] Lifetime: Scratch: one per job, at the locator derived from the execution and job ids under this
     //   box's scratch root (AttemptNames.ScratchLocator). Before the encoder creates any scratch,
@@ -181,14 +183,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 VideoProcessingStatus? lapsed = Ended(cut, cancellation);
                 if (lapsed.HasValue) return Done(job, Plain(lapsed.Value));
-                return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, cancellation));
+                return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, null, cancellation));
             }
             if (previous == null) return Done(job, Pending(PendingReason.NotStarted));
             AdmissionDecision decision = _admission.Decide(sample, admission, summary.Specification.MaxVideoBytes, false);
-            if (decision == null || decision.Kind != AdmissionDecisionKind.Start) return Done(job, Defer(request, decision == null ? PendingReason.ResourcesUnknown : decision.Reason, summary, cancellation));
+            if (decision == null || decision.Kind != AdmissionDecisionKind.Start) return Done(job, Defer(request, decision == null ? PendingReason.ResourcesUnknown : decision.Reason, summary, null, cancellation));
             OwnedMembers members = _owned.ReadMembers(new OwnedScope(job.ExecutionId, OwnedScopeKind.Execution));
             ProcessRef self = members == null ? null : members.Self;
-            if (self == null) return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, cancellation));
+            if (self == null) return Done(job, Defer(request, PendingReason.ResourcesUnknown, summary, null, cancellation));
             ClockReading clock = _observation.ReadClock();
             if (clock == null || clock.Observed == null) return Done(job, Pending(PendingReason.ResourcesUnknown));
             CleanupOutcome stale = _encoder.RemoveScratch(locator, cut, cancellation);
@@ -202,6 +204,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (processing.Status != AcceptStatus.Accepted && processing.Status != AcceptStatus.Existing) return Done(job, Progress(processing));
             var encode = new EncodeJob(request.Grant.Binding, job, summary.Windows, summary.Specification, capture, locator);
             _slot.Hold(job, exclusion, encode, null);
+            _slot.Opened(job, opening);
             return Begin(request, encode, admission, cancellation);
         }
 
@@ -238,7 +241,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _slot.Hold(job, _slot.HeldExclusion(job), encode, session);
                     return Slices(request, encode, session, admission, cancellation);
                 case EncodeStatus.StartupFailed:
-                    return Done(job, Defer(request, PendingReason.StartupFailed, null, cancellation));
+                    return Done(job, Defer(request, PendingReason.StartupFailed, null, _slot.HeldOpening(job), cancellation));
                 case EncodeStatus.Failed:
                     return Failed(request, encode, "the encoder refused the job's inputs before encoding", cancellation);
                 case EncodeStatus.Busy:
@@ -261,7 +264,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 EncodeStatus status = slice == null ? EncodeStatus.Failed : slice.Status;
                 _slot.Note(job, status);
                 if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
-                if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, cancellation));
+                if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
                 if (status == EncodeStatus.Failed) return Abandon(request, encode, session, PendingReason.None, cancellation);
                 if (status == EncodeStatus.Busy) return Keep(job, Busy());
                 if (status != EncodeStatus.Started) return Keep(job, Plain(Lapsed(cut, cancellation)));
@@ -279,9 +282,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] Abandon joined: Abandoned records Pending(reason) (Paused when the reason is unstated); a
-        //   session that had failed answers its failure, which becomes Irrecoverable; an Unfinished abandonment keeps
-        //   the slot holding with the reason noted, so the resuming call records the same one.
+        // [Constraint] Abandon joined: Abandoned records the keyed Pending(reason) (Paused when the reason is
+        //   unstated); a session that had failed answers its failure, which becomes Irrecoverable; an Unfinished
+        //   abandonment records an unkeyed Pending(reason) now, keeps the slot holding with the reason noted, and the
+        //   resuming call records the keyed one once the abandonment joined.
         private VideoProcessingAnswer Abandon(ProcessVideoRequest request, EncodeJob encode, IEncodeSession session, PendingReason reason, CancellationToken cancellation)
         {
             JobRef job = request.Job;
@@ -289,10 +293,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EncodeOutcome outcome = session.Abandon(request.Cut, cancellation);
             EncodeStatus status = outcome == null ? EncodeStatus.Failed : outcome.Status;
             _slot.Note(job, status);
-            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(reason), null, cancellation));
+            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(reason), null, _slot.HeldOpening(job), cancellation));
             if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode failed" : outcome.Failure, cancellation);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             if (status == EncodeStatus.Busy) return Keep(job, Busy());
+            if (status == EncodeStatus.Unfinished) return Keep(job, Defer(request, Reason(reason), null, null, cancellation));
             return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
         }
 
@@ -304,7 +309,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _slot.Note(job, status);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode could not be finalized" : outcome.Failure, cancellation);
-            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, cancellation));
+            if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
             if (status == EncodeStatus.Busy) return Keep(job, Busy());
             return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
         }
@@ -473,12 +478,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return new OwedSettlement(encode, SettlementPhase.Fail, null, reason, null);
         }
 
-        // [Constraint] Records Pending(reason) and answers Pending with it; a job whose summary already reads Pending
-        //   with that reason is answered without a second commit.
-        private VideoProcessingAnswer Defer(ProcessVideoRequest request, PendingReason reason, JobSummary summary, CancellationToken cancellation)
+        // [Constraint] Records Pending(reason) and answers Pending with it. Opening is the ended attempt's frozen
+        //   AttemptOpening, exactly as its Processing commit sent it, passed only once that attempt's native work
+        //   joined (its session abandoned or finalized, or its sink positively never started): the deferral then ends
+        //   that attempt as Deferred. Null ends no attempt: a deferral before any attempt, or one recorded while the
+        //   abandonment still acts (the attempt stays Open until a later call records the keyed deferral). An unkeyed
+        //   deferral whose summary already reads Pending with that reason is answered without a second commit.
+        private VideoProcessingAnswer Defer(ProcessVideoRequest request, PendingReason reason, JobSummary summary, AttemptOpening opening, CancellationToken cancellation)
         {
-            if (summary != null && summary.Disposition == JobDisposition.Pending && summary.Pending == reason) return Pending(reason);
-            ProgressAnswer deferred = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Pending, reason, null, null, null, null, request.Cut), request.Cut, cancellation);
+            if (opening == null && summary != null && summary.Disposition == JobDisposition.Pending && summary.Pending == reason) return Pending(reason);
+            ProgressAnswer deferred = Record(new ProgressRequest(request.Grant, request.Job, ProgressKind.Pending, reason, null, null, null, opening, request.Cut), request.Cut, cancellation);
             if (deferred.Status == AcceptStatus.Accepted || deferred.Status == AcceptStatus.Existing) return Pending(reason);
             return Progress(deferred);
         }

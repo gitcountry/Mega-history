@@ -1,6 +1,6 @@
 // ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
-//   on it, the encode job and session the encoder returned, the encoder exclusion it holds, the last caller answer and
-//   why a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
+//   on it, the encode job, attempt opening and session, the encoder exclusion it holds, the last caller answer and why
+//   a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
 //   last machine sample, its attempt ordinals, its retirement and each job's owed settlement after its native
 //   encode joined (memory only: a crash loses it, and the durable attempt and scratch duty facts remain).
 using System.Collections.Generic;
@@ -31,6 +31,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private EncodeJob _encode;
         private IEncodeSession _session;
         private ExclusionAnswer _exclusion;
+        private AttemptOpening _opening;
         private EncodeStatus? _answer;
         private PendingReason _abandoning;
         private bool _retiring;
@@ -50,6 +51,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _encode = null;
                     _session = null;
                     _exclusion = null;
+                    _opening = null;
                     _answer = null;
                     _abandoning = PendingReason.None;
                     return SlotClaim.Free;
@@ -100,6 +102,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate)
             {
                 return Same(_job, job) ? _exclusion : null;
+            }
+        }
+
+        // [Constraint] the held attempt's frozen AttemptOpening, kept from its accepted Processing commit so a deferral
+        //   that ends it resends exactly that value; null before that commit or when another job (or none) is held.
+        internal void Opened(JobRef job, AttemptOpening opening)
+        {
+            lock (_gate)
+            {
+                if (Same(_job, job)) _opening = opening;
+            }
+        }
+
+        internal AttemptOpening HeldOpening(JobRef job)
+        {
+            lock (_gate)
+            {
+                return Same(_job, job) ? _opening : null;
             }
         }
 
@@ -160,6 +180,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _encode = null;
                 _session = null;
                 _exclusion = null;
+                _opening = null;
                 _answer = null;
                 _abandoning = PendingReason.None;
             }

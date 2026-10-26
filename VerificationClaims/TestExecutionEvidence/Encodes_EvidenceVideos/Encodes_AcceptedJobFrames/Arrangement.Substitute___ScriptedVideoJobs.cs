@@ -33,6 +33,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new ProgressAnswer(status, null, rejection, EvidenceRefusal.None, 0);
         }
 
+        internal static ProgressAnswer Refusal(EvidenceRefusal refusal)
+        {
+            return new ProgressAnswer(AcceptStatus.Refused, null, CandidateRejection.None, refusal, 0);
+        }
+
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation)
         {
             lock (_gate) _requests.Add(request);
