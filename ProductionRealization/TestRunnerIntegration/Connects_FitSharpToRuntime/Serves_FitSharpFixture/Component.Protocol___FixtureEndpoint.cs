@@ -34,13 +34,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.
     // [Constraint] Protocol: Lost-activation hold (REQ-017). An Activate for which a frame was sent, no decoded answer
-    //   settled, no answer named a binding, and an older predecessor was held when it began (a lost or unknown reply,
-    //   a malformed answer, a Timeout reply, an answer still Uncertain, Unavailable or Expired when the budget ended, a
-    //   withdrawal after a frame) leaves that older predecessor held and records the invocation in NextTestGate: a
+    //   settled, no answer named a binding, and an older predecessor was held when it began, and whose last exchange
+    //   was not a decoded answer without a binding (a lost or unknown reply, an Undelivered reply, a malformed answer, a
+    //   Timeout reply, or an activated answer naming nothing) leaves that older predecessor held and records the invocation in NextTestGate: a
     //   newer invocation may have started that no answer named. While it is recorded, any other invocation's Activate
     //   sends no Activate frame and answers PredecessorUnsettled naming the lost reply; the bounded cleanup of the
     //   unknown activation (Retire frame, Close, launch Retire) and of the refused fixture still run. A known
-    //   PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a reply refused before dispatch
+    //   PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a decoded Uncertain, Unavailable or
+    //   Expired answer without a binding that lasts until the budget ends or a withdrawal (the runtime answers those
+    //   before any acquisition began), a reply refused before dispatch
     //   (OverBound), a local refusal and an activation that began on an open gate record nothing, and a known
     //   successful activation with its real release advances as usual. Recovery limit: the record is cleared only by a
     //   later Activate for that same invocation id whose answer names its binding; the older predecessor's release,
@@ -236,6 +238,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     message = "withdrawn before the activation was asked again";
                     break;
                 }
+                decided = false;
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Activate, NextId(), payload), cut, cancellation);
                 if (reply.Status != ChannelReplyStatus.OverBound) asked = true;
                 if (reply.Status == ChannelReplyStatus.Answered)
@@ -277,6 +280,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
                     {
+                        decided = true;
                         _pause.Pause(cut, cancellation);
                         continue;
                     }

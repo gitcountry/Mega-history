@@ -498,7 +498,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 c => c.Status(ChannelReplyStatus.Cancelled),
                 c => c.Status(ChannelReplyStatus.Expired),
                 c => c.Status(ChannelReplyStatus.Undelivered),
-                c => c.Channel.Queue(frame => Reply(frame, c.Codec.Malformed))
+                c => c.Channel.Queue(frame => Reply(frame, c.Codec.Malformed)),
+                c => c.Channel.Queue(frame => Reply(frame, c.Codec.EncodeTimeout(new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null)))),
+                c => c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None))
             };
             foreach (Action<Case> lose in shapes)
             {
@@ -628,6 +630,47 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.None, released.Read().Standing);
             Assert.Null(released.ReadLostActivation());
             Assert.True(NextTestStarts(released, "inv-3"));
+
+            foreach (RunActivationStatus retried in new[] { RunActivationStatus.Uncertain, RunActivationStatus.Unavailable, RunActivationStatus.Expired })
+            {
+                var budgeted = (NextTestGate)FixtureFactory.CreateGate();
+                Case older = WithOlderPredecessor(budgeted);
+                var asking = new Case(budgeted);
+                asking.Start();
+                asking.Pause.OnPause = () => asking.Clock.Advance(Budget + Budget);
+                asking.Answer(new RunActivationAnswer(retried, null, null, RefusalExplanation.None));
+                Assert.Equal(ScriptActivateStatus.Expired, asking.Activate("inv-2").Status);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, asking.Kinds());
+                Assert.Null(budgeted.ReadLostActivation());
+                older.ReleasedEnd();
+                Assert.Equal(ScriptEndStatus.Released, older.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                Assert.True(NextTestStarts(budgeted, "inv-3"));
+            }
+
+            var withdrawn = (NextTestGate)FixtureFactory.CreateGate();
+            WithOlderPredecessor(withdrawn);
+            var withdrawing = new Case(withdrawn);
+            withdrawing.Start();
+            withdrawing.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawing.Pause.OnPause = withdrawal.Cancel;
+                Assert.Equal(ScriptActivateStatus.Cancelled, withdrawing.Subject.Activate(new ScriptActivateRequest("inv-2", null, null, null, Budget, Budget), withdrawal.Token).Status);
+            }
+            Assert.Null(withdrawn.ReadLostActivation());
+            Assert.True(NextTestStarts(withdrawn, "inv-3"));
+
+            var boundGate = (NextTestGate)FixtureFactory.CreateGate();
+            WithOlderPredecessor(boundGate);
+            var namedThenLost = new Case(boundGate);
+            namedThenLost.Start();
+            namedThenLost.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, E2, null, RefusalExplanation.None));
+            namedThenLost.Status(ChannelReplyStatus.Disconnected);
+            namedThenLost.Status(ChannelReplyStatus.Disconnected);
+            Assert.Equal(ScriptActivateStatus.Disconnected, namedThenLost.Activate("inv-2").Status);
+            Assert.Null(boundGate.ReadLostActivation());
+            Assert.Equal("e2", boundGate.Read().Execution.ExecutionId);
+            Assert.True(NextTestStarts(boundGate, "inv-3"));
         }
 
         [Fact]

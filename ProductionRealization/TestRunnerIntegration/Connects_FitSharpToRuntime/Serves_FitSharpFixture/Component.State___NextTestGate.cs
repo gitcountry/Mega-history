@@ -100,7 +100,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-
         // [Constraint] the invocation id of the first activation whose reply was lost or unknown while an older
         //   predecessor was held, or null. The older predecessor is not touched and the gate is not closed for the lost
         //   invocation (it cannot be bound); the two facts live side by side. The first lost invocation is kept: a
