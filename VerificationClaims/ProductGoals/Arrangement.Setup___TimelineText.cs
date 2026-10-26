@@ -1,5 +1,5 @@
-// ◆ Reads the shipping rows view's command timeline lines into their printed fields, by the grammar the rows
-//   projection declares; the assertions decide what the fields must be.
+// ◆ Reads the shipping rows view's command and lifecycle timeline lines into their printed fields, by the grammars the
+//   rows projection declares; the assertions decide what the fields must be.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +15,29 @@ namespace Mega.Tests.ProductGoals
     //   else throws FormatException naming the position, so a malformed line never reads as a value.
     internal static class TimelineText
     {
-        private static readonly HashSet<string> TimeKeys = new HashSet<string> { "started", "effect-started", "observed" };
+        private static readonly HashSet<string> TimeKeys = new HashSet<string> { "started", "effect-started", "observed", "source", "own-closure-began" };
+
+        // [Constraint] Lifecycle lines: the display prefix "timeline lifecycle <identity> <kind> revision <n>
+        //   observed <nine time fields>" and then LifecycleFactText's key/value tokens, anchored on the first
+        //   unquoted identity key after the prefix (as that grammar asks), whose time keys are source and
+        //   own-closure-began.
+        internal static List<TimelineLifecycle> Lifecycles(string rowsOutput)
+        {
+            var entries = new List<TimelineLifecycle>();
+            foreach (string line in rowsOutput.Split(new[] { "\r\n" }, StringSplitOptions.None))
+            {
+                if (!line.StartsWith("timeline lifecycle ", StringComparison.Ordinal)) continue;
+                List<Token> tokens = Tokens(line);
+                if (tokens.Count < 17 || tokens[4].Text != "revision" || tokens[6].Text != "observed")
+                    throw new FormatException("not a lifecycle timeline line: " + line);
+                int at = 16;
+                if (tokens[at].Quoted || tokens[at].Text != "identity") throw new FormatException("no identity key after the prefix: " + line);
+                TimelineNode fact = Pairs(tokens, ref at, null);
+                if (at != tokens.Count) throw new FormatException("trailing tokens at " + at + ": " + line);
+                entries.Add(new TimelineLifecycle(tokens[2].Text, tokens[3].Text, fact, line));
+            }
+            return entries;
+        }
 
         internal static List<TimelineCommand> Commands(string rowsOutput)
         {
@@ -136,6 +158,16 @@ namespace Mega.Tests.ProductGoals
         internal string Admission { get; }
         internal string Stage { get; }
         internal string Continuation { get; }
+        internal TimelineNode Fact { get; }
+        internal string Line { get; }
+    }
+
+    // [Constraint] One lifecycle line: the prefix's identity and kind, and the printed fact.
+    internal sealed class TimelineLifecycle
+    {
+        internal TimelineLifecycle(string identity, string kind, TimelineNode fact, string line) { Identity = identity; Kind = kind; Fact = fact; Line = line; }
+        internal string Identity { get; }
+        internal string Kind { get; }
         internal TimelineNode Fact { get; }
         internal string Line { get; }
     }

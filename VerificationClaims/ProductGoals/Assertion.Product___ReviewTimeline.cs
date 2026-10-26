@@ -28,7 +28,10 @@ namespace Mega.Tests.ProductGoals
         //   for the session and text-entry lines, which ask an attempt, and none for the others; result
         //   Succeeded with, for a verification, its one observed detail whose cell compares expected and actual
         //   exactly and matched; uncertainty None, no uncertain observations, no soft failure. An absent value is
-        //   none, never an empty string.
+        //   none, never an empty string. Its lifecycle lines (REQ-040) parse completely: each Chrome participant
+        //   prints boundary and observation None, no command, source, session or authority end, and the exact pid
+        //   and start time of the pinned Chrome image the case's Job held while the session was open; the terminal
+        //   delivery prints Delivered; a NormalEnd is printed; no boundary loss is.
         [Fact]
         public void OfflineReview_RowsPrintEveryCommandField_OverARealRecord()
         {
@@ -47,11 +50,15 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "attempt-T", "", "invocation-T", "runner-T", "script-T", "", "", ""),
             };
-            foreach (string[] row in rows) steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", Page, row[0], Group, row[1], row[2]));
+            foreach (string[] row in rows)
+            {
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", Page, row[0], Group, row[1], row[2]));
+                if (row[1] == "EstablishSession") steps.Add(StockRunnerCase.Step("observe"));
+            }
             steps.Add(StockRunnerCase.Step("call", "EndExecution"));
             steps.Add(StockRunnerCase.Step("call", "Dispose"));
             SlimRun run = live.Run(steps.ToArray());
-            Assert.True(run.Launch.NormalCompletion && run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == steps.Count, run.Describe());
+            Assert.True(run.Launch.NormalCompletion && run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == steps.Count - 1, run.Describe());
             foreach (string answer in run.Answers.Skip(2).Take(rows.Length)) Assert.True(answer.StartsWith("Passed: ", StringComparison.Ordinal), run.Describe());
             Assert.StartsWith("Released: Succeeded", run.Answers[2 + rows.Length]);
 
@@ -132,6 +139,22 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(fact["fact-observations"].IsNone, where);
                 Assert.Equal("0", fact["soft-failures"].Value);
             }
+
+            List<TimelineLifecycle> lifecycle = TimelineText.Lifecycles(view.Output);
+            var chrome = lifecycle.Where(e => e.Kind == "Participant" && !e.Fact["participant"].IsNone && e.Fact["participant"]["role"].Value == "Chrome").ToList();
+            Assert.True(chrome.Count > 0, view.Output);
+            foreach (TimelineLifecycle entry in chrome)
+            {
+                TimelineNode participant = entry.Fact["participant"];
+                long utcTicks = long.Parse(participant["start-ticks"].Value) - long.Parse(participant["start-offset-ticks"].Value);
+                Assert.True(entry.Fact["boundary"].Value == "None" && entry.Fact["observation"].Value == "None" && entry.Fact["delivery"].Value == "None", entry.Line);
+                Assert.True(entry.Fact["command"].IsNone && entry.Fact["source"].IsNone && entry.Fact["session"].IsNone && entry.Fact["authority-end"].IsNone, entry.Line);
+                Assert.Contains(run.Observations.Single().Members, m => m.Pid.ToString() == participant["pid"].Value && m.CreatedTicks == utcTicks && string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            }
+            TimelineLifecycle delivery = lifecycle.Single(e => e.Kind == "TerminalDelivery");
+            Assert.True(delivery.Fact["delivery"].Value == "Delivered" && delivery.Fact["boundary"].Value == "None" && delivery.Fact["observation"].Value == "None" && delivery.Fact["participant"].IsNone, delivery.Line);
+            Assert.Contains(lifecycle, e => e.Kind == "NormalEnd");
+            Assert.DoesNotContain(lifecycle, e => e.Kind == "BoundaryObservation");
         }
     }
 }
