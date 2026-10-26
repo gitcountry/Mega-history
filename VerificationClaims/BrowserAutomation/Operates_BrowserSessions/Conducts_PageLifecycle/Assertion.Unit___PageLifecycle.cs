@@ -58,7 +58,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("", issued.Actual.SessionId);
             Assert.Equal("https://start.example/login", issued.Actual.AuthoredTarget);
             Assert.Equal(ValueDigest.Of(ImmutableArray<string>.Empty), issued.Actual.ProtectedInputDigest);
-            Assert.Same(world.Frames, world.Chrome.Opened(0).SubscribedIngress);
+            Assert.Same(answer.Session, world.Chrome.Opened(0).SubscribedSession);
             Assert.Same(world.Frames.Reading.Bounds, world.Chrome.Opened(0).SubscribedBounds);
             Assert.Equal("exec-1", Assert.Single(world.Frames.Reads()));
         }
@@ -523,6 +523,175 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(2, second.Occurrence);
             Assert.Equal("session-2", second.SessionId);
             Assert.Equal(2, world.Log.Count("Open"));
+        }
+
+        // [Constraint] F2 regression: a page whose Close waits out its whole cut must not leave the owned-process
+        //   stop to be requested under a lapsed cut, where B1 submits no termination.
+        [Fact]
+        public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            page.OnClose = call =>
+            {
+                world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
+                return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
+            };
+            world.Chrome.Prepare(page);
+            world.Established();
+            world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.True(Assert.Single(world.Processes.LiveAtRetire()));
+            Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
+        }
+
+        // [Constraint] F4 regression: a page whose close does not join never keeps a later page from having its own
+        //   Unsubscribe and Close requested in the same retirement pass.
+        [Fact]
+        public void PageLifecycle_RequestsEveryIdlePageClose_WhenAnEarlierPageCloseDidNotJoin()
+        {
+            var world = new PageLifecycleWorld();
+            var first = new ScriptedPage(world.Log, "page1");
+            first.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
+            world.Chrome.Prepare(first);
+            SessionRef one = world.Established();
+            Assert.Equal(SessionEndStatus.Failed, world.Pages.EndSession(new EndSessionRequest(one, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None).Status);
+            world.Established();
+            world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
+            Assert.True(world.Log.Count("page2.Unsubscribe") >= 1);
+            Assert.True(world.Log.Count("page2.Close") >= 1);
+            Assert.True(world.Log.IndexOf("page2.Close") < world.Log.IndexOf("Retire"));
+        }
+
+        // [Constraint] F3 regression: a poll whose own call answered ConnectionLost publishes and names that loss even
+        //   when the readings after it fail, its receipt time then explicitly absent.
+        [Fact]
+        public void PageLifecycle_PublishesAndNamesAPollsConnectionLoss_WhenItsReadingFails()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            int before = world.Host.Readings;
+            page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.ConnectionLost, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Interrupted);
+            world.Host.Unreadable = reading => reading >= before + 2;
+            EffectFacts facts = world.Pages.Perform(world.Read(session, CommandIntent.WaitCondition, "#ready", ImmutableArray<string>.Empty, TimeSpan.FromMilliseconds(100), Budget), CancellationToken.None);
+            world.Host.Unreadable = null;
+            Assert.Equal(EffectStatus.CompletionUnknown, facts.Status);
+            Assert.Null(facts.Ended);
+            Assert.Equal(1, facts.EndedByLoss);
+            BrowserLoss loss = Assert.Single(Losses(world, 0).Losses);
+            Assert.Equal(BrowserLossKind.ControlDisconnected, loss.Kind);
+            Assert.Null(loss.Received);
+            Assert.Equal(session.SessionId, loss.Session.SessionId);
+        }
+
+        // [Constraint] F6: the provider's own Retire not joined keeps the browser Owed although B1 retired, no use
+        //   or operation acts and membership is Exact; its twin with Done is Retired.
+        [Fact]
+        public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()
+        {
+            var world = new PageLifecycleWorld();
+            world.Established();
+            world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0);
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 1);
+            Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+        }
+
+        // [Constraint] a call whose page closed under it names that PageClosed loss (the provider's reported closure),
+        //   published with its session and the provider's receipt before the answer.
+        [Fact]
+        public void PageLifecycle_PublishesAndNamesThePageClosure_WhenItsOwnCallAnswersPageClosed()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            ObservationTime closed = world.Host.Now();
+            page.OnExecute = call =>
+            {
+                page.Closure = new ProviderPageClosure(true, closed);
+                return ScriptedPage.Outcome(ProviderOperationStatus.PageClosed, false);
+            };
+            EffectFacts facts = world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#submit", null, "click-1", Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.CompletionUnknown, facts.Status);
+            Assert.Equal(1, facts.EndedByLoss);
+            BrowserLoss loss = Assert.Single(Losses(world, 0).Losses);
+            Assert.Equal(BrowserLossKind.PageClosed, loss.Kind);
+            Assert.Same(closed, loss.Received);
+            Assert.Equal(session.SessionId, loss.Session.SessionId);
+        }
+
+        // [Constraint] closure context: a loss received after the session's EndSession began carries Session scope
+        //   with that session and its begin reading; one received after RetireBrowser began carries Execution scope.
+        [Fact]
+        public void PageLifecycle_TagsLossesWithWhatThisBoxHadBegunClosing()
+        {
+            var world = new PageLifecycleWorld();
+            ProcessRef member = Member(world, 4242);
+            world.Chrome.Members = ImmutableArray.Create(member);
+            SessionRef session = world.Established();
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Ended, ended.Status);
+            ObservationTime finding = world.Host.Now();
+            world.Host.OnObserve = request => new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(new ProcessStanding(member, ProcessState.Exited, new Measured<int>(Disposition.Observed, 0), finding, finding)));
+            BrowserLoss exit = Assert.Single(Losses(world, 0).Losses);
+            Assert.Equal(ClosureScope.Session, exit.ClosureScope);
+            Assert.Equal(session.SessionId, exit.ClosureTarget.SessionId);
+            Assert.Same(ended.Started, exit.ClosureBegan);
+            world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
+            world.Chrome.Disconnect(world.Host.Now());
+            BrowserBoundaryReading later = Losses(world, 1);
+            BrowserLoss disconnect = Assert.Single(later.Losses);
+            Assert.Equal(BrowserLossKind.ControlDisconnected, disconnect.Kind);
+            Assert.Equal(ClosureScope.Execution, disconnect.ClosureScope);
+            Assert.Null(disconnect.ClosureTarget);
+            Assert.NotNull(disconnect.ClosureBegan);
+        }
+
+        // [Constraint] a second operation while the first one's registration still acts is refused OperationOwed
+        //   with nothing dispatched or issued.
+        [Fact]
+        public void PageLifecycle_RefusesASecondOperationAsOwed_WhileTheFirstStillActs()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var held = new Hold();
+            page.OnExecute = call =>
+            {
+                held.Enter(call.Token, false);
+                return ScriptedPage.Outcome(ProviderOperationStatus.Completed, true);
+            };
+            var first = new Background<EffectFacts>(() => world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#submit", null, "click-1", Budget), CancellationToken.None));
+            held.AwaitEntered();
+            EffectFacts second = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#user", "alice", "type-1", Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.Refused, second.Status);
+            Assert.Equal(BrowserRefusal.OperationOwed, second.Refusal);
+            Assert.Equal(2, world.Record.Requests().Length);
+            held.Release();
+            Assert.Equal(EffectStatus.Concluded, first.Result().Status);
+            Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
+        }
+
+        // [Constraint] an end whose Close settles as a provider failure is Failed with CompletionObserved and no
+        //   delivery; the session no longer accepts operations.
+        [Fact]
+        public void PageLifecycle_AnswersEndFailed_WhenTheProviderCloseFails()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Failed, ended.Status);
+            Assert.True(ended.CompletionObserved);
+            Assert.False(ended.DeliveryObserved);
+            Assert.Equal(BrowserRefusal.SessionClosed, world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#user", "alice", "type-1", Budget), CancellationToken.None).Refusal);
         }
 
         [Fact]

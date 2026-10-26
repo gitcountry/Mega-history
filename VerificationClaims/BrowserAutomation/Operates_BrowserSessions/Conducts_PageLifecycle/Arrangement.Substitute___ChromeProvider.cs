@@ -167,8 +167,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal Func<PageCall, ProviderCloseOutcome> OnClose { get; set; }
         internal Func<PageCall, ProviderCloseOutcome> OnUnsubscribe { get; set; }
         internal ProviderPageClosure Closure { get; set; }
-        internal IFrameIngress SubscribedIngress { get; private set; }
         internal FrameBounds SubscribedBounds { get; private set; }
+        internal SessionRef SubscribedSession { get; private set; }
 
         internal static ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered)
         {
@@ -196,11 +196,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return OnObserve(new PageCall(intent, authoredTarget, null, cut, cancellation, Interlocked.Increment(ref _observes)));
         }
 
-        public ScreencastOutcome Subscribe(FrameBounds bounds, IFrameIngress ingress, MonotonicCut cut, CancellationToken cancellation)
+        public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add(Name + ".Subscribe");
-            SubscribedIngress = ingress;
             SubscribedBounds = bounds;
+            SubscribedSession = session;
             return OnSubscribe(new PageCall(CommandIntent.Navigate, null, null, cut, cancellation, 1));
         }
 

@@ -17,8 +17,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     // [Constraint] Creation, use and retirement of a page change together (provider behaviour, page lifetime), so one
     //   unit owns them. The provider page is reached only through the IProviderPage capability its Port returned;
-    //   nothing looks it up by id. EstablishSession, one admitted operation: Open (blank page);
-    //   IFrameSubscription.Read(the request's execution id): Active -> Subscribe(its exact FrameBounds, ingress) before
+    //   nothing looks it up by id. EstablishSession, one admitted operation: Open (blank page); IFrameSubscription.Read
+    //   (the request's execution id): Active -> Subscribe(its exact FrameBounds, this session) before
     //   Navigate, so capture covers the login (REQ-030), and Capture Attached or Degraded by the Subscribe outcome;
     //   NotConfigured, Retired or OtherExecution -> no CDP Subscribe and Capture NotConfigured (neither success nor a
     //   claim about what was requested: capture's frozen terms decide whether that is a gap); then Execute Navigate to
@@ -68,13 +68,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   establishment's exact binding in PageTable for subsequent read-only work. Finish the exact registration in the
     //   exit path; an unfinished provider/token use or cancellation tail stays governed. Intervene requests stop on the
     //   validated current binding and reports provider observations independently. RetireBrowser closes page and
-    //   operation admission, requests each page's Unsubscribe/Close and the provider's Retire even if no page or
-    //   process was returned, then requests exact process cleanup even when provider/operation joins remain Owed;
-    //   request all stops before requiring their joins. Provider Done requires every partial Open, callback and
-    //   disposal joined with zero callbacks still running. Owed from any owner blocks Retired, even when page
-    //   uses/processes are zero. No memory gate is held across those calls.
+    //   operation admission, then requests every stop before any wait: each idle page's Unsubscribe/Close and the
+    //   provider's Retire under a zero internal request budget (StopRequestBudget: they request and return), then
+    //   exact process cleanup through IOwnedProcessControl.Retire under the caller's still-live cut, even when no page
+    //   or process was returned; only then are the provider, operation and page joins awaited under that same cut.
+    //   Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
+    //   running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
+    //   page uses/processes are zero. No memory gate is held across those calls.
     // [Constraint] Retired additionally needs the provider's process membership None or Exact: a Partial membership
     //   (a launched browser's unpinned children) keeps the whole-browser promise Owed after the known members exited.
+    //   Under containment course (c) every RetireBrowser after a real launch therefore answers Owed, possibly with
+    //   empty StillOwned and zero uses and operations, until B1 containment establishes Exact membership; no caller
+    //   may gate its own progress on Retired meanwhile, and the broader whole-tree obligation stays recorded as owed.
+    // [Constraint] Bound: this host serves one execution binding. The first well-formed binding any operation brings
+    //   (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
+    //   later operation naming another binding is Foreign there and changes nothing.
     // [Constraint] Issuance bindings: session lines bind an empty value list (they carry no value), EstablishSession
     //   session id "" and its start location as target, EndSession its session id and target ""; Perform binds the
     //   session id, authored target and [Value, ExpectedValues...].
@@ -87,7 +95,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         private readonly IOwnedProcessControl _processes;
         private readonly IHostObservation _observation;
-        private readonly IFrameIngress _ingress;
         private readonly IFrameSubscription _subscription;
         private readonly IChromeProvider _chrome;
         private readonly IEffectAuthorization _effects;
@@ -97,11 +104,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly PageTable _pages = new PageTable();
         private readonly BoundaryLosses _losses = new BoundaryLosses();
 
-        internal PageLifecycle(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IChromeProvider chrome, IEffectAuthorization effects, IOutstandingOperations operations, BrowserLaunchTerms launch, TimeProvider time)
+        // [Constraint] a named internal budget for cleanup requests only: zero, so a call made under it requests its
+        //   stop and returns at once; it never extends or replaces the caller's cut, which bounds every join.
+        private static readonly TimeSpan StopRequestBudget = TimeSpan.Zero;
+
+        internal PageLifecycle(IOwnedProcessControl processes, IHostObservation observation, IFrameSubscription subscription, IChromeProvider chrome, IEffectAuthorization effects, IOutstandingOperations operations, BrowserLaunchTerms launch, TimeProvider time)
         {
             if (processes == null) throw new ArgumentNullException(nameof(processes));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
-            if (ingress == null) throw new ArgumentNullException(nameof(ingress));
             if (subscription == null) throw new ArgumentNullException(nameof(subscription));
             if (chrome == null) throw new ArgumentNullException(nameof(chrome));
             if (effects == null) throw new ArgumentNullException(nameof(effects));
@@ -110,7 +120,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (time == null) throw new ArgumentNullException(nameof(time));
             _processes = processes;
             _observation = observation;
-            _ingress = ingress;
             _subscription = subscription;
             _chrome = chrome;
             _effects = effects;
@@ -165,25 +174,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BindingStanding standing = _operations.ReadBinding(request.Binding);
             if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign) throw new ArgumentException("RetireBrowser names a malformed or another execution binding than the owned one", nameof(request));
             MonotonicCut cut = request.Cut;
+            var requestOnly = new MonotonicCut(cut.EntryTimestamp, StopRequestBudget);
             MergeProviderLosses();
             ClockReading began = _observation.ReadClock();
             _losses.BeginRetirement(began == null ? null : began.Observed);
             _pages.CloseAdmission();
             _operations.RequestStop(request.Binding);
-            CloseIdlePages(cut, cancellation);
-            ProviderCloseOutcome provider = _chrome.Retire(cut, cancellation);
+            ClosePages(requestOnly, cancellation);
+            _chrome.Retire(requestOnly, cancellation);
             RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(request.Scope, cut), cancellation);
+            ProviderCloseOutcome provider = _chrome.Retire(cut, cancellation);
             int outstanding;
             BrowserRetireStatus operations = _operations.Retire(request.Binding, cut, cancellation, out outstanding);
-            CloseIdlePages(cut, cancellation);
+            ClosePages(cut, cancellation);
             MergeProviderLosses();
             ProcessMembership membership = _chrome.ReadMembership();
             int uses = _pages.UsesActing();
-            int pages = _pages.PagesUnjoined();
-            ImmutableArray<ProcessRef> stillOwned = owned == null || owned.StillOwned.IsDefault ? ImmutableArray<ProcessRef>.Empty : owned.StillOwned;
+            ImmutableArray<ProcessRef> stillOwned = owned == null ? default(ImmutableArray<ProcessRef>) : owned.StillOwned;
             bool providerJoined = provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0;
             bool processesRetired = owned != null && owned.Status == RetireOwnedStatus.Retired;
-            if (providerJoined && processesRetired && operations == BrowserRetireStatus.Retired && uses == 0 && pages == 0 && membership != ProcessMembership.Partial)
+            if (providerJoined && processesRetired && operations == BrowserRetireStatus.Retired && uses == 0 && membership != ProcessMembership.Partial)
                 return new BrowserRetireAnswer(BrowserRetireStatus.Retired, stillOwned, 0, 0);
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
             BrowserRetireStatus status = end == CutEnd.Expired ? BrowserRetireStatus.Expired : end == CutEnd.Withdrawn ? BrowserRetireStatus.Cancelled : BrowserRetireStatus.Owed;
@@ -270,19 +280,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ImmutableArray<ProcessRef> members;
                 string providerCode;
                 ProviderStatus opened = _chrome.Open(_launch, request.Scope, cut, operation.Token, out page, out members, out providerCode);
-                course.Members = members.IsDefault ? ImmutableArray<ProcessRef>.Empty : members;
+                course.Members = members;
                 course.ProviderCode = providerCode;
-                course.Settled(opened == ProviderStatus.Done || opened == ProviderStatus.Failed, false, opened == ProviderStatus.Failed);
-                course.DeliveryObserved = opened == ProviderStatus.Done;
-                _pages.RecordOpened(session, opened == ProviderStatus.Done ? page : null, members);
+                bool usable = opened == ProviderStatus.Done && page != null;
+                course.Settled(usable || opened == ProviderStatus.Failed, false, opened == ProviderStatus.Failed);
+                course.DeliveryObserved = usable;
+                _pages.RecordOpened(session, usable ? page : null, members);
                 if (opened == ProviderStatus.Closed) course.EndedByLoss = MergeDisconnect();
-                if (opened != ProviderStatus.Done) return ConcludedSession(course, cut, cancellation);
+                if (!usable) return ConcludedSession(course, cut, cancellation);
                 FrameSubscriptionReading frames = _subscription.Read(request.Binding.ExecutionId);
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
                     course.Capture = CaptureAttachment.Degraded;
                     if (!Admitted(operation, course)) return ConcludedSession(course, cut, cancellation);
-                    ScreencastOutcome subscribed = page.Subscribe(frames.Bounds, _ingress, cut, operation.Token);
+                    ScreencastOutcome subscribed = page.Subscribe(frames.Bounds, session, cut, operation.Token);
                     if (subscribed != null && subscribed.Status == ProviderStatus.Done) course.Capture = CaptureAttachment.Attached;
                 }
                 if (!Admitted(operation, course)) return ConcludedSession(course, cut, cancellation);
@@ -369,18 +380,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed);
+                bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
+                if (lost)
+                {
+                    Settle(course, request.Session, status);
+                    MergeMemberExits(cut, cancellation);
+                }
                 if (reading == null)
                 {
                     course.ReadingFailed = true;
                     return DecideEffect(course, cut, cancellation);
                 }
                 course.AddPoll(satisfied, reading.Observed);
-                if (status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed)
-                {
-                    Settle(course, request.Session, status);
-                    MergeMemberExits(cut, cancellation);
-                    return DecideEffectAt(course, cut, cancellation, reading);
-                }
+                if (lost) return DecideEffectAt(course, cut, cancellation, reading);
                 if (satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
                 operation.AwaitNextPoll(request.PollInterval);
             }
@@ -507,13 +519,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] cleanup, not an authored effect: each page with no use acting is unsubscribed and closed; a
-        //   page still in use is reached by its operation's stop and the provider's Retire, and closed by a later pass.
-        private void CloseIdlePages(MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] cleanup, not an authored effect: one pass requests every unjoined page with no use acting
+        //   (Unsubscribe, then Close), each once, a page that does not join never keeping a later page from its
+        //   request; a page still in use is reached by its operation's stop and the provider's Retire, and closed by a
+        //   later pass.
+        private void ClosePages(MonotonicCut cut, CancellationToken cancellation)
         {
+            int pass = _pages.BeginClosePass();
             SessionRef session;
             IProviderPage page;
-            while (_pages.TryTakePageToClose(out session, out page))
+            while (_pages.TryTakePageToClose(pass, out session, out page))
             {
                 bool joined = false;
                 try
@@ -526,7 +541,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     _pages.PageCloseReturned(session, joined);
                 }
-                if (!joined) return;
             }
         }
 

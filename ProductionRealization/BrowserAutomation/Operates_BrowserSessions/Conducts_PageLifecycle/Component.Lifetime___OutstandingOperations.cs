@@ -129,7 +129,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 current.RetryCleanup();
             }
             CutEnd end = CutEnd.None;
-            using (ITimer wake = ArmWake(cut))
+            using (ITimer wake = Unarmed())
             using (CancellationTokenRegistration withdrawn = caller.Register(Wake, null))
             {
                 while (true)
@@ -140,8 +140,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (_slot == null) break;
                         seen = _wakes;
                     }
-                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), caller.IsCancellationRequested);
+                    TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp);
+                    end = cut.End(elapsed, caller.IsCancellationRequested);
                     if (end != CutEnd.None) break;
+                    wake.Change(MonotonicCut.ArmInterval(cut.Remaining(elapsed)), Timeout.InfiniteTimeSpan);
                     lock (_gate)
                     {
                         if (_slot != null && _wakes == seen) Monitor.Wait(_gate);
@@ -165,13 +167,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] a wake timer for the cut's remaining time, or none when it already lapsed (the waiter then
-        //   decides at once).
-        private ITimer ArmWake(MonotonicCut cut)
+        // [Constraint] a wake timer created inactive; each waiter re-arms it before every wait from that wait's own
+        //   remaining time, so a wake arriving early on the received clock is followed by a fresh arm, never by a wait
+        //   with nothing left to wake it (MonotonicCut.ArmInterval).
+        private ITimer Unarmed()
         {
-            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-            if (remaining <= TimeSpan.Zero) return null;
-            return _time.CreateTimer(Wake, null, MonotonicCut.ArmInterval(remaining), Timeout.InfiniteTimeSpan);
+            return _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
 
         private void Wake(object state)
@@ -242,10 +243,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 TimeProvider time = _owner._time;
                 long begun = time.GetTimestamp();
-                TimeSpan remaining = _cut.Remaining(time.GetElapsedTime(_cut.EntryTimestamp));
-                TimeSpan due = interval < remaining ? interval : remaining;
-                if (due <= TimeSpan.Zero) return;
-                using (ITimer wake = time.CreateTimer(_owner.Wake, null, MonotonicCut.ArmInterval(due), Timeout.InfiniteTimeSpan))
+                using (ITimer wake = _owner.Unarmed())
                 {
                     while (true)
                     {
@@ -255,7 +253,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             if (_use != Use.Active || _owner._closed) return;
                             seen = _owner._wakes;
                         }
-                        if (time.GetElapsedTime(begun) >= interval || _cut.Lapsed(time.GetElapsedTime(_cut.EntryTimestamp)) || _caller.IsCancellationRequested) return;
+                        TimeSpan waited = time.GetElapsedTime(begun);
+                        TimeSpan elapsed = time.GetElapsedTime(_cut.EntryTimestamp);
+                        if (waited >= interval || _cut.Lapsed(elapsed) || _caller.IsCancellationRequested) return;
+                        TimeSpan left = interval - waited;
+                        TimeSpan remaining = _cut.Remaining(elapsed);
+                        wake.Change(MonotonicCut.ArmInterval(left < remaining ? left : remaining), Timeout.InfiniteTimeSpan);
                         lock (_owner._gate)
                         {
                             if (_owner._wakes == seen) Monitor.Wait(_owner._gate);
@@ -274,7 +277,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ReleaseRegistration();
                 CutEnd end = CutEnd.None;
                 bool releaseFailed = false;
-                using (ITimer wake = _owner.ArmWake(cut))
+                using (ITimer wake = _owner.Unarmed())
                 using (CancellationTokenRegistration withdrawn = caller.Register(_owner.Wake, null))
                 {
                     while (true)
@@ -287,8 +290,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             seen = _owner._wakes;
                         }
                         if (releaseFailed) break;
-                        end = cut.End(_owner._time.GetElapsedTime(cut.EntryTimestamp), caller.IsCancellationRequested);
+                        TimeSpan elapsed = _owner._time.GetElapsedTime(cut.EntryTimestamp);
+                        end = cut.End(elapsed, caller.IsCancellationRequested);
                         if (end != CutEnd.None) break;
+                        wake.Change(MonotonicCut.ArmInterval(cut.Remaining(elapsed)), Timeout.InfiniteTimeSpan);
                         lock (_owner._gate)
                         {
                             if (!_settled && _owner._wakes == seen) Monitor.Wait(_owner._gate);

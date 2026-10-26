@@ -1,13 +1,11 @@
-// ◆ Scripted frame stream (IFrameSubscription and IFrameIngress) for this unit's Protocol cases: the subscription
-//   reading is scripted; ingress is only handed to the page, never called by the Protocol.
-using System;
+// ◆ Scripted frame subscription (IFrameSubscription) for this unit's Protocol cases: the configuration reading the
+//   Protocol takes before it subscribes a page is scripted and every read is recorded.
 using System.Collections.Generic;
-using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    internal sealed class ScriptedFrameStream : IFrameSubscription, IFrameIngress
+    internal sealed class ScriptedFrameStream : IFrameSubscription
     {
         private readonly object _gate = new object();
         private readonly List<string> _reads = new List<string>();
@@ -28,21 +26,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             lock (_gate) _reads.Add(executionId);
             return Reading;
-        }
-
-        public IngressAnswer Enqueue(FrameEvent frame)
-        {
-            throw new NotSupportedException("only the provider's callbacks enqueue");
-        }
-
-        public bool BeginSubscription()
-        {
-            throw new NotSupportedException("only the provider reserves a subscription");
-        }
-
-        public void EndSubscription()
-        {
-            throw new NotSupportedException("only the provider ends a subscription");
         }
     }
 }

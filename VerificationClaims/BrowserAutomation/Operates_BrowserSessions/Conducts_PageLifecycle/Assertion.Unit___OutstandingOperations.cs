@@ -207,10 +207,97 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             TimeSpan interval = TimeSpan.FromMilliseconds(100);
             var waiting = new Background<bool>(() => { operation.AwaitNextPoll(interval); return true; });
             clock.AwaitArmed(interval, 1);
+            clock.Advance(interval);
+            Assert.True(waiting.Result());
+        }
+
+        // [Constraint] F1 regression: a wake that fires early on the received clock is followed by a re-arm for the
+        //   rest of the interval (observed as that arming), and the wait still ends at the interval, not before.
+        [Fact]
+        public void OutstandingOperations_ReArmsAPollWait_WhenItsWakeFiresEarly()
+        {
+            var clock = new ArmedTimerClock(TimeSpan.FromMilliseconds(1));
+            var operations = new OutstandingOperations(clock);
+            IOutstandingOperation operation = Registered(operations, clock, CancellationToken.None);
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+            var waiting = new Background<bool>(() => { operation.AwaitNextPoll(interval); return true; });
+            clock.AwaitArmed(interval, 1);
             clock.Advance(TimeSpan.FromMilliseconds(99));
-            Assert.False(waiting.Finished);
+            clock.AwaitArmed(TimeSpan.FromMilliseconds(1), 1);
             clock.Advance(TimeSpan.FromMilliseconds(1));
             Assert.True(waiting.Result());
+        }
+
+        // [Constraint] F1 regression for Retire: an early wake re-arms for the cut's remainder, and Retire answers
+        //   Expired with the acting use at the cut instead of waiting with nothing left to wake it.
+        [Fact]
+        public void OutstandingOperations_ReArmsARetireWait_WhenItsWakeFiresEarly()
+        {
+            var clock = new ArmedTimerClock(TimeSpan.FromMilliseconds(1));
+            var operations = new OutstandingOperations(clock);
+            IOutstandingOperation operation = Registered(operations, clock, CancellationToken.None);
+            Assert.Equal(ProviderUseAdmission.Admitted, operation.TryAdmitProviderUse());
+            TimeSpan bound = TimeSpan.FromSeconds(1);
+            int outstanding = -1;
+            var retire = new Background<BrowserRetireStatus>(() => operations.Retire(Owned, Cut(clock, bound), CancellationToken.None, out outstanding));
+            clock.AwaitArmed(bound, 1);
+            clock.Advance(TimeSpan.FromMilliseconds(999));
+            clock.AwaitArmed(TimeSpan.FromMilliseconds(1), 1);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.Equal(BrowserRetireStatus.Expired, retire.Result());
+            Assert.Equal(1, outstanding);
+        }
+
+        // [Constraint] F1 regression for Finish: while its delivery is held, an early wake re-arms and Finish answers
+        //   Expired at its cut, keeping the tail owed.
+        [Fact]
+        public void OutstandingOperations_ReArmsAFinishWait_WhenItsWakeFiresEarly()
+        {
+            var clock = new ArmedTimerClock(TimeSpan.FromMilliseconds(1));
+            var operations = new OutstandingOperations(clock);
+            var caller = new CancellationTokenSource();
+            IOutstandingOperation operation = Registered(operations, clock, caller.Token);
+            var providerCallback = new Hold();
+            operation.Token.Register(() => providerCallback.Enter(CancellationToken.None, false));
+            Assert.True(new Background<bool>(() => { caller.Cancel(); return true; }).Result());
+            providerCallback.AwaitEntered();
+            TimeSpan bound = TimeSpan.FromSeconds(1);
+            var finish = new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, bound), CancellationToken.None));
+            clock.AwaitArmed(bound, 1);
+            clock.Advance(TimeSpan.FromMilliseconds(999));
+            clock.AwaitArmed(TimeSpan.FromMilliseconds(1), 1);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.Equal(OperationFinishStatus.Expired, finish.Result());
+            providerCallback.Release();
+            Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
+        }
+
+        // [Constraint] a stop arriving while the caller's delivery is held inside a provider callback returns at
+        //   once without a second delivery, and the held tail stays owed until it ends.
+        [Fact]
+        public void OutstandingOperations_ReturnsAStopAtOnce_WhileTheDeliveryIsHeld()
+        {
+            var clock = new ArmedTimerClock();
+            var operations = new OutstandingOperations(clock);
+            var caller = new CancellationTokenSource();
+            IOutstandingOperation operation = Registered(operations, clock, caller.Token);
+            Assert.Equal(ProviderUseAdmission.Admitted, operation.TryAdmitProviderUse());
+            var providerCallback = new Hold();
+            int deliveries = 0;
+            operation.Token.Register(() =>
+            {
+                Interlocked.Increment(ref deliveries);
+                providerCallback.Enter(CancellationToken.None, false);
+            });
+            Assert.True(new Background<bool>(() => { caller.Cancel(); return true; }).Result());
+            providerCallback.AwaitEntered();
+            Assert.Equal(OperationStopRequest.MayHaveStarted, new Background<OperationStopRequest>(() => operations.RequestStop(Owned)).Result());
+            int outstanding;
+            Assert.Equal(BrowserRetireStatus.Expired, operations.Retire(Owned, Cut(clock, TimeSpan.Zero), CancellationToken.None, out outstanding));
+            Assert.Equal(1, outstanding);
+            providerCallback.Release();
+            Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
+            Assert.Equal(1, Volatile.Read(ref deliveries));
         }
 
         [Fact]

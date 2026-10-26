@@ -15,7 +15,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   Value construction, so every member answers at once. Every session ever begun stays recorded (its binding,
     //   page and exact members), so ended sessions' exits stay attributable and retirement reaches every page.
     // [Constraint] a page use is one operation's hold of the page from its first provider call to the return of its
-    //   last; the page is closed by retirement only at zero uses, and the operation's own provider calls are stopped
+    //   last, whether that call settled or returned unsettled (Expired, CompletionUnknown, a loss): an unsettled
+    //   call's SDK tail outlives the use and is the Mechanism's, serialized before that page's next call and joined by
+    //   IChromeProvider.Retire. Retirement closes a page only at zero uses; an operation's own calls are stopped
     //   through its cancellation and the provider's Retire instead.
     internal sealed class PageTable
     {
@@ -23,6 +25,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly List<Entry> _entries = new List<Entry>();
         private int _occurrences;
         private bool _closed;
+        private int _passes;
 
         // [Constraint] whether an establishment could begin now, changing nothing (checked before issuance).
         internal EstablishAdmission CanEstablish()
@@ -114,7 +117,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Called after the provider call has settled, never on cancellation alone.
+        // [Constraint] Called when the operation's provider calls have returned (settled or not), never on cancellation
+        //   alone.
         internal void EndUse(SessionRef session)
         {
             lock (_gate)
@@ -163,9 +167,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _closed = true;
         }
 
-        // [Constraint] the next page whose close has not joined, with no use acting and no close in progress; it is
-        //   marked as being closed until PageCloseReturned.
-        internal bool TryTakePageToClose(out SessionRef session, out IProviderPage page)
+        // [Constraint] a new close pass; each pass hands out every eligible page at most once.
+        internal int BeginClosePass()
+        {
+            lock (_gate) return ++_passes;
+        }
+
+        // [Constraint] the next page of this pass whose close has not joined, with no use acting, no close in progress
+        //   and not yet taken in this pass; it is marked as being closed until PageCloseReturned.
+        internal bool TryTakePageToClose(int pass, out SessionRef session, out IProviderPage page)
         {
             session = null;
             page = null;
@@ -173,8 +183,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 foreach (Entry entry in _entries)
                 {
-                    if (entry.Page == null || entry.Joined || entry.Closing || entry.Uses > 0) continue;
+                    if (entry.Page == null || entry.Joined || entry.Closing || entry.Uses > 0 || entry.Pass == pass) continue;
                     entry.Closing = true;
+                    entry.Pass = pass;
                     session = entry.Session;
                     page = entry.Page;
                     return true;
@@ -325,6 +336,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool Closing { get; set; }
             internal bool Joined { get; set; }
             internal int Uses { get; set; }
+            internal int Pass { get; set; }
         }
     }
 }

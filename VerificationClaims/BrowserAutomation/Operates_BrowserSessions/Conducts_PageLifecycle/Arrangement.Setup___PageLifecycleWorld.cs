@@ -26,12 +26,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Chrome = new ScriptedChromeProvider(Log);
             Host = new ScriptedHostObservation(Clock);
             Record = new ScriptedEffectAuthorization();
-            Processes = new ScriptedOwnedProcessControl();
+            Processes = new ScriptedOwnedProcessControl(Clock);
             Frames = new ScriptedFrameStream();
             Operations = new OutstandingOperations(Clock);
             Binding = new ExecutionBinding(new StorageRoot("root-1"), "exec-1", "activation-1");
             Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
-            Pages = new PageLifecycle(Processes, Host, Frames, Frames, Chrome, Record, Operations, Launch, Clock);
+            Pages = new PageLifecycle(Processes, Host, Frames, Chrome, Record, Operations, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }

@@ -55,7 +55,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   through partial registration, every callback and disposal; EndSubscription only after all actually joined,
         //   including a callback suspended before entering ingress. Refused reservation registers nothing.
         //   Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
-        ScreencastOutcome Subscribe(FrameBounds bounds, IFrameIngress ingress, MonotonicCut cut, CancellationToken cancellation);
+        //   Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
+        //   assigned before Open.
+        ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] marks the start of one Perform on this page: the Adapter discards its cursor's earlier entries
         //   (idle-time diagnostics belong to no command) and starts the first span there; non-blocking, no provider
         //   call.
