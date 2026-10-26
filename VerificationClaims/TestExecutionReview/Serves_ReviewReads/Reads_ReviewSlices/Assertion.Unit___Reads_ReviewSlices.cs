@@ -2,6 +2,7 @@
 //   and slices, refusals and the filter-bound continuation, and the series and payload fallbacks to the bundle.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -41,6 +42,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             for (int i = 0; i < events; i++) eventFacts[i] = ReviewRows.Fact("life-" + i, 10 * i + 5);
             var terminal = new TerminalSnapshot("terminal-r", TerminalOutcome.Failed, 3, 40, ReviewRows.At(900), new TerminalBasis(BasisKind.Lifecycle, "life-0"));
             return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(null, 40, ImmutableArray.Create(commandFacts), ImmutableArray.Create(eventFacts), terminal, null), ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
+        // [Constraint] the source is gone: the record contract answers a missing expected record Unavailable (Absent means
+        //   no activation was frozen yet).
+        private static ReadExecutionResult HistoryGone()
+        {
+            return new ReadExecutionResult(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
         }
 
         private static ReadExecutionResult HistoryRead(ReadExecutionStatus status)
@@ -88,7 +96,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private static FoundationAnswer FoundationOf(string manifest, params IndexEntry[] index)
         {
-            var spine = new ExecutionSpine(ReviewRows.ExecutionId, null, null, SealedSeries, null, Completeness.Complete, ImmutableArray<string>.Empty);
+            return FoundationOf(SealedSeries, manifest, index);
+        }
+
+        private static FoundationAnswer FoundationOf(SampleSeriesReference series, string manifest, params IndexEntry[] index)
+        {
+            var spine = new ExecutionSpine(ReviewRows.ExecutionId, null, null, series, null, Completeness.Complete, ImmutableArray<string>.Empty);
             var foundation = new ReviewFoundation(ContentKind.FailureOrInterruption, spine,
                 ImmutableArray.Create(ReviewRows.Command(1, 10), ReviewRows.Command(2, 20), ReviewRows.Lifecycle("life-1", 15, 1)), ImmutableArray.Create(index),
                 ImmutableArray.Create(ReviewRows.Job("job-1", "trigger-1", null, ReviewRows.Item("item-a"))), ImmutableArray.Create(ReviewRows.Trigger("trigger-1", 1, 400, null, "job-1")),
@@ -104,7 +117,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private void ScriptPublished()
         {
-            _owners.History = HistoryRead(ReadExecutionStatus.Absent);
+            _owners.History = HistoryGone();
             _owners.Evidence = EvidenceRead(EvidenceReadStatus.Absent);
             _owners.Publication = Published();
             _owners.Foundation = FoundationOf(Manifest, Sealed("item-a", SealedPayload.Present, true), Sealed("item-b", SealedPayload.Present, true));
@@ -270,9 +283,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         // [Constraint] P4/P5: a continuation presented with another filter is Refused, never resumed under it; a
-        //   malformed one is Refused; one of another source (a live continuation, now published) gets no rows.
+        //   malformed one is Refused; one of another source (a live continuation, now published, or another manifest)
+        //   is Refused as well, never Found with no rows and no continuation, which would look like the end of the
+        //   selection.
         [Fact]
-        public void ReadReview_RefusesAContinuationOfAnotherFilterOrMalformed_AndServesNoRowsForAnotherSource()
+        public void ReadReview_RefusesAContinuationOfAnotherFilterSourceOrMalformed_AndResumesItsOwn()
         {
             ScriptPublished();
             ReviewFilter filter = ReviewRows.Filter(1, 2);
@@ -281,9 +296,33 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(ReviewRows.Filter(1, 3), 1, first.Continuation), CancellationToken.None));
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, "rr1|nonsense"), CancellationToken.None));
-            string liveToken = "rr1|" + SliceRules.LiveSource + "|" + SliceRules.FilterDigest(filter) + "|0|1";
-            AssertNoRows(ReviewStatus.Found, Review().ReadReview(Slice(filter, 1, liveToken), CancellationToken.None));
+            string liveToken = "rr1|" + SliceRules.LiveSource(Binding) + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, liveToken), CancellationToken.None));
+            string otherManifest = "rr1|" + SliceRules.PublishedSource("manifest-other") + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, otherManifest), CancellationToken.None));
             Assert.Equal(1, Review().ReadReview(Slice(filter, 1, first.Continuation), CancellationToken.None).Timeline.Length);
+        }
+
+        // [Constraint] before publication: a continuation of the published source (the traversal crossed the seal the
+        //   other way) is Refused, and a live continuation of one execution is never resumed inside another execution
+        //   or activation, which would silently skip that one's earlier rows; the same execution resumes.
+        [Fact]
+        public void ReadReview_RefusesAPublishedContinuationAndAnotherExecutionsLiveOne_AndResumesItsOwn_BeforePublication()
+        {
+            ScriptLive();
+            ReviewFilter filter = ReviewRows.Filter();
+            ReviewSlice first = Review().ReadReview(Slice(filter, 1, null), CancellationToken.None);
+            Assert.NotNull(first.Continuation);
+            string publishedToken = "rr1|" + SliceRules.PublishedSource(Manifest) + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            var otherExecution = new ExecutionBinding(Binding.Root, "exec-other", Binding.ActivationId);
+            var otherActivation = new ExecutionBinding(Binding.Root, Binding.ExecutionId, "act-other");
+
+            AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, publishedToken), CancellationToken.None));
+            AssertNoRows(ReviewStatus.Refused, Review().ReadReview(new ReadReviewRequest(otherExecution, filter, 1, first.Continuation, Cut), CancellationToken.None));
+            AssertNoRows(ReviewStatus.Refused, Review().ReadReview(new ReadReviewRequest(otherActivation, filter, 1, first.Continuation, Cut), CancellationToken.None));
+            ReviewSlice second = Review().ReadReview(Slice(filter, 1, first.Continuation), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, second.Status);
+            Assert.Single(second.Timeline);
         }
 
         // [Constraint] before publication: the live shapes (timeline merged, entries, jobs), no triggers, Final false.
@@ -330,11 +369,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         public void ReadSeries_AnswersFromTheInventory_WhenItReads_WithoutTouchingTheBundle()
         {
             _owners.InventorySeries = SeriesOf(SeriesReadStatus.Read);
+            _owners.Publication = PublicationRead(PublicationReadStatus.Absent);
 
             SeriesAnswer answer = Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 50, Cut), CancellationToken.None);
 
             Assert.Same(_owners.InventorySeries, answer);
-            Assert.Equal(new[] { "series" }, _owners.Calls);
+            Assert.Null(_owners.InventorySeriesRequest.Expected);
+            Assert.Equal(new[] { "publication", "series" }, _owners.Calls);
         }
 
         // [Constraint] the inventory's series is gone for a published execution: the bundle's copy is read, pinned to
@@ -382,6 +423,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void ReadEvidence_ServesTheInventorysBytes_OnlyUnderTheRequestedBinding()
         {
+            _owners.Publication = PublicationRead(PublicationReadStatus.Absent);
             EvidenceReference item = ReviewRows.Item("item-a");
             _owners.InventoryPayload = PayloadOf(PayloadStatus.Bytes, item);
             ReviewEvidenceAnswer served = ReadPayload(item);
@@ -435,6 +477,288 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(PayloadStatus.Unavailable, answer.Status);
             Assert.Equal(RetainedDataUnavailableReason.Storage, answer.Unavailable);
             Assert.Equal(PayloadStatus.Refused, Review().ReadEvidence(new ReviewEvidenceRequest(Binding, null, 0, 10, Cut), CancellationToken.None).Status);
+        }
+
+        private static readonly PublicationReadStatus[] UnsettledReads = { PublicationReadStatus.Unavailable, PublicationReadStatus.Expired, PublicationReadStatus.Cancelled };
+        private static readonly ReviewStatus[] UnsettledReviews = { ReviewStatus.Unavailable, ReviewStatus.Expired, ReviewStatus.Cancelled };
+        private static readonly PayloadStatus[] UnsettledPayloads = { PayloadStatus.Unavailable, PayloadStatus.Expired, PayloadStatus.Cancelled };
+        private static readonly SeriesReadStatus[] UnsettledSeries = { SeriesReadStatus.Unavailable, SeriesReadStatus.Expired, SeriesReadStatus.Cancelled };
+
+        // [Constraint] M1: a publication read that is Unavailable, Expired, Cancelled or unanswered is answered as
+        //   read; it is never "not published", so the live reads are not served in its place (their history and
+        //   inventory are readable here and would answer Found).
+        [Fact]
+        public void OpenReviewAndReadReview_AnswerAnUnreadablePublicationAsRead_WithoutFallingToTheLiveReads()
+        {
+            ScriptLive();
+            for (int i = 0; i < UnsettledReads.Length; i++)
+            {
+                _owners.Publication = PublicationRead(UnsettledReads[i]);
+                ReviewAnswer open = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
+                int before = _owners.Calls.Length;
+                ReviewSlice slice = Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None);
+
+                Assert.True(UnsettledReviews[i] == open.Status, UnsettledReads[i] + ": open " + open.Status);
+                Assert.Null(open.Live);
+                Assert.Null(open.Overview);
+                Assert.False(open.Final);
+                AssertNoRows(UnsettledReviews[i], slice);
+                Assert.Equal(new[] { "publication" }, _owners.Calls.Skip(before).ToArray());
+            }
+            _owners.Silence("publication");
+            ReviewAnswer unanswered = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
+            AssertNoRows(ReviewStatus.Unavailable, Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None));
+            Assert.Equal(ReviewStatus.Unavailable, unanswered.Status);
+            Assert.Null(unanswered.Live);
+            Assert.Equal(ReadinessKind.Unavailable, unanswered.Readiness.Kind);
+        }
+
+        // [Constraint] M1 control: only Absent, Failed and Incomplete are a settled "not published", and the source is
+        //   then served as before.
+        [Fact]
+        public void OpenReviewReadReviewAndReadEvidence_ServeTheSource_WhenThePublicationIsAbsentFailedOrIncomplete()
+        {
+            ScriptLive();
+            EvidenceReference item = ReviewRows.Item("item-a");
+            PublicationReadStatus[] settled = { PublicationReadStatus.Absent, PublicationReadStatus.Failed, PublicationReadStatus.Incomplete };
+            foreach (PublicationReadStatus status in settled)
+            {
+                _owners.Publication = PublicationRead(status);
+                ReviewAnswer open = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
+                ReviewSlice slice = Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None);
+                _owners.InventoryPayload = PayloadOf(PayloadStatus.Bytes, item);
+                ReviewEvidenceAnswer bytes = ReadPayload(item);
+                _owners.InventoryPayload = PayloadOf(PayloadStatus.Missing, item);
+                ReviewEvidenceAnswer missing = ReadPayload(item);
+
+                Assert.True(ReviewStatus.Found == open.Status && open.Live != null, status + ": open " + open.Status);
+                Assert.True(ReviewStatus.Found == slice.Status && slice.Timeline.Length == 3, status + ": slice " + slice.Status);
+                Assert.Equal(PayloadStatus.Bytes, bytes.Status);
+                Assert.True(PayloadStatus.Missing == missing.Status, status + ": " + missing.Status);
+            }
+        }
+
+        // [Constraint] M1: an unreadable publication never turns the inventory's Missing into the answer for a payload
+        //   (the bundle may hold the verified copy), and no inventory byte is served without the seal being read.
+        [Fact]
+        public void ReadEvidence_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissingOrItsBytes()
+        {
+            ScriptPublished();
+            EvidenceReference item = ReviewRows.Item("item-a");
+            PayloadStatus[] inventory = { PayloadStatus.Missing, PayloadStatus.Bytes };
+            foreach (PayloadStatus held in inventory)
+            {
+                _owners.InventoryPayload = PayloadOf(held, item);
+                for (int i = 0; i < UnsettledReads.Length; i++)
+                {
+                    _owners.Publication = PublicationRead(UnsettledReads[i]);
+                    ReviewEvidenceAnswer answer = ReadPayload(item);
+                    Assert.True(UnsettledPayloads[i] == answer.Status, held + ", publication " + UnsettledReads[i] + ": " + answer.Status);
+                    Assert.Empty(answer.Bytes);
+                }
+            }
+            _owners.InventoryPayload = PayloadOf(PayloadStatus.Missing, item);
+            _owners.Silence("publication");
+            ReviewEvidenceAnswer unanswered = ReadPayload(item);
+            Assert.Equal(PayloadStatus.Unavailable, unanswered.Status);
+            Assert.Equal(RetainedDataUnavailableReason.Storage, unanswered.Unavailable);
+        }
+
+        [Fact]
+        public void ReadEvidence_KeepsTheInventorysUnavailableReason_WhenThePublicationIsUnreadable()
+        {
+            ScriptPublished();
+            EvidenceReference item = ReviewRows.Item("item-a");
+            _owners.InventoryPayload = PayloadOf(PayloadStatus.Unavailable, item, RetainedDataUnavailableReason.ExpectedDataMissing);
+            _owners.Publication = PublicationRead(PublicationReadStatus.Unavailable);
+
+            ReviewEvidenceAnswer answer = ReadPayload(item);
+
+            Assert.Equal(PayloadStatus.Unavailable, answer.Status);
+            Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, answer.Unavailable);
+        }
+
+        // [Constraint] M1: a published execution whose foundation cannot be read or is not bound to the publication is
+        //   answered as read, not as the inventory's Missing; so is a bundle copy that was not answered.
+        [Fact]
+        public void ReadEvidenceAndReadSeries_AnswerAnUnreadFoundationOrBundleAsRead_NeverTheInventorysMissing()
+        {
+            ScriptPublished();
+            EvidenceReference copied = ReviewRows.Item("copied");
+            _owners.InventoryPayload = PayloadOf(PayloadStatus.Missing, copied);
+            _owners.InventorySeries = SeriesOf(SeriesReadStatus.Missing);
+            int[] kinds = { 0, 1, 2, 0 };
+            FoundationAnswer[] unread =
+            {
+                new FoundationAnswer(PublicationReadStatus.Unavailable, null),
+                new FoundationAnswer(PublicationReadStatus.Expired, null),
+                new FoundationAnswer(PublicationReadStatus.Cancelled, null),
+                FoundationOf("manifest-other", Sealed("copied", SealedPayload.Present, true)),
+            };
+            for (int i = 0; i < unread.Length; i++)
+            {
+                _owners.Foundation = unread[i];
+                int kind = kinds[i];
+                ReviewEvidenceAnswer payload = ReadPayload(copied);
+                SeriesAnswer series = Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None);
+                Assert.True(UnsettledPayloads[kind] == payload.Status, "foundation " + i + ": payload " + payload.Status);
+                Assert.True(UnsettledSeries[kind] == series.Status, "foundation " + i + ": series " + series.Status);
+            }
+
+            _owners.Foundation = FoundationOf(Manifest, Sealed("copied", SealedPayload.Present, true));
+            _owners.Silence("published-payload");
+            _owners.Silence("published-series");
+            ReviewEvidenceAnswer noCopy = ReadPayload(copied);
+            SeriesAnswer noSeries = Review().ReadSeries(new ReadSeriesRequest(Binding, SealedSeries, 0, 10, Cut), CancellationToken.None);
+            Assert.Equal(PayloadStatus.Unavailable, noCopy.Status);
+            Assert.Equal(RetainedDataUnavailableReason.Storage, noCopy.Unavailable);
+            Assert.Equal(SeriesReadStatus.Unavailable, noSeries.Status);
+            Assert.Equal(RetainedDataUnavailableReason.Storage, noSeries.Unavailable);
+        }
+
+        // [Constraint] M1: an unreadable publication never turns the inventory's Missing into the series answer, for a
+        //   read that names the series and for one that does not.
+        [Fact]
+        public void ReadSeries_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissing()
+        {
+            _owners.InventorySeries = SeriesOf(SeriesReadStatus.Missing);
+            SampleSeriesReference[] named = { null, SealedSeries };
+            foreach (SampleSeriesReference expected in named)
+            {
+                for (int i = 0; i < UnsettledReads.Length; i++)
+                {
+                    _owners.Publication = PublicationRead(UnsettledReads[i]);
+                    SeriesAnswer answer = Review().ReadSeries(new ReadSeriesRequest(Binding, expected, 0, 10, Cut), CancellationToken.None);
+                    Assert.True(UnsettledSeries[i] == answer.Status, (expected == null ? "unpinned" : "pinned") + ", publication " + UnsettledReads[i] + ": " + answer.Status);
+                    Assert.Empty(answer.Samples);
+                }
+            }
+            _owners.Silence("publication");
+            Assert.Equal(SeriesReadStatus.Unavailable, Review().ReadSeries(new ReadSeriesRequest(Binding, SealedSeries, 0, 10, Cut), CancellationToken.None).Status);
+            Assert.Equal(SeriesReadStatus.Unavailable, Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None).Status);
+        }
+
+        // [Constraint] L3: for a published execution the sealed entry is checked before the inventory's bytes are
+        //   served: a sealed Unavailable entry stays Unavailable and a sealed Retired entry stays Retired, the bundle
+        //   is not read for them, and an entry that is sealed Present (or not listed) is served digest-checked.
+        [Fact]
+        public void ReadEvidence_ChecksTheSealBeforeServingTheInventorysBytes_ForAPublishedExecution()
+        {
+            ScriptPublished();
+            _owners.Foundation = FoundationOf(Manifest, Sealed("lost", SealedPayload.Unavailable, true), Sealed("retired", SealedPayload.Retired, false), Sealed("held", SealedPayload.Present, true));
+            _owners.InventoryPayload = PayloadOf(PayloadStatus.Bytes, ReviewRows.Item("held"));
+
+            ReviewEvidenceAnswer lost = ReadPayload(ReviewRows.Item("lost"));
+            ReviewEvidenceAnswer retired = ReadPayload(ReviewRows.Item("retired"));
+            ReviewEvidenceAnswer held = ReadPayload(ReviewRows.Item("held"));
+            ReviewEvidenceAnswer unlisted = ReadPayload(ReviewRows.Item("unlisted"));
+
+            Assert.Equal(PayloadStatus.Unavailable, lost.Status);
+            Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, lost.Unavailable);
+            Assert.Empty(lost.Bytes);
+            Assert.Equal(PayloadStatus.Retired, retired.Status);
+            Assert.Empty(retired.Bytes);
+            Assert.Equal(PayloadStatus.Bytes, held.Status);
+            Assert.Equal(new byte[] { 1, 2, 3 }, held.Bytes);
+            Assert.Equal(PayloadStatus.Bytes, unlisted.Status);
+            Assert.DoesNotContain("published-payload", _owners.Calls);
+        }
+
+        // [Constraint] L4: a series read that names no series is pinned to the sealed series of a published execution,
+        //   so the live series is never returned unchecked; a spine that holds none answers Missing without reading
+        //   either series.
+        [Fact]
+        public void ReadSeries_PinsAnUnpinnedRead_ToTheSealedSeries_AndAnswersMissingWhenTheSealHoldsNone()
+        {
+            ScriptPublished();
+            _owners.InventorySeries = SeriesOf(SeriesReadStatus.Read);
+
+            SeriesAnswer pinned = Review().ReadSeries(new ReadSeriesRequest(Binding, null, 5, 10, Cut), CancellationToken.None);
+
+            Assert.Same(_owners.InventorySeries, pinned);
+            Assert.Same(SealedSeries, _owners.InventorySeriesRequest.Expected);
+            Assert.Equal(5, _owners.InventorySeriesRequest.FromIndex);
+            Assert.Equal(10, _owners.InventorySeriesRequest.MaxItems);
+
+            var sealedWithoutSeries = new ScriptedReviewOwners { Publication = Published(), Foundation = FoundationOf((SampleSeriesReference)null, Manifest) };
+            SeriesAnswer none = UnitFactory.Create(sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries).ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None);
+            Assert.Equal(SeriesReadStatus.Missing, none.Status);
+            Assert.Equal(new[] { "publication", "foundation" }, sealedWithoutSeries.Calls);
+        }
+
+        private static readonly MonotonicCut OwnCut = new MonotonicCut(913, TimeSpan.FromSeconds(7));
+
+        // [Constraint] L2: every owner read an operation makes carries the request's own cut and the caller's
+        //   cancellation token, never a default or None; each named read was in fact made.
+        private void AssertForwarded(CancellationToken token, params string[] reads)
+        {
+            foreach (string read in reads) Assert.Contains(read, _owners.Calls);
+            foreach (SeenCall call in _owners.Seen)
+            {
+                if (call.Read == "derive") continue;
+                Assert.True(OwnCut.EntryTimestamp == call.Cut.EntryTimestamp && OwnCut.Bound == call.Cut.Bound, call.Read + " got another cut");
+                Assert.True(token == call.Token, call.Read + " got another cancellation token");
+            }
+        }
+
+        [Fact]
+        public void OpenReview_ForwardsItsCutAndCancellation_ToEveryRead()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                ScriptPublished();
+                Review().OpenReview(new OpenReviewRequest(Binding, OwnCut), source.Token);
+                AssertForwarded(source.Token, "history", "evidence", "publication", "foundation");
+                ScriptLive();
+                Review().OpenReview(new OpenReviewRequest(Binding, OwnCut), source.Token);
+                AssertForwarded(source.Token, "history", "evidence", "publication");
+            }
+        }
+
+        [Fact]
+        public void ReadReview_ForwardsItsCutAndCancellation_ToEveryRead()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                ScriptPublished();
+                Review().ReadReview(new ReadReviewRequest(Binding, ReviewRows.Filter(), 10, null, OwnCut), source.Token);
+                AssertForwarded(source.Token, "publication", "foundation");
+                ScriptLive();
+                Review().ReadReview(new ReadReviewRequest(Binding, ReviewRows.Filter(), 10, null, OwnCut), source.Token);
+                AssertForwarded(source.Token, "history", "evidence");
+            }
+        }
+
+        [Fact]
+        public void ReadSeries_ForwardsItsCutAndCancellation_ToEveryRead()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                ScriptPublished();
+                _owners.InventorySeries = SeriesOf(SeriesReadStatus.Missing);
+                _owners.PublishedSeries = SeriesOf(SeriesReadStatus.Read);
+                Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, OwnCut), source.Token);
+                Review().ReadSeries(new ReadSeriesRequest(Binding, SealedSeries, 0, 10, OwnCut), source.Token);
+                AssertForwarded(source.Token, "publication", "foundation", "series", "published-series");
+                Assert.Equal(OwnCut.EntryTimestamp, _owners.InventorySeriesRequest.Cut.EntryTimestamp);
+                Assert.Equal(OwnCut.EntryTimestamp, _owners.PublishedSeriesRequest.Cut.EntryTimestamp);
+            }
+        }
+
+        [Fact]
+        public void ReadEvidence_ForwardsItsCutAndCancellation_ToEveryRead()
+        {
+            using (var source = new CancellationTokenSource())
+            {
+                ScriptPublished();
+                EvidenceReference copied = ReviewRows.Item("copied");
+                _owners.Foundation = FoundationOf(Manifest, Sealed("copied", SealedPayload.Present, true));
+                _owners.InventoryPayload = PayloadOf(PayloadStatus.Missing, copied);
+                _owners.PublishedPayload = PayloadOf(PayloadStatus.Bytes, copied);
+                Review().ReadEvidence(new ReviewEvidenceRequest(Binding, copied, 0, 4096, OwnCut), source.Token);
+                AssertForwarded(source.Token, "payload", "publication", "foundation", "published-payload");
+                Assert.Equal(OwnCut.EntryTimestamp, _owners.PublishedPayloadRequest.Cut.EntryTimestamp);
+            }
         }
 
         [Fact]

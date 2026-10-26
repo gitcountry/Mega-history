@@ -48,6 +48,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] a summary of the live record before the seal, never final. Counts.Triggers is 0 here because the
+    //   ledger does not exist yet (it is derived once, at the seal), not because the execution has no triggers.
     public sealed class LiveSummary
     {
         public LiveSummary(string executionId, TerminalSnapshot terminal, Completeness completeness, ReviewCounts counts)
@@ -167,8 +169,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         // [Constraint] entries left out only because a constrained field was unknown for them (no capture time, another
         //   clock domain); counted, never silently treated as matching or as absent.
         public int UnknownExcluded { get; }
-        // [Constraint] null when the selection has no further row; it resumes only under the same filter (another
-        //   filter is Refused) and the same source (another source gets no rows).
+        // [Constraint] null when the selection has no further row; it resumes only under the same filter and the same
+        //   source: the live lists of the same execution, or the same published manifest (another filter or source is
+        //   Refused, so the caller restarts the selection and never mistakes a changed source for its end).
         public string Continuation { get; }
     }
 

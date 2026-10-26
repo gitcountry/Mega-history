@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -370,10 +371,27 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(1, SliceRules.ResumeList(token));
             Assert.Equal(7, SliceRules.ResumeRow(token));
             Assert.Equal(SliceRules.ContinuationCheck.ForeignFilter, SliceRules.Check(token, Source, other));
-            Assert.Equal(SliceRules.ContinuationCheck.ForeignSource, SliceRules.Check(token, SliceRules.LiveSource, digest));
+            Assert.Equal(SliceRules.ContinuationCheck.ForeignSource, SliceRules.Check(token, SliceRules.LiveSource(new ExecutionBinding(new StorageRoot("root-s"), "exec-s", "act-s")), digest));
             string[] malformed = { "rr2|" + Source + "|" + digest + "|1|7", "rr1|" + Source + "|" + digest + "|1", "rr1|" + Source + "|" + digest + "|x|7", "rr1|" + Source + "|" + digest + "|5|0", "rr1|" + Source + "|" + digest + "|1|-2", "garbage" };
             foreach (string bad in malformed)
                 Assert.True(SliceRules.ContinuationCheck.Malformed == SliceRules.Check(bad, Source, digest), bad);
+        }
+
+        // [Constraint] a live continuation names its execution: the same execution and activation always give the same
+        //   source, another execution or another activation gives another, none equals a published source, and the
+        //   source never holds the token separator.
+        [Fact]
+        public void LiveSource_NamesItsExecutionAndActivation_AndNeverTheSeparator()
+        {
+            var root = new StorageRoot("root-s");
+            string a = SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-1"));
+
+            Assert.Equal(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-1")));
+            Assert.NotEqual(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-b", "act-1")));
+            Assert.NotEqual(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-2")));
+            Assert.NotEqual(SliceRules.LiveSource(new ExecutionBinding(root, "exec-a|x", "act-1")), SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "x|act-1")));
+            Assert.DoesNotContain("|", SliceRules.LiveSource(new ExecutionBinding(root, "exec-a|x", "act|1")));
+            Assert.NotEqual(SliceRules.PublishedSource("manifest-1"), a);
         }
 
         // [Constraint] the canonical filter digest: list order and a null versus empty list do not change it; any

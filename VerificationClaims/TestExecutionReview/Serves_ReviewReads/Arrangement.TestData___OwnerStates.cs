@@ -74,7 +74,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             var command = History(binding, true).Snapshot.Commands[0];
             var foundation = new ReviewFoundation(ContentKind.FailureOrInterruption, spine, ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, command, null)), ImmutableArray<IndexEntry>.Empty,
                 ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, ImmutableArray<EvidenceGap>.Empty, manifest);
-            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None), new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None), publication, new FoundationAnswer(PublicationReadStatus.Found, foundation));
+            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None), new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None), publication, new FoundationAnswer(PublicationReadStatus.Found, foundation));
         }
 
         internal static OwnerState FinalizationFailed(ExecutionBinding binding)

@@ -23,21 +23,32 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   the fixed order Timeline, Index, Triggers, Jobs, Gaps, each in its own stable order (the timeline by its merge
     //   key); Continuation resumes at the next row, so every retained row is reachable; Applied echoes the filter.
     //   OpenReview answers the ReviewOverview (or the LiveSummary with counts), never the rows.
-    // [Constraint] Protocol: ReadSeries and ReadEvidence read the inventory first (ReadSeries with the pinned
-    //   reference, ReadPayload against the binding) and, when it answers Missing or Unavailable for a published
-    //   execution, the bundle's verified copy (IPublicationRead.ReadPublishedSeries, ReadPublishedPayload for a
-    //   ReviewCopy entry); both are checked against the same sealed digest, so either is the sealed truth.
-    // [Constraint] Protocol: ReadEvidence: ReadPayload digest-checked against the entry's binding; a sealed Unavailable
-    //   entry stays Unavailable, never served as present; current read-time unavailability is answered as such without
-    //   changing the sealed source.
+    // [Constraint] Protocol: ReadSeries with no series named by the request first reads the publication: for a
+    //   published execution the read is pinned to the sealed series of the foundation's spine (a spine that holds none
+    //   answers Missing), so the live series is never returned unchecked; for an unpublished execution it is the
+    //   inventory's own, live series. A request that names a series is read from the inventory against that name. When
+    //   the inventory answers Missing or Unavailable for a published execution, the bundle's verified copy is read
+    //   (IPublicationRead.ReadPublishedSeries) against the same pin, so either is the sealed truth.
+    // [Constraint] Protocol: ReadEvidence reads the inventory (ReadPayload against the binding) and, for Bytes, Missing
+    //   or Unavailable, the publication. The sealed entry governs before a byte is served: a sealed Unavailable entry
+    //   stays Unavailable and a sealed Retired entry stays Retired, whatever the inventory holds, and the bundle is not
+    //   read for them. Bytes of the inventory or of the bundle's review copy (IPublicationRead.ReadPublishedPayload,
+    //   read only when the inventory answers Missing or Unavailable) are served only when their Sha256 and TotalLength
+    //   are the requested binding's. An item the foundation does not list keeps the inventory's answer.
     // [Constraint] Statuses: Refused only for a request ReviewRead cannot serve (no request or binding; for ReadReview
-    //   also no filter, MaxItems below 1, a malformed continuation or one bound to another filter); a continuation of
-    //   another source (live versus published, another manifest) is Found with no rows. Published wins over the
-    //   history. Before publication a history read Absent is Absent, and an inventory that is not Found is answered
-    //   Unavailable (or its Expired/Cancelled), never zero counts or an empty list (O88); a published foundation not
-    //   bound to the publication's manifest digest is Unavailable.
+    //   also no filter, MaxItems below 1, a malformed continuation, or one bound to another filter or to another
+    //   source: live versus published, another manifest, another execution), so the caller restarts the selection and
+    //   never mistakes a changed source for the end of it. Published wins over the history. A publication read is only
+    //   "not published" when it answers Absent, Failed or Incomplete; Found is published; Expired and Cancelled are
+    //   answered as read, and Unavailable or no answer is Unavailable, for every operation: an unreadable publication
+    //   never falls through to the live reads and never becomes the inventory's Missing or Absent. Before publication
+    //   a history read Absent is Absent, and an inventory that is not Found is answered Unavailable (or its
+    //   Expired/Cancelled), never zero counts or an empty list (O88); a published foundation not bound to the
+    //   publication's manifest digest is Unavailable.
     internal sealed class ReviewRetrieval : IReviewRead
     {
+        private enum Standing { Published, NotPublished, Unread, Expired, Cancelled }
+
         private readonly IExecutionRead _history;
         private readonly IEvidenceRead _evidence;
         private readonly IPublicationRead _publication;
@@ -60,7 +71,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(binding, request.Cut), cancellation);
             Readiness readiness = history == null || evidence == null || publication == null ? Unread("a record owner answered nothing") : _readiness.Derive(history, evidence, publication);
 
-            if (publication != null && publication.Status == PublicationReadStatus.Found)
+            Standing standing = StandingOf(publication);
+            if (standing == Standing.Published)
             {
                 FoundationAnswer foundation = _publication.ReadFoundation(new ReadPublicationRequest(binding, request.Cut), cancellation);
                 ReviewStatus bound = Bound(foundation, publication);
@@ -69,6 +81,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 var counts = new ReviewCounts(found.Timeline.Length, found.Index.Length, found.Jobs.Length, found.Triggers.Length, found.Gaps.Length);
                 return new ReviewAnswer(ReviewStatus.Found, readiness, new ReviewOverview(found.Spine, counts, found.SourceManifestDigest, publication.Publication.FoundationDigest), null, true);
             }
+            if (standing != Standing.NotPublished) return new ReviewAnswer(Unsettled(standing), readiness, null, null, false);
 
             ReviewStatus live = Live(history, evidence);
             if (live != ReviewStatus.Found) return new ReviewAnswer(live, readiness, null, null, false);
@@ -86,7 +99,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             string digest = SliceRules.FilterDigest(filter);
 
             PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(binding, request.Cut), cancellation);
-            if (publication != null && publication.Status == PublicationReadStatus.Found)
+            Standing standing = StandingOf(publication);
+            if (standing == Standing.Published)
             {
                 FoundationAnswer foundation = _publication.ReadFoundation(new ReadPublicationRequest(binding, request.Cut), cancellation);
                 ReviewStatus bound = Bound(foundation, publication);
@@ -94,41 +108,58 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ReviewFoundation found = foundation.Foundation;
                 string source = SliceRules.PublishedSource(found.SourceManifestDigest);
                 SliceRules.ContinuationCheck check = SliceRules.Check(request.Continuation, source, digest);
-                if (check == SliceRules.ContinuationCheck.Malformed || check == SliceRules.ContinuationCheck.ForeignFilter) return NoRows(ReviewStatus.Refused, filter);
-                if (check == SliceRules.ContinuationCheck.ForeignSource) return NoRows(ReviewStatus.Found, filter);
+                if (check != SliceRules.ContinuationCheck.Fresh && check != SliceRules.ContinuationCheck.Resume) return NoRows(ReviewStatus.Refused, filter);
                 return SliceRules.Slice(ReviewStatus.Found, true, source, digest, filter, request.MaxItems, SliceRules.ResumeList(request.Continuation), SliceRules.ResumeRow(request.Continuation), found.Timeline, found.Index, found.Jobs, found.Triggers, found.Gaps);
             }
+            if (standing != Standing.NotPublished) return NoRows(Unsettled(standing), filter);
 
             ReadExecutionResult history = _history.ReadExecution(new ReadExecutionRequest(binding, 0, "", request.Cut), cancellation);
             EvidenceAnswer evidence = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, request.Cut), cancellation);
             ReviewStatus live = Live(history, evidence);
             if (live != ReviewStatus.Found) return NoRows(live, filter);
-            SliceRules.ContinuationCheck liveCheck = SliceRules.Check(request.Continuation, SliceRules.LiveSource, digest);
-            if (liveCheck == SliceRules.ContinuationCheck.Malformed || liveCheck == SliceRules.ContinuationCheck.ForeignFilter) return NoRows(ReviewStatus.Refused, filter);
-            if (liveCheck == SliceRules.ContinuationCheck.ForeignSource) return NoRows(ReviewStatus.Found, filter);
+            string liveSource = SliceRules.LiveSource(binding);
+            SliceRules.ContinuationCheck liveCheck = SliceRules.Check(request.Continuation, liveSource, digest);
+            if (liveCheck != SliceRules.ContinuationCheck.Fresh && liveCheck != SliceRules.ContinuationCheck.Resume) return NoRows(ReviewStatus.Refused, filter);
             ExecutionSnapshot execution = history.Snapshot;
             EvidenceSnapshot inventory = evidence.Snapshot;
-            return SliceRules.Slice(ReviewStatus.Found, false, SliceRules.LiveSource, digest, filter, request.MaxItems, SliceRules.ResumeList(request.Continuation), SliceRules.ResumeRow(request.Continuation),
+            return SliceRules.Slice(ReviewStatus.Found, false, liveSource, digest, filter, request.MaxItems, SliceRules.ResumeList(request.Continuation), SliceRules.ResumeRow(request.Continuation),
                 SliceRules.LiveTimeline(execution.Commands, execution.Events), SliceRules.LiveIndex(inventory.Items), SliceRules.LiveJobs(inventory.Jobs), ImmutableArray.Create<TriggerFact>(), inventory.Gaps);
         }
 
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null) return Series(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
-            SeriesAnswer inventory = _evidence.ReadSeries(request, cancellation);
-            if (inventory != null && inventory.Status != SeriesReadStatus.Missing && inventory.Status != SeriesReadStatus.Unavailable) return inventory;
-            SeriesAnswer fallback = inventory ?? Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-            PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
-            if (publication == null || publication.Status != PublicationReadStatus.Found) return fallback;
             SampleSeriesReference pinned = request.Expected;
+            bool published = false;
             if (pinned == null)
             {
-                FoundationAnswer foundation = _publication.ReadFoundation(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
-                if (Bound(foundation, publication) != ReviewStatus.Found || foundation.Foundation.Spine.Series == null) return fallback;
-                pinned = foundation.Foundation.Spine.Series;
+                PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
+                Standing standing = StandingOf(publication);
+                if (standing == Standing.Published)
+                {
+                    FoundationAnswer foundation = _publication.ReadFoundation(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
+                    ReviewStatus bound = Bound(foundation, publication);
+                    if (bound != ReviewStatus.Found) return SeriesUnsettled(bound, null);
+                    pinned = foundation.Foundation.Spine.Series;
+                    if (pinned == null) return Series(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None);
+                    published = true;
+                }
+                else if (standing != Standing.NotPublished) return SeriesUnsettled(Unsettled(standing), null);
             }
-            SeriesAnswer published = _publication.ReadPublishedSeries(new ReadSeriesRequest(request.Binding, pinned, request.FromIndex, request.MaxItems, request.Cut), cancellation);
-            return published ?? fallback;
+
+            ReadSeriesRequest read = ReferenceEquals(pinned, request.Expected) ? request : new ReadSeriesRequest(request.Binding, pinned, request.FromIndex, request.MaxItems, request.Cut);
+            SeriesAnswer inventory = _evidence.ReadSeries(read, cancellation);
+            if (inventory != null && inventory.Status != SeriesReadStatus.Missing && inventory.Status != SeriesReadStatus.Unavailable) return inventory;
+            if (pinned == null) return inventory ?? Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+            if (!published)
+            {
+                PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
+                Standing standing = StandingOf(publication);
+                if (standing == Standing.NotPublished) return inventory ?? Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+                if (standing != Standing.Published) return SeriesUnsettled(Unsettled(standing), inventory);
+            }
+            SeriesAnswer bundle = _publication.ReadPublishedSeries(new ReadSeriesRequest(request.Binding, pinned, request.FromIndex, request.MaxItems, request.Cut), cancellation);
+            return bundle ?? SeriesUnsettled(ReviewStatus.Unavailable, inventory);
         }
 
         public ReviewEvidenceAnswer ReadEvidence(ReviewEvidenceRequest request, CancellationToken cancellation)
@@ -137,24 +168,49 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             var payload = new PayloadRequest(request.Binding, request.Item, request.Offset, request.MaxBytes, request.Cut);
             PayloadAnswer inventory = _evidence.ReadPayload(payload, cancellation);
             if (inventory == null) return Answer(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-            if (inventory.Status == PayloadStatus.Bytes) return Checked(inventory, request.Item);
-            if (inventory.Status != PayloadStatus.Missing && inventory.Status != PayloadStatus.Unavailable) return Of(inventory);
+            if (inventory.Status != PayloadStatus.Bytes && inventory.Status != PayloadStatus.Missing && inventory.Status != PayloadStatus.Unavailable) return Of(inventory);
 
             PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
-            if (publication == null || publication.Status != PublicationReadStatus.Found) return Of(inventory);
+            Standing standing = StandingOf(publication);
+            if (standing == Standing.NotPublished) return Settled(inventory, request.Item);
+            if (standing != Standing.Published) return PayloadUnsettled(Unsettled(standing), inventory);
             FoundationAnswer foundation = _publication.ReadFoundation(new ReadPublicationRequest(request.Binding, request.Cut), cancellation);
-            if (Bound(foundation, publication) != ReviewStatus.Found) return Of(inventory);
+            ReviewStatus bound = Bound(foundation, publication);
+            if (bound != ReviewStatus.Found) return PayloadUnsettled(bound, inventory);
             IndexEntry entry = null;
             foreach (IndexEntry candidate in foundation.Foundation.Index)
                 if (candidate != null && SameItem(candidate.Item, request.Item)) { entry = candidate; break; }
-            if (entry == null) return Of(inventory);
+            if (entry == null) return Settled(inventory, request.Item);
             if (entry.Payload == SealedPayload.Retired) return Answer(PayloadStatus.Retired, RetainedDataUnavailableReason.None);
             if (entry.Payload == SealedPayload.Unavailable)
                 return Answer(PayloadStatus.Unavailable, inventory.Status == PayloadStatus.Unavailable && inventory.Unavailable != RetainedDataUnavailableReason.None ? inventory.Unavailable : RetainedDataUnavailableReason.ExpectedDataMissing);
-            if (!entry.ReviewCopy) return Of(inventory);
+            if (inventory.Status == PayloadStatus.Bytes || !entry.ReviewCopy) return Settled(inventory, request.Item);
             PayloadAnswer copy = _publication.ReadPublishedPayload(payload, cancellation);
-            if (copy == null) return Of(inventory);
+            if (copy == null) return PayloadUnsettled(ReviewStatus.Unavailable, inventory);
             return copy.Status == PayloadStatus.Bytes ? Checked(copy, request.Item) : Of(copy);
+        }
+
+        // [Constraint] only Absent, Failed and Incomplete are a settled "not published" (the source is then served);
+        //   Found is published; Expired and Cancelled are their own; Unavailable, any other status and no answer are
+        //   Unread, which is never "not published".
+        private static Standing StandingOf(PublicationAnswer publication)
+        {
+            if (publication == null) return Standing.Unread;
+            switch (publication.Status)
+            {
+                case PublicationReadStatus.Found: return Standing.Published;
+                case PublicationReadStatus.Absent:
+                case PublicationReadStatus.Failed:
+                case PublicationReadStatus.Incomplete: return Standing.NotPublished;
+                case PublicationReadStatus.Expired: return Standing.Expired;
+                case PublicationReadStatus.Cancelled: return Standing.Cancelled;
+                default: return Standing.Unread;
+            }
+        }
+
+        private static ReviewStatus Unsettled(Standing standing)
+        {
+            return standing == Standing.Expired ? ReviewStatus.Expired : standing == Standing.Cancelled ? ReviewStatus.Cancelled : ReviewStatus.Unavailable;
         }
 
         // [Constraint] a Found foundation counts only when complete (spine and every list present) and bound to the
@@ -194,12 +250,33 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
+        private static ReviewEvidenceAnswer Settled(PayloadAnswer answer, EvidenceReference item)
+        {
+            return answer.Status == PayloadStatus.Bytes ? Checked(answer, item) : Of(answer);
+        }
+
         // [Constraint] the answer's own Sha256 and TotalLength must be the requested binding's; otherwise no byte is
         //   served (DigestMismatch). The owner checked the bytes; nothing is requalified here.
         private static ReviewEvidenceAnswer Checked(PayloadAnswer answer, EvidenceReference item)
         {
             if (!string.Equals(answer.Sha256, item.Sha256) || answer.TotalLength != item.Length) return Answer(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
             return new ReviewEvidenceAnswer(PayloadStatus.Bytes, answer.Bytes, answer.Sha256, RetainedDataUnavailableReason.None);
+        }
+
+        // [Constraint] the seal could not be read (or is Expired or Cancelled): no byte and no Missing is served from
+        //   the inventory; an inventory that was itself Unavailable keeps its reason.
+        private static ReviewEvidenceAnswer PayloadUnsettled(ReviewStatus status, PayloadAnswer inventory)
+        {
+            if (status == ReviewStatus.Expired) return Answer(PayloadStatus.Expired, RetainedDataUnavailableReason.None);
+            if (status == ReviewStatus.Cancelled) return Answer(PayloadStatus.Cancelled, RetainedDataUnavailableReason.None);
+            return inventory != null && inventory.Status == PayloadStatus.Unavailable ? Of(inventory) : Answer(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
+        }
+
+        private static SeriesAnswer SeriesUnsettled(ReviewStatus status, SeriesAnswer inventory)
+        {
+            if (status == ReviewStatus.Expired) return Series(SeriesReadStatus.Expired, RetainedDataUnavailableReason.None);
+            if (status == ReviewStatus.Cancelled) return Series(SeriesReadStatus.Cancelled, RetainedDataUnavailableReason.None);
+            return inventory != null && inventory.Status == SeriesReadStatus.Unavailable ? inventory : Series(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
         }
 
         private static ReviewEvidenceAnswer Of(PayloadAnswer answer)

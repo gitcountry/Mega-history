@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -20,7 +21,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   which stays valid while live lists only append (a row appended to an earlier list than the continuation's is
     //   not revisited). UnknownExcluded counts the rows this page scanned, so pages sum to the whole. A continuation
     //   that is not this format is Malformed; another filter's digest is ForeignFilter; another source (live versus
-    //   published, another manifest) is ForeignSource.
+    //   published, another manifest, another execution) is ForeignSource.
     internal static class SliceRules
     {
         internal enum ContinuationCheck { Fresh, Resume, Malformed, ForeignFilter, ForeignSource }
@@ -35,7 +36,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return "F:" + manifestDigest;
         }
 
-        internal const string LiveSource = "L";
+        // [Constraint] a live continuation names its execution (the execution and activation ids, digested so the token
+        //   stays "|"-separated), so a continuation of one execution is ForeignSource for another.
+        internal static string LiveSource(ExecutionBinding binding)
+        {
+            return "L:" + ValueDigest.Of(ImmutableArray.Create("live-source-1", binding.ExecutionId, binding.ActivationId));
+        }
 
         internal static ImmutableArray<TimelineEntry> LiveTimeline(ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events)
         {
