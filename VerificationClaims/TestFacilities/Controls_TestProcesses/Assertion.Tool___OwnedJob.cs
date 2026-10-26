@@ -30,7 +30,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 };
                 JobLaunchResult explicitRun = JobLaunch.RunWithEnvironment(SetCommand(), root, given, Path.Combine(root, "explicit.out"), Path.Combine(root, "explicit.err"), 30000);
                 Assert.True(explicitRun.NormalCompletion && explicitRun.SingleProcess && explicitRun.ExitCode == 0, explicitRun.Describe());
-                Assert.Equal(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out"))));
+                // [Constraint] Listings may hold the host's real values when the launcher leaks them; every comparison that
+                //   reads one fails with a fixed message and never prints, hashes or logs a value.
+                Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
                 // [Constraint] The probe can see an inherited variable: the same child under Run lists the host's own
                 //   variables, so the explicit run's missing host names are an observed absence.
@@ -43,7 +45,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 Assert.True(inheritedListing.ContainsKey(hostOnly), "inherited child did not list host variable " + hostOnly);
                 Assert.False(Listed(Path.Combine(root, "explicit.out")).ContainsKey(hostOnly));
 
-                Assert.Equal(Sorted(before), Sorted(HostEnvironment()));
+                Assert.True(Same(Sorted(before), Sorted(HostEnvironment())), "the launcher changed the test host's environment (values withheld)");
             }
             finally { Directory.Delete(root, true); }
         }
@@ -91,10 +93,17 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             {
                 if (line.Length == 0) continue;
                 int split = line.IndexOf('=');
-                Assert.True(split > 0, "unexpected listing line: " + line);
+                Assert.True(split > 0, "a listing line is not NAME=VALUE (line withheld)");
                 listed.Add(line.Substring(0, split), line.Substring(split + 1));
             }
             return listed;
+        }
+
+        private static bool Same(List<string> expected, List<string> actual)
+        {
+            if (expected.Count != actual.Count) return false;
+            for (int i = 0; i < expected.Count; i++) if (!string.Equals(expected[i], actual[i], StringComparison.Ordinal)) return false;
+            return true;
         }
 
         private static List<string> Sorted(IDictionary<string, string> variables)
