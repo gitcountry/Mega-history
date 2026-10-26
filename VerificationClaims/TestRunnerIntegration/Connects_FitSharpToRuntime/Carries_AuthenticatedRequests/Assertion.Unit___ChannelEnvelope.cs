@@ -82,8 +82,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.OverBound, reply.Status);
             Assert.Equal("x", reply.RequestId);
             Assert.Equal(new byte[] { 0x01, 0x02 }, reply.Payload.ToArray());
-            Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x05, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }));
+            Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x06, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00 }));
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
+        }
+
+        // [Constraint] Undelivered (5), id "r1", missing payload (-1), written by hand from the declared envelope.
+        [Fact]
+        public void Undelivered_IsAHostTag_EncodedAndDecodedWithItsIdAndNoPayload()
+        {
+            byte[] literal = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
+            var undelivered = new ChannelReply(ChannelReplyStatus.Undelivered, "r1", default(ImmutableArray<byte>));
+            Assert.Equal(literal, ChannelEnvelope.EncodeReply(undelivered).ToArray());
+            ChannelReply decoded = ChannelEnvelope.DecodeReply(literal);
+            Assert.Equal(ChannelReplyStatus.Undelivered, decoded.Status);
+            Assert.Equal("r1", decoded.RequestId);
+            Assert.True(decoded.Payload.IsDefault);
+            Assert.Equal(5, (int)ChannelReplyStatus.Undelivered);
+            Assert.Equal(2, (int)ChannelReplyStatus.OverBound);
         }
 
         // [Constraint] Disconnected (1), Expired (3) and Cancelled (4) tags, id "x", payload 01, written by hand: these
