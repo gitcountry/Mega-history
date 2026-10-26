@@ -46,8 +46,9 @@ namespace Mega.Tests.ProductGoals
     }
 
     // [Constraint] Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root is kept
-    //   after the case, unchanged, as its bounded diagnostic evidence under the run's TEMP; nothing deletes it.
-    internal sealed class StockRunnerCase
+    //   after the case, unchanged, as its bounded diagnostic evidence under the run's TEMP; only the short
+    //   publication root outside it is removed on Dispose.
+    internal sealed class StockRunnerCase : IDisposable
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
@@ -59,7 +60,9 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
         //   from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
         //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
-        //   .frames), publication, settings (EvidenceSettings), site (Page) and temp. The closure copy is top-level
+        //   .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
+        //   directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
+        //   refuses a root longer than RuntimeDeployment.PublicationRootBudget. The closure copy is top-level
         //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
         //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
@@ -68,7 +71,7 @@ namespace Mega.Tests.ProductGoals
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
             Deployment = Path.Combine(_root, "runner");
             DataRoot = Path.Combine(_root, "data");
-            PublicationRoot = Path.Combine(_root, "publication");
+            PublicationRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(Deployment);
             Directory.CreateDirectory(Path.Combine(DataRoot, ".frames"));
             Directory.CreateDirectory(PublicationRoot);
@@ -268,6 +271,23 @@ namespace Mega.Tests.ProductGoals
                 text.Append(c);
             }
             return text.Append('\\', slashes * 2).Append('"').ToString();
+        }
+
+        // [Constraint] Removes the short publication root once its processes have ended (each ended inside its
+        //   JobLaunch call). A folder that cannot be removed (still held, or denied) stays under the temp path rather
+        //   than letting cleanup replace the case's own outcome; nothing else is removed.
+        public void Dispose()
+        {
+            try
+            {
+                if (Directory.Exists(PublicationRoot)) Directory.Delete(PublicationRoot, true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 
