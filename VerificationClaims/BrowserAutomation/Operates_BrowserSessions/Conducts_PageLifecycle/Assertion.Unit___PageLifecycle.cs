@@ -506,7 +506,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var world = new PageLifecycleWorld();
             SessionRef first = world.Established();
-            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(first, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(first, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Ended, ended.Status);
             Assert.True(ended.DeliveryObserved);
             Assert.True(ended.CompletionObserved);
@@ -571,7 +571,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             first.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
             world.Chrome.Prepare(first);
             SessionRef one = world.Established();
-            Assert.Equal(SessionEndStatus.Failed, world.Pages.EndSession(new EndSessionRequest(one, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None).Status);
+            Assert.Equal(SessionEndStatus.Failed, world.Pages.EndSession(new EndSessionRequest(one, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None).Status);
             world.Established();
             world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
             Assert.True(world.Log.Count("page2.Unsubscribe") >= 1);
@@ -650,7 +650,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
             SessionRef session = world.Established();
-            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Ended, ended.Status);
             ObservationTime finding = world.Host.Now();
             world.Host.OnObserve = request => new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(new ProcessStanding(member, ProcessState.Exited, new Measured<int>(Disposition.Observed, 0), finding, finding)));
@@ -704,7 +704,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
-            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Failed, ended.Status);
             Assert.True(ended.CompletionObserved);
             Assert.False(ended.DeliveryObserved);
