@@ -47,7 +47,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] A contained course never throws past a resource it acquired: each raw handle and each new member
     //   pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
     //   succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
-    //   thrown, and closing the Job kills a root already created inside it. No finalizer is relied on.
+    //   thrown, and closing the Job kills a root already created inside it. No finalizer is relied on. Create and
+    //   Pin keep the same single temporary owner until they answer: Create kills and closes an unissued created
+    //   process (EndUnissued, since no Job holds it), and Pin only closes its unissued handle.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -122,9 +124,39 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             if (!started) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, error);
             CloseHandle(created.hThread);
-            var handle = new SafeWaitHandle(created.hProcess, true);
-            DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
-            return new NativeLaunchOutcome(NativeLaunchStatus.Created, new PinnedProcess(created.dwProcessId, startTime, handle), 0);
+            IntPtr rawProcess = created.hProcess;
+            SafeWaitHandle handle = null;
+            NativeLaunchOutcome issued = null;
+            try
+            {
+                handle = new SafeWaitHandle(rawProcess, true);
+                rawProcess = IntPtr.Zero;
+                DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
+                issued = new NativeLaunchOutcome(NativeLaunchStatus.Created, new PinnedProcess(created.dwProcessId, startTime, handle), 0);
+                return issued;
+            }
+            finally
+            {
+                if (issued == null) EndUnissued(handle, rawProcess);
+            }
+        }
+
+        // [Constraint] The fault course of a created, uncontained process that was never issued (an allocation failure
+        //   between CreateProcess and its answer): no Job can end it and no owner will receive it, so it is killed
+        //   through the one handle this call still owns (the wrapper, else the raw handle), that handle is closed, and
+        //   the fault is then thrown. Nothing is left live and unowned, and nothing is left to a finalizer.
+        private static void EndUnissued(SafeWaitHandle handle, IntPtr rawProcess)
+        {
+            if (handle != null)
+            {
+                TerminateProcess(handle, KillExitCode);
+                handle.Dispose();
+            }
+            else if (rawProcess != IntPtr.Zero)
+            {
+                TerminateRawProcess(rawProcess, KillExitCode);
+                CloseHandle(rawProcess);
+            }
         }
 
         // [Constraint] A handle opened for this exact pid, bound to the start time read through that same handle; null
@@ -134,20 +166,33 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's control rights);
         //   nothing else, never inheritable.
         // [Constraint] A lapse or withdrawal found by the check before the start-time read also answers null, after
-        //   the opened handle is closed: Pin never issues an unidentified capability.
+        //   the opened handle is closed: Pin never issues an unidentified capability. The opened handle has one
+        //   temporary owner here until the pin is issued: a fault before that (an allocation failure) closes it, the
+        //   raw handle itself when no wrapper exists, and never terminates the target.
         public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
         {
             if (Ended(cut, cancellation) != CutEnd.None) return null;
             IntPtr opened = OpenProcess(Synchronize | ProcessQueryLimitedInformation | ProcessTerminate, false, pid);
             if (opened == IntPtr.Zero) return null;
-            var handle = new SafeWaitHandle(opened, true);
-            DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
-            if (startTime == null)
+            SafeWaitHandle handle = null;
+            PinnedProcess issued = null;
+            try
             {
-                handle.Dispose();
-                return null;
+                handle = new SafeWaitHandle(opened, true);
+                opened = IntPtr.Zero;
+                DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
+                if (startTime == null) return null;
+                issued = new PinnedProcess(pid, startTime, handle);
+                return issued;
             }
-            return new PinnedProcess(pid, startTime, handle);
+            finally
+            {
+                if (issued == null)
+                {
+                    if (handle != null) handle.Dispose();
+                    else if (opened != IntPtr.Zero) CloseHandle(opened);
+                }
+            }
         }
 
         public NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation)
@@ -514,7 +559,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                     if (listed < assigned)
                     {
-                        capacity = assigned + 8;
+                        capacity = assigned + 32;
                         continue;
                     }
                     var ids = new int[listed];
@@ -844,6 +889,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool TerminateProcess(SafeWaitHandle process, uint exitCode);
+
+        [DllImport("kernel32.dll", EntryPoint = "TerminateProcess", SetLastError = true)]
+        private static extern bool TerminateRawProcess(IntPtr process, uint exitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);
