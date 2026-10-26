@@ -22,9 +22,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
 
     public sealed class JobDecision
     {
-        internal JobDecision(JobDecisionKind kind, JobProposal proposal, EvidenceRefusal refusal) { Kind = kind; Proposal = proposal; Refusal = refusal; }
+        internal JobDecision(JobDecisionKind kind, JobProposal proposal, EvidenceRefusal refusal, CandidateRejection rejection) { Kind = kind; Proposal = proposal; Refusal = refusal; Rejection = rejection; }
         public JobDecisionKind Kind { get; }
         public JobProposal Proposal { get; }
         public EvidenceRefusal Refusal { get; }
+        // [Constraint] Changed only with Refused(Conflict) for a Processing opening whose stated predecessor is not the
+        //   recorded open attempt: a race to re-read, not a durable conflict; None otherwise.
+        public CandidateRejection Rejection { get; }
     }
 }
