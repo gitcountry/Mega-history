@@ -72,9 +72,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         //   had landed); still unknown at that producer's retirement, it travels as one of its final gaps with that
         //   GapId and is recorded at most once. Once that producer's retirement has fixed its final gaps (its first
         //   RetireProducer, whatever that answered), a new admission for it is Refused with nothing sent or retained,
-        //   while an identity it already owes answers Owed (it travels in those final gaps); once the retirement is
-        //   established, a RecordGap is only checked against the inventory, never retained: an identity recorded there
-        //   converges as Done, any other is refused.
+        //   while an identity it already owes answers Owed (it travels in those final gaps), and an identity already
+        //   recorded but no longer owed is also answered Refused there (nothing is sent before the fence is
+        //   established); once the retirement is established, a RecordGap is only checked against the inventory, never
+        //   retained: an identity recorded there converges as Done, any other is refused.
         SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] called by the sampling thread with each tick's sample, for the scope's ResourceProducer: one

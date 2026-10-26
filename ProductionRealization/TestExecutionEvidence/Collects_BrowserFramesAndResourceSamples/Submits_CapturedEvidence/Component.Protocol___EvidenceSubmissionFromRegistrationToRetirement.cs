@@ -201,10 +201,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         // [Constraint] one attempt for one gap under `producer`. For an owed record (`owedRecord`: Flush and the in-run
         //   course) the record is frozen and its current bytes taken in one step before the call, and only those bytes
         //   are sent, they and every later retry; a record no longer owed when claimed (recorded, ended or dropped by
-        //   another attempt) is not sent. A caller's gap not yet admitted (RecordGap) is sent as offered and is
-        //   admitted as owed only on an unknown outcome. An unknown outcome of an owed record leaves it owed (in its
-        //   producer's final gaps once retirement fixed them) and answers Owed or Expired; Refused answers only a
-        //   definitive refusal, or a caller's gap that could no longer be admitted (its producer closed for
+        //   another attempt) is not sent and counts as Done for this caller (Flush): its outcome belongs to that other
+        //   attempt, and a drop is disclosed at retirement. A caller's gap not yet admitted (RecordGap) is sent as
+        //   offered and is admitted as owed only on an unknown outcome. An unknown outcome of an owed record leaves it
+        //   owed (in its producer's final gaps once retirement fixed them) and answers Owed or Expired; Refused answers
+        //   only a definitive refusal, or a caller's gap that could no longer be admitted (its producer closed for
         //   retirement).
         private SubmissionStatus SendGap(WriterGrant grant, ProducerRef producer, ScopeProducer which, EvidenceGap offered, MonotonicCut cut, CancellationToken cancellation, bool owedRecord)
         {
