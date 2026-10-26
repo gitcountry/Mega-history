@@ -558,6 +558,60 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(terminal.Admission.Acquired().Length, terminal.Admission.Released().Length);
         }
 
+        // [Constraint] An exception from the scratch removal of a settlement's terminal course (the job found terminal
+        //   while its settlement was owed) propagates unchanged, releases the exclusion that course took (every
+        //   exclusion acquired is released) and leaves the settlement owed: the next call settles it as terminal.
+        [Fact]
+        public void SettlementTerminalRemoval_ThatThrows_ReleasesTheExclusion_AndStaysOwed()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Accepted, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Uncertain, CandidateRejection.None));
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            parts.Accept(job, JobDisposition.Completed, PendingReason.None, parts.Jobs.VerifiedOutput);
+            parts.Read.Open(new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job, parts.Locator(job), false));
+            var fault = new InvalidOperationException("removal fault");
+            parts.Encoder.OnRemove = () => throw fault;
+            int acquired = parts.Admission.Acquired().Length;
+            Assert.Same(fault, Record.Exception(() => parts.Attempt.ProcessVideo(parts.Request(job), None)));
+            Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+            parts.Encoder.OnRemove = null;
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+        }
+
+        // [Constraint] An exception thrown from the first settlement attempt (the Completed commit reached straight
+        //   from the decode) keeps the settlement owed: it propagates unchanged, and the next call retries only the
+        //   commit, with no second opening and no second Begin.
+        [Fact]
+        public void ExceptionDuringTheFirstSettlement_KeepsItOwed_TheNextCallOnlyRecordsAgain()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            var fault = new InvalidOperationException("record fault");
+            bool thrown = false;
+            parts.Jobs.OnRecord = p =>
+            {
+                if (p.Kind != ProgressKind.Completed || thrown) return;
+                thrown = true;
+                throw fault;
+            };
+            Assert.Same(fault, Record.Exception(() => parts.Attempt.ProcessVideo(parts.Request(job), None)));
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+            Assert.Single(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Processing);
+            Assert.Equal(2, parts.Jobs.Requests().Count(p => p.Kind == ProgressKind.Completed));
+            Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
+        }
+
         // [Constraint] A missing clock is recoverable: a failed transformation without a reading (the clock goes
         //   absent after the opening) records nothing and stays owed (Unavailable); the next call with a reading
         //   records Irrecoverable at that reading, with no new encode. A decoded output positively larger than the

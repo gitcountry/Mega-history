@@ -56,8 +56,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   Processing and a later attempt encodes again. No retry count turns any repeated answer into a failure.
     // [Constraint] Protocol: Settlement custody: once the session's native work joined, its finalized output and
     //   the exact owed finding (Decode, Unverified, Complete with the decoded binding, Fail with its frozen
-    //   JobFailure) are kept in the EncodeJobSlot: the job moves from the slot into custody in one step, so no call
-    //   ever finds it unclaimed, and the exclusion is released; a later call for the job retries only that phase
+    //   JobFailure) are kept in the EncodeJobSlot: the job moves from the slot into custody in one step (Hand), and every call
+    //   asks the slot and the custody together in one step (Enter), so no call ever finds it unclaimed, and the exclusion
+    //   is released; a later call for the job retries only that phase
     //   (Settle), a concurrent one is Busy; it never removes that scratch, opens a fresh Processing attempt or encodes
     //   the same unchanged inputs again. A storage refusal, an unconfirmed commit or a missing clock stays owed. The
     //   custody is memory only: after a crash the durable open attempt and EncoderScratch duty remain, and a new
@@ -75,7 +76,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   owned: once this attempt holds an encode job (Begin was reached) the slot keeps the job, any session and the
     //   exclusion, and the next call for the job resumes them; before that no native encode activity exists for the
     //   attempt, so the slot and any exclusion it took are released. An exception while settling leaves the
-    //   settlement owed as last recorded.
+    //   settlement owed as last recorded and releases the exclusion that settling took.
     // [Constraint] Protocol: Session steps: EncodingAttempt owns its EncodeJobSlot (created in its constructor) and
     //   performs the effect sequence itself: Claim (InCall, OtherJob and Retiring answer Busy), IEncoder.Begin, Hold,
     //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
@@ -117,25 +118,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
             if (ended.HasValue) return Plain(ended.Value);
             OwedSettlement owed;
-            SlotClaim settling = _slot.Settling(request.Job, out owed);
-            if (settling == SlotClaim.SameJob)
-            {
-                try
-                {
-                    return Settle(request, owed, cancellation);
-                }
-                catch
-                {
-                    _slot.Unsettle(request.Job);
-                    Escaped(request.Job);
-                    throw;
-                }
-            }
-            if (settling != SlotClaim.Free) return Busy();
-            SlotClaim claim = _slot.Claim(request.Job);
-            if (claim != SlotClaim.Free && claim != SlotClaim.SameJob) return Busy();
+            SlotClaim claim = _slot.Enter(request.Job, out owed);
+            if (claim != SlotClaim.Free && claim != SlotClaim.SameJob && claim != SlotClaim.Settle) return Busy();
             try
             {
+                if (claim == SlotClaim.Settle) return Settle(request, owed, cancellation);
                 return claim == SlotClaim.SameJob ? Resume(request, cancellation) : Open(request, cancellation);
             }
             catch
@@ -368,7 +355,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   is not Held, the settlement still owed): removing a terminal job's open scratch (the terminal course,
         //   after which nothing is owed), and Decode, which moves the job back into the slot in one step (Reclaim) to
         //   decode the retained output again. Unverified answers Uncertain; Complete and Fail retry only their commit,
-        //   holding no exclusion.
+        //   holding no exclusion. The exclusion taken for the terminal course is released even when the scratch removal
+        //   throws (the settlement then stays owed). No admission decision is taken for the re-decode, nor for a
+        //   fresh attempt's Resume into Decode: admission gates starting or continuing an encode against the machine's
+        //   load, while a decode-back only reads an output that was already finalized, writes nothing (so the disk test
+        //   is moot) and is bounded by the call's cut; a deferral would only leave the finished output owed without
+        //   progress. It is native CPU work that the start and pause thresholds do not gate.
         private VideoProcessingAnswer Settle(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
             JobRef job = request.Job;
@@ -404,10 +396,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             if (terminal)
             {
-                VideoProcessingAnswer settled = Terminal(summary, read.Snapshot, request.Cut, cancellation);
-                _slot.Settled(job);
-                _admission.Release(exclusion);
-                return settled;
+                try
+                {
+                    VideoProcessingAnswer settled = Terminal(summary, read.Snapshot, request.Cut, cancellation);
+                    _slot.Settled(job);
+                    return settled;
+                }
+                finally
+                {
+                    _admission.Release(exclusion);
+                }
             }
             if (!_slot.Reclaim(job, exclusion))
             {
