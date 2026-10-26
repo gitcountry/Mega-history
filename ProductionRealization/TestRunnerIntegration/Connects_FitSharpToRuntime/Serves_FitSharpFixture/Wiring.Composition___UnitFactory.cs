@@ -17,10 +17,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new NextTestGate();
         }
 
-        // [Constraint] one fixture endpoint per FitSharp fixture object, sharing the runner's gate.
-        public static IScriptExecution CreateFixture(IChannelClient channel, IRuntimeLaunch launch, IRunnerGate gate, TimeProvider time)
+        // [Constraint] one fixture endpoint per FitSharp fixture object, sharing the runner's gate, with its own channel,
+        //   launch and payload codec.
+        public static IScriptExecution CreateFixture(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, TimeProvider time)
         {
-            return new FixtureEndpoint(channel, launch, gate, time);
+            return new FixtureEndpoint(channel, launch, codec, gate, time);
         }
     }
 }
