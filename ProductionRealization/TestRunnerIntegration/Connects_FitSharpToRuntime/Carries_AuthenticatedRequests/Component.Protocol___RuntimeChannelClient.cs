@@ -22,6 +22,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
     //   Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
     //   replay.
+    //   A Retire frame is one-way (IChannelClient.Send): it is written and never read for; a completed write
+    //   answers Disconnected and, like any Retire write, ends later Sends.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;
@@ -64,6 +66,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             ImmutableArray<byte> frame = ChannelEnvelope.EncodeRequest(request);
             if (frame.Length > _maxFrameBytes) return Ended(ChannelReplyStatus.OverBound, request);
             TransportOutcome written = _transport.Write(frame, cut, cancellation);
+            if (request.Kind == ChannelFrameKind.Retire)
+            {
+                _ended = true;
+                return Ended(written.Status == TransportStatus.Done ? ChannelReplyStatus.Disconnected : Failure(written.Status, cancellation), request);
+            }
             if (written.Status != TransportStatus.Done) return Ended(Failure(written.Status, cancellation), request);
             while (true)
             {
