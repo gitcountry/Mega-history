@@ -20,16 +20,118 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   binding, by whichever path, and is kept only while the same invocation is refined from its invocation id to
     //   its binding (CloseFor), so an earlier execution's true never carries into a new one. False means unknown,
     //   never that activation did not happen.
+    // [Constraint] State: every member reads or changes the held predecessor under this gate's own short lock and
+    //   calls nothing. Two bindings are the same execution when their storage root identities match exactly, their
+    //   execution ids match ignoring ASCII letter case (ExecutionBinding's rule) and their activation ids match
+    //   exactly; a binding naming no root or execution id is never the held one.
     // [Constraint] Lifetime: one per runner process, created by UnitFactory.CreateGate and carried outside this unit
     //   only as its opaque IRunnerGate (in the box composition's RunnerScope); only FixtureEndpoint, given it back,
     //   operates it. The acknowledgement adds no owner, store or lifetime: it lives in this gate's held predecessor.
     internal sealed class NextTestGate : IRunnerGate
     {
-        internal RunnerPredecessor Read() { throw new NotImplementedException(); }
-        internal bool TryCloseForInvocation(string invocationId, ProcessRef host) { throw new NotImplementedException(); }
-        internal void CloseFor(ExecutionBinding activated) { throw new NotImplementedException(); }
-        internal void RecordActivationAcknowledged(ExecutionBinding activated) { throw new NotImplementedException(); }
-        internal void RecordReportedTerminal(ExecutionBinding execution, string terminalIdentity) { throw new NotImplementedException(); }
-        internal void OpenAfterRelease(ExecutionBinding released) { throw new NotImplementedException(); }
+        private readonly object _gate = new object();
+        private bool _closed;
+        private string _invocationId;
+        private ProcessRef _host;
+        private ExecutionBinding _execution;
+        private string _reportedTerminal;
+        private bool _acknowledged;
+
+        // [Constraint] Open reads Standing None with nothing named and ActivationAcknowledged false; Closed reads
+        //   Unreleased with the held invocation, host, binding (null until an answer named it), reported terminal and
+        //   latch.
+        internal RunnerPredecessor Read()
+        {
+            lock (_gate)
+            {
+                if (!_closed) return new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null);
+                return new RunnerPredecessor(PredecessorStanding.Unreleased, _invocationId, _execution, _reportedTerminal, _acknowledged, _host);
+            }
+        }
+
+        // [Constraint] true when the gate was open and is now closed for this invocation and host (nothing else held,
+        //   latch false); false when it was already closed, which leaves the earlier predecessor unchanged.
+        internal bool TryCloseForInvocation(string invocationId, ProcessRef host)
+        {
+            lock (_gate)
+            {
+                if (_closed) return false;
+                _closed = true;
+                _invocationId = invocationId;
+                _host = host;
+                _execution = null;
+                _reportedTerminal = null;
+                _acknowledged = false;
+                return true;
+            }
+        }
+
+        // [Constraint] an answer for this invocation named its binding. The same held invocation, not yet bound or
+        //   bound to that same execution, is refined and keeps its latch and reported terminal. Any other held
+        //   predecessor (another invocation, or the same invocation bound to a different execution) is replaced by
+        //   this one, closed, with nothing reported and its latch false. A null binding changes nothing.
+        internal void CloseFor(string invocationId, ProcessRef host, ExecutionBinding activated)
+        {
+            if (activated == null) return;
+            lock (_gate)
+            {
+                bool refine = _closed && string.Equals(_invocationId, invocationId, StringComparison.Ordinal)
+                    && (_execution == null || Same(_execution, activated));
+                if (refine)
+                {
+                    _execution = activated;
+                    return;
+                }
+                _closed = true;
+                _invocationId = invocationId;
+                _host = host;
+                _execution = activated;
+                _reportedTerminal = null;
+                _acknowledged = false;
+            }
+        }
+
+        // [Constraint] latches the acknowledgement only when the held predecessor is this exact execution.
+        internal void RecordActivationAcknowledged(ExecutionBinding activated)
+        {
+            lock (_gate)
+            {
+                if (_closed && Same(_execution, activated)) _acknowledged = true;
+            }
+        }
+
+        // [Constraint] records the terminal End reported for the held execution only.
+        internal void RecordReportedTerminal(ExecutionBinding execution, string terminalIdentity)
+        {
+            lock (_gate)
+            {
+                if (_closed && Same(_execution, execution)) _reportedTerminal = terminalIdentity;
+            }
+        }
+
+        // [Constraint] opens the gate only for a Released answer naming the held execution exactly; anything else
+        //   leaves it as it is.
+        internal void OpenAfterRelease(ExecutionBinding released)
+        {
+            lock (_gate)
+            {
+                if (!_closed || !Same(_execution, released)) return;
+                _closed = false;
+                _invocationId = null;
+                _host = null;
+                _execution = null;
+                _reportedTerminal = null;
+                _acknowledged = false;
+            }
+        }
+
+        private static bool Same(ExecutionBinding held, ExecutionBinding other)
+        {
+            if (held == null || other == null || held.Root == null || other.Root == null) return false;
+            if (held.ExecutionId == null || other.ExecutionId == null) return false;
+            return string.Equals(held.Root.Identity, other.Root.Identity, StringComparison.Ordinal)
+                && string.Equals(held.ExecutionId, other.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(held.ActivationId, other.ActivationId, StringComparison.Ordinal);
+        }
     }
 }

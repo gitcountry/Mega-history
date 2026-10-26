@@ -56,6 +56,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return _inner.ReleaseExited(process, cut, cancellation);
         }
 
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return BoundedCall.Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers");
+        }
+
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
             return _inner.ReadMembers(scope);

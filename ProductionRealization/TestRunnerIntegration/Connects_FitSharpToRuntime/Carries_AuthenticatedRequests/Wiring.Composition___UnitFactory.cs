@@ -16,6 +16,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new RuntimeChannelClient(new NamedPipeTransport(time), maxFrameBytes);
         }
 
+        // [Constraint] the fixture side's typed payload codec, bounded by the same maxFrameBytes its client reads with.
+        public static IPayloadCodec CreateCodec(int maxFrameBytes)
+        {
+            return new PayloadCodec(maxFrameBytes);
+        }
+
         // [Constraint] the host side of the channel with its own named-pipe transport Adapter, one OutstandingRequests
         //   State and the runner connection Lifetime over both, offered as the box's script server.
         public static IScriptServer CreateServer(IRunControl run, IHostObservation observation, string endpoint, int maxFrameBytes, TimeSpan exchangeBudget, TimeProvider time)
