@@ -301,16 +301,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   stay on their unestablished or owed course: Execute answers Refused and runs nothing, S2 answers Unavailable
     //   before ResolvePolicy, AwaitRelease records no delivery, and a Cleanup or closing observation stays owed. A
     //   reading whose domain is unestablished is passed on unchanged, never compared as established.
-    // [Constraint] Line fault (Root's line-fault ruling 1): a line whose Run ends by an exception returns no answer
-    //   to freeze; its admission, attempt and facts stay in the line owner's custody, settled by
-    //   ILineExecution.SettleOwed's exact read-back, which the normal end and the ending course consume. The
-    //   lifecycle latches line admission closed (RunStanding.TryLatchLineFault, class L), requests the Stop order's
-    //   step 2 at once as requests only, before any storage call or wait, from the fault's own frozen reading (the
-    //   source cutoff only, never a NormalEnd receipt or a terminal cause), and answers Unestablished with Stop, no
-    //   terminal and NotApplicable (an earlier durable terminal is kept, Durable). It invents no terminal, result,
-    //   NotPerformed or ProviderLost, adds no line-fault elector and replays nothing: the run ends by a real End's
-    //   normal end or, without one, by the original execution deadline; every later Execute is refused, as the line
-    //   owner itself refuses every later Run after such an exit.
+    // [Constraint] Line fault (Root's line-fault ruling 1): a line that ends with no truthful final answer, whether its
+    //   Run threw (no answer to freeze) or the line owner answered Unestablished (its result, uncertainty, admission
+    //   or retry read-back could not be settled into one), leaves its admission, attempt and facts in the line
+    //   owner's custody, settled by ILineExecution.SettleOwed's exact read-back, which the normal end and the ending
+    //   course consume. The lifecycle latches line admission closed (RunStanding.TryLatchLineFault, class L),
+    //   requests the Stop order's step 2 at once as requests only, before any storage call or wait, from the fault's
+    //   own frozen reading (the source cutoff only, never a NormalEnd receipt or a terminal cause), and answers
+    //   Unestablished with Stop: a thrown Run gets the lifecycle's own answer, a returned one keeps the line owner's
+    //   (both as in Line answer below). It invents no terminal, result, NotPerformed or ProviderLost, adds no
+    //   line-fault elector and replays nothing: the run ends by a real End's normal end or, without one, by the
+    //   original execution deadline; every later Execute is refused, as the line owner itself refuses every later Run
+    //   after a thrown exit.
+    // [Constraint] Line answer (D2): the runner gets the line owner's own status and message, never rewritten to
+    //   Terminal, which stays reserved for a terminal this line's own command elected (an owner answer carrying one
+    //   is kept whole). An actual terminal established independently of the line (the deadline's while the line ran,
+    //   a loss election, another command's election) is carried with that status: Terminal its durable snapshot,
+    //   Durable, Continuation Stop, since the run has ended and no further line can follow. Once the ending has begun
+    //   with no durable terminal yet, the answer is Stop and Unconfirmed with no snapshot; otherwise it is unchanged.
+    //   Rewriting the status would erase the line's own established result and claim its command elected the end;
+    //   dropping the terminal would hide an established fact the runner needs for its End and AwaitRelease exit.
     // [Constraint] Collaborator exceptions: one thrown inside an ending or abandonment attempt leaves that step owed
     //   with its frozen facts kept, and the holder schedules a wake-up as for any owed step; one thrown by a Stop order
     //   step-2 request skips only that request, which later attempts re-drive. An Execute entry step that throws
@@ -752,7 +762,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             try
             {
                 var context = new LineContext(held.Binding, held.Grant, Scope(held.Binding), held.Inputs.Settings, arrival.Timestamp, arrival.Observed);
-                return _lines.Run(context, request.Line, cancellation);
+                LineAnswer answer = _lines.Run(context, request.Line, cancellation);
+                if (answer == null) return LineFault(held);
+                if (answer.Status == LineStatus.Unestablished) CloseUnanswered(held);
+                return Answered(answer);
             }
             catch (Exception)
             {
@@ -766,17 +779,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the caught exceptional exit of a line (Line fault above): the latch first, then every stop
-        //   requested at once with a request-only bound from the fault's own frozen reading; it claims nothing.
+        // [Constraint] the caught exceptional exit of a line, or a null answer (Line fault above): it closes as a
+        //   returned Unestablished does and answers the lifecycle's own Unestablished; it claims nothing.
         private LineAnswer LineFault(StartupStanding held)
+        {
+            CloseUnanswered(held);
+            return Answered(new LineAnswer(LineStatus.Unestablished, LineEnded, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+        }
+
+        // [Constraint] a line with no truthful final answer (Line fault above): the latch first, then every stop
+        //   requested at once with a request-only bound from the fault's own frozen reading.
+        private void CloseUnanswered(StartupStanding held)
         {
             _standing.TryLatchLineFault();
             long? fault = _standing.LineFaultTimestamp;
             ObservationTime cutoff = fault.HasValue ? LifecycleTranslation.Reading(fault.Value, _time.TimestampFrequency, Domain(held)) : null;
             StopSources(held, cutoff, RequestOnlyCut(), CancellationToken.None);
+        }
+
+        // [Constraint] the runner's answer for a line that returned or faulted (Line answer above).
+        private LineAnswer Answered(LineAnswer answer)
+        {
+            if (answer.Terminal != null) return answer;
             TerminalSnapshot terminal = _standing.Terminal;
-            if (terminal != null) return new LineAnswer(LineStatus.Unestablished, LineEnded, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
-            return new LineAnswer(LineStatus.Unestablished, LineEnded, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            if (terminal != null) return new LineAnswer(answer.Status, answer.Message, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
+            if (_standing.Phase == RunPhase.Ending) return new LineAnswer(answer.Status, answer.Message, ContinuationKind.Stop, null, TerminalPersistence.Unconfirmed);
+            return answer;
         }
 
         // [Constraint] Execute's entry, under the slot: SettleOwed first; only on None the new losses are read

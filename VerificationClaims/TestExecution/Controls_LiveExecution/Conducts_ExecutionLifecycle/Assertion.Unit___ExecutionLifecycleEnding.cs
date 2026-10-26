@@ -284,6 +284,63 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] D2: a line still running when the original deadline elects the terminal is answered with its own
+        //   status and message (never Terminal), carrying the deadline's durable terminal with Stop. Twins: an owner
+        //   answer that carries the terminal its own command elected is returned whole; a line returning after End
+        //   began the ending, with no durable terminal yet, keeps its status with Stop and Unconfirmed and no snapshot.
+        [Fact]
+        public void LineRunningAtTheDeadline_AnswersItsOwnResult_CarryingTheDeadlineTerminal_NeverAsTerminal()
+        {
+            using (var rig = new LifecycleRig())
+            using (var elected = new LifecycleRig())
+            using (var ending = new LifecycleRig())
+            {
+                rig.Admit();
+                elected.Admit();
+                ending.Admit();
+                LineAnswer own = null;
+                LineAnswer whole = null;
+                LineAnswer unconfirmed = null;
+                Hold first = rig.NewHold("provider");
+                Hold second = elected.NewHold("provider");
+                Hold third = ending.NewHold("provider");
+                rig.Lines.RunHold = first;
+                elected.Lines.RunHold = second;
+                ending.Lines.RunHold = third;
+                CaseThread line = rig.Start(() => own = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None));
+                CaseThread electing = elected.Start(() => whole = elected.Run.Execute(elected.Line("line-1"), CancellationToken.None));
+                CaseThread late = ending.Start(() => unconfirmed = ending.Run.Execute(ending.Line("line-1"), CancellationToken.None));
+                Assert.True(first.AwaitEntered());
+                Assert.True(second.AwaitEntered());
+                Assert.True(third.AwaitEntered());
+
+                rig.Lapse();
+                elected.Lapse();
+                EndAnswer endOwed = ending.End();
+                var electedAnswer = new LineAnswer(LineStatus.Terminal, "elected", ContinuationKind.Stop, elected.Record.Terminal, TerminalPersistence.Durable);
+                elected.Lines.Answer = electedAnswer;
+                first.Release();
+                second.Release();
+                third.Release();
+                Assert.True(line.Join(LifecycleRig.Watchdog));
+                Assert.True(electing.Join(LifecycleRig.Watchdog));
+                Assert.True(late.Join(LifecycleRig.Watchdog));
+
+                Assert.Equal(LineStatus.Passed, own.Status);
+                Assert.Equal("passed", own.Message);
+                Assert.Equal(ContinuationKind.Stop, own.Continuation);
+                Assert.Equal(TerminalPersistence.Durable, own.Persistence);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, own.Terminal.Basis.FactId);
+                Assert.Equal(rig.Record.Terminal.Identity, own.Terminal.Identity);
+                Assert.Same(electedAnswer, whole);
+                Assert.Equal(EndStatus.Owed, endOwed.Status);
+                Assert.Equal(LineStatus.Passed, unconfirmed.Status);
+                Assert.Equal(ContinuationKind.Stop, unconfirmed.Continuation);
+                Assert.Null(unconfirmed.Terminal);
+                Assert.Equal(TerminalPersistence.Unconfirmed, unconfirmed.Persistence);
+            }
+        }
+
         // [Constraint] End while a line is still in progress: the stops are requested at the receipt without waiting
         //   for the line, End answers Owed (TerminalOwed), and NormalEnd and RetireCapture follow only that line's
         //   return and its settlement. The twin with no line in progress is the first case above.

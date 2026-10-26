@@ -318,6 +318,46 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] A line owner's Unestablished answer takes the line-fault course: line admission closes and every
+        //   source and browser stop is requested at once (request-only) right after the line returns; the owner's own
+        //   answer is returned whole, and the run then ends by its End or, here, the original deadline's terminal.
+        //   Twin: an owner's FailedStop leaves admission to the owner and requests no stop, returned whole.
+        [Fact]
+        public void UnestablishedLineAnswer_ClosesAdmission_RequestsEveryStopAtOnce_AndTheDeadlineSuppliesTheTerminal()
+        {
+            using (var rig = new LifecycleRig())
+            using (var failed = new LifecycleRig())
+            {
+                rig.Admit();
+                failed.Admit();
+                var unestablished = new LineAnswer(LineStatus.Unestablished, "result owed", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+                var failure = new LineAnswer(LineStatus.FailedStop, "observed failure", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+                rig.Lines.Answer = unestablished;
+                failed.Lines.Answer = failure;
+
+                LineAnswer answer = rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                string[] afterReturn = rig.Journal.Since(rig.Journal.Last("RunReturned"));
+                rig.Lines.Answer = new LineAnswer(LineStatus.Passed, "passed", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable);
+                int next = rig.Journal.Mark();
+                LineAnswer refused = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                string[] nextCalls = rig.Journal.Since(next);
+                rig.Lapse();
+                LineAnswer kept = failed.Run.Execute(failed.Line("line-1"), CancellationToken.None);
+                failed.Run.Execute(failed.Line("line-2"), CancellationToken.None);
+
+                Assert.Same(unestablished, answer);
+                Assert.Equal(new[] { "RunReturned", "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned" }, afterReturn);
+                Assert.Equal(TimeSpan.Zero, rig.Browser.RetireRequests[0].Cut.Bound);
+                Assert.Equal(LineStatus.Refused, refused.Status);
+                Assert.Equal(new[] { "ReadClock" }, nextCalls);
+                Assert.Single(rig.Lines.Contexts);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, rig.Record.Terminal.Basis.FactId);
+                Assert.Same(failure, kept);
+                Assert.Empty(failed.Capture.StopRequests);
+                Assert.Equal(2, failed.Lines.Contexts.Length);
+            }
+        }
+
         // [Constraint] An entry step that throws admits no line (Refused); the loss frozen before it stays pending and
         //   the next entry resends the same frozen fact before its line runs.
         [Fact]

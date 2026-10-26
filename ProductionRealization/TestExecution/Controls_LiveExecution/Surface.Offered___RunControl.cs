@@ -21,9 +21,12 @@ namespace Mega.TestExecution.Controls_LiveExecution
 
         // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
         //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal. A line
-        //   whose operation ends with no answer to freeze answers Unestablished with Stop (no terminal unless one was
-        //   already durable), closes further line admission and requests every source and browser stop at once; the
-        //   run then ends by its End or the execution deadline, and nothing is replayed.
+        //   that ends with no truthful final answer (its operation ended with no answer to freeze, or the line owner
+        //   answered Unestablished) answers Unestablished with Stop, closes further line admission and requests every
+        //   source and browser stop at once; the run then ends by its End or the execution deadline, and nothing is
+        //   replayed. A line's answer keeps its own status, never rewritten to Terminal: a terminal established
+        //   independently of the line is carried with it (Durable, Stop), and a begun ending without one is
+        //   Unconfirmed.
         LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation);
 
         // [Constraint] ObserveBoundary [REQ-015, REQ-019]: The authenticated runner channel's loss report: an accepted
