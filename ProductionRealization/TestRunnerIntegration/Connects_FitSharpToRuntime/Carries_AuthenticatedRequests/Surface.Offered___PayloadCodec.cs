@@ -6,21 +6,38 @@ using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Wire version 1. A payload is the version byte, one payload tag byte, then that tag's fields in their
-    //   declared order, nothing after them. Request tags: 1 Activate, 2 Execute, 3 End, 4 AwaitRelease. Reply tags: 129
-    //   ActivationAnswer, 130 LineAnswer, 131 EndAnswer, 132 ReleaseAnswer (Result replies) and 144 TimeoutNotice (the
-    //   one Timeout reply). Field encodings: a string is an int32 little-endian count of UTF-16 code units (-1 for null)
-    //   and those units; a string list an int32 count (-1 for missing, distinct from empty) and its strings; a
-    //   nullable value one presence byte (0 absent, 1 present) and then the value; a bool one byte, 0 or 1; an enum an
-    //   int32 within its declared members; an int32 or int64 little-endian; a TimeSpan its int64 ticks; a
-    //   DateTimeOffset its int64 ticks and int64 offset ticks (whole minutes within +-14 h). Fields follow each Value's
-    //   constructor parameter order (Cut and RequestId excepted), and a nested Value of class type is a nullable value.
-    //   Observe and Retire frames have no payload in version 1.
-    // [Constraint] Decoding answers null (malformed: never dispatched, never decoded with a default) for another
-    //   version, another tag, a missing or truncated field, an invalid bool, enum, count or offset, or trailing bytes.
-    //   No process-local MonotonicCut, TimeProvider timestamp, token, callback or capability is ever encoded: a
-    //   request's cut and request id are not on the wire (the request id is the frame's own; the receiving server
-    //   supplies the cut it stamped at that frame's receipt).
+    // [Constraint] Wire version 1, fixed as written here (a later reordering or extension of a Value's constructor
+    //   changes nothing on this wire; a new wire needs a new version). A payload is the version byte 1, one tag byte,
+    //   then exactly that tag's fields below, nothing after them. "?" marks a presence byte (0 absent, 1 present)
+    //   before a nested value.
+    //   1 Activate: InvocationId, ExternalReferences?(Run, Test, Attempt), DurationOverridden, Duration,
+    //     SoftMaximumOverridden, SoftMaximum, Runner?(Process), Predecessor?(Standing, InvocationId, Execution?(Binding),
+    //     ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
+    //   2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent, OperationTimeout?(TimeSpan),
+    //     Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields, CollectionRowKey).
+    //   3 End: Binding?(Binding). 4 AwaitRelease: Binding?(Binding), TerminalIdentity.
+    //   129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.
+    //   130 LineAnswer: Status, Message, Continuation, Terminal?(Terminal), Persistence.
+    //   131 EndAnswer: Status, Terminal?(Terminal), ReleaseOwed, Blockers. 132 ReleaseAnswer: Status, Blockers.
+    //   144 TimeoutNotice: Lapsed?(Time), Stop, Persistence, Terminal?(Terminal).
+    //   Process: Pid, StartTime, Scope?(ScopeId, Kind). Binding: Root?(Identity), ExecutionId, ActivationId.
+    //   Terminal: Identity, Outcome, AdmittedThroughSequence, Revision, Observed?(Time), Basis?(Kind, FactId).
+    //   Time: ClockDomain, SourceKnown, SourceTick, ReceiptTick, UtcDisposition, UtcBefore, UtcAfter, Shape, Precision.
+    //   Field encodings: a string an int32 little-endian count of UTF-16 code units (-1 for null) and those units; a
+    //   string or enum list an int32 count (-1 for missing, distinct from empty) and its items; a bool one byte, 0 or
+    //   1; an enum an int32 within its declared members; Row, SoftMaximum and Pid int32 and the ticks and sequence
+    //   values int64, little-endian; a TimeSpan its int64 ticks; a DateTimeOffset its int64 ticks and int64 offset
+    //   ticks (whole minutes within +-14 h). Observe and Retire frames have no payload in version 1. Persisted,
+    //   domain-tagged ObservationTime is carried as data; a receiver never derives an operation cut from it.
+    // [Constraint] Bound: the codec's byte ceiling is the connection's configured maxFrameBytes, received at
+    //   construction. Encoding answers default(ImmutableArray<byte>), meaning no encoded payload (never a valid empty
+    //   payload), when its value is null or the payload would exceed the ceiling; it checks each field's size before
+    //   writing it. Decoding answers null (malformed: never dispatched, never decoded with a default) for a payload over
+    //   the ceiling, another version, another tag, a missing or truncated field, an invalid bool, presence, enum, count
+    //   or offset, or trailing bytes; every string and list count is checked against the remaining bytes before
+    //   anything is allocated for it. No process-local MonotonicCut, TimeProvider timestamp, token, callback or
+    //   capability is ever encoded: a request's cut and request id are not on the wire (the request id is the frame's
+    //   own; the receiving server supplies the cut it stamped at that frame's receipt).
     public interface IPayloadCodec
     {
         // [Constraint] every RunActivationRequest field except Cut, Predecessor's ActivationAcknowledged an explicit
@@ -41,9 +58,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         ImmutableArray<byte> EncodeAwaitRelease(AwaitReleaseRequest request);
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
-        // [Constraint] The reply discriminator: Result for a ChannelReply payload that answers its request with that
-        //   request's own answer type, Timeout for the timeout notice that answered it first; null when the payload is
-        //   not a well-formed reply of this version.
+        // [Constraint] The reply discriminator, a header classifier only: from the version byte and tag alone, Result
+        //   for a reply tag 129-132 and Timeout for tag 144; null for any other version or tag. It reads no field, has no
+        //   request input and certifies neither a well-formed body nor the expected answer type: the recipient must still
+        //   decode the whole payload with the strict decoder of its outstanding request's answer type (or
+        //   DecodeTimeout), reject a malformed or wrong-tag body, and never dispatch or return a result on this
+        //   classification alone.
         ReplyPayloadKind? ReplyKindOf(ImmutableArray<byte> payload);
 
         ImmutableArray<byte> EncodeActivationAnswer(RunActivationAnswer answer);

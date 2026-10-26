@@ -12,6 +12,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
+    // [Constraint] Each field is written in IPayloadCodec's fixed version-1 order by its own statement here, never by
+    //   reflection or constructor order; every write first checks that the payload stays within the ceiling.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 1;
@@ -26,23 +28,35 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private const byte TimeoutTag = 144;
         private const long MaximumOffsetTicks = 14 * TimeSpan.TicksPerHour;
 
+        private readonly int _ceiling;
+
+        // [Constraint] ceiling: the connection's configured maxFrameBytes, the most bytes one payload may hold.
+        internal PayloadCodec(int ceiling)
+        {
+            _ceiling = ceiling;
+        }
+
         public ImmutableArray<byte> EncodeActivate(RunActivationRequest request)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (request == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, ActivateTag);
-                WriteText(w, request.InvocationId);
-                WriteReferences(w, request.ExternalReferences);
-                WriteFlag(w, request.DurationOverridden);
-                w.Write(request.Duration.Ticks);
-                WriteFlag(w, request.SoftMaximumOverridden);
-                w.Write(request.SoftMaximum);
-                WriteProcess(w, request.Runner);
-                WritePredecessor(w, request.Predecessor);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, ActivateTag);
+                    WriteText(s, w, request.InvocationId);
+                    WriteReferences(s, w, request.ExternalReferences);
+                    WriteFlag(s, w, request.DurationOverridden);
+                    WriteLong(s, w, request.Duration.Ticks);
+                    WriteFlag(s, w, request.SoftMaximumOverridden);
+                    WriteInt(s, w, request.SoftMaximum);
+                    WriteProcess(s, w, request.Runner);
+                    WritePredecessor(s, w, request.Predecessor);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public RunActivationRequest DecodeActivate(ImmutableArray<byte> payload, MonotonicCut cut)
@@ -73,33 +87,37 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeExecute(ExecuteRequest request)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (request == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, ExecuteTag);
-                WriteBinding(w, request.Binding);
-                AuthoredLine line = request.Line;
-                WriteFlag(w, line != null);
-                if (line != null)
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
-                    WriteText(w, line.AuthoredId);
-                    w.Write(line.Row);
-                    WriteText(w, line.Command);
-                    w.Write((int)line.Intent);
-                    w.Write((int)line.WaitIntent);
-                    WriteFlag(w, line.OperationTimeout.HasValue);
-                    if (line.OperationTimeout.HasValue) w.Write(line.OperationTimeout.Value.Ticks);
-                    WriteText(w, line.Target);
-                    WriteText(w, line.ProtectedValue);
-                    WriteTexts(w, line.ExpectedValues);
-                    WriteText(w, line.Group);
-                    WriteText(w, line.Page);
-                    WriteTexts(w, line.OriginalFields);
-                    WriteText(w, line.CollectionRowKey);
+                    Head(s, w, ExecuteTag);
+                    WriteBinding(s, w, request.Binding);
+                    AuthoredLine line = request.Line;
+                    WriteFlag(s, w, line != null);
+                    if (line != null)
+                    {
+                        WriteText(s, w, line.AuthoredId);
+                        WriteInt(s, w, line.Row);
+                        WriteText(s, w, line.Command);
+                        WriteInt(s, w, (int)line.Intent);
+                        WriteInt(s, w, (int)line.WaitIntent);
+                        WriteFlag(s, w, line.OperationTimeout.HasValue);
+                        if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
+                        WriteText(s, w, line.Target);
+                        WriteText(s, w, line.ProtectedValue);
+                        WriteTexts(s, w, line.ExpectedValues);
+                        WriteText(s, w, line.Group);
+                        WriteText(s, w, line.Page);
+                        WriteTexts(s, w, line.OriginalFields);
+                        WriteText(s, w, line.CollectionRowKey);
+                    }
+                    return ImmutableArray.Create(s.ToArray());
                 }
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public ExecuteRequest DecodeExecute(ImmutableArray<byte> payload, string requestId)
@@ -142,14 +160,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeEnd(EndRequest request)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (request == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, EndTag);
-                WriteBinding(w, request.Binding);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, EndTag);
+                    WriteBinding(s, w, request.Binding);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public EndRequest DecodeEnd(ImmutableArray<byte> payload, string requestId, MonotonicCut cut)
@@ -173,15 +195,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeAwaitRelease(AwaitReleaseRequest request)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (request == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, AwaitReleaseTag);
-                WriteBinding(w, request.Binding);
-                WriteText(w, request.TerminalIdentity);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, AwaitReleaseTag);
+                    WriteBinding(s, w, request.Binding);
+                    WriteText(s, w, request.TerminalIdentity);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut)
@@ -215,18 +241,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeActivationAnswer(RunActivationAnswer answer)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (answer == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, ActivationAnswerTag);
-                w.Write((int)answer.Status);
-                WriteBinding(w, answer.Binding);
-                WriteFlag(w, answer.Policy.HasValue);
-                if (answer.Policy.HasValue) w.Write((int)answer.Policy.Value);
-                w.Write((int)answer.Refusal);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, ActivationAnswerTag);
+                    WriteInt(s, w, (int)answer.Status);
+                    WriteBinding(s, w, answer.Binding);
+                    WriteFlag(s, w, answer.Policy.HasValue);
+                    if (answer.Policy.HasValue) WriteInt(s, w, (int)answer.Policy.Value);
+                    WriteInt(s, w, (int)answer.Refusal);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public RunActivationAnswer DecodeActivationAnswer(ImmutableArray<byte> payload)
@@ -254,18 +284,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeLineAnswer(LineAnswer answer)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (answer == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, LineAnswerTag);
-                w.Write((int)answer.Status);
-                WriteText(w, answer.Message);
-                w.Write((int)answer.Continuation);
-                WriteTerminal(w, answer.Terminal);
-                w.Write((int)answer.Persistence);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, LineAnswerTag);
+                    WriteInt(s, w, (int)answer.Status);
+                    WriteText(s, w, answer.Message);
+                    WriteInt(s, w, (int)answer.Continuation);
+                    WriteTerminal(s, w, answer.Terminal);
+                    WriteInt(s, w, (int)answer.Persistence);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public LineAnswer DecodeLineAnswer(ImmutableArray<byte> payload)
@@ -293,17 +327,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeEndAnswer(EndAnswer answer)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (answer == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, EndAnswerTag);
-                w.Write((int)answer.Status);
-                WriteTerminal(w, answer.Terminal);
-                WriteFlag(w, answer.ReleaseOwed);
-                WriteBlockers(w, answer.Blockers);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, EndAnswerTag);
+                    WriteInt(s, w, (int)answer.Status);
+                    WriteTerminal(s, w, answer.Terminal);
+                    WriteFlag(s, w, answer.ReleaseOwed);
+                    WriteBlockers(s, w, answer.Blockers);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public EndAnswer DecodeEndAnswer(ImmutableArray<byte> payload)
@@ -330,15 +368,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeReleaseAnswer(ReleaseAnswer answer)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (answer == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, ReleaseAnswerTag);
-                w.Write((int)answer.Status);
-                WriteBlockers(w, answer.Blockers);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, ReleaseAnswerTag);
+                    WriteInt(s, w, (int)answer.Status);
+                    WriteBlockers(s, w, answer.Blockers);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public ReleaseAnswer DecodeReleaseAnswer(ImmutableArray<byte> payload)
@@ -363,17 +405,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         public ImmutableArray<byte> EncodeTimeout(TimeoutNotice notice)
         {
-            using (var stream = new MemoryStream())
-            using (var w = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
+            if (notice == null) return default(ImmutableArray<byte>);
+            try
             {
-                Head(w, TimeoutTag);
-                WriteTime(w, notice.Lapsed);
-                w.Write((int)notice.Stop);
-                w.Write((int)notice.Persistence);
-                WriteTerminal(w, notice.Terminal);
-                w.Flush();
-                return ImmutableArray.Create(stream.ToArray());
+                using (var s = new MemoryStream())
+                using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
+                {
+                    Head(s, w, TimeoutTag);
+                    WriteTime(s, w, notice.Lapsed);
+                    WriteInt(s, w, (int)notice.Stop);
+                    WriteInt(s, w, (int)notice.Persistence);
+                    WriteTerminal(s, w, notice.Terminal);
+                    return ImmutableArray.Create(s.ToArray());
+                }
             }
+            catch (ArgumentException) { return default(ImmutableArray<byte>); }
         }
 
         public TimeoutNotice DecodeTimeout(ImmutableArray<byte> payload)
@@ -398,16 +444,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (ArgumentException) { return null; }
         }
 
-        private static byte[] Bytes(ImmutableArray<byte> payload)
+        // [Constraint] a copy of a received payload within the ceiling, or null (missing or over the ceiling).
+        private byte[] Bytes(ImmutableArray<byte> payload)
         {
-            if (payload.IsDefault) return null;
+            if (payload.IsDefault || payload.Length > _ceiling) return null;
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < bytes.Length; i++) bytes[i] = payload[i];
             return bytes;
         }
 
-        private static void Head(BinaryWriter w, byte tag)
+        // [Constraint] refuses (ArgumentException, caught by the encoder) a write that would take the payload
+        //   past the ceiling, before anything is written.
+        private void Need(MemoryStream s, long bytes)
         {
+            if (s.Length + bytes > _ceiling) throw new ArgumentException("payload");
+        }
+
+        private void Head(MemoryStream s, BinaryWriter w, byte tag)
+        {
+            Need(s, 2);
             w.Write(Version);
             w.Write(tag);
         }
@@ -417,7 +472,23 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return r.ReadByte() == Version && r.ReadByte() == tag;
         }
 
-        private static void WriteFlag(BinaryWriter w, bool value) { w.Write(value ? (byte)1 : (byte)0); }
+        private void WriteFlag(MemoryStream s, BinaryWriter w, bool value)
+        {
+            Need(s, 1);
+            w.Write(value ? (byte)1 : (byte)0);
+        }
+
+        private void WriteInt(MemoryStream s, BinaryWriter w, int value)
+        {
+            Need(s, 4);
+            w.Write(value);
+        }
+
+        private void WriteLong(MemoryStream s, BinaryWriter w, long value)
+        {
+            Need(s, 8);
+            w.Write(value);
+        }
 
         private static bool ReadFlag(BinaryReader r)
         {
@@ -434,13 +505,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return value;
         }
 
-        private static void WriteText(BinaryWriter w, string value)
+        private void WriteText(MemoryStream s, BinaryWriter w, string value)
         {
             if (value == null)
             {
-                w.Write(-1);
+                WriteInt(s, w, -1);
                 return;
             }
+            Need(s, 4 + 2L * value.Length);
             w.Write(value.Length);
             for (int i = 0; i < value.Length; i++) w.Write((ushort)value[i]);
         }
@@ -455,15 +527,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new string(text);
         }
 
-        private static void WriteTexts(BinaryWriter w, ImmutableArray<string> values)
+        private void WriteTexts(MemoryStream s, BinaryWriter w, ImmutableArray<string> values)
         {
             if (values.IsDefault)
             {
-                w.Write(-1);
+                WriteInt(s, w, -1);
                 return;
             }
-            w.Write(values.Length);
-            foreach (string value in values) WriteText(w, value);
+            WriteInt(s, w, values.Length);
+            foreach (string value in values) WriteText(s, w, value);
         }
 
         private static ImmutableArray<string> ReadTexts(MemoryStream s, BinaryReader r)
@@ -476,15 +548,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return ImmutableArray.Create(items);
         }
 
-        private static void WriteBlockers(BinaryWriter w, ImmutableArray<ReleaseBlocker> values)
+        private void WriteBlockers(MemoryStream s, BinaryWriter w, ImmutableArray<ReleaseBlocker> values)
         {
             if (values.IsDefault)
             {
-                w.Write(-1);
+                WriteInt(s, w, -1);
                 return;
             }
-            w.Write(values.Length);
-            foreach (ReleaseBlocker value in values) w.Write((int)value);
+            WriteInt(s, w, values.Length);
+            foreach (ReleaseBlocker value in values) WriteInt(s, w, (int)value);
         }
 
         private static ImmutableArray<ReleaseBlocker> ReadBlockers(MemoryStream s, BinaryReader r)
@@ -497,10 +569,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return ImmutableArray.Create(items);
         }
 
-        private static void WriteMoment(BinaryWriter w, DateTimeOffset value)
+        private void WriteMoment(MemoryStream s, BinaryWriter w, DateTimeOffset value)
         {
-            w.Write(value.Ticks);
-            w.Write(value.Offset.Ticks);
+            WriteLong(s, w, value.Ticks);
+            WriteLong(s, w, value.Offset.Ticks);
         }
 
         private static DateTimeOffset ReadMoment(BinaryReader r)
@@ -511,13 +583,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new DateTimeOffset(ticks, new TimeSpan(offset));
         }
 
-        private static void WriteReferences(BinaryWriter w, ExternalReferences value)
+        private void WriteReferences(MemoryStream s, BinaryWriter w, ExternalReferences value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteText(w, value.Run);
-            WriteText(w, value.Test);
-            WriteText(w, value.Attempt);
+            WriteText(s, w, value.Run);
+            WriteText(s, w, value.Test);
+            WriteText(s, w, value.Attempt);
         }
 
         private static ExternalReferences ReadReferences(MemoryStream s, BinaryReader r)
@@ -529,16 +601,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ExternalReferences(run, test, attempt);
         }
 
-        private static void WriteProcess(BinaryWriter w, ProcessRef value)
+        private void WriteProcess(MemoryStream s, BinaryWriter w, ProcessRef value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            w.Write(value.Pid);
-            WriteMoment(w, value.StartTime);
-            WriteFlag(w, value.Scope != null);
+            WriteInt(s, w, value.Pid);
+            WriteMoment(s, w, value.StartTime);
+            WriteFlag(s, w, value.Scope != null);
             if (value.Scope == null) return;
-            WriteText(w, value.Scope.ScopeId);
-            w.Write((int)value.Scope.Kind);
+            WriteText(s, w, value.Scope.ScopeId);
+            WriteInt(s, w, (int)value.Scope.Kind);
         }
 
         private static ProcessRef ReadProcess(MemoryStream s, BinaryReader r)
@@ -556,14 +628,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ProcessRef(pid, start, scope);
         }
 
-        private static void WriteBinding(BinaryWriter w, ExecutionBinding value)
+        private void WriteBinding(MemoryStream s, BinaryWriter w, ExecutionBinding value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteFlag(w, value.Root != null);
-            if (value.Root != null) WriteText(w, value.Root.Identity);
-            WriteText(w, value.ExecutionId);
-            WriteText(w, value.ActivationId);
+            WriteFlag(s, w, value.Root != null);
+            if (value.Root != null) WriteText(s, w, value.Root.Identity);
+            WriteText(s, w, value.ExecutionId);
+            WriteText(s, w, value.ActivationId);
         }
 
         private static ExecutionBinding ReadBinding(MemoryStream s, BinaryReader r)
@@ -576,16 +648,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ExecutionBinding(root, executionId, activationId);
         }
 
-        private static void WritePredecessor(BinaryWriter w, RunnerPredecessor value)
+        private void WritePredecessor(MemoryStream s, BinaryWriter w, RunnerPredecessor value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            w.Write((int)value.Standing);
-            WriteText(w, value.InvocationId);
-            WriteBinding(w, value.Execution);
-            WriteText(w, value.ReportedTerminalIdentity);
-            WriteFlag(w, value.ActivationAcknowledged);
-            WriteProcess(w, value.Host);
+            WriteInt(s, w, (int)value.Standing);
+            WriteText(s, w, value.InvocationId);
+            WriteBinding(s, w, value.Execution);
+            WriteText(s, w, value.ReportedTerminalIdentity);
+            WriteFlag(s, w, value.ActivationAcknowledged);
+            WriteProcess(s, w, value.Host);
         }
 
         private static RunnerPredecessor ReadPredecessor(MemoryStream s, BinaryReader r)
@@ -600,19 +672,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new RunnerPredecessor(standing, invocationId, execution, reported, acknowledged, host);
         }
 
-        private static void WriteTime(BinaryWriter w, ObservationTime value)
+        private void WriteTime(MemoryStream s, BinaryWriter w, ObservationTime value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteText(w, value.ClockDomain);
-            WriteFlag(w, value.SourceKnown);
-            w.Write(value.SourceTick);
-            w.Write(value.ReceiptTick);
-            w.Write((int)value.UtcDisposition);
-            WriteMoment(w, value.UtcBefore);
-            WriteMoment(w, value.UtcAfter);
-            w.Write((int)value.Shape);
-            w.Write(value.Precision.Ticks);
+            WriteText(s, w, value.ClockDomain);
+            WriteFlag(s, w, value.SourceKnown);
+            WriteLong(s, w, value.SourceTick);
+            WriteLong(s, w, value.ReceiptTick);
+            WriteInt(s, w, (int)value.UtcDisposition);
+            WriteMoment(s, w, value.UtcBefore);
+            WriteMoment(s, w, value.UtcAfter);
+            WriteInt(s, w, (int)value.Shape);
+            WriteLong(s, w, value.Precision.Ticks);
         }
 
         private static ObservationTime ReadTime(MemoryStream s, BinaryReader r)
@@ -630,19 +702,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ObservationTime(domain, sourceKnown, sourceTick, receiptTick, utc, before, after, shape, precision);
         }
 
-        private static void WriteTerminal(BinaryWriter w, TerminalSnapshot value)
+        private void WriteTerminal(MemoryStream s, BinaryWriter w, TerminalSnapshot value)
         {
-            WriteFlag(w, value != null);
+            WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteText(w, value.Identity);
-            w.Write((int)value.Outcome);
-            w.Write(value.AdmittedThroughSequence);
-            w.Write(value.Revision);
-            WriteTime(w, value.Observed);
-            WriteFlag(w, value.Basis != null);
+            WriteText(s, w, value.Identity);
+            WriteInt(s, w, (int)value.Outcome);
+            WriteLong(s, w, value.AdmittedThroughSequence);
+            WriteLong(s, w, value.Revision);
+            WriteTime(s, w, value.Observed);
+            WriteFlag(s, w, value.Basis != null);
             if (value.Basis == null) return;
-            w.Write((int)value.Basis.Kind);
-            WriteText(w, value.Basis.FactId);
+            WriteInt(s, w, (int)value.Basis.Kind);
+            WriteText(s, w, value.Basis.FactId);
         }
 
         private static TerminalSnapshot ReadTerminal(MemoryStream s, BinaryReader r)

@@ -1,5 +1,5 @@
-// ◆ PayloadCodec unit claims against hand-written version-1 vectors: exact bytes, present versus null, the reply
-//   discriminator and refusal of malformed, truncated, unknown-tag and trailing payloads.
+// ◆ PayloadCodec unit claims against hand-written version-1 vectors: exact bytes, present versus null, the header-only
+//   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing payloads.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -16,7 +16,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class PayloadCodecUnitTest
     {
-        private static readonly IPayloadCodec Codec = new PayloadCodec();
+        private static readonly IPayloadCodec Codec = new PayloadCodec(4096);
         private static readonly MonotonicCut SenderCut = new MonotonicCut(111, TimeSpan.FromSeconds(1));
         private static readonly MonotonicCut ReceiverCut = new MonotonicCut(999, TimeSpan.FromSeconds(7));
 
@@ -250,6 +250,52 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal("s-1", decoded.Predecessor.Host.Scope.ScopeId);
             Assert.Equal(OwnedScopeKind.SharedWorker, decoded.Predecessor.Host.Scope.Kind);
             Assert.Equal(ReceiverCut.EntryTimestamp, decoded.Cut.EntryTimestamp);
+        }
+
+        [Fact]
+        public void Encode_AnswersNoPayload_NeverAnEmptyOne_ForANullValue()
+        {
+            Assert.True(Codec.EncodeActivate(null).IsDefault);
+            Assert.True(Codec.EncodeExecute(null).IsDefault);
+            Assert.True(Codec.EncodeEnd(null).IsDefault);
+            Assert.True(Codec.EncodeAwaitRelease(null).IsDefault);
+            Assert.True(Codec.EncodeActivationAnswer(null).IsDefault);
+            Assert.True(Codec.EncodeLineAnswer(null).IsDefault);
+            Assert.True(Codec.EncodeEndAnswer(null).IsDefault);
+            Assert.True(Codec.EncodeReleaseAnswer(null).IsDefault);
+            Assert.True(Codec.EncodeTimeout(null).IsDefault);
+        }
+
+        [Fact]
+        public void Encode_FillsTheCeilingExactly_AndAnswersNoPayloadOneByteOverIt()
+        {
+            int length = PayloadVectors.ActivateAcknowledged.Length;
+            Assert.Equal(PayloadVectors.ActivateAcknowledged, new PayloadCodec(length).EncodeActivate(Activation(true)).ToArray());
+            Assert.True(new PayloadCodec(length - 1).EncodeActivate(Activation(true)).IsDefault);
+            var answer = new LineAnswer(LineStatus.Refused, new string('x', 3000), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            Assert.True(Codec.EncodeLineAnswer(answer).IsDefault);
+        }
+
+        [Fact]
+        public void Decode_RefusesAPayloadOverTheCeiling_AndACountLargerThanTheRemainingBytes()
+        {
+            int length = PayloadVectors.ActivateAcknowledged.Length;
+            Assert.NotNull(new PayloadCodec(length).DecodeActivate(Of(PayloadVectors.ActivateAcknowledged), ReceiverCut));
+            Assert.Null(new PayloadCodec(length - 1).DecodeActivate(Of(PayloadVectors.ActivateAcknowledged), ReceiverCut));
+            Assert.Null(Codec.DecodeEnd(Changed(PayloadVectors.EndR, 7, 0x7F), "r", ReceiverCut));
+            Assert.Null(Codec.DecodeEndAnswer(Changed(PayloadVectors.EndOwedTerminalOwed, 11, 0x7F)));
+            Assert.Null(Codec.DecodeEnd(Changed(PayloadVectors.EndR, 4, 0xFE), "r", ReceiverCut));
+        }
+
+        [Fact]
+        public void ReplyKindOf_ClassifiesTheHeaderOnly_SoTheStrictDecodeStillRefusesAMalformedOrOtherTypedBody()
+        {
+            Assert.Equal(ReplyPayloadKind.Result, Codec.ReplyKindOf(Cut(PayloadVectors.LineUnestablished, 2)));
+            Assert.Null(Codec.DecodeLineAnswer(Cut(PayloadVectors.LineUnestablished, 2)));
+            Assert.Equal(ReplyPayloadKind.Result, Codec.ReplyKindOf(Of(PayloadVectors.ActivationPolicyAbsent)));
+            Assert.Null(Codec.DecodeLineAnswer(Of(PayloadVectors.ActivationPolicyAbsent)));
+            Assert.Equal(ReplyPayloadKind.Timeout, Codec.ReplyKindOf(Cut(PayloadVectors.TimeoutUnconfirmed, 3)));
+            Assert.Null(Codec.DecodeTimeout(Cut(PayloadVectors.TimeoutUnconfirmed, 3)));
         }
     }
 }
