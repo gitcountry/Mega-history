@@ -87,16 +87,6 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal string Holder { get { return _holder; } }
 
-        // [Constraint] the real host's clock now, as a sample point in the convention FrameOffer states (SourceKnown, SourceTick =
-        //   ReceiptTick, Point), the same convention the frame source uses.
-        internal ObservationTime SamplePoint()
-        {
-            ClockReading reading = Host.ReadClock();
-            if (reading == null || reading.Observed == null) throw new InvalidOperationException("the real host supplied no clock observation");
-            ObservationTime at = reading.Observed;
-            return new ObservationTime(at.ClockDomain, true, at.ReceiptTick, at.ReceiptTick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, at.Precision);
-        }
-
         internal MonotonicCut Cut(TimeSpan bound)
         {
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);

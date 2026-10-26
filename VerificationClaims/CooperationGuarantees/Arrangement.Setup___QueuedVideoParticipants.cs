@@ -24,6 +24,18 @@ namespace Mega.Tests.CooperationGuarantees
         internal const int JobWindowFrames = 80;
         private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "qv" + Guid.NewGuid().ToString("N").Substring(0, 8)));
         private readonly List<QueuedVideoHost> _hosts = new List<QueuedVideoHost>();
+        private readonly bool _timeoutFootage;
+
+        internal QueuedVideoParticipants() : this(false)
+        {
+        }
+
+        // [Constraint] timeoutFootage adds the required failure video for an execution timeout to the settings, so a command
+        //   still running at the deadline is windowed; without it the only footage owed is for a blocking failure.
+        internal QueuedVideoParticipants(bool timeoutFootage)
+        {
+            _timeoutFootage = timeoutFootage;
+        }
 
         internal string Root { get { return _root; } }
         internal string DataRoot { get { return Path.Combine(_root, "d"); } }
@@ -95,9 +107,9 @@ namespace Mega.Tests.CooperationGuarantees
         //   frames per second. The only obligation is a required failure video for a blocking failure, so a failed command is the one
         //   whose window becomes an accepted job (the execution timeout that follows owes no footage of its own); admission starts and pauses at 100 percent CPU
         //   and the worker lingers 1.5 s once idle.
-        private static byte[] SettingsBytes()
+        private byte[] SettingsBytes()
         {
-            string[] lines =
+            var lines = new List<string>
             {
                 "MEGA-EVIDENCE-SETTINGS-V1",
                 "schema=" + EvidenceSettingsSchema.Current,
@@ -128,8 +140,9 @@ namespace Mega.Tests.CooperationGuarantees
                 "admission-exclusion-scope=queued-video-cooperation",
                 "admission-worker-idle-bound-ms=1500",
                 "obligation=FailureVideo,Required,BlockingFailure",
-                "end",
             };
+            if (_timeoutFootage) lines.Add("obligation=FailureVideo,Required,ExecutionTimeout");
+            lines.Add("end");
             return Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n");
         }
     }

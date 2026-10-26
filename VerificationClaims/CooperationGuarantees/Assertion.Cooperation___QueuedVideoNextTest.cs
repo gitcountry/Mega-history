@@ -9,10 +9,13 @@ using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Xunit;
 using Xunit.Abstractions;
@@ -66,6 +69,69 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 Assert.NotNull(completed.VerifiedOutput);
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
+            }
+            catch (Exception failure) { primary = failure; }
+            Conclude(primary, participants.Cleanup());
+        }
+
+        // [Constraint] The failed-command window with the host's own boundary readings (QJ-1): a command that fails after the
+        //   lead-in's footage is delivered as a window at its ending and becomes one accepted video job under the command's
+        //   BlockingFailure trigger, pinning the frames sampled in its window with none missing, whose pending reason is
+        //   visible; the execution is then ended and released.
+        [Fact]
+        public void FailedCommandWindow_ReachesAnAcceptedVideoJob_WithTheHostsOwnBoundaryReadings()
+        {
+            var participants = new QueuedVideoParticipants(false);
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                QueuedVideoHost host = participants.NewHost("failed-command-host");
+                RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-failed-command", NoPredecessor, TimeSpan.FromSeconds(60)), host.Stop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activation.Status);
+                host.Binding = activation.Binding;
+                FailACommand(host);
+                JobSummary job = OnlyJob(host, host.Binding);
+                Assert.Equal(TriggerClass.BlockingFailure, job.TriggerClass);
+                Assert.Equal(JobDisposition.Pending, job.Disposition);
+                Assert.Equal(PendingReason.NotStarted, job.Pending);
+                JobWindow window = Assert.Single(job.Windows);
+                Assert.NotEmpty(window.Frames);
+                Assert.Empty(window.Missing);
+            }
+            catch (Exception failure) { primary = failure; }
+            Conclude(primary, participants.Cleanup());
+        }
+
+        // [Constraint] The cutoff window with the host's own readings (QJ-1): a command still running when the execution
+        //   deadline lapses has its window closed at the lapse's cutoff under the timeout trigger and becomes one accepted
+        //   video job (the settings owe footage for an execution timeout), with the frames of its window and none missing.
+        [Fact]
+        public void CutoffWindow_ACommandInFlightAtTheTimeout_ReachesAnAcceptedVideoJob_WithTheHostsOwnReadings()
+        {
+            var participants = new QueuedVideoParticipants(true);
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                QueuedVideoHost host = participants.NewHost("in-flight-command-host");
+                RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-in-flight", NoPredecessor, TimeSpan.FromSeconds(16)), host.Stop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activation.Status);
+                host.Binding = activation.Binding;
+                StartCommand(host, "queued-video-command-1");
+                TerminalSnapshot elected = AwaitElectedTerminal(host);
+                Assert.Equal(TerminalOutcome.Failed, elected.Outcome);
+                EndAnswer ended = End(host, "end-in-flight");
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                ReleaseAnswer released = AwaitReleased(host, ended.Terminal.Identity);
+                Assert.True(released.Status == ReleaseStatus.Released, "the timed-out test was not released: " + released.Status + " [" + string.Join(",", released.Blockers) + "]");
+                host.Released = true;
+                JobSummary job = OnlyJob(host, host.Binding);
+                Assert.Equal(TriggerClass.ExecutionTimeout, job.TriggerClass);
+                Assert.Equal(JobDisposition.Pending, job.Disposition);
+                JobWindow window = Assert.Single(job.Windows);
+                Assert.NotEmpty(window.Frames);
+                Assert.Empty(window.Missing);
             }
             catch (Exception failure) { primary = failure; }
             Conclude(primary, participants.Cleanup());
@@ -154,7 +220,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static string DispatchState(FirstTest first, DispatchSummary dispatched)
         {
             JobSummary job = OnlyJob(first.Host, first.Binding);
-            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason);
+            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.SourceTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / 10000).ToString()); }));
         }
 
         private sealed class FirstTest
@@ -236,27 +302,52 @@ namespace Mega.Tests.CooperationGuarantees
             return new RunDispatchRequest(participants.Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), kicked);
         }
 
-        // [Constraint] No browser runs, so no authored line does: this case stands in for the line owner's two calls to
-        //   capture for one command that fails, Start and EndFailed(BlockingFailure), with the live grant the real
-        //   authority answers Existing to the live control's own holder (the same grant the control holds) and sample
-        //   points in the represented convention (SourceKnown, taken from the real host's clock) that capture's window
-        //   contract accepts. The shipping line owner passes the host's receipt-only readings instead, which capture
-        //   does not narrow (defect QJ-1); that, the line owner's own use of capture and the command's records stay
-        //   separate proofs. Frames keep flowing from the real source between the two calls.
-        private static void FailACommand(QueuedVideoHost host)
+        // [Constraint] No browser runs, so no authored line does: this case stands in for the line owner's calls to capture
+        //   for one command, with the live grant the real authority answers Existing to the live control's own holder (the
+        //   same grant the control holds) and, exactly as the shipping line owner does, the real host's own clock readings
+        //   (receipt-only, SourceKnown false) as the boundary times. The line owner's own use of capture and the command's
+        //   records stay separate proofs. The command starts once the real source has offered the whole lead-in's footage.
+        private static WriterGrant StartCommand(QueuedVideoHost host, string name)
         {
             AcquireResult acquired = host.Writer.Authority.Acquire(new AcquireRequest(host.Binding, host.Holder, GrantPurpose.Live, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
             Assert.Equal(AcquireStatus.Existing, acquired.Status);
-            var command = new CommandReference(host.Binding.ExecutionId, "queued-video-command-1", 1);
             AwaitFrames(host, LeadInFrames);
-            BoundaryAnswer started = host.Capture.RecordCommandBoundary(new BoundaryRequest(acquired.Grant, command, BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(30), host.SamplePoint(), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            BoundaryAnswer started = host.Capture.RecordCommandBoundary(new BoundaryRequest(acquired.Grant, Command(host, name), BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(30), Reading(host), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
             Assert.Equal(BoundaryStatus.Protected, started.Status);
+            return acquired.Grant;
+        }
+
+        // [Constraint] The command fails after the source offered a few more frames: capture's window closes at its failure.
+        private static void FailACommand(QueuedVideoHost host)
+        {
+            WriterGrant grant = StartCommand(host, "queued-video-command-1");
             int offered = host.Frames.Offered;
             DateTime wait = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             while (host.Frames.Offered < offered + 6 && DateTime.UtcNow < wait) Thread.Sleep(100);
             Assert.True(host.Frames.Offered >= offered + 6, "the frame source offered no frames during the command");
-            BoundaryAnswer ended = host.Capture.RecordCommandBoundary(new BoundaryRequest(acquired.Grant, command, BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), host.SamplePoint(), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-            Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
+            BoundaryAnswer ended = host.Capture.RecordCommandBoundary(new BoundaryRequest(grant, Command(host, "queued-video-command-1"), BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), Reading(host), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host, ReadSnapshot(host)));
+        }
+
+        private static CommandReference Command(QueuedVideoHost host, string name)
+        {
+            return new CommandReference(host.Binding.ExecutionId, name, 1);
+        }
+
+        // [Constraint] The real host's own clock reading as the shipping line owner passes it: receipt-only.
+        private static ObservationTime Reading(QueuedVideoHost host)
+        {
+            ClockReading reading = host.Host.ReadClock();
+            Assert.NotNull(reading);
+            Assert.NotNull(reading.Observed);
+            return reading.Observed;
+        }
+
+        private static EvidenceSnapshot ReadSnapshot(QueuedVideoHost host)
+        {
+            EvidenceAnswer read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(host.Binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(EvidenceReadStatus.Found, read.Status);
+            return read.Snapshot;
         }
 
         private const int LeadInFrames = 44;
