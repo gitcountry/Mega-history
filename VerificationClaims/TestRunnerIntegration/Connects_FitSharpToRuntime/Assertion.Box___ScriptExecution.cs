@@ -1,5 +1,6 @@
 // ◆ ScriptExecution box claims over a real named pipe: the box's fixture side and its declared server composition
-//   cooperating through activation, a row, the end and the release, healthy and with an undeliverable row answer.
+//   cooperating through activation (the answer shapes of an unsuccessful first activation, with and without a binding),
+//   a row, the end and the release, healthy and with an undeliverable row answer.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -121,6 +122,126 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Assert.Single(next.Run.Boundaries);
             Assert.Equal(ServeRetireAnswer.Retired, next.RetireServer());
             Assert.Equal(1, pairing.Processes.LaunchCalls);
+        }
+
+        private static ScriptActivateRequest Activation(string invocation, TimeSpan budget, TimeSpan releaseBudget)
+        {
+            return new ScriptActivateRequest(invocation, new ExternalReferences("run-d2", "test-d2", "1"), null, null, budget, releaseBudget);
+        }
+
+        // The gate as the runner's next fixture names it: a second pairing on the same runner scope activates and the
+        // runtime side records the predecessor that request carried.
+        private static RunnerPredecessor PredecessorTheNextFixtureNames(RunnerScope runner)
+        {
+            var next = new ChannelPairing(runner);
+            Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+            Assert.Equal(ScriptActivateStatus.Activated, next.Fixture.Activate(Activation("inv-box-next"), CancellationToken.None).Status);
+            RunnerPredecessor named = next.Run.Activations.Single().Predecessor;
+            next.Fixture.Retire(new ScriptRetireRequest(Budget), CancellationToken.None);
+            Assert.True(next.Run.BoundaryReported.Wait(Budget));
+            Assert.Equal(ServeRetireAnswer.Retired, next.RetireServer());
+            return named;
+        }
+
+        private static void AssertTheFailedPairingEndedItsChannel(ChannelPairing pairing)
+        {
+            Assert.True(pairing.Run.BoundaryReported.Wait(Budget));
+            Assert.Equal(BoundaryObservationKind.Disconnected, pairing.Run.Boundaries.Single().Observation);
+            Assert.Equal(ServeRetireAnswer.Retired, pairing.RetireServer());
+        }
+
+        [Fact]
+        public void OverARealPipe_AnActivationAnswerNamingNoBinding_ArrivesAsNull_RunsOnlyTheRetireCourse_AndHoldsTheGateByInvocationOnly()
+        {
+            foreach (var shape in new[]
+            {
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null, RefusalExplanation.None), ScriptActivateStatus.PredecessorUnsettled),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict), ScriptActivateStatus.Refused),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid), ScriptActivateStatus.Refused),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled)
+            })
+            {
+                RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                var pairing = new ChannelPairing(runner);
+                Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
+                pairing.Run.ActivateAnswer = shape.Item1;
+                ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-null"), CancellationToken.None);
+                Assert.Equal(shape.Item2, answer.Status);
+                Assert.Null(answer.ExecutionId);
+                Assert.Single(pairing.Run.Activations);
+                Assert.Empty(pairing.Run.Ends);
+                Assert.Empty(pairing.Run.Releases);
+                AssertTheFailedPairingEndedItsChannel(pairing);
+                RunnerPredecessor held = PredecessorTheNextFixtureNames(runner);
+                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal("inv-box-null", held.InvocationId);
+                Assert.Null(held.Execution);
+                Assert.False(held.ActivationAcknowledged);
+            }
+        }
+
+        [Fact]
+        public void OverARealPipe_AnActivationAnswerNamingABinding_ArrivesIntact_AndRunsTheEndCourseForThatExactBinding()
+        {
+            foreach (var shape in new[]
+            {
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, ScriptedRunControl.DerivedBinding, null, RefusalExplanation.None), ScriptActivateStatus.Refused),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Failed, ScriptedRunControl.DerivedBinding, FrozenPolicyKind.Resolved, RefusalExplanation.None), ScriptActivateStatus.Failed)
+            })
+            {
+                foreach (bool released in new[] { true, false })
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                    var pairing = new ChannelPairing(runner);
+                    Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
+                    pairing.Run.ActivateAnswer = shape.Item1;
+                    if (!released) pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+                    ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-bound", Budget, TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    Assert.Equal(shape.Item2, answer.Status);
+                    Assert.Equal("box-e2", answer.ExecutionId);
+                    Assert.Single(pairing.Run.Activations);
+                    EndRequest end = pairing.Run.Ends.Single();
+                    Assert.Equal("box-e2", end.Binding.ExecutionId);
+                    Assert.Equal("box-a2", end.Binding.ActivationId);
+                    Assert.Equal(ScriptedRunControl.DerivedBinding.Root.Identity, end.Binding.Root.Identity);
+                    Assert.Equal("box-e2", pairing.Run.Releases.First().Binding.ExecutionId);
+                    AssertTheFailedPairingEndedItsChannel(pairing);
+                    RunnerPredecessor held = PredecessorTheNextFixtureNames(runner);
+                    if (released)
+                    {
+                        Assert.Equal(PredecessorStanding.None, held.Standing);
+                    }
+                    else
+                    {
+                        Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+                        Assert.Equal("inv-box-bound", held.InvocationId);
+                        Assert.Equal("box-e2", held.Execution.ExecutionId);
+                        Assert.False(held.ActivationAcknowledged);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void OverARealPipe_AnUncertainActivationWithABinding_IsAskedAgainUntilTheBudget_ThenRunsTheEndCourseForThatBinding()
+        {
+            RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+            var pairing = new ChannelPairing(runner);
+            Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
+            pairing.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Uncertain, ScriptedRunControl.DerivedBinding, FrozenPolicyKind.Resolved, RefusalExplanation.None);
+            pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+            ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-unknown", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ScriptActivateStatus.Expired, answer.Status);
+            Assert.Equal("box-e2", answer.ExecutionId);
+            Assert.True(pairing.Run.Activations.Count >= 2);
+            Assert.All(pairing.Run.Activations, request => Assert.Equal("inv-box-unknown", request.InvocationId));
+            Assert.Equal("box-e2", pairing.Run.Ends.Single().Binding.ExecutionId);
+            AssertTheFailedPairingEndedItsChannel(pairing);
+            RunnerPredecessor held = PredecessorTheNextFixtureNames(runner);
+            Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
+            Assert.Equal("inv-box-unknown", held.InvocationId);
+            Assert.Equal("box-e2", held.Execution.ExecutionId);
+            Assert.False(held.ActivationAcknowledged);
         }
     }
 }
