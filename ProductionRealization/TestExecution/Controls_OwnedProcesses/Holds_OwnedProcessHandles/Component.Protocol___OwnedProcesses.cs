@@ -309,8 +309,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             if (request == null || !ValidScope(request.Scope)) return new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty);
             ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(request.Scope);
-            _cleanup.Request(request.Scope, claims);
-            _cleanup.AwaitSettled(request.Scope, request.Cut, cancellation);
+            long ticket = _cleanup.Request(request.Scope, claims);
+            _cleanup.AwaitSettled(request.Scope, ticket, request.Cut, cancellation);
             RetireOwnedResult ledger = _registry.ReadRetirement(request.Scope);
             CutEnd end = Ended(request.Cut, cancellation);
             if (end == CutEnd.Expired) return new RetireOwnedResult(RetireOwnedStatus.Expired, ledger.StillOwned);

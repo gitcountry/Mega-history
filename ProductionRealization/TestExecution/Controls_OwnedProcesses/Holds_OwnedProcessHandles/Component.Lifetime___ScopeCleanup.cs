@@ -46,13 +46,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             _time = time;
         }
 
-        public void Request(OwnedScope scope, ImmutableArray<PinnedProcess> claims)
+        public long Request(OwnedScope scope, ImmutableArray<PinnedProcess> claims)
         {
             bool create = false;
+            long ticket;
             lock (_gate)
             {
                 foreach (PinnedProcess claim in claims) _held.Add(claim);
                 _requested.Add(scope);
+                ticket = _attemptsStarted + 1;
                 if (!_running)
                 {
                     _running = true;
@@ -61,7 +63,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 _wakes++;
                 Monitor.PulseAll(_gate);
             }
-            if (!create) return;
+            if (!create) return ticket;
             Thread activity;
             try
             {
@@ -79,15 +81,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 throw;
             }
             lock (_gate) _activity = activity;
+            return ticket;
         }
 
         // [Constraint] Each pass notes the wake count and the finished attempts, then reads the cut (elapsed first) and
         //   the registry, and waits only while no wake arrived since that note, so a finished attempt between the
         //   reading and the wait is never lost.
-        public void AwaitSettled(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        public void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation)
         {
-            long target;
-            lock (_gate) target = _attemptsStarted + 1;
             ITimer timer = null;
             CancellationTokenRegistration withdrawal = default(CancellationTokenRegistration);
             try
@@ -104,7 +105,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     }
                     if (Ended(cut, cancellation) != CutEnd.None) return;
                     if (_registry.ReadRetirement(scope).Status == RetireOwnedStatus.Retired) return;
-                    if (finished >= target) return;
+                    if (finished >= ticket) return;
                     timer.Change(MonotonicCut.ArmInterval(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
                     lock (_gate)
                     {
@@ -121,6 +122,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
+            lock (_gate)
+            {
+                if (!_running) return _held.Count == 0 && _requested.Count == 0 ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+            }
             if (!AwaitIdle(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
             Thread activity;
             lock (_gate) activity = _activity;
