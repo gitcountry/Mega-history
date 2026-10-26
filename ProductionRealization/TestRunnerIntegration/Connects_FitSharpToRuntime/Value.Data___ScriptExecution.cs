@@ -30,7 +30,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public string Endpoint { get; }
         public string Credential { get; }
         // [Constraint] matching digest computed once at the Entry along with this launch's credential, not an ambient
-        //   lookup.
+        //   lookup: exactly ValueDigest.Of over the one-element list [Credential], case-sensitive. The Credential is
+        //   fresh per launch from a cryptographic random source with at least 128 bits of entropy (its text form is
+        //   representation only). The host recomputes that primitive over the credential its exact peer presents.
         public string AuthenticationDigest { get; }
     }
 
