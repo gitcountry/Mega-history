@@ -499,7 +499,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             Exception failure = null;
             if (late != null) failure = Quietly(late);
-            if (browser != null) failure = Quietly(browser) ?? failure;
+            if (browser != null)
+            {
+                Exception disconnect = Quietly(browser);
+                failure = failure ?? disconnect;
+            }
             try
             {
                 if (transport != null) transport.Dispose();
