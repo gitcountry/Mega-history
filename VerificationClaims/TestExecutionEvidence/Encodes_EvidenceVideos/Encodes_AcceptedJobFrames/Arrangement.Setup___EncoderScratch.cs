@@ -21,14 +21,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     // [Constraint] The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
     //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired before deleting the
     //   root, so no native call is left acting on a deleted file; a failed retirement is reported, never hidden.
-    internal sealed class EncoderScratch : IDisposable
+    internal sealed class EncoderScratchSetup : IDisposable
     {
         internal const string Domain = "mega-clock-encoder";
         internal const string Execution = "exec-encoder";
         private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
         private readonly List<byte[]> _frames = new List<byte[]>();
 
-        internal EncoderScratch()
+        internal EncoderScratchSetup()
         {
             Root = Path.Combine(Path.GetTempPath(), "mega-encoder-scratch-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);

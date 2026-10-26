@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //   own reader, every COM object released before returning. A frame is accepted only when the decoder's
     //   contiguous buffer is exactly width x height x 3 / 2 bytes (unpadded NV12), otherwise the case fails rather
     //   than guessing a stride.
-    internal static class DecodedPlanes
+    internal static class DecodedPlanesSetup
     {
         private const int MfVersion = 0x00020070;
         private const uint FirstVideoStream = 0xFFFFFFFC;

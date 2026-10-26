@@ -7,7 +7,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //   encoder and MPEG-4 sink wrote for the matching input durations (100 ns). Tiny separates per-sample rounding
     //   from cumulative flooring; Quarter reaches a drift of exactly -1 and beyond; Jitter is 300 product-like
     //   durations whose rounding error accumulates past one unit.
-    internal static class SinkObservations
+    internal static class SinkObservationsTestData
     {
         internal static readonly long[] Tiny = { 2500000, 3750, 3750, 3750, 2500000, 6250, 6250, 6250, 2500000 };
         internal static readonly long[] Quarter = { 2500000, 625, 625, 625, 625, 2500000, 625, 625, 625, 625, 625, 2500000 };

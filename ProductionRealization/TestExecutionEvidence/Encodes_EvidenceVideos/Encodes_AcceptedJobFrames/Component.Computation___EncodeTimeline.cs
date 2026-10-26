@@ -145,14 +145,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to the
         //   intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so nothing is
         //   verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing was counted),
-        //   missing samples, a non-positive timescale, a missing or empty interval or sample, or a running total x
-        //   TimescaleHz the exact integer arithmetic cannot represent. Any sample that differs from the conversion
-        //   answers TimingDiffers.
+        //   missing samples, a non-positive timescale, an empty timeline with no decoded sample (nothing to compare),
+        //   a missing or empty interval or sample, or a running total x TimescaleHz the exact integer arithmetic
+        //   cannot represent. Any sample that differs from the conversion answers TimingDiffers.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;
             if (represented.IsDefault || decoded == null || decoded.Status != DecodeBackStatus.Decoded || decoded.Samples.IsDefault || decoded.TimescaleHz <= 0) return TimelineVerdict.Unestablished;
             if (decoded.Samples.Length != represented.Length || decoded.DecodedFrames != represented.Length) return TimelineVerdict.CountDiffers;
+            if (represented.Length == 0) return TimelineVerdict.Unestablished;
             long timescale = decoded.TimescaleHz;
             long total = 0;
             for (int i = 0; i < represented.Length; i++)

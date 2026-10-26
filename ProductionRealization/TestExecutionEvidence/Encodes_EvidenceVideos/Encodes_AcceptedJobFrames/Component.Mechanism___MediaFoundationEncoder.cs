@@ -1,5 +1,6 @@
-// ◆ Media Foundation H.264 sink writer and source reader, GDI+ frame decoding and the native frame buffers, on one
-//   owner thread: owns the owner-thread call protocol, scratch files and the mapping of frame reads to faults.
+// ◆ Media Foundation H.264 sink writer and source reader, GDI+ frame decoding into the native NV12 sample buffers
+//   and MPEG-4 timing read-back, on one owner thread: owns that thread's call protocol, the scratch files, the
+//   painting of what FrameDisclosure decides and the mapping of frame reads to faults.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -422,26 +423,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     sha.TransformFinalBlock(chunk, 0, 0);
                     if (stream.Length != length) return unavailable;
                     binding = new ContentBinding(length, Hex(sha.Hash));
-                    moov = MoovReader.Moov(stream, length, (1L << 20) + 64L * limit);
+                    moov = Mp4Track.Moov(stream, length, (1L << 20) + 64L * limit);
                 }
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
                 return unavailable;
             }
-            Mp4Samples timing = moov == null ? null : Mp4Timing.Read(moov, limit);
-            if (timing == null || !timing.Found) return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, default(ImmutableArray<DecodedSample>), 0);
-            var samples = new DecodedSample[timing.Presentations.Length];
-            for (int i = 0; i < samples.Length; i++) samples[i] = new DecodedSample(timing.Presentations[i], timing.Durations[i]);
-            ImmutableArray<DecodedSample> listed = ImmutableArray.Create(samples);
-            if (!Admitted(cut, cancellation)) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, listed, timing.TimescaleHz);
+            Mp4Track track = moov == null ? null : Mp4Track.Read(moov, limit);
+            if (track == null) return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, default(ImmutableArray<DecodedSample>), 0);
+            if (!Admitted(cut, cancellation)) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
             try
             {
                 StartContext();
             }
             catch (COMException)
             {
-                return new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, binding, listed, timing.TimescaleHz);
+                return new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, binding, track.Samples, track.TimescaleHz);
             }
             int decoded;
             try
@@ -450,11 +448,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             catch (COMException)
             {
-                return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, listed, timing.TimescaleHz);
+                return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, track.Samples, track.TimescaleHz);
             }
-            if (decoded < 0) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, listed, timing.TimescaleHz);
-            if (decoded > expectedFrames || listed.Length > expectedFrames) return new DecodeBackOutcome(DecodeBackStatus.ExcessSamples, decoded, binding, listed, timing.TimescaleHz);
-            return new DecodeBackOutcome(DecodeBackStatus.Decoded, decoded, binding, listed, timing.TimescaleHz);
+            if (decoded < 0) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
+            if (decoded > expectedFrames || track.Samples.Length > expectedFrames) return new DecodeBackOutcome(DecodeBackStatus.ExcessSamples, decoded, binding, track.Samples, track.TimescaleHz);
+            return new DecodeBackOutcome(DecodeBackStatus.Decoded, decoded, binding, track.Samples, track.TimescaleHz);
         }
 
         // [Constraint] -1 when the cut or token ended between samples (no further sample is requested).
@@ -983,9 +981,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] Reads only the top-level 'moov' box of a scratch file; Mp4Timing interprets it.
-        private static class MoovReader
+        // [Constraint] The MPEG-4 boxes of the first video track ('hdlr' vide): the media timescale from 'mdhd', sample
+        //   durations from 'stts', composition offsets from 'ctts' and the first edit's media time from 'elst'. Each
+        //   sample's presentation is its decode time plus its offset minus that media time. At most `limit` samples are
+        //   expanded. Null when the boxes are absent, truncated or inconsistent.
+        private sealed class Mp4Track
         {
+            private Mp4Track(long timescaleHz, ImmutableArray<DecodedSample> samples) { TimescaleHz = timescaleHz; Samples = samples; }
+            internal long TimescaleHz { get; }
+            internal ImmutableArray<DecodedSample> Samples { get; }
+
             // [Constraint] The body of the first top-level 'moov' box, walking box headers by seeking; null when there
             //   is none, a header is truncated, or the body exceeds `ceiling` (never materialized beyond it).
             internal static byte[] Moov(FileStream stream, long length, long ceiling)
@@ -1028,6 +1033,118 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (read == 0) return false;
                     filled += read;
                 }
+                return true;
+            }
+
+            internal static Mp4Track Read(byte[] moov, int limit)
+            {
+                int at = 0;
+                while (at < moov.Length)
+                {
+                    int body, end;
+                    string type;
+                    if (!Box(moov, at, moov.Length, out type, out body, out end)) return null;
+                    if (type == "trak")
+                    {
+                        Mp4Track track = Track(moov, body, end, limit);
+                        if (track != null) return track;
+                    }
+                    at = end;
+                }
+                return null;
+            }
+
+            private static Mp4Track Track(byte[] file, int trak, int trakEnd, int limit)
+            {
+                int mdia, mdiaEnd, hdlr, hdlrEnd, mdhd, mdhdEnd, minf, minfEnd, stbl, stblEnd, stts, sttsEnd;
+                if (!Find(file, trak, trakEnd, "mdia", out mdia, out mdiaEnd)) return null;
+                if (!Find(file, mdia, mdiaEnd, "hdlr", out hdlr, out hdlrEnd) || hdlrEnd - hdlr < 12 || Ascii(file, hdlr + 8) != "vide") return null;
+                if (!Find(file, mdia, mdiaEnd, "mdhd", out mdhd, out mdhdEnd)) return null;
+                long timescale;
+                if (file[mdhd] == 1) { if (mdhdEnd - mdhd < 24) return null; timescale = U32(file, mdhd + 20); }
+                else { if (mdhdEnd - mdhd < 16) return null; timescale = U32(file, mdhd + 12); }
+                if (timescale <= 0) return null;
+                if (!Find(file, mdia, mdiaEnd, "minf", out minf, out minfEnd) || !Find(file, minf, minfEnd, "stbl", out stbl, out stblEnd)) return null;
+                if (!Find(file, stbl, stblEnd, "stts", out stts, out sttsEnd) || sttsEnd - stts < 8) return null;
+                long mediaTime = 0;
+                int edts, edtsEnd, elst, elstEnd;
+                if (Find(file, trak, trakEnd, "edts", out edts, out edtsEnd) && Find(file, edts, edtsEnd, "elst", out elst, out elstEnd) && elstEnd - elst >= 8 && U32(file, elst + 4) >= 1)
+                {
+                    if (file[elst] == 1) { if (elstEnd - elst < 24) return null; mediaTime = (long)((U32(file, elst + 16) << 32) | U32(file, elst + 20)); }
+                    else { if (elstEnd - elst < 16) return null; mediaTime = (int)U32(file, elst + 12); }
+                    if (mediaTime < 0) mediaTime = 0;
+                }
+                long entries = U32(file, stts + 4);
+                if (8 + entries * 8 > sttsEnd - stts) return null;
+                int ctts, cttsEnd;
+                bool hasOffsets = Find(file, stbl, stblEnd, "ctts", out ctts, out cttsEnd) && cttsEnd - ctts >= 8;
+                long offsetEntries = hasOffsets ? U32(file, ctts + 4) : 0;
+                if (hasOffsets && 8 + offsetEntries * 8 > cttsEnd - ctts) return null;
+                var samples = new System.Collections.Generic.List<DecodedSample>();
+                int count = 0;
+                long decodeTime = 0;
+                int offsetEntry = 0;
+                long offsetLeft = hasOffsets && offsetEntries > 0 ? U32(file, ctts + 8) : 0;
+                for (long e = 0; e < entries && count < limit; e++)
+                {
+                    long run = U32(file, stts + 8 + (int)e * 8);
+                    long delta = U32(file, stts + 12 + (int)e * 8);
+                    for (long s = 0; s < run && count < limit; s++)
+                    {
+                        long offset = 0;
+                        if (hasOffsets)
+                        {
+                            while (offsetLeft == 0 && offsetEntry + 1 < offsetEntries)
+                            {
+                                offsetEntry++;
+                                offsetLeft = U32(file, ctts + 8 + offsetEntry * 8);
+                            }
+                            if (offsetLeft == 0) return null;
+                            offset = file[ctts] == 1 ? (int)U32(file, ctts + 12 + offsetEntry * 8) : U32(file, ctts + 12 + offsetEntry * 8);
+                            offsetLeft--;
+                        }
+                        samples.Add(new DecodedSample(decodeTime + offset - mediaTime, delta));
+                        count++;
+                        decodeTime += delta;
+                    }
+                }
+                return new Mp4Track(timescale, ImmutableArray.Create(samples.ToArray()));
+            }
+
+            // [Constraint] the first child box of `type` within [from, to): its body start (after the 8- or 16-byte
+            //   header; a full box's version and flags stay in the body) and end.
+            private static bool Find(byte[] file, int from, int to, string type, out int body, out int end)
+            {
+                int at = from;
+                while (at < to)
+                {
+                    string found;
+                    if (!Box(file, at, to, out found, out body, out end)) return false;
+                    if (found == type) return true;
+                    at = end;
+                }
+                body = end = 0;
+                return false;
+            }
+
+            private static bool Box(byte[] file, int at, int limit, out string type, out int body, out int end)
+            {
+                type = null;
+                body = end = 0;
+                if (limit - at < 8) return false;
+                long size = U32(file, at);
+                type = Ascii(file, at + 4);
+                int header = 8;
+                if (size == 1)
+                {
+                    if (limit - at < 16) return false;
+                    size = (long)((U32(file, at + 8) << 32) | U32(file, at + 12));
+                    header = 16;
+                }
+                else if (size == 0) size = limit - at;
+                if (size < header || size > limit - at) return false;
+                body = at + header;
+                end = (int)(at + size);
                 return true;
             }
 

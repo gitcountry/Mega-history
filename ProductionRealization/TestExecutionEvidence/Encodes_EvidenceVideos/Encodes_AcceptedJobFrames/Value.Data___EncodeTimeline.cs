@@ -33,9 +33,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     // [Constraint] Matches: every sample equals the evidenced conversion (EncodeTimeline.Compare). TimingDiffers:
     //   some sample's presentation or duration contradicts that conversion. Unestablished: no comparison could be
-    //   made (no counted decode, a missing timeline or sample, an unusable timescale, or arithmetic the conversion
-    //   cannot represent); it is neither verified timing nor evidence of corruption, and a consumer must keep it as
-    //   "not verified". CountDiffers: the decoded sample count differs from the intervals. ExcessSamples: the file
-    //   holds more samples than expected.
+    //   made (no counted decode, a missing or empty timeline, a missing sample, an unusable timescale, or arithmetic
+    //   the conversion cannot represent); it is neither verified timing nor evidence of corruption, and a consumer
+    //   must keep it as "not verified". CountDiffers: the decoded sample count differs from the intervals.
+    //   ExcessSamples: the file holds more samples than expected.
     internal enum TimelineVerdict { Matches, CountDiffers, TimingDiffers, ExcessSamples, Unestablished }
 }
