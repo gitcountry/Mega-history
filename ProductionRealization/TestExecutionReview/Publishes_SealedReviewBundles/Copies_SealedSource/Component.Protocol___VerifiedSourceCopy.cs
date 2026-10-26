@@ -1,4 +1,4 @@
-// ◆ Reads the sealed source before staging; one owned Adapter operation stages, verifies and renames.
+// ◆ Reads the sealed source before staging; one PublicationStore operation stages, verifies and renames.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -43,8 +43,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   format version cannot decode is a definitive answer (Incomplete standing, DigestMismatch reason), never
     //   transient Storage.
     // [Constraint] Cost: every series or payload read call re-reads and hashes that whole file before answering its
-    //   page (no verified state is kept between calls); a payload of int.MaxValue bytes or more cannot be held whole,
-    //   so its publication stays Unavailable (an implementation bound, never recorded as a failure).
+    //   page (no verified state is kept between calls). A byte array holds at most MaxArrayBytes (0x7FFFFFC7, the
+    //   runtime's bound): a payload longer than that is never requested from the source, so its publication stays
+    //   Unavailable (an implementation bound, never recorded as a failure), and no published copy of one is read. A
+    //   file's buffer is allocated only once its first page has been read.
     // [Constraint] Statuses: a namespace already holding this seal's bundle is Existing and its recorded failure
     //   Failed, both without reading the source; a namespace holding another seal's bundle or failure record is
     //   Unavailable and nothing is staged; an Incomplete namespace is Incomplete and never restaged over. The
@@ -65,6 +67,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     internal sealed class VerifiedSourceCopy : IReviewPublication, IPublicationRead
     {
         private const int SeriesPageItems = 4096;
+        private const int MaxArrayBytes = 0x7FFFFFC7;
         private const int FilePageBytes = 16 * 1024 * 1024;
 
         private readonly IEvidenceRead _evidence;
@@ -205,12 +208,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return foundation == null ? new FoundationAnswer(PublicationReadStatus.Incomplete, null) : new FoundationAnswer(PublicationReadStatus.Found, foundation);
         }
 
-        // [Constraint] the published series of the bundle, Missing when nothing was published or the sealed source
-        //   names none (with no Expected). An Expected that is not the sealed series, or given where the seal names none,
-        //   is Unavailable(DigestMismatch); a failed bundle whose recorded Reason is SeriesMismatch is
-        //   Unavailable(DigestMismatch), any other failed or incomplete bundle, or a published series file the store
-        //   cannot find whole, Unavailable(ExpectedDataMissing); bytes, an encoding or a sample count other than
-        //   recorded are DigestMismatch; a read that failed is Unavailable(Storage).
+        // [Constraint] the published series of the bundle: Missing when nothing was published, or when a published
+        //   bundle's seal names none (with no Expected). An Expected that is not the sealed series, or given where the
+        //   published seal names none, is Unavailable(DigestMismatch). A failed bundle holds no series and its record
+        //   does not say whether the seal named one, so its series read never tells "no series sealed" apart: it is
+        //   Unavailable(DigestMismatch) for a recorded SeriesMismatch and Unavailable(ExpectedDataMissing) otherwise,
+        //   and the standing and recorded failure come from ReadPublication. An incomplete bundle, or a published
+        //   series file the store cannot find whole, is Unavailable(ExpectedDataMissing); bytes, an encoding or a
+        //   sample count other than recorded are DigestMismatch; a read that failed is Unavailable(Storage).
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.FromIndex < 0 || request.MaxItems < 1 || !UsableExpectation(request.Expected)) return Series(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
@@ -247,8 +252,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         // [Constraint] bytes of the bundle's copy of exactly the requested sealed item, whole-file verified against
         //   that binding before any page is answered: the item must name the binding's execution (ExecutionBinding's
-        //   ASCII-case rule), and its file is found by PayloadPath (item id, inventory revision, generation, digest)
-        //   and checked for the item's length and digest. Without a readable copy the published standing decides:
+        //   ASCII-case rule, which every comparison of an item's execution here follows) and be at most MaxArrayBytes
+        //   long, and its file is found by PayloadPath (item id, inventory revision, generation, digest) and checked
+        //   for the item's length and digest. Without a readable copy the published standing decides:
         //   Missing when nothing was published or the bundle does not index the item; Retired when it was sealed
         //   Retired or not copied by design (ReviewCopy false); Unavailable(ExpectedDataMissing) when sealed
         //   Unavailable, or the bundle is incomplete or failed (DigestMismatch only for a failed bundle whose Reason is
@@ -260,7 +266,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             EvidenceReference item = request.Item;
             if (item.Length < 0 || item.Length > int.MaxValue || !LowerHex(item.Sha256)) return Payload(PayloadStatus.Refused, RetainedDataUnavailableReason.None);
             string executionId = request.Binding.ExecutionId;
-            Copy copy = SameExecution(item.ExecutionId, executionId) ? ReadWhole(executionId, ReviewBundleFormat.PayloadPath(item), item.Length, item.Sha256, request.Cut, cancellation) : Copy.Of(CopyKind.Transient);
+            Copy copy = SameExecution(item.ExecutionId, executionId) && item.Length <= MaxArrayBytes ? ReadWhole(executionId, ReviewBundleFormat.PayloadPath(item), item.Length, item.Sha256, request.Cut, cancellation) : Copy.Of(CopyKind.Transient);
             if (copy.Kind == CopyKind.Bytes)
             {
                 long from = Math.Min(request.Offset, item.Length);
@@ -300,12 +306,12 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         // [Constraint] reads one sealed payload, asking for the whole item in one call and paging only when the source
         //   answers less: Lost for Missing, Retired or Unavailable(ExpectedDataMissing); Changed for
         //   Unavailable(DigestMismatch), a page of another total length or digest, or whole bytes whose SHA-256 is not
-        //   the sealed one; Transient for anything unestablished, an item of int.MaxValue bytes or more included. A
+        //   the sealed one; Transient for anything unestablished, an item longer than MaxArrayBytes included. A
         //   whole first answer is kept as it came, so the copy is held once; checking its digest (or assembling pages)
         //   briefly holds that one item twice.
         private Copy ReadPayload(ExecutionBinding binding, EvidenceReference item, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (item == null || item.Length < 0 || item.Length >= int.MaxValue) return Copy.Of(CopyKind.Transient);
+            if (item == null || item.Length < 0 || item.Length > MaxArrayBytes) return Copy.Of(CopyKind.Transient);
             if (item.Length == 0) return Verified(item, ReviewBundleFormat.Sha256(new byte[0]), ImmutableArray<byte>.Empty);
             CopyKind? failed;
             PayloadAnswer first = ReadPage(binding, item, 0, cut, cancellation, out failed);
@@ -397,12 +403,25 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         // [Constraint] reads one published file whole through bounded ReadFile pages and checks that nothing follows
         //   it: Bytes only for exactly that length and SHA-256; Changed for a shorter, longer or other file; Transient
-        //   when any page could not be read.
+        //   when any page could not be read or the length exceeds MaxArrayBytes. The whole buffer is allocated only
+        //   after the first page arrived, so an absent file costs no allocation of its length.
         private Copy ReadWhole(string executionId, string path, long length, string sha256, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (length < 0 || length > int.MaxValue) return Copy.Of(CopyKind.Transient);
+            if (length < 0 || length > MaxArrayBytes) return Copy.Of(CopyKind.Transient);
+            byte[] first = null;
+            if (length > 0)
+            {
+                first = _store.ReadFile(executionId, path, 0, Math.Min(FilePageBytes, length), cut, cancellation);
+                if (first == null) return Copy.Of(CopyKind.Transient);
+                if (first.Length == 0 || first.Length > length) return Copy.Of(CopyKind.Changed);
+            }
             var bytes = new byte[length];
             long offset = 0;
+            if (first != null)
+            {
+                for (int i = 0; i < first.Length; i++) bytes[i] = first[i];
+                offset = first.Length;
+            }
             while (offset < length)
             {
                 byte[] page = _store.ReadFile(executionId, path, offset, Math.Min(FilePageBytes, length - offset), cut, cancellation);
@@ -578,7 +597,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         private static bool Same(EvidenceReference a, EvidenceReference b)
         {
-            return a != null && b != null && string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ItemId, b.ItemId) && a.InventoryRevision == b.InventoryRevision
+            return a != null && b != null && SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.ItemId, b.ItemId) && a.InventoryRevision == b.InventoryRevision
                 && string.Equals(a.Generation, b.Generation) && a.Length == b.Length && string.Equals(a.Sha256, b.Sha256);
         }
 

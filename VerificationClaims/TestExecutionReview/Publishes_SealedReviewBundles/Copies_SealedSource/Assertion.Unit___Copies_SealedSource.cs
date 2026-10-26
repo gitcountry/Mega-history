@@ -605,7 +605,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
         // [Constraint] The payload read serves only the binding's execution (ASCII case aside) and the requested
         //   inventory revision: an item naming another execution or revision with the same id, generation, length and
-        //   digest is Missing with no bytes; the same item spelled in another ASCII case is served.
+        //   digest is Missing with no bytes; the same item spelled in another ASCII case is served, and when no copy is
+        //   read the standing answers it as it answers the sealed spelling (Retired, ExpectedDataMissing, and the
+        //   recorded first item's DigestMismatch).
         [Fact]
         public void ReadPublishedPayload_ServesOnlyTheBindingsExecutionAndTheRequestedRevision()
         {
@@ -623,7 +625,62 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Empty(otherRevision.Bytes);
                 Assert.Equal(PayloadStatus.Bytes, otherCase.Status);
                 Assert.Equal<byte>(SourceCopy.PayloadA, otherCase.Bytes);
+                Assert.Equal(PayloadStatus.Retired, Payload(s, Upper(s.B)).Status);
+                Assert.Equal(PayloadStatus.Retired, Payload(s, Upper(s.C)).Status);
+                PayloadAnswer sealedUnavailable = Payload(s, Upper(s.D));
+                Assert.Equal(PayloadStatus.Unavailable, sealedUnavailable.Status);
+                Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, sealedUnavailable.Unavailable);
             }
+            using (var s = new SourceCopy(true))
+            {
+                s.PayloadScripts["a"] = request => new PayloadAnswer(PayloadStatus.Unavailable, ImmutableArray<byte>.Empty, 0, null, RetainedDataUnavailableReason.DigestMismatch);
+                Assert.Equal(PublicationStatus.Failed, s.Copy.PublishReview(s.Request(), CancellationToken.None).Status);
+
+                PayloadAnswer failed = Payload(s, Upper(s.A));
+
+                Assert.Equal(PayloadStatus.Unavailable, failed.Status);
+                Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, failed.Unavailable);
+            }
+        }
+
+        // [Constraint] An item longer than the runtime's byte-array bound (0x7FFFFFC7) answers a status, never an
+        //   exception: its published read is Missing (nothing published, or not indexed), as is an item at the bound
+        //   with no copy, and a sealed entry beyond the bound is never requested from the source, so publication is
+        //   Unavailable with nothing written. Whether a buffer is allocated before the file is found is not observable
+        //   here (an array at the bound can be allocated).
+        [Fact]
+        public void ItemsBeyondTheArrayBound_AnswerAStatus_AndAreNeverRequested()
+        {
+            const long Bound = 0x7FFFFFC7;
+            using (var s = new SourceCopy(true))
+            {
+                foreach (long length in new[] { Bound + 1, int.MaxValue })
+                    Assert.Equal(PayloadStatus.Missing, Payload(s, new EvidenceReference(SealedSourceValues.ExecutionId, "big", 11, "gen-big", length, new string('b', 64))).Status);
+                s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                foreach (long length in new[] { Bound, Bound + 1, int.MaxValue })
+                    Assert.Equal(PayloadStatus.Missing, Payload(s, new EvidenceReference(SealedSourceValues.ExecutionId, "big", 11, "gen-big", length, new string('b', 64))).Status);
+            }
+            using (var s = new SourceCopy(true))
+            {
+                var big = new EvidenceReference(SealedSourceValues.ExecutionId, "big", 11, "gen-big", Bound + 1, new string('b', 64));
+                IndexEntry indexed = SealedSourceValues.Entry(big, SealedPayload.Present, true);
+                var entries = s.Manifest.Entries.Add(new ManifestEntry(big, indexed.Producer, indexed.Occurrence, indexed.Uses, SealedPayload.Present, true));
+                var manifest = new SourceManifest(SealedSourceValues.ExecutionId, SealedSourceValues.ManifestDigest, 40, entries, ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, null, s.Manifest.Series, Completeness.Complete, ImmutableArray<EvidenceGap>.Empty, null);
+                s.Evidence.OnOpenSource = request => new SourceAnswer(SourceStatus.Opened, manifest);
+                s.PayloadScripts["big"] = request => new PayloadAnswer(PayloadStatus.Bytes, ImmutableArray.Create((byte)1), request.Item.Length, request.Item.Sha256, RetainedDataUnavailableReason.None);
+
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Unavailable, result.Status);
+                Assert.Null(result.Failure);
+                foreach (PayloadRequest asked in s.Evidence.Payloads) Assert.NotEqual("big", asked.Item.ItemId);
+                Assert.Empty(s.Root.Entries());
+            }
+        }
+
+        private static EvidenceReference Upper(EvidenceReference item)
+        {
+            return new EvidenceReference("EXEC-1", item.ItemId, item.InventoryRevision, item.Generation, item.Length, item.Sha256);
         }
 
         // [Constraint] A source that answers each item whole is read once per copied payload, from offset 0 for its
