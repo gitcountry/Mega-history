@@ -1226,10 +1226,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   re-driven at the attempt's start; true once all three are Retired. The class is a translation this contract
         //   owns of the elected terminal's selected committed basis, read once from the record's own revision, never a
         //   fresh classification or election (Root's TerminalClass ruling): a command classified ContinuationPermitted
-        //   gives
-        //   ContinuationThreshold and any other electing command BlockingFailure; a Deadline gives ExecutionTimeout; an
-        //   electing required-boundary or loss observation gives InterruptionOrBoundaryLoss; NormalEnd and Succeeded
-        //   give none. While the selected basis cannot be read back no class is asserted, and RetireCapture waits.
+        //   gives ContinuationThreshold and any other electing command BlockingFailure; a Deadline gives
+        //   ExecutionTimeout; an electing required-boundary or loss observation gives InterruptionOrBoundaryLoss;
+        //   NormalEnd and Succeeded give none. While the selected basis cannot be read back no class is asserted, and
+        //   RetireCapture waits. Limit: capture has one physical retirement, so after a no-terminal retirement (below)
+        //   a terminal established later never reaches capture: no basis or class is applied to its windows, and
+        //   capture accounts for those protections as Unresolved.
         private bool Retirement(StartupStanding held, Attempt attempt)
         {
             if (!_standing.Has(EndingStep.CaptureRetired) && !_standing.LineInProgress)
@@ -1262,7 +1264,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   Terminal null, no TerminalClass and End's frozen receipt as the source cutoff (the stop the lifecycle
         //   actually latched). Capture joins its admitted boundary calls and keeps every settled endpoint; a transient
         //   Owed never reaches here. It releases nothing: TerminalOwed and LineFactRefused still hold recording close,
-        //   handoff and release, and an Owed retirement adds CaptureOwed.
+        //   handoff and release, and an Owed retirement adds CaptureOwed. It is the one physical retirement: a terminal
+        //   established afterwards never reaches capture (step 3's limit).
         private bool RetireCaptureWithoutTerminal(StartupStanding held, Attempt attempt)
         {
             if (_standing.Has(EndingStep.CaptureRetired)) return true;
