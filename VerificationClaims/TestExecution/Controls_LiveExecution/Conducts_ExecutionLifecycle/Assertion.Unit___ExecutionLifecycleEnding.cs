@@ -467,6 +467,41 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] Root's ending ruling: after a real pre-lapse End, a permanently refused result never becomes a
+        //   deadline terminal. That End froze the winning receipt and retired the timer, so after the lapse neither a
+        //   wake-up nor a repeated End elects anything: no Deadline fact, no timeout notice, the source cutoff stays
+        //   End's receipt, and TerminalOwed with LineFactRefused hold recording close, handoff and release.
+        [Fact]
+        public void RealEnd_ThenARefusedResult_NeverElectsTheDeadline_AndKeepsTheHold()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                rig.Lines.SettleDefault = OwedLineFacts.Refused;
+                long receipt = rig.Clock.GetTimestamp();
+
+                EndAnswer first = rig.End();
+                rig.Lapse();
+                rig.Wake();
+                EndAnswer again = rig.End();
+                ReleaseAnswer release = rig.AwaitRelease("terminal-1");
+
+                Assert.Equal(EndStatus.Owed, first.Status);
+                Assert.Equal(EndStatus.Owed, again.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused }, again.Blockers);
+                Assert.Null(rig.Record.Terminal);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.Empty(rig.Stop.Requests);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(receipt, rig.Clock.TimestampFrequency), rig.Capture.StopRequests[0].Cutoff.ReceiptTick);
+                Assert.Empty(rig.Record.CloseRequests);
+                Assert.Empty(rig.Obligations.HandoffRequests);
+                Assert.Empty(rig.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Owed, release.Status);
+                Assert.Contains(ReleaseBlocker.LineFactRefused, release.Blockers);
+            }
+        }
+
         // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
         //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
         //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and

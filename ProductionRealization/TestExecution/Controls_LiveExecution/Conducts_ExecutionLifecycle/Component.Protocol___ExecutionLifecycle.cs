@@ -240,9 +240,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   1 terminal durable (normal end: as Normal end above; deadline: D4; loss: its election) 2 late facts: SettleOwed
     //   again, then the losses received after the receipt or the lapse (append) 3 RetireCapture, once no authored line
     //   is in progress, so that line's frozen closing boundary is admitted first (terminal boundary = the frozen
-    //   cutoff, which never moves; TerminalBasis = the terminal's Basis, null for Succeeded, and the class of that
-    //   ending: Deadline ExecutionTimeout, boundary loss InterruptionOrBoundaryLoss, a blocking or threshold command
-    //   its class, NormalEnd none; capture maps the basis to its trigger source), re-driving RetireBrowser (closes
+    //   cutoff, which never moves; TerminalBasis = the terminal's Basis, null for Succeeded, and the TerminalClass
+    //   step 3 translates from that terminal's selected basis; capture maps the basis to its trigger source),
+    //   re-driving RetireBrowser (closes
     //   every page and owned Chrome process and joins outstanding operation/cancellation tails; its Owed, also with
     //   zero page uses/processes, is reported, never a gate (step 4); no authored EndSession after the terminal) and
     //   Controls_OwnedProcesses Retire until Retired
@@ -1074,7 +1074,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] the normal end's terminal step: the returned line, SettleOwed None, the losses received before
         //   the receipt, then the frozen NormalEnd; any owed input keeps NormalEnd unrecorded (never an assumed
         //   no-loss), and a refused result or uncertainty holds it for good (LineFactRefused); a Participant-only
-        //   refusal does not hold it (the later steps hold release).
+        //   refusal does not hold it (the later steps hold release). No deadline workaround follows a real pre-lapse
+        //   End (Root's ending ruling): that End froze the winning receipt and retired the timer, and D1 latches only
+        //   from Starting or Admitting, so a permanently refused result keeps the original cutoff and refused facts,
+        //   TerminalOwed with LineFactRefused, and the recording-close, handoff and release hold; it never becomes an
+        //   ExecutionTimeout, a success or a new loss. Without a real End the original deadline still elects.
         private bool NormalEndStep(StartupStanding held, Attempt attempt)
         {
             if (_standing.Recorded(LifecycleTranslation.NormalEndIdentity) && _standing.Terminal != null) return true;
@@ -1216,8 +1220,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] step 3: RetireCapture once no line is in progress, with the frozen cutoff, the terminal's
-        //   basis (null for Succeeded) and its class (resolved once from the record's own revision), plus the
-        //   browser and owned-process retirements re-driven at the attempt's start; true once all three are Retired.
+        //   basis (null for Succeeded) and its TerminalClass, plus the browser and owned-process retirements re-driven
+        //   at the attempt's start; true once all three are Retired. The class is a translation this contract owns of
+        //   the elected terminal's selected committed basis, read once from the record's own revision, never a fresh
+        //   classification or election (Root's TerminalClass ruling): a command classified ContinuationPermitted gives
+        //   ContinuationThreshold and any other electing command BlockingFailure; a Deadline gives ExecutionTimeout; an
+        //   electing required-boundary or loss observation gives InterruptionOrBoundaryLoss; NormalEnd and Succeeded
+        //   give none. While the selected basis cannot be read back no class is asserted, and RetireCapture waits.
         private bool Retirement(StartupStanding held, Attempt attempt)
         {
             if (!_standing.Has(EndingStep.CaptureRetired) && !_standing.LineInProgress)
