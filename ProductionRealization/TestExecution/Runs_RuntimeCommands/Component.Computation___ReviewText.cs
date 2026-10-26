@@ -146,8 +146,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         // [Constraint] A command line keeps its display prefix and ends with CommandFactText's exact fields
-        //   (REQ-022, REQ-038). The prefix writes AdmissionId raw, so only the appended admission token is exact:
-        //   a reader anchors on " execution " and never takes the identity from the prefix.
+        //   (REQ-022, REQ-038); a lifecycle line ends with LifecycleFactText's (REQ-040). A prefix writes its identity
+        //   raw, so only the appended admission or identity token is exact: a reader anchors on " execution " or
+        //   " identity ".
         private static string Timeline(TimelineEntry entry)
         {
             if (entry == null) return "none";
@@ -157,7 +158,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return "command " + (reference == null ? "none" : Number(reference.Sequence) + " " + Text(reference.AdmissionId)) + " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision) + CommandFactText.Format(entry.Command);
             }
             if (entry.Lifecycle != null)
-                return "lifecycle " + Text(entry.Lifecycle.Identity) + " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed " + ObservationTimeText.Format(entry.Lifecycle.Observed);
+                return "lifecycle " + Text(entry.Lifecycle.Identity) + " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed " + ObservationTimeText.Format(entry.Lifecycle.Observed) + LifecycleFactText.Format(entry.Lifecycle);
             return entry.Kind + " none";
         }
 
