@@ -239,7 +239,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
         //   then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
         //   the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
-        //   sample uncorrected (1000, 2, 2, 2, 2) differs.
+        //   sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
+        //   written 1000, 3: half-up, so the half-to-even 2 differs.
         [Fact]
         public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
         {
@@ -256,6 +257,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 625, 625, 625, 625, 625), Recorded(4000, new long[] { 1000, 0, 0, 0, 0, 1 })));
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 1, 2 })));
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 2, 2 })));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 6250), Recorded(4000, new long[] { 1000, 3 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 6250), Recorded(4000, new long[] { 1000, 2 })));
         }
 
         private static long[] LastChanged(long[] durations, long last)

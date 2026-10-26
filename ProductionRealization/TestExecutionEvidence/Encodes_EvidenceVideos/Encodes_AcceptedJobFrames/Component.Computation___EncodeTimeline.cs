@@ -146,15 +146,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   of exactly one unit is kept. The last sample is never corrected: it keeps its plain round-half-up
         //   duration whatever the drift. Each sample presents at the sum of the earlier written durations.
         //   Evidence for the last sample (encoding-attempt/qj2-sink/, probe-1-out.txt and probe-2-out.txt): 230
-        //   real encodes at 960x600 4 fps, 186 of them product-shaped (a lead-in gap, 43 intervals of 250-283 ms at
-        //   100 ns resolution and a tail; gap cards and real JPEG frames). In 8 of those 186, and in two short
-        //   series ending 2500000 then 3750 x3 (a run-ahead of 1.5) or 625 x5 (a lag of 1.25), the drift on the last
+        //   real encodes at 960x600 4 fps: 8 short targeted series and 186 distinct product-shaped series (a lead-in
+        //   gap, 43 intervals of 250-283 ms at 100 ns resolution and a tail; gap cards and real JPEG frames), 222
+        //   product-shaped encodes counting re-encodes. In 8 of those 186 distinct series, and in two short series
+        //   ending 2500000 then 3750 x3 (a run-ahead of 1.5) or 625 x5 (a lag of 1.25), the drift on the last
         //   sample is beyond one unit and the sink leaves it uncorrected (4 run-ahead, 6 lag in all); the same
         //   drift on any earlier sample is corrected (2500000 then 3750 x4 gives 1000, 2, 2, 1, 2). A last sample of
-        //   1.5 and 2.5 units is written 2 and 3 (half-up, not floor). Every series re-encoded from the same input
-        //   (11 series, 3 times each) was written identically. This rule reproduces all 230 and the 14 below. A
-        //   real-sink case rechecks both short series, the corrected earlier sample and two recorded product-shaped
-        //   series on each run, and a real attempt encodes one of them (ShapedLag) as JPEG frames at 320x200 4 fps.
+        //   1.5 and 2.5 units is written 2 and 3: half-up, neither floor nor half-to-even (2500000 then 6250 gives
+        //   1000, 3). Every series encoded again from the same input (11 series 3 more times each, and 3 series
+        //   in both probes) was written identically. This rule reproduces all 230 encodes and the 14 below. A
+        //   real-sink case rechecks both short series, the half-up 2.5, the corrected earlier sample and two recorded
+        //   product-shaped series on each run, and a real attempt encodes one of them (ShapedLag) as JPEG frames at
+        //   320x200 4 fps.
         //   The last-sample behaviour is evidenced at 4 fps only; at the other rates below no saved series drifts
         //   beyond one unit on its last sample.
         //   Evidence (C4 video-encoder/sink-observation/): 14 saved raw series, six.txt (inputs A and B: a-4, b-4,
