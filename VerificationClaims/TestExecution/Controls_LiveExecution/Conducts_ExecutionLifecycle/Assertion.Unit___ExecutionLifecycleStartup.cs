@@ -545,7 +545,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         // [Constraint] D-RP-2: a request that overrides nothing, in the shape the fixture sends (Duration zero, soft
         //   maximum 0, both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped
         //   and armed deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the
-        //   same shape agrees with the held inputs (Existing, not Conflict).
+        //   same shape agrees with the held inputs (Existing, not Conflict). A false flag's placeholder never wins and
+        //   is never range-checked: non-default placeholders in range (30 s, 2) and out of range (5 s, 9) still
+        //   activate with 20 minutes and 4.
         [Fact]
         public void Activate_WithoutOverrides_AppliesTheTwentyMinuteAndSoftMaximumFourDefaults_IgnoringTheCarriedValues()
         {
@@ -567,6 +569,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TimeSpan.FromMinutes(20), rig.Clock.Timer(0).Dues[0]);
                 Assert.Equal(TimeSpan.FromMinutes(20), Assert.Single(rig.Capture.StartRequests).ExecutionCut.Bound);
                 Assert.Single(rig.Authority.AcquireRequests);
+            }
+            foreach (var placeholder in new[] { Tuple.Create(TimeSpan.FromSeconds(30), 2), Tuple.Create(TimeSpan.FromSeconds(5), 9) })
+            {
+                using (var rig = new LifecycleRig())
+                {
+                    RunActivationAnswer activated = rig.Run.Activate(Overrides(rig, false, placeholder.Item1, false, placeholder.Item2), rig.Stop, CancellationToken.None);
+
+                    Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                    LifecycleSettings frozen = Assert.Single(rig.Record.ActivateRequests).Settings;
+                    Assert.Equal(TimeSpan.FromMinutes(20), frozen.ExecutionDuration);
+                    Assert.False(frozen.DurationOverridden);
+                    Assert.Equal(4, frozen.SoftFailureMaximum);
+                    Assert.False(frozen.SoftFailureOverridden);
+                    Assert.Equal(TimeSpan.FromMinutes(20), rig.Clock.Timer(0).Dues[0]);
+                }
             }
         }
 

@@ -1,5 +1,6 @@
-// ◆ Pure translation between the lifecycle's collaborators and its own record: fact values and identities,
-//   observations from frozen readings, the frozen policy, trigger classes, stop standings and release blockers.
+// ◆ Pure translation between the lifecycle's collaborators and its own record: the effective lifecycle settings
+//   (REQ-020/021 defaults and ranges), fact values and identities, observations from frozen readings, the frozen
+//   policy, trigger classes, stop standings and release blockers.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
