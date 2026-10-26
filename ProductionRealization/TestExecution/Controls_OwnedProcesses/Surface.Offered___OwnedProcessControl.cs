@@ -51,8 +51,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //   start time, and admit each such member to the scope as an ordinary exact member, which ReadMembers then
         //   lists with its existing meaning. Never discovers by name, image, parent pid or a caller-supplied pid; no
         //   third process kind. The answer is classified after its last native call, elapsed first. A member pinned
-        //   after the cut ended or the caller withdrew is never admitted or published, but stays owned until the
-        //   scope's Retire; a lapsed or withdrawn observation never stops the Job or any member.
+        //   after the cut ended or the caller withdrew is never admitted or published, but stays owned by this box
+        //   until its exit is observed and its pin released (by the scope's Retire, or ReleaseExited for its exact
+        //   identity); a lapsed or withdrawn observation never stops the Job or any member.
         ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation);
     }
 }

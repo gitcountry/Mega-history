@@ -14,9 +14,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //   None: an ordinary exact process of its scope, never a member of any Job this box owns. OwnedJob: the process
     //   (the root) is created inside a fresh Job this box owns (unnamed, non-inheritable, kill-on-close, no
     //   breakaway), a member before its first instruction runs; the Job and every pin taken from it stay private to
-    //   this box and are released only by the scope's Retire or the unpublished cleanup of that launch. At most one
-    //   OwnedJob is pending or owned per scope. A refused or unsupported Job setup, assignment or creation answers
-    //   Failed with its Win32 error and never launches uncontained instead.
+    //   this box. A pin is released only after its process's exit was observed (by the scope's Retire, ReleaseExited
+    //   for its exact identity, or the unpublished cleanup of that launch); the Job only by the scope's Retire or that
+    //   unpublished cleanup, after it was observed empty. At most one OwnedJob is pending or owned per scope. A
+    //   refused or unsupported Job setup, assignment or creation answers Failed with its Win32 error and never
+    //   launches uncontained instead.
     public enum ProcessContainment { None, OwnedJob }
 
     public sealed class EnvironmentEntry
@@ -91,9 +93,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public enum RegisterStatus { Registered, AlreadyExited, Refused, Expired, Cancelled, Unavailable }
 
     // [Constraint] Registered only for the exact process admitted within the cut and before cancellation; Process is
-    //   then its identity. AlreadyExited carries no Process (IOwnedProcessControl.Register says what it establishes). Once Pin returned to this call, every other answer is given after this call released the
-    //   pin it did not admit (never terminating it) and is classified at that point: elapsed first, then
-    //   cancellation, else the reason established in time.
+    //   then its identity. AlreadyExited carries no Process (IOwnedProcessControl.Register says what it
+    //   establishes). Once Pin returned to this call, every other answer is given after this call released the pin
+    //   it did not admit (never terminating it) and is classified at that point: elapsed first, then cancellation,
+    //   else the reason established in time.
     // [Constraint] An answer given while Pin still acts is a bounded snapshot: Expired when the cut lapsed, Cancelled
     //   when the caller withdrew, Unavailable when the box's root retirement closed its acquisitions first; no
     //   Process and no fact about the target. A pin that arrives later is never adopted: this box releases it, never
