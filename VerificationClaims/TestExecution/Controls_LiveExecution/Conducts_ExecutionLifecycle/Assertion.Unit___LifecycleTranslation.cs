@@ -1,0 +1,179 @@
+// ◆ Cases for LifecycleTranslation: observations from frozen readings, browser losses as record facts, receipt
+//   order, the frozen policy, trigger classes, stop standings and release blockers; pure, no collaborator runs.
+using System;
+using System.Collections.Immutable;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Xunit;
+
+namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
+{
+    // [Constraint] Expected values come from the declared contracts (ObservedDuration's unit, the loss mapping in
+    //   ExecutionLifecycle's Losses, ObligationRules' classes, REQ-021's stop reporting), never from this code.
+    public sealed class LifecycleTranslationUnitTest
+    {
+        [Fact]
+        public void Reading_ConvertsTheFrozenTimestampOnce_KeepingTheDomainAsHeld_AndClaimingNoUtc()
+        {
+            ObservationTime ticks = LifecycleTranslation.Reading(123, TimeSpan.TicksPerSecond, "mega-clock-a");
+            ObservationTime milliseconds = LifecycleTranslation.Reading(5, 1000, "mega-clock-a");
+            ObservationTime unestablished = LifecycleTranslation.Reading(7, TimeSpan.TicksPerSecond, null);
+
+            Assert.Equal(123, ticks.ReceiptTick);
+            Assert.Equal(TimeSpan.FromTicks(1), ticks.Precision);
+            Assert.Equal("mega-clock-a", ticks.ClockDomain);
+            Assert.False(ticks.SourceKnown);
+            Assert.Equal(Disposition.Unavailable, ticks.UtcDisposition);
+            Assert.Equal(50000, milliseconds.ReceiptTick);
+            Assert.Equal(TimeSpan.FromMilliseconds(1), milliseconds.Precision);
+            Assert.Null(unestablished.ClockDomain);
+            Assert.Equal(7, unestablished.ReceiptTick);
+        }
+
+        // [Constraint] ControlDisconnected is Chrome / Disconnected, MemberExited Chrome / StopObserved and
+        //   PageClosed PageLifecycle / StopObserved; each keeps its own received and source times, closure context and
+        //   session, and the given attribution exactly (null stays null).
+        [Fact]
+        public void Loss_MapsEachKindToItsBoundary_AndCopiesItsOwnTimesClosureAndSession()
+        {
+            ObservationTime received = Time("d", 10);
+            ObservationTime source = Time("d", 9);
+            ObservationTime began = Time("d", 8);
+            var session = new SessionRef("exec-1", "session-1", 3);
+            var target = new SessionRef("exec-1", "session-1", 3);
+            var command = new CommandReference("exec-1", "admission-1", 1);
+
+            LifecycleFact disconnected = LifecycleTranslation.Loss(new BrowserLoss(7, BrowserLossKind.ControlDisconnected, session, null, received, source, ClosureScope.Session, target, began), command);
+            LifecycleFact exited = LifecycleTranslation.Loss(new BrowserLoss(8, BrowserLossKind.MemberExited, session, null, received, null, ClosureScope.Execution, null, began), null);
+            LifecycleFact closed = LifecycleTranslation.Loss(new BrowserLoss(9, BrowserLossKind.PageClosed, null, null, received, null, ClosureScope.None, null, null), null);
+
+            Assert.Equal("loss:7", disconnected.Identity);
+            Assert.Equal(LifecycleFactKind.BoundaryObservation, disconnected.Kind);
+            Assert.Equal(BoundaryKind.Chrome, disconnected.Boundary);
+            Assert.Equal(BoundaryObservationKind.Disconnected, disconnected.Observation);
+            Assert.Same(command, disconnected.Command);
+            Assert.Same(received, disconnected.Observed);
+            Assert.Same(source, disconnected.Source);
+            Assert.Same(began, disconnected.OwnClosureBegan);
+            Assert.Equal(OwnClosureScope.Session, disconnected.ClosureScope);
+            Assert.Equal(3, disconnected.ClosureTarget.Occurrence);
+            Assert.Equal("session-1", disconnected.Session.SessionId);
+            Assert.Equal(BoundaryKind.Chrome, exited.Boundary);
+            Assert.Equal(BoundaryObservationKind.StopObserved, exited.Observation);
+            Assert.Equal(OwnClosureScope.Execution, exited.ClosureScope);
+            Assert.Null(exited.Command);
+            Assert.Equal(string.Empty, exited.Source.ClockDomain);
+            Assert.Equal(BoundaryKind.PageLifecycle, closed.Boundary);
+            Assert.Equal(BoundaryObservationKind.StopObserved, closed.Observation);
+            Assert.Null(closed.Session);
+            Assert.Equal(string.Empty, closed.OwnClosureBegan.ClockDomain);
+        }
+
+        // [Constraint] Receipt order uses receipt ticks of one established domain; equal ticks count as before, and
+        //   unestablished or different domains have no order, so the loss is never moved behind the terminal.
+        [Fact]
+        public void ReceivedBefore_OrdersByReceiptTicksOfOneDomainOnly()
+        {
+            ObservationTime receipt = Time("d", 100);
+
+            Assert.True(LifecycleTranslation.ReceivedBefore(Time("d", 99), receipt));
+            Assert.True(LifecycleTranslation.ReceivedBefore(Time("d", 100), receipt));
+            Assert.False(LifecycleTranslation.ReceivedBefore(Time("d", 101), receipt));
+            Assert.True(LifecycleTranslation.ReceivedBefore(Time("other", 101), receipt));
+            Assert.True(LifecycleTranslation.ReceivedBefore(Time("", 101), receipt));
+            Assert.True(LifecycleTranslation.ReceivedBefore(Time(null, 101), receipt));
+        }
+
+        // [Constraint] ObligationRules' classes for a failed supported result: Blocking and Neutral failures are
+        //   BlockingFailure; a counted soft failure over the frozen maximum is ContinuationThreshold, at or under it
+        //   no ending class; success and a Neutral wait expiry none.
+        [Fact]
+        public void CommandClass_FollowsTheCommittedClassification_AndTheFrozenSoftMaximum()
+        {
+            var settings = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
+
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 0), settings));
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Neutral, ObjectiveResultKind.Failed, 0), settings));
+            Assert.Equal(TriggerClass.BlockingFailure, LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.WaitExpired, 0), settings));
+            Assert.Equal(TriggerClass.ContinuationThreshold, LifecycleTranslation.CommandClass(Command(EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 5), settings));
+            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4), settings));
+            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 0), settings));
+            Assert.Null(LifecycleTranslation.CommandClass(Command(EffectiveClassification.Blocking, ObjectiveResultKind.Succeeded, 0), settings));
+        }
+
+        [Fact]
+        public void LifecycleClass_IsExecutionTimeoutForTheDeadline_AndInterruptionOnlyForAnEstablishedRequiredLoss()
+        {
+            Assert.Equal(TriggerClass.ExecutionTimeout, LifecycleTranslation.LifecycleClass(LifecycleTranslation.Deadline(Time("d", 1))));
+            Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)));
+            Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved)));
+            Assert.Null(LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Encoder, BoundaryObservationKind.Disconnected)));
+            Assert.Null(LifecycleTranslation.LifecycleClass(Boundary(BoundaryKind.Chrome, BoundaryObservationKind.Unknown)));
+            Assert.Null(LifecycleTranslation.LifecycleClass(LifecycleTranslation.NormalEnd(Time("d", 1))));
+        }
+
+        // [Constraint] REQ-021: no unobserved stop is reported as successful; NothingOutstanding observed nothing to
+        //   stop and claims only Requested.
+        [Fact]
+        public void Stop_StatesIntervenesOwnStanding_AndClaimsNoStopWhenNothingWasOutstanding()
+        {
+            Assert.Equal(StopStanding.Requested, LifecycleTranslation.Stop(null));
+            Assert.Equal(StopStanding.Observed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Observed, Time("d", 1))));
+            Assert.Equal(StopStanding.Failed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, Time("d", 1))));
+            Assert.Equal(StopStanding.Unknown, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, null)));
+            Assert.Equal(StopStanding.Requested, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null)));
+            Assert.Equal(ObservedEffect.None, LifecycleTranslation.Effect(BrowserInterveneStatus.NothingOutstanding));
+        }
+
+        [Fact]
+        public void Blockers_NameEachHandoffBlockerOnceInTheReleaseVocabulary_WithHandoffOwedAlways()
+        {
+            ImmutableArray<ReleaseBlocker> mapped = LifecycleTranslation.Blockers(ImmutableArray.Create(HandoffBlocker.TerminalNotDurable, HandoffBlocker.CleanupNotObserved, HandoffBlocker.CleanupNotObserved, HandoffBlocker.ProducersNotRetired, HandoffBlocker.DeliveryNotSettled));
+            ImmutableArray<ReleaseBlocker> none = LifecycleTranslation.Blockers(default(ImmutableArray<HandoffBlocker>));
+
+            Assert.Equal(new[] { ReleaseBlocker.CaptureOwed, ReleaseBlocker.CleanupNotObserved, ReleaseBlocker.HandoffOwed, ReleaseBlocker.TerminalOwed }, mapped);
+            Assert.Equal(new[] { ReleaseBlocker.HandoffOwed }, none);
+        }
+
+        // [Constraint] The resolution is frozen exactly as answered (REQ-035): digest, terms and reason unchanged.
+        [Fact]
+        public void Frozen_KeepsTheResolutionExactlyAsAnswered()
+        {
+            var terms = new PolicyTerms(EvidenceSettingsSchema.Current, ImmutableArray<EvidenceObligation>.Empty, null, null, null);
+            FrozenPolicyResolution resolved = LifecycleTranslation.Frozen(new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "sha-1", terms, InvalidSettingsReason.None));
+            FrozenPolicyResolution invalid = LifecycleTranslation.Frozen(new PolicyResolutionResult(PolicyResolutionStatus.Invalid, "sha-2", null, InvalidSettingsReason.OldFormat));
+            FrozenPolicyResolution unavailable = LifecycleTranslation.Frozen(new PolicyResolutionResult(PolicyResolutionStatus.Unavailable, null, null, InvalidSettingsReason.None));
+
+            Assert.Equal(FrozenPolicyKind.Resolved, resolved.Kind);
+            Assert.Same(terms, resolved.Terms);
+            Assert.Equal("sha-1", resolved.Digest);
+            Assert.Equal(FrozenPolicyKind.Invalid, invalid.Kind);
+            Assert.Equal(InvalidSettingsReason.OldFormat, invalid.InvalidReason);
+            Assert.Equal(FrozenPolicyKind.Unavailable, unavailable.Kind);
+            Assert.Null(unavailable.Digest);
+            Assert.False(LifecycleTranslation.Resolution(PolicyResolutionStatus.Expired));
+            Assert.False(LifecycleTranslation.Resolution(PolicyResolutionStatus.Cancelled));
+        }
+
+        private static ObservationTime Time(string domain, long tick)
+        {
+            return new ObservationTime(domain, false, 0, tick, Disposition.Observed, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        private static CommandFact Command(EffectiveClassification classification, ObjectiveResultKind kind, int softFailures)
+        {
+            var admission = new CommandAdmission(new CommandReference("exec-1", "admission-1", 1), null, classification, Time("d", 1), 1);
+            return new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(kind, null), UncertaintyKind.None, null, ContinuationKind.Stop, softFailures, 2);
+        }
+
+        private static LifecycleFact Boundary(BoundaryKind boundary, BoundaryObservationKind observation)
+        {
+            return new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, Time("d", 1), Time("d", 1), Time("d", 1), OwnClosureScope.None, null, null, null, 0);
+        }
+    }
+}

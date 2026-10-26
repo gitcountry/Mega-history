@@ -1,0 +1,314 @@
+// ◆ Cases for ExecutionLifecycle's startup: S1 to S4, the startup fence, the predecessor gate, retries under held
+//   inputs, clock absence and abandonment, over scripted collaborators.
+using System;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
+using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Xunit;
+
+namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
+{
+    // [Constraint] Unit scope: the real ExecutionLifecycle, RunStanding and both wake Lifetimes over the WakeClock;
+    //   every collaborator is a contract-valid scripted substitute, so no case proves the record, browser, capture
+    //   or authority behind it. Interleavings are rendezvous holds on one substitute call, never sleeps.
+    public sealed class ExecutionLifecycleStartupUnitTest
+    {
+        [Fact]
+        public void Activate_CompletesS1ToS4InOrder_WithOneStampedCutAndTheExactHeldInputs()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Policy.Queue(ScriptedPolicy.Resolved());
+                long stamp = rig.Clock.GetTimestamp();
+                RunActivationRequest request = rig.Activation();
+
+                RunActivationAnswer answer = rig.Run.Activate(request, rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, answer.Status);
+                Assert.Equal(FrozenPolicyKind.Resolved, answer.Policy);
+                Assert.Equal("exec-" + LifecycleRig.Invocation, answer.Binding.ExecutionId);
+                AssertOrder(rig.Journal.Calls(), "BindInvocation", "Acquire", "ReadClock", "ResolvePolicy", "Activate", "StartCapture");
+                AcquireRequest acquire = Assert.Single(rig.Authority.AcquireRequests);
+                Assert.Equal(LifecycleRig.Holder, acquire.Holder);
+                Assert.Equal(GrantPurpose.Live, acquire.Purpose);
+                Assert.Equal(request.Cut.EntryTimestamp, acquire.Cut.EntryTimestamp);
+                Assert.Equal(EvidenceSettingsSchema.Current, Assert.Single(rig.Policy.Requests).RequiredSchema);
+                ActivateRequest inputs = Assert.Single(rig.Record.ActivateRequests);
+                Assert.Equal(ScriptedAuthority.GrantEpoch, inputs.Grant.Epoch);
+                Assert.Same(request.ExternalReferences, inputs.ExternalReferences);
+                Assert.Equal(LifecycleRig.Duration, inputs.Settings.ExecutionDuration);
+                Assert.Equal(4, inputs.Settings.SoftFailureMaximum);
+                Assert.Equal(FrozenPolicyKind.Resolved, inputs.Policy.Kind);
+                Assert.Equal("sha256-terms", inputs.Policy.Digest);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(stamp, rig.Clock.TimestampFrequency), inputs.Deadline.ArmedMonotonicTick);
+                Assert.Equal(LifecycleRig.Domain, inputs.Deadline.ClockDomain);
+                Assert.Equal(LifecycleRig.Duration, inputs.Deadline.Duration);
+                Assert.Same(Assert.Single(rig.Host.Readings).Observed, inputs.Observed);
+                Assert.Equal(request.Cut.EntryTimestamp, inputs.Cut.EntryTimestamp);
+                StartCaptureRequest capture = Assert.Single(rig.Capture.StartRequests);
+                Assert.Same(inputs.Grant, capture.Grant);
+                Assert.Equal("exec-" + LifecycleRig.Invocation, capture.Scope.ScopeId);
+                Assert.Equal(OwnedScopeKind.Execution, capture.Scope.Kind);
+                Assert.Equal(stamp, capture.ExecutionCut.EntryTimestamp);
+                Assert.Equal(LifecycleRig.Duration, capture.ExecutionCut.Bound);
+                Assert.Equal(1, rig.Clock.Created);
+                Assert.Equal(LifecycleRig.Duration, rig.Clock.Timer(0).Dues[0]);
+            }
+        }
+
+        // [Constraint] A retry after an unknown activation reply resends a new envelope of the same held meaning
+        //   under the retry's own cut: one acquisition, one policy resolution, one arrival reading for S2 and one
+        //   armed timer whose due never changed; the startup completes as Existing.
+        [Fact]
+        public void Activate_RetryAfterAnUncertainReply_ResendsTheHeldMeaningUnderTheRetryCut_WithoutReResolvingOrRestamping()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Policy.Queue(ScriptedPolicy.Resolved());
+                rig.Record.QueueActivate(ActivateStatus.Uncertain);
+                RunActivationRequest first = rig.Activation();
+                RunActivationAnswer uncertain = rig.Run.Activate(first, rig.Stop, CancellationToken.None);
+                rig.Clock.Advance(TimeSpan.FromSeconds(5));
+                RunActivationRequest retry = rig.Activation();
+
+                RunActivationAnswer existing = rig.Run.Activate(retry, rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
+                Assert.Equal(RunActivationStatus.Existing, existing.Status);
+                Assert.Single(rig.Authority.AcquireRequests);
+                Assert.Single(rig.Policy.Requests);
+                Assert.Single(rig.Host.Readings);
+                ActivateRequest[] sent = rig.Record.ActivateRequests;
+                Assert.Equal(2, sent.Length);
+                Assert.Same(sent[0].Grant, sent[1].Grant);
+                Assert.Same(first.ExternalReferences, sent[1].ExternalReferences);
+                Assert.Same(sent[0].Settings, sent[1].Settings);
+                Assert.Same(sent[0].Policy, sent[1].Policy);
+                Assert.Same(sent[0].Deadline, sent[1].Deadline);
+                Assert.Same(sent[0].Observed, sent[1].Observed);
+                Assert.Equal(first.Cut.EntryTimestamp, sent[0].Cut.EntryTimestamp);
+                Assert.Equal(retry.Cut.EntryTimestamp, sent[1].Cut.EntryTimestamp);
+                Assert.NotEqual(sent[0].Cut.EntryTimestamp, sent[1].Cut.EntryTimestamp);
+                Assert.Equal(1, rig.Clock.Created);
+                Assert.Single(rig.Clock.Timer(0).Dues);
+                Assert.Equal(sent[0].Deadline.ArmedMonotonicTick, ObservedDuration.ToPersistedUnits(Assert.Single(rig.Capture.StartRequests).ExecutionCut.EntryTimestamp, rig.Clock.TimestampFrequency));
+            }
+        }
+
+        // [Constraint] Startup fence: an Activate that finds the slot held performs nothing and answers Uncertain;
+        //   the holder completes, and only then can a retry answer Existing.
+        [Fact]
+        public void Activate_WhileAnotherAttemptHoldsTheSlot_PerformsNothing_AndAnswersUncertain()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                Hold policy = rig.NewHold("policy");
+                rig.Policy.Hold = policy;
+                RunActivationAnswer first = null;
+                CaseThread holder = rig.Start(() => first = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+                Assert.True(policy.AwaitEntered());
+
+                RunActivationAnswer second = rig.Watched(() => rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+                int acquiresWhileHeld = rig.Authority.AcquireRequests.Length;
+                policy.Release();
+                Assert.True(holder.Join(LifecycleRig.Watchdog));
+                RunActivationAnswer third = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Uncertain, second.Status);
+                Assert.Equal(1, acquiresWhileHeld);
+                Assert.Equal(RunActivationStatus.Activated, first.Status);
+                Assert.Equal(RunActivationStatus.Existing, third.Status);
+                Assert.Single(rig.Policy.Requests);
+                Assert.Single(rig.Record.ActivateRequests);
+            }
+        }
+
+        // [Constraint] An unreleased predecessor is read before anything is acquired, by BindInvocation of its id
+        //   when no binding was learned, with its reported terminal, acknowledgement and host unchanged; only Settled
+        //   passes, and a completed startup's retry never reads the gate again.
+        [Fact]
+        public void Activate_WithAnUnsettledPredecessor_AnswersPredecessorUnsettled_BeforeAcquiring_AndSettledPasses()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                ProcessRef host = new ProcessRef(77, new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero), new OwnedScope("exec-invocation-0", OwnedScopeKind.Execution));
+                var predecessor = new RunnerPredecessor(PredecessorStanding.Unreleased, "invocation-0", null, "terminal-0", true, host);
+                rig.Obligations.QueueSettlement(SettlementStatus.Owed);
+                RunActivationRequest request = rig.Activation(predecessor);
+
+                RunActivationAnswer unsettled = rig.Run.Activate(request, rig.Stop, CancellationToken.None);
+                int acquiresBefore = rig.Authority.AcquireRequests.Length;
+                RunActivationAnswer passed = rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None);
+                RunActivationAnswer retried = rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.PredecessorUnsettled, unsettled.Status);
+                Assert.Equal(0, acquiresBefore);
+                SettlementRequest read = rig.Obligations.SettlementRequests[0];
+                Assert.Equal("exec-invocation-0", read.Execution.ExecutionId);
+                Assert.Equal("terminal-0", read.ExpectedTerminalIdentity);
+                Assert.True(read.ActivationAcknowledged);
+                Assert.Same(host, read.OriginalHost);
+                Assert.Equal(request.Cut.EntryTimestamp, read.Cut.EntryTimestamp);
+                Assert.Equal(RunActivationStatus.Activated, passed.Status);
+                Assert.Equal(RunActivationStatus.Existing, retried.Status);
+                Assert.Equal(2, rig.Obligations.SettlementRequests.Length);
+            }
+        }
+
+        // [Constraint] A retry whose external references differ from the held inputs is a conflicting reuse:
+        //   Refused(Conflict), and nothing is sent again.
+        [Fact]
+        public void Activate_RetryWithOtherExternalReferences_IsRefusedAsAConflict()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Record.QueueActivate(ActivateStatus.Uncertain);
+                rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                RunActivationAnswer conflict = rig.Run.Activate(rig.Activation(null, new ExternalReferences("run-2", "test-1", "attempt-1")), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Refused, conflict.Status);
+                Assert.Equal(RefusalExplanation.Conflict, conflict.Refusal);
+                Assert.Single(rig.Record.ActivateRequests);
+            }
+        }
+
+        // [Constraint] A startup step returning after the deadline course began answers Failed and never makes the
+        //   run admitting: no inputs, no Activate, no capture. D1 to D3 ran from the timer while the slot was held,
+        //   the holder scheduled D4, and D4's read-back of no activation abandons with nothing durable: Released
+        //   after the release step, End Refused, and the closed host serves no further Activate.
+        [Fact]
+        public void Activate_StepReturningAfterTheDeadlineCourseBegan_AnswersFailed_AndD4AbandonsWithNothingDurable()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                Hold policy = rig.NewHold("policy");
+                rig.Policy.Hold = policy;
+                RunActivationAnswer startup = null;
+                CaseThread holder = rig.Start(() => startup = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+                Assert.True(policy.AwaitEntered());
+                long lapse = rig.Clock.GetTimestamp() + LifecycleRig.Duration.Ticks;
+
+                rig.Lapse();
+                int readsWhileHeld = rig.Record.ReadRequests.Length;
+                policy.Release();
+                Assert.True(holder.Join(LifecycleRig.Watchdog));
+                rig.Wake();
+
+                Assert.Equal(RunActivationStatus.Failed, startup.Status);
+                Assert.Equal("exec-" + LifecycleRig.Invocation, startup.Binding.ExecutionId);
+                Assert.Equal(0, readsWhileHeld);
+                Assert.Empty(rig.Record.ActivateRequests);
+                Assert.Empty(rig.Capture.StartRequests);
+                ScriptStopRequest notice = Assert.Single(rig.Stop.Requests);
+                Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);
+                Assert.Null(notice.Notice.Terminal);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(lapse, rig.Clock.TimestampFrequency), notice.Notice.Lapsed.ReceiptTick);
+                Assert.Null(notice.Notice.Lapsed.ClockDomain);
+                Assert.Single(rig.Record.ReadRequests);
+                Assert.Empty(rig.Record.LifecycleRequests);
+                Assert.Single(rig.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease("terminal-1").Status);
+                Assert.Equal(EndStatus.Refused, rig.End().Status);
+                Assert.Equal(RefusalExplanation.Closed, rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None).Refusal);
+                Assert.Equal(RunRetireStatus.Retired, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] Refused(Invalid) freezes nothing: Abandon(NothingDurable) retires the timer before Release, the
+        //   host closes and AwaitRelease answers Released. Twin: Refused(Conflict) may hide a durable activation of
+        //   another tenure: Abandon(OtherTenure) still releases, but AwaitRelease and End answer Refused.
+        [Fact]
+        public void Activate_RefusedInvalid_AbandonsNothingDurable_RetiringTheTimerBeforeRelease_AndConflictKeepsTheGateClosed()
+        {
+            using (var invalid = new LifecycleRig())
+            using (var conflict = new LifecycleRig())
+            {
+                invalid.Record.QueueActivate(ActivateStatus.Refused);
+                invalid.Record.ActivateRefusal = RefusalExplanation.Invalid;
+                int disposalsAtRelease = -1;
+                invalid.Authority.OnRelease = () => disposalsAtRelease = invalid.Clock.Timer(0).Disposals;
+                conflict.Record.QueueActivate(ActivateStatus.Refused);
+                conflict.Record.ActivateRefusal = RefusalExplanation.Conflict;
+
+                RunActivationAnswer refused = invalid.Run.Activate(invalid.Activation(), invalid.Stop, CancellationToken.None);
+                RunActivationAnswer other = conflict.Run.Activate(conflict.Activation(), conflict.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Refused, refused.Status);
+                Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                Assert.Equal(1, disposalsAtRelease);
+                Assert.Equal(ReleaseStatus.Released, invalid.AwaitRelease("terminal-1").Status);
+                Assert.Equal(RefusalExplanation.Closed, invalid.Run.Activate(invalid.Activation(), invalid.Stop, CancellationToken.None).Refusal);
+                Assert.Empty(invalid.Capture.StartRequests);
+                Assert.Equal(RunActivationStatus.Refused, other.Status);
+                Assert.Equal(RefusalExplanation.Conflict, other.Refusal);
+                Assert.Single(conflict.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Refused, conflict.AwaitRelease("terminal-1").Status);
+                Assert.Equal(EndStatus.Refused, conflict.End().Status);
+                Assert.Equal(RunRetireStatus.Retired, conflict.Run.Retire(new RunRetireRequest(conflict.Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] A stale grant at StartCapture is authority, not evidence: Abandon(Fenced) with no record
+        //   write, the later writer kicked, Failed with the binding, and AwaitRelease Refused. Twin: a Degraded
+        //   capture still completes startup.
+        [Fact]
+        public void Activate_StaleGrantAtCapture_AbandonsFenced_KicksAndAnswersFailed_WhileDegradedCaptureCompletes()
+        {
+            using (var stale = new LifecycleRig())
+            using (var degraded = new LifecycleRig())
+            {
+                stale.Capture.QueueStart(CaptureStatus.StaleAuthority);
+                degraded.Capture.QueueStart(CaptureStatus.Degraded);
+
+                RunActivationAnswer failed = stale.Run.Activate(stale.Activation(), stale.Stop, CancellationToken.None);
+                RunActivationAnswer completed = degraded.Run.Activate(degraded.Activation(), degraded.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Failed, failed.Status);
+                Assert.Equal("exec-" + LifecycleRig.Invocation, failed.Binding.ExecutionId);
+                Assert.Equal("exec-" + LifecycleRig.Invocation, Assert.Single(stale.Obligations.Kicks).Binding.ExecutionId);
+                Assert.Empty(stale.Record.LifecycleRequests);
+                Assert.Single(stale.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Refused, stale.AwaitRelease("terminal-1").Status);
+                Assert.Equal(RunActivationStatus.Activated, completed.Status);
+            }
+        }
+
+        // [Constraint] Clock absence at S2 performs nothing new: Unavailable before ResolvePolicy, and the retry's
+        //   reading continues from the held grant and cut.
+        [Fact]
+        public void Activate_WithoutAClockReadingAtS2_AnswersUnavailableBeforeResolvingPolicy_AndTheRetryCompletes()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Host.FailReadings(1);
+
+                RunActivationAnswer unavailable = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+                int resolvedBefore = rig.Policy.Requests.Length;
+                RunActivationAnswer retried = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Unavailable, unavailable.Status);
+                Assert.Equal(0, resolvedBefore);
+                Assert.Equal(RunActivationStatus.Existing, retried.Status);
+                Assert.Single(rig.Authority.AcquireRequests);
+                Assert.Equal(1, rig.Clock.Created);
+            }
+        }
+
+        private static void AssertOrder(string[] journal, params string[] calls)
+        {
+            Assert.True(CallJournal.InOrder(journal, calls), string.Join(", ", calls) + " out of order in: " + string.Join(", ", journal));
+        }
+    }
+}

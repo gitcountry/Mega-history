@@ -1,4 +1,5 @@
 // ◆ Immutable observed startup facts, never a live State reference or admission permission.
+using System;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -24,5 +25,30 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal MonotonicCut DeadlineCut { get; }
         internal ActivateRequest Inputs { get; }
         internal StartupStage Stage { get; }
+
+        // [Constraint] whether `asked` names this startup's binding, by the binding identity ExecutionDeadline uses.
+        internal bool Names(ExecutionBinding asked)
+        {
+            ExecutionBinding held = Binding;
+            if (held == null || asked == null || held.Root == null || asked.Root == null) return false;
+            return string.Equals(held.Root.Identity, asked.Root.Identity, StringComparison.Ordinal)
+                && string.Equals(held.ExecutionId, asked.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(held.ActivationId, asked.ActivationId, StringComparison.Ordinal);
+        }
+
+        // [Constraint] whether a retry's external references and overrides equal the held inputs' (ordinal text,
+        //   exact durations and counts); false while no inputs are held. Anything else is a conflicting reuse.
+        internal bool AgreesWith(ExternalReferences references, bool durationOverridden, TimeSpan duration, bool softMaximumOverridden, int softMaximum)
+        {
+            LifecycleSettings settings = Inputs == null ? null : Inputs.Settings;
+            if (settings == null) return false;
+            if (settings.DurationOverridden != durationOverridden || settings.ExecutionDuration != duration) return false;
+            if (settings.SoftFailureOverridden != softMaximumOverridden || settings.SoftFailureMaximum != softMaximum) return false;
+            ExternalReferences held = Inputs.ExternalReferences;
+            if (held == null || references == null) return held == null && references == null;
+            return string.Equals(held.Run, references.Run, StringComparison.Ordinal)
+                && string.Equals(held.Test, references.Test, StringComparison.Ordinal)
+                && string.Equals(held.Attempt, references.Attempt, StringComparison.Ordinal);
+        }
     }
 }

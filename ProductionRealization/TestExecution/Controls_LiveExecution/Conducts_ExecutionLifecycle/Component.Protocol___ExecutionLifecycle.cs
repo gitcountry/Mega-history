@@ -1,8 +1,11 @@
 // ◆ Owns one run's lifecycle from activation to release: standing, the deadline, every terminal source into one ending
 //   course, delivery then release.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -276,14 +279,1104 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   queued earlier finds nothing it may do. Host retirement retires both received wakes within its cut (their
     //   Retired includes disposing their timers); the kick's launch attempt is retired by the entry through
     //   IKickRetirement, never here.
+    // [Constraint] Calls that carry no cut: Execute's entry steps (SettleOwed, ReadBoundary and the loss records
+    //   before its line) run within the held execution cut, which already bounds every line (REQ-021); an ending
+    //   step started by Execute, ObserveBoundary, the deadline callback or a wake-up runs as its own attempt with the
+    //   fixed 10 s ending-attempt bound (Time).
+    // [Constraint] Clock absence: Execute and AwaitRelease each take their one ReadClock reading on arrival and S2
+    //   one for the activation's observation and DeadlineCoordinates. A null reading (no raw reading established)
+    //   performs nothing new: Execute answers Refused, S2 answers Unavailable before ResolvePolicy, AwaitRelease
+    //   records no delivery, and a Cleanup or closing observation stays owed; no time, domain or reading is made
+    //   up. A reading whose domain is unestablished is passed on unchanged.
+    // [Constraint] ObserveBoundary records only the runner channel loss (Runner, Disconnected), the one observation
+    //   its producer (RuntimeChannelServer) reports; Chrome and page losses enter through ReadBoundary. Any other
+    //   observation, or one naming another invocation or binding, is answered Ignored and nothing is recorded.
     internal sealed class ExecutionLifecycle : IRunControl
     {
-        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time) { throw new NotImplementedException(); }
-        public RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public EndAnswer End(EndRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
+        private static readonly TimeSpan EndingAttemptBound = TimeSpan.FromSeconds(10);
+        private const string NotThisRun = "not this host's run";
+        private const string NotAdmitting = "the run is not admitting lines";
+        private const string NoArrivalReading = "no arrival clock reading was established";
+        private const string AttemptBusy = "another lifecycle attempt holds the run";
+        private const string LineFactsHeld = "an earlier line's facts are not yet durable";
+        private const string BoundaryOwed = "the browser boundary reading or a loss record is owed";
+        private const string RunEnded = "the run has ended";
+
+        private readonly ILineExecution _lines;
+        private readonly IExecutionAuthority _authority;
+        private readonly IExecutionActivation _activation;
+        private readonly IExecutionHistoryRecord _history;
+        private readonly IExecutionRead _read;
+        private readonly IPolicyResolutionRead _policy;
+        private readonly IBrowserSessions _sessions;
+        private readonly IBrowserEffects _effects;
+        private readonly ICaptureControl _capture;
+        private readonly ILiveHandoff _handoff;
+        private readonly IWorkKick _kick;
+        private readonly IOwnedProcessControl _processes;
+        private readonly IHostObservation _observation;
+        private readonly IExecutionDeadline _deadline;
+        private readonly IOwedEndingProgress _progress;
+        private readonly string _holder;
+        private readonly TimeProvider _time;
+        private readonly RunStanding _standing;
+
+        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time)
+        {
+            if (lines == null) throw new ArgumentNullException(nameof(lines));
+            if (authority == null) throw new ArgumentNullException(nameof(authority));
+            if (activation == null) throw new ArgumentNullException(nameof(activation));
+            if (history == null) throw new ArgumentNullException(nameof(history));
+            if (read == null) throw new ArgumentNullException(nameof(read));
+            if (policy == null) throw new ArgumentNullException(nameof(policy));
+            if (sessions == null) throw new ArgumentNullException(nameof(sessions));
+            if (effects == null) throw new ArgumentNullException(nameof(effects));
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            if (handoff == null) throw new ArgumentNullException(nameof(handoff));
+            if (kick == null) throw new ArgumentNullException(nameof(kick));
+            if (processes == null) throw new ArgumentNullException(nameof(processes));
+            if (observation == null) throw new ArgumentNullException(nameof(observation));
+            if (deadline == null) throw new ArgumentNullException(nameof(deadline));
+            if (progress == null) throw new ArgumentNullException(nameof(progress));
+            if (holder == null) throw new ArgumentNullException(nameof(holder));
+            if (time == null) throw new ArgumentNullException(nameof(time));
+            _lines = lines;
+            _authority = authority;
+            _activation = activation;
+            _history = history;
+            _read = read;
+            _policy = policy;
+            _sessions = sessions;
+            _effects = effects;
+            _capture = capture;
+            _handoff = handoff;
+            _kick = kick;
+            _processes = processes;
+            _observation = observation;
+            _deadline = deadline;
+            _progress = progress;
+            _holder = holder;
+            _time = time;
+            _standing = new RunStanding(time);
+        }
+
+        // [Constraint] RunActivationAnswer.Policy is the held frozen resolution's kind once inputs are held, and
+        //   Unavailable (no resolution held) before; only Activated and Existing assert it.
+        public RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (string.IsNullOrEmpty(request.InvocationId) || request.Predecessor == null || stop == null) return Activation(RunActivationStatus.Refused, null, RefusalExplanation.Invalid);
+            ExecutionBinding binding = _activation.BindInvocation(request.InvocationId);
+            if (!_standing.TryBeginLifecycleAttempt()) return Unstarted(binding);
+            var attempt = new Attempt(request.Cut, cancellation);
+            try
+            {
+                return Startup(request, stop, binding, attempt);
+            }
+            finally
+            {
+                Finish(attempt);
+            }
+        }
+
+        public LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            ClockReading arrival = _observation.ReadClock();
+            _standing.HoldRequest(request.RequestId);
+            try
+            {
+                return Line(request, arrival, cancellation);
+            }
+            finally
+            {
+                _standing.DropRequest(request.RequestId);
+            }
+        }
+
+        public ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (request.Boundary != BoundaryKind.Runner || request.Observation != BoundaryObservationKind.Disconnected || request.Observed == null) return ObservationAnswer.Ignored;
+            StartupStanding held = _standing.Startup;
+            if (request.Binding != null && held != null && !held.Names(request.Binding)) return ObservationAnswer.Ignored;
+            string invocation = request.InvocationId;
+            if (invocation == null)
+            {
+                if (held == null || !held.Names(request.Binding)) return ObservationAnswer.Ignored;
+                invocation = _standing.InvocationId;
+                if (invocation == null) return ObservationAnswer.Ignored;
+            }
+            bool duplicate = _standing.RunnerLost;
+            if (!_standing.TryLatchRunnerLoss(invocation, request.Observed)) return ObservationAnswer.Ignored;
+            if (duplicate) return ObservationAnswer.Recorded;
+            held = _standing.Startup;
+            RunPhase phase = _standing.Phase;
+            if (held != null && phase == RunPhase.Admitting) StopSources(held, request.Observed, EndingCut(), CancellationToken.None);
+            else if (phase == RunPhase.Ending) RunAttempt(EndingCut(), CancellationToken.None);
+            return ObservationAnswer.Recorded;
+        }
+
+        public EndAnswer End(EndRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            StartupStanding held = _standing.Startup;
+            if (held == null || !held.Names(request.Binding)) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            if (_standing.TryReceiveEnd())
+            {
+                ObservationTime receipt = Cutoff(held);
+                RetireDeadline(held.Binding, request.Cut, cancellation);
+                StopSources(held, receipt, request.Cut, cancellation);
+            }
+            else EnterDeadline(request.Cut, cancellation);
+            if (_standing.Phase == RunPhase.Ending) RunAttempt(request.Cut, cancellation);
+            return EndReport();
+        }
+
+        public ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            ClockReading arrival = _observation.ReadClock();
+            StartupStanding held = _standing.Startup;
+            if (held == null || !held.Names(request.Binding)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            AbandonCause? abandoned = _standing.Abandoned;
+            if (abandoned.HasValue)
+            {
+                if (abandoned.Value != AbandonCause.NothingDurable) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+                if (_standing.Phase != RunPhase.Released) RunAttempt(request.Cut, cancellation);
+                return ReleaseReport();
+            }
+            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            RunPhase phase = _standing.Phase;
+            if (phase != RunPhase.Ending && phase != RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            if (phase == RunPhase.Ending && _standing.Terminal == null) RunAttempt(request.Cut, cancellation);
+            TerminalSnapshot terminal = _standing.Terminal;
+            if (terminal == null) return new ReleaseAnswer(ReleaseStatus.Owed, TerminalBlockers());
+            if (!string.Equals(terminal.Identity, request.TerminalIdentity, StringComparison.Ordinal)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            if (_standing.Delivery == TerminalDeliveryStanding.None && arrival != null && arrival.Observed != null) _standing.RecordDelivery(TerminalDeliveryStanding.Delivered, arrival.Observed);
+            if (_standing.Phase != RunPhase.Released) RunAttempt(request.Cut, cancellation);
+            return ReleaseReport();
+        }
+
+        public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (cancellation.IsCancellationRequested) return new RunRetireAnswer(RunRetireStatus.Cancelled);
+            if (_standing.Phase != RunPhase.Released)
+            {
+                if (_standing.Startup != null || _standing.Phase != RunPhase.Starting) return new RunRetireAnswer(RunRetireStatus.Owed);
+                if (!_standing.TryBeginLifecycleAttempt()) return new RunRetireAnswer(RunRetireStatus.Owed);
+                bool unheld;
+                try
+                {
+                    unheld = _standing.Startup == null && _standing.Phase == RunPhase.Starting;
+                    if (unheld) _standing.MarkReleased();
+                }
+                finally
+                {
+                    _standing.EndLifecycleAttempt(false);
+                }
+                if (!unheld) return new RunRetireAnswer(RunRetireStatus.Owed);
+            }
+            StartupStanding held = _standing.Startup;
+            ExecutionBinding binding = held == null ? null : held.Binding;
+            WorkerRetireAnswer progress = _progress.Retire(binding, request.Cut, cancellation);
+            WorkerRetireAnswer deadline = _deadline.Retire(binding, request.Cut, cancellation);
+            bool retired = progress == WorkerRetireAnswer.Retired && deadline == WorkerRetireAnswer.Retired;
+            return new RunRetireAnswer(retired ? RunRetireStatus.Retired : RunRetireStatus.Owed);
+        }
+
+        // [Constraint] S1 to S4 and their continuation, holding the slot: the predecessor gate only before any
+        //   startup is held, then BindInvocation's binding, Acquire, and at once the cut stamp, TryHoldDeadline and the
+        //   stop contract; then Continue.
+        private RunActivationAnswer Startup(RunActivationRequest request, IScriptStop stop, ExecutionBinding binding, Attempt attempt)
+        {
+            StartupStanding held = _standing.Startup;
+            if (held != null) return Resume(request, binding, held, attempt);
+            if (_standing.Phase != RunPhase.Starting) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
+            RunnerPredecessor predecessor = request.Predecessor;
+            if (predecessor.Standing == PredecessorStanding.Unreleased)
+            {
+                ExecutionBinding earlier = predecessor.Execution;
+                if (earlier == null)
+                {
+                    if (string.IsNullOrEmpty(predecessor.InvocationId)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Invalid);
+                    earlier = _activation.BindInvocation(predecessor.InvocationId);
+                }
+                SettlementAnswer settlement = _handoff.ReadSettlement(new SettlementRequest(earlier, predecessor.ReportedTerminalIdentity, predecessor.ActivationAcknowledged, predecessor.Host, request.Cut), attempt.Cancellation);
+                if (settlement == null || settlement.Status != SettlementStatus.Settled)
+                {
+                    if (settlement != null && settlement.Status == SettlementStatus.Expired) return Activation(RunActivationStatus.Expired, binding, RefusalExplanation.None);
+                    if (settlement != null && settlement.Status == SettlementStatus.Cancelled) return Activation(RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
+                    return Activation(RunActivationStatus.PredecessorUnsettled, binding, RefusalExplanation.None);
+                }
+            }
+            if (!_standing.AdmitsInvocation(request.InvocationId)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            AcquireResult acquired = _authority.Acquire(new AcquireRequest(binding, _holder, GrantPurpose.Live, request.Cut), attempt.Cancellation);
+            if (acquired == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            switch (acquired.Status)
+            {
+                case AcquireStatus.Acquired:
+                case AcquireStatus.Existing:
+                    break;
+                case AcquireStatus.Busy: return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.None);
+                case AcquireStatus.Refused: return Activation(RunActivationStatus.Refused, binding, LifecycleTranslation.Explain(acquired.Refusal));
+                case AcquireStatus.Expired: return Activation(RunActivationStatus.Expired, binding, RefusalExplanation.None);
+                case AcquireStatus.Cancelled: return Activation(RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
+                default: return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            }
+            WriterGrant grant = acquired.Grant;
+            if (grant == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            if (!_standing.TryBeginStartup(request.InvocationId, binding, grant, request.Runner))
+            {
+                _authority.Release(new ReleaseRequest(grant, request.Cut), attempt.Cancellation);
+                return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            }
+            _standing.TryHoldDeadline(new MonotonicCut(_time.GetTimestamp(), request.Duration));
+            _standing.HoldStop(stop);
+            attempt.Established = true;
+            return Continue(request, binding, attempt, false);
+        }
+
+        private RunActivationAnswer Resume(RunActivationRequest request, ExecutionBinding binding, StartupStanding held, Attempt attempt)
+        {
+            if (!held.Names(binding)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            switch (_standing.Phase)
+            {
+                case RunPhase.Admitting: return Activation(RunActivationStatus.Existing, binding, RefusalExplanation.None);
+                case RunPhase.Ending: return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                case RunPhase.Starting: break;
+                default: return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
+            }
+            if (held.Inputs != null && !held.AgreesWith(request.ExternalReferences, request.DurationOverridden, request.Duration, request.SoftMaximumOverridden, request.SoftMaximum))
+                return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            return Continue(request, binding, attempt, true);
+        }
+
+        // [Constraint] An Arm that throws (its timer could not be armed) answers Unavailable: the stage stays, the
+        //   grant and cut stay held, and a retry arms the same held cut again; nothing is restamped.
+        private RunActivationAnswer Continue(RunActivationRequest request, ExecutionBinding binding, Attempt attempt, bool retry)
+        {
+            if (EnterDeadline(attempt.Cut, attempt.Cancellation)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            StartupStanding held = _standing.Startup;
+            if (!held.DeadlineHeld) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            bool armed;
+            try
+            {
+                armed = _deadline.Arm(binding, held.DeadlineCut, OnDeadlineExpiry);
+            }
+            catch (Exception)
+            {
+                return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            }
+            if (!armed || _standing.RunnerLost) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            if (held.Inputs == null)
+            {
+                ClockReading reading = _observation.ReadClock();
+                if (reading == null || reading.Observed == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+                PolicyResolutionResult resolved = _policy.ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, request.Cut), attempt.Cancellation);
+                if (resolved == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+                if (!LifecycleTranslation.Resolution(resolved.Status)) return Activation(resolved.Status == PolicyResolutionStatus.Expired ? RunActivationStatus.Expired : RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
+                var settings = new LifecycleSettings(held.DeadlineCut.Bound, request.DurationOverridden, request.SoftMaximum, request.SoftMaximumOverridden);
+                DeadlineCoordinates coordinates = LifecycleTranslation.Coordinates(held.DeadlineCut, _time.TimestampFrequency, reading.Observed.ClockDomain, held.DeadlineCut.Bound);
+                var inputs = new ActivateRequest(held.Grant, request.InvocationId, request.ExternalReferences, settings, LifecycleTranslation.Frozen(resolved), coordinates, reading.Observed, request.Cut);
+                if (!_standing.TryHoldInputs(inputs) || !_standing.TryReach(StartupStage.Prepared)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                attempt.Established = true;
+            }
+            held = _standing.Startup;
+            if (held.Stage == StartupStage.Prepared)
+            {
+                RunActivationAnswer unfinished = ActivateDurably(request, binding, held, attempt);
+                if (unfinished != null) return unfinished;
+            }
+            held = _standing.Startup;
+            if (held.Stage == StartupStage.ActivationDurable)
+            {
+                CaptureAnswer capture = _capture.StartCapture(new StartCaptureRequest(held.Grant, Scope(binding), held.DeadlineCut, request.Cut), attempt.Cancellation);
+                if (capture == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+                switch (capture.Status)
+                {
+                    case CaptureStatus.Started:
+                    case CaptureStatus.Degraded:
+                        if (!_standing.TryReach(StartupStage.Complete)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                        attempt.Established = true;
+                        break;
+                    case CaptureStatus.Cancelled: return Activation(RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
+                    default:
+                        if (Abandon(AbandonCause.Fenced, attempt)) _kick.Kick(new KickRequest(binding));
+                        return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                }
+            }
+            if (_standing.Startup.Stage != StartupStage.Complete) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            return Activation(retry ? RunActivationStatus.Existing : RunActivationStatus.Activated, binding, RefusalExplanation.None);
+        }
+
+        // [Constraint] S3: null once ActivationDurable is reached, otherwise the answer that ends this attempt.
+        private RunActivationAnswer ActivateDurably(RunActivationRequest request, ExecutionBinding binding, StartupStanding held, Attempt attempt)
+        {
+            ActivateRequest inputs = held.Inputs;
+            var envelope = new ActivateRequest(inputs.Grant, inputs.InvocationId, inputs.ExternalReferences, inputs.Settings, inputs.Policy, inputs.Deadline, inputs.Observed, request.Cut);
+            ActivateResult activated = _activation.Activate(envelope, attempt.Cancellation);
+            if (activated == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            switch (activated.Status)
+            {
+                case ActivateStatus.Accepted: break;
+                case ActivateStatus.Existing:
+                    if (activated.Activation == null || activated.Activation.LiveEpoch != inputs.Grant.Epoch) return Abandoned(AbandonCause.OtherTenure, binding, RefusalExplanation.Conflict, attempt);
+                    break;
+                case ActivateStatus.Uncertain: return Activation(RunActivationStatus.Uncertain, binding, RefusalExplanation.None);
+                case ActivateStatus.Expired: return Activation(RunActivationStatus.Expired, binding, RefusalExplanation.None);
+                case ActivateStatus.Cancelled: return Activation(RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
+                case ActivateStatus.Refused:
+                    if (activated.Refusal == RefusalExplanation.Invalid) return Abandoned(AbandonCause.NothingDurable, binding, RefusalExplanation.Invalid, attempt);
+                    return Abandoned(AbandonCause.OtherTenure, binding, activated.Refusal, attempt);
+                case ActivateStatus.StaleAuthority:
+                    Abandon(AbandonCause.Fenced, attempt);
+                    return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                default: return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
+            }
+            if (!_standing.TryReach(StartupStage.ActivationDurable)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            attempt.Established = true;
+            return null;
+        }
+
+        private RunActivationAnswer Abandoned(AbandonCause cause, ExecutionBinding binding, RefusalExplanation refusal, Attempt attempt)
+        {
+            if (!Abandon(cause, attempt)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+            return Activation(RunActivationStatus.Refused, binding, refusal);
+        }
+
+        // [Constraint] Abandon(cause): TryEnterAbandoning, then the abandonment course in this same attempt; false
+        //   when the phase no longer permits abandonment (the ending course follows instead).
+        private bool Abandon(AbandonCause cause, Attempt attempt)
+        {
+            if (!_standing.TryEnterAbandoning(cause)) return false;
+            attempt.Established = true;
+            Abandonment(attempt);
+            return true;
+        }
+
+        // [Constraint] the phase answer of an Activate that could not take the slot; it performs nothing.
+        private RunActivationAnswer Unstarted(ExecutionBinding binding)
+        {
+            StartupStanding held = _standing.Startup;
+            if (held != null && !held.Names(binding)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            switch (_standing.Phase)
+            {
+                case RunPhase.Starting: return Activation(RunActivationStatus.Uncertain, binding, RefusalExplanation.None);
+                case RunPhase.Admitting: return Activation(RunActivationStatus.Existing, binding, RefusalExplanation.None);
+                case RunPhase.Ending: return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                default: return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
+            }
+        }
+
+        private RunActivationAnswer Activation(RunActivationStatus status, ExecutionBinding binding, RefusalExplanation refusal)
+        {
+            StartupStanding held = _standing.Startup;
+            FrozenPolicyKind policy = held != null && held.Inputs != null && held.Inputs.Policy != null ? held.Inputs.Policy.Kind : FrozenPolicyKind.Unavailable;
+            return new RunActivationAnswer(status, binding, policy, refusal);
+        }
+
+        // [Constraint] one authored line: the arrival reading first, then the phase and the lapse at that reading
+        //   (elapsed first; a lapsed arrival enters D1 itself and answers the terminal), then the entry steps under
+        //   the slot, then the line outside it, and on its return the ending it may be holding is nudged.
+        private LineAnswer Line(ExecuteRequest request, ClockReading arrival, CancellationToken cancellation)
+        {
+            StartupStanding held = _standing.Startup;
+            if (held == null || request.Line == null || !held.Names(request.Binding)) return Refused(NotThisRun);
+            RunPhase phase = _standing.Phase;
+            if (phase == RunPhase.Starting) return Refused(NotAdmitting);
+            if (phase != RunPhase.Admitting) return Ended();
+            if (arrival == null || arrival.Observed == null) return Refused(NoArrivalReading);
+            MonotonicCut execution = held.DeadlineCut;
+            if (execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp, arrival.Timestamp)))
+            {
+                if (EnterDeadline(EndingCut(), CancellationToken.None)) Nudge();
+                return Ended();
+            }
+            if (!_standing.TryBeginLifecycleAttempt()) return Refused(AttemptBusy);
+            var attempt = new Attempt(execution, cancellation);
+            LineAnswer refused;
+            try
+            {
+                refused = Entry(held, attempt);
+                if (refused == null && execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp)))
+                {
+                    EnterDeadline(EndingCut(), CancellationToken.None);
+                    refused = Ended();
+                }
+                if (refused == null && !_standing.TryBeginLine()) refused = _standing.Phase == RunPhase.Admitting ? Refused(NotAdmitting) : Ended();
+            }
+            finally
+            {
+                Finish(attempt);
+            }
+            if (refused != null) return refused;
+            try
+            {
+                var context = new LineContext(held.Binding, held.Grant, Scope(held.Binding), held.Inputs.Settings, arrival.Timestamp, arrival.Observed);
+                return _lines.Run(context, request.Line, cancellation);
+            }
+            finally
+            {
+                _standing.EndLine();
+                RunPhase after = _standing.Phase;
+                if (after == RunPhase.Ending || after == RunPhase.Abandoning) Nudge();
+            }
+        }
+
+        // [Constraint] Execute's entry, under the slot: SettleOwed first; only on None the new losses are read
+        //   (attributed now, recorded before the line) and recorded in order. Null admits the line; otherwise the
+        //   answer. A loss whose record elects the terminal is the loss election: TryEnterEnding(Loss), the timer
+        //   retired, the Stop order's step 2 from the election's observation, and the terminal answered.
+        private LineAnswer Entry(StartupStanding held, Attempt attempt)
+        {
+            if (_lines.SettleOwed(attempt.Cut, attempt.Cancellation) != OwedLineFacts.None) return Refused(LineFactsHeld);
+            if (!ReadLosses(held, attempt, LossOrder.BeforeTerminal, null)) return Refused(BoundaryOwed);
+            LifecycleFact elected;
+            bool recorded = RecordLosses(held, attempt, false, out elected);
+            if (elected != null && _standing.TryEnterEnding(RunStanding.LossCause))
+            {
+                if (elected.Observed != null) _standing.FreezeCutoff(elected.Observed);
+                MonotonicCut cut = EndingCut();
+                RetireDeadline(held.Binding, cut, CancellationToken.None);
+                StopSources(held, _standing.Cutoff, cut, CancellationToken.None);
+            }
+            if (_standing.Phase != RunPhase.Admitting) return Ended();
+            if (!recorded) return Refused(BoundaryOwed);
+            return null;
+        }
+
+        // [Constraint] D1 to D3 (A34), slotless and storage-free: TryEnterDeadline, the timer retired within `cut`
+        //   (at once from inside its own callback), the Stop order's step 2 with the lapse as cutoff (D2), then the
+        //   timeout notice (D3) naming the outstanding Execute request. False when D1 did not latch now.
+        private bool EnterDeadline(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (!_standing.TryEnterDeadline()) return false;
+            StartupStanding held = _standing.Startup;
+            ObservationTime lapse = Cutoff(held);
+            RetireDeadline(held.Binding, cut, cancellation);
+            BrowserInterveneAnswer intervened = StopSources(held, lapse, cut, cancellation);
+            _standing.HoldDeadlineIntervention(intervened);
+            IScriptStop stop = _standing.Stop;
+            if (stop != null)
+            {
+                TerminalSnapshot terminal = _standing.Terminal;
+                var notice = new TimeoutNotice(lapse, LifecycleTranslation.Stop(intervened), terminal != null ? TerminalPersistence.Durable : TerminalPersistence.Unconfirmed, terminal);
+                stop.AnswerTimeout(new ScriptStopRequest(held.Binding, _standing.OutstandingRequest, notice));
+            }
+            return true;
+        }
+
+        // [Constraint] the Stop order's step 2: StopCaptureSources, Intervene, RetireBrowser, then owned-process
+        //   Retire, slotless and storage-free, each request made whatever the cut or token; the last two wait only
+        //   within `cut`. A retirement already Retired is not asked again.
+        private BrowserInterveneAnswer StopSources(StartupStanding held, ObservationTime cutoff, MonotonicCut cut, CancellationToken cancellation)
+        {
+            RequestCaptureStop(held, cutoff);
+            BrowserInterveneAnswer intervened = _effects.Intervene(new BrowserInterveneRequest(held.Binding, cut), cancellation);
+            RetirePhysical(held, cut, cancellation);
+            return intervened;
+        }
+
+        private void RequestCaptureStop(StartupStanding held, ObservationTime cutoff)
+        {
+            if (cutoff == null || _standing.Has(EndingStep.CaptureStopped)) return;
+            CaptureStopAnswer stopped = _capture.StopCaptureSources(new StopCaptureSourcesRequest(held.Binding, cutoff));
+            if (stopped != null && stopped.Status == CaptureStopStatus.Stopped) _standing.Establish(EndingStep.CaptureStopped);
+        }
+
+        private void RetirePhysical(StartupStanding held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            OwnedScope scope = Scope(held.Binding);
+            if (!_standing.Has(EndingStep.BrowserRetired))
+            {
+                BrowserRetireAnswer browser = _sessions.RetireBrowser(new RetireBrowserRequest(held.Binding, scope, cut), cancellation);
+                if (browser != null && browser.Status == BrowserRetireStatus.Retired) _standing.Establish(EndingStep.BrowserRetired);
+            }
+            if (!_standing.Has(EndingStep.ProcessesRetired))
+            {
+                RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
+                if (owned != null && owned.Status == RetireOwnedStatus.Retired) _standing.Establish(EndingStep.ProcessesRetired);
+            }
+        }
+
+        private bool RetireDeadline(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (_standing.Has(EndingStep.DeadlineRetired)) return true;
+            if (_deadline.Retire(binding, cut, cancellation) != WorkerRetireAnswer.Retired) return false;
+            _standing.Establish(EndingStep.DeadlineRetired);
+            return true;
+        }
+
+        private void OnDeadlineExpiry()
+        {
+            MonotonicCut cut = EndingCut();
+            if (!EnterDeadline(cut, CancellationToken.None)) return;
+            RunAttempt(cut, CancellationToken.None);
+        }
+
+        private void OnProgressWake()
+        {
+            RunAttempt(EndingCut(), CancellationToken.None);
+        }
+
+        // [Constraint] a caller that left an ending owed (a returned line, a lapsed Execute) takes the slot only to
+        //   schedule a wake-up, or leaves its request to the holder.
+        private void Nudge()
+        {
+            if (!_standing.TryBeginLifecycleAttempt()) return;
+            var attempt = new Attempt(EndingCut(), CancellationToken.None);
+            attempt.Established = true;
+            Finish(attempt);
+        }
+
+        private void RunAttempt(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (!_standing.TryBeginLifecycleAttempt()) return;
+            var attempt = new Attempt(cut, cancellation);
+            try
+            {
+                RunPhase phase = _standing.Phase;
+                if (phase == RunPhase.Ending) Ending(attempt);
+                else if (phase == RunPhase.Abandoning) Abandonment(attempt);
+            }
+            finally
+            {
+                Finish(attempt);
+            }
+        }
+
+        // [Constraint] the holder's last act: report what is owed, schedule while FinishAttempt asks, then the slot
+        //   is free.
+        private void Finish(Attempt attempt)
+        {
+            if (attempt.Reported) _standing.ReportBlockers(attempt.Blockers);
+            StartupStanding held = _standing.Startup;
+            bool first = true;
+            while (_standing.FinishAttempt(first))
+            {
+                first = false;
+                if (held != null) _progress.Schedule(held.Binding, attempt.Established, OnProgressWake);
+            }
+        }
+
+        // [Constraint] one ending attempt: re-drive the physical retirements, then steps 1 to 9 in order, stopping at
+        //   the first owed one; a fenced grant leaves only physical retirement, release and the kick.
+        private void Ending(Attempt attempt)
+        {
+            attempt.Reported = true;
+            StartupStanding held = _standing.Startup;
+            RequestCaptureStop(held, Cutoff(held));
+            RetirePhysical(held, attempt.Cut, attempt.Cancellation);
+            if (!_standing.Fenced && Course(held, attempt)) return;
+            if (_standing.Phase == RunPhase.Abandoning)
+            {
+                Abandonment(attempt);
+                return;
+            }
+            if (_standing.Fenced) FencedCourse(held, attempt);
+        }
+
+        private bool Course(StartupStanding held, Attempt attempt)
+        {
+            if (!TerminalStep(held, attempt)) return false;
+            if (!LateFacts(held, attempt)) return false;
+            bool retired = Retirement(held, attempt);
+            if (!CleanupStep(held, attempt, retired)) return false;
+            if (!DeliveryStep(held, attempt)) return false;
+            if (!CloseStep(held, attempt)) return false;
+            if (!HandoffStep(held, attempt)) return false;
+            if (!ReleaseStep(held, attempt)) return false;
+            Kick(held);
+            attempt.Blockers = ImmutableArray<ReleaseBlocker>.Empty;
+            return true;
+        }
+
+        // [Constraint] step 1: the terminal durable, by the ending's cause.
+        private bool TerminalStep(StartupStanding held, Attempt attempt)
+        {
+            string cause = _standing.EndingCause;
+            if (string.Equals(cause, RunStanding.NormalEndCause, StringComparison.Ordinal)) return NormalEndStep(held, attempt);
+            if (string.Equals(cause, RunStanding.DeadlineCause, StringComparison.Ordinal)) return DeadlineStep(held, attempt);
+            if (_standing.Terminal != null) return true;
+            attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+            return false;
+        }
+
+        // [Constraint] the normal end's terminal step: the returned line, SettleOwed None, the losses received before
+        //   the receipt, then the frozen NormalEnd; any owed input keeps NormalEnd unrecorded (never an assumed
+        //   no-loss), and a refused line fact holds it for good (LineFactRefused).
+        private bool NormalEndStep(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Recorded(LifecycleTranslation.NormalEndIdentity) && _standing.Terminal != null) return true;
+            if (_standing.LineInProgress)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+                return false;
+            }
+            OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
+            if (owed == OwedLineFacts.Owed)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactsOwed);
+                return false;
+            }
+            if (owed == OwedLineFacts.Refused)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed, ReleaseBlocker.LineFactRefused);
+                return false;
+            }
+            ObservationTime receipt = Cutoff(held);
+            LifecycleFact elected;
+            if (!ReadLosses(held, attempt, LossOrder.ByReceipt, receipt) || !RecordLosses(held, attempt, true, out elected))
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+                return false;
+            }
+            LifecycleFact end = _standing.Freeze(LifecycleTranslation.NormalEnd(receipt));
+            if (!RecordFact(held, end, attempt) || _standing.Terminal == null)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+                return false;
+            }
+            return true;
+        }
+
+        // [Constraint] D4 under the slot: before ActivationDurable, one ReadExecution decides (this tenure's frozen
+        //   activation: the normal course; another epoch: Abandon(OtherTenure); none: Abandon(NothingDurable);
+        //   anything unread: owed); then the Deadline fact (electing Failed) and the intervention fact.
+        private bool DeadlineStep(StartupStanding held, Attempt attempt)
+        {
+            if (!_standing.Recorded(LifecycleTranslation.DeadlineIdentity))
+            {
+                if (held.Stage < StartupStage.ActivationDurable)
+                {
+                    ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding, 0, "", attempt.Cut), attempt.Cancellation);
+                    bool absent = read != null && (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && (read.Snapshot == null || read.Snapshot.Activation == null));
+                    if (absent)
+                    {
+                        if (_standing.TryEnterAbandoning(AbandonCause.NothingDurable)) attempt.Established = true;
+                        return false;
+                    }
+                    if (read == null || read.Status != ReadExecutionStatus.Found)
+                    {
+                        attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+                        return false;
+                    }
+                    if (read.Snapshot.Activation.LiveEpoch != held.Grant.Epoch)
+                    {
+                        if (_standing.TryEnterAbandoning(AbandonCause.OtherTenure)) attempt.Established = true;
+                        return false;
+                    }
+                }
+                LifecycleFact deadline = _standing.Freeze(LifecycleTranslation.Deadline(Cutoff(held)));
+                if (!RecordFact(held, deadline, attempt))
+                {
+                    attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+                    return false;
+                }
+            }
+            if (!_standing.Has(EndingStep.InterventionRecorded))
+            {
+                BrowserInterveneAnswer intervened = _standing.DeadlineIntervention;
+                if (intervened != null && intervened.Status != BrowserInterveneStatus.NothingOutstanding)
+                {
+                    LifecycleFact intervention = _standing.Freeze(LifecycleTranslation.Intervention(intervened, Cutoff(held)));
+                    if (!RecordFact(held, intervention, attempt))
+                    {
+                        attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                        return false;
+                    }
+                }
+                _standing.Establish(EndingStep.InterventionRecorded);
+            }
+            if (_standing.Terminal != null) return true;
+            attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+            return false;
+        }
+
+        // [Constraint] step 2: SettleOwed again once no line is in progress (a line still running settles at step
+        //   6), then every loss read after the terminal's own, appended in order.
+        private bool LateFacts(StartupStanding held, Attempt attempt)
+        {
+            if (!_standing.LineInProgress)
+            {
+                OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
+                if (owed != OwedLineFacts.None)
+                {
+                    attempt.Blockers = ImmutableArray.Create(owed == OwedLineFacts.Refused ? ReleaseBlocker.LineFactRefused : ReleaseBlocker.LineFactsOwed);
+                    return false;
+                }
+            }
+            LifecycleFact elected;
+            if (!ReadLosses(held, attempt, LossOrder.AfterTerminal, null) || !RecordLosses(held, attempt, false, out elected))
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                return false;
+            }
+            return true;
+        }
+
+        // [Constraint] step 3: RetireCapture once no line is in progress, with the frozen cutoff, the terminal's
+        //   basis (null for Succeeded) and its class (resolved once from the record's own revision), plus the
+        //   browser and owned-process retirements re-driven at the attempt's start; true once all three are Retired.
+        private bool Retirement(StartupStanding held, Attempt attempt)
+        {
+            if (!_standing.Has(EndingStep.CaptureRetired) && !_standing.LineInProgress)
+            {
+                if (!_standing.Has(EndingStep.ClassResolved)) ResolveClass(held, attempt);
+                if (_standing.Has(EndingStep.ClassResolved))
+                {
+                    TerminalSnapshot terminal = _standing.Terminal;
+                    TerminalBasis basis = terminal.Outcome == TerminalOutcome.Succeeded ? null : terminal.Basis;
+                    RetireCaptureAnswer retired = _capture.RetireCapture(new RetireCaptureRequest(held.Grant, Cutoff(held), basis, _standing.EndingClass, attempt.Cut), attempt.Cancellation);
+                    if (retired != null && retired.Status == RetireCaptureStatus.Retired)
+                    {
+                        _standing.CaptureRetired(retired.TemporaryFilesDeferred == 0 && retired.TemporaryOperationsActing == 0);
+                        attempt.Established = true;
+                    }
+                    else if (retired != null && retired.Status == RetireCaptureStatus.StaleAuthority) _standing.MarkFenced();
+                }
+            }
+            return _standing.Has(EndingStep.CaptureRetired) && _standing.Has(EndingStep.BrowserRetired) && _standing.Has(EndingStep.ProcessesRetired);
+        }
+
+        private void ResolveClass(StartupStanding held, Attempt attempt)
+        {
+            TerminalSnapshot terminal = _standing.Terminal;
+            if (terminal.Outcome == TerminalOutcome.Succeeded || terminal.Basis == null)
+            {
+                _standing.ResolveClass(null);
+                return;
+            }
+            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding, 0, terminal.Identity, attempt.Cut), attempt.Cancellation);
+            if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return;
+            ExecutionSnapshot snapshot = read.Snapshot;
+            string fact = terminal.Basis.FactId;
+            if (terminal.Basis.Kind == BasisKind.Command)
+            {
+                if (snapshot.Commands.IsDefault) return;
+                LifecycleSettings settings = snapshot.Activation != null && snapshot.Activation.Settings != null ? snapshot.Activation.Settings : held.Inputs.Settings;
+                foreach (CommandFact command in snapshot.Commands)
+                {
+                    if (command == null || command.Admission == null || command.Admission.Reference == null) continue;
+                    if (!string.Equals(command.Admission.Reference.AdmissionId, fact, StringComparison.Ordinal)) continue;
+                    _standing.ResolveClass(LifecycleTranslation.CommandClass(command, settings));
+                    return;
+                }
+                return;
+            }
+            if (snapshot.Events.IsDefault) return;
+            foreach (LifecycleFact recorded in snapshot.Events)
+            {
+                if (recorded == null || !string.Equals(recorded.Identity, fact, StringComparison.Ordinal)) continue;
+                _standing.ResolveClass(LifecycleTranslation.LifecycleClass(recorded));
+                return;
+            }
+        }
+
+        // [Constraint] step 4: one Cleanup fact per change of effect (Observed once capture, browser and owned
+        //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable; the later
+        //   steps need Observed.
+        private bool CleanupStep(StartupStanding held, Attempt attempt, bool retired)
+        {
+            ObservedEffect effect = retired ? ObservedEffect.Observed : ObservedEffect.Unknown;
+            for (int round = 0; round < 2; round++)
+            {
+                LifecycleFact pending = _standing.PendingCleanup;
+                if (pending == null)
+                {
+                    ObservedEffect? last = _standing.LastCleanup;
+                    if (last.HasValue && last.Value == effect) break;
+                    ClockReading now = _observation.ReadClock();
+                    if (now == null || now.Observed == null) return Cleanup(attempt, retired);
+                    _standing.HoldCleanup(LifecycleTranslation.Cleanup(_standing.Cleanups + 1, effect, now.Observed, Cutoff(held)));
+                    pending = _standing.PendingCleanup;
+                }
+                if (!RecordFact(held, pending, attempt)) return Cleanup(attempt, retired);
+                _standing.CleanupRecorded();
+            }
+            ObservedEffect? recorded = _standing.LastCleanup;
+            if (retired && recorded.HasValue && recorded.Value == ObservedEffect.Observed) return true;
+            return Cleanup(attempt, retired);
+        }
+
+        private bool Cleanup(Attempt attempt, bool retired)
+        {
+            bool capture = _standing.Has(EndingStep.CaptureRetired);
+            bool browser = _standing.Has(EndingStep.BrowserRetired) && _standing.Has(EndingStep.ProcessesRetired);
+            if (!capture && !browser) attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.CaptureOwed, ReleaseBlocker.BrowserOwed, ReleaseBlocker.CleanupNotObserved);
+            else if (!capture) attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.CaptureOwed, ReleaseBlocker.CleanupNotObserved);
+            else if (!browser) attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.BrowserOwed, ReleaseBlocker.CleanupNotObserved);
+            else attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved);
+            return false;
+        }
+
+        // [Constraint] step 5: Delivered from an AwaitRelease naming the terminal; Undeliverable from the runner-loss
+        //   latch or an observed exit of the held runner; Alive or Unknown leaves delivery owed.
+        private bool DeliveryStep(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Has(EndingStep.DeliveryRecorded)) return true;
+            if (_standing.Delivery == TerminalDeliveryStanding.None)
+            {
+                if (_standing.RunnerLost) _standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, _standing.RunnerLossObserved);
+                else if (held.Runner != null)
+                {
+                    ObserveProcessesResult seen = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(held.Runner), attempt.Cut), attempt.Cancellation);
+                    ProcessStanding runner = LifecycleTranslation.StandingOf(seen, held.Runner);
+                    if (runner != null && runner.State == ProcessState.Exited && runner.Observed != null) _standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, runner.Observed);
+                }
+            }
+            TerminalDeliveryStanding delivery = _standing.Delivery;
+            ObservationTime observed = _standing.DeliveryObserved;
+            if (delivery == TerminalDeliveryStanding.None || observed == null)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.HandoffOwed);
+                return false;
+            }
+            LifecycleFact fact = _standing.Freeze(LifecycleTranslation.Delivery(delivery, observed, Cutoff(held)));
+            if (!RecordFact(held, fact, attempt))
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.HandoffOwed);
+                return false;
+            }
+            _standing.Establish(EndingStep.DeliveryRecorded);
+            return true;
+        }
+
+        // [Constraint] step 6: CloseCommandRecording once the line has returned and SettleOwed answers None, with one
+        //   frozen closing observation.
+        private bool CloseStep(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Has(EndingStep.RecordingClosed)) return true;
+            if (_standing.LineInProgress)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                return false;
+            }
+            OwedLineFacts owed = _lines.SettleOwed(attempt.Cut, attempt.Cancellation);
+            if (owed != OwedLineFacts.None)
+            {
+                attempt.Blockers = ImmutableArray.Create(owed == OwedLineFacts.Refused ? ReleaseBlocker.LineFactRefused : ReleaseBlocker.LineFactsOwed);
+                return false;
+            }
+            ObservationTime observed = _standing.ClosureObserved;
+            if (observed == null)
+            {
+                ClockReading now = _observation.ReadClock();
+                if (now == null || now.Observed == null)
+                {
+                    attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+                    return false;
+                }
+                observed = _standing.FreezeClosure(now.Observed);
+            }
+            CloseRecordingAnswer closed = _history.CloseCommandRecording(new CloseRecordingRequest(held.Grant, observed, attempt.Cut), attempt.Cancellation);
+            if (closed != null && closed.Status == CloseRecordingStatus.Closed)
+            {
+                _standing.Establish(EndingStep.RecordingClosed);
+                attempt.Established = true;
+                return true;
+            }
+            if (closed != null && closed.Status == CloseRecordingStatus.StaleAuthority) _standing.MarkFenced();
+            attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.WritersOwed);
+            return false;
+        }
+
+        // [Constraint] step 7: OfferLiveHandoff with step 3's TemporaryFramesRemoved.
+        private bool HandoffStep(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Has(EndingStep.HandoffBound)) return true;
+            LiveHandoffAnswer handoff = _handoff.OfferLiveHandoff(new LiveHandoffRequest(held.Grant, _standing.TemporaryFramesRemoved, attempt.Cut), attempt.Cancellation);
+            if (handoff != null && handoff.Status == LiveHandoffStatus.HandoffBound)
+            {
+                _standing.Establish(EndingStep.HandoffBound);
+                attempt.Established = true;
+                return true;
+            }
+            if (handoff != null && handoff.Status == LiveHandoffStatus.StaleAuthority) _standing.MarkFenced();
+            attempt.Blockers = LifecycleTranslation.Blockers(handoff == null ? default(ImmutableArray<HandoffBlocker>) : handoff.Blockers);
+            return false;
+        }
+
+        // [Constraint] step 8 (and the abandonment's release): the timer retired first, then Release; Released or
+        //   an already stale grant publishes Released, then OwedEndingProgress is retired. Owed, Retained, Expired or
+        //   Cancelled keep authority held (AuthorityOwed).
+        private bool ReleaseStep(StartupStanding held, Attempt attempt)
+        {
+            if (!RetireDeadline(held.Binding, attempt.Cut, attempt.Cancellation))
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.AuthorityOwed);
+                return false;
+            }
+            ReleaseResult released = _authority.Release(new ReleaseRequest(held.Grant, attempt.Cut), attempt.Cancellation);
+            if (released == null || released.Status != AuthorityReleaseStatus.Released && released.Status != AuthorityReleaseStatus.StaleAuthority)
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.AuthorityOwed);
+                return false;
+            }
+            _standing.MarkReleased();
+            attempt.Established = true;
+            _progress.Retire(held.Binding, attempt.Cut, attempt.Cancellation);
+            attempt.Blockers = ImmutableArray<ReleaseBlocker>.Empty;
+            return true;
+        }
+
+        // [Constraint] step 9, once: non-blocking; Enqueued, Busy or Closed is never awaited or retried here.
+        private void Kick(StartupStanding held)
+        {
+            if (_standing.Has(EndingStep.Kicked)) return;
+            _standing.Establish(EndingStep.Kicked);
+            _kick.Kick(new KickRequest(held.Binding));
+        }
+
+        private void Abandonment(Attempt attempt)
+        {
+            attempt.Reported = true;
+            ReleaseStep(_standing.Startup, attempt);
+        }
+
+        // [Constraint] a fenced ending writes nothing more: once browser and owned processes are Retired, the timer
+        //   is retired, the stale grant released and the later writer kicked.
+        private void FencedCourse(StartupStanding held, Attempt attempt)
+        {
+            if (!_standing.Has(EndingStep.BrowserRetired) || !_standing.Has(EndingStep.ProcessesRetired))
+            {
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.BrowserOwed);
+                return;
+            }
+            if (ReleaseStep(held, attempt)) Kick(held);
+        }
+
+        // [Constraint] ReadBoundary after the last sequence read; every new loss is attributed now
+        //   (AttributedCommand of its sequence, copied whole) and frozen into the pending order. An unreadable
+        //   reading reads nothing and is owed, never no loss.
+        private bool ReadLosses(StartupStanding held, Attempt attempt, LossOrder order, ObservationTime receipt)
+        {
+            BrowserBoundaryReading reading = _sessions.ReadBoundary(new ReadBoundaryRequest(held.Binding, _standing.LossesRead, attempt.Cut), attempt.Cancellation);
+            if (reading == null || reading.Status != BoundaryReadingStatus.Read || reading.Losses.IsDefault) return false;
+            foreach (BrowserLoss loss in reading.Losses)
+            {
+                if (loss == null || loss.Sequence <= _standing.LossesRead) continue;
+                bool before = order == LossOrder.BeforeTerminal || order == LossOrder.ByReceipt && LifecycleTranslation.ReceivedBefore(loss.Received, receipt);
+                _standing.AddLoss(loss.Sequence, LifecycleTranslation.Loss(loss, _lines.AttributedCommand(loss.Sequence)), before);
+            }
+            return true;
+        }
+
+        // [Constraint] records the pending losses in order (with `beforeTerminalOnly`, up to the first one that
+        //   follows the terminal); false at the first one not durable, which stays first. `elected` is the first loss
+        //   whose own record elected the terminal (its basis names it).
+        private bool RecordLosses(StartupStanding held, Attempt attempt, bool beforeTerminalOnly, out LifecycleFact elected)
+        {
+            elected = null;
+            while (true)
+            {
+                LifecycleFact loss = _standing.NextLoss(beforeTerminalOnly);
+                if (loss == null) return true;
+                LifecycleAnswer answer = Record(held, loss, attempt);
+                if (answer == null || !LifecycleTranslation.Established(answer.Status)) return false;
+                TerminalSnapshot terminal = answer.Terminal;
+                bool electedNow = _standing.Terminal == null && terminal != null && terminal.Basis != null && terminal.Basis.Kind == BasisKind.Lifecycle && string.Equals(terminal.Basis.FactId, loss.Identity, StringComparison.Ordinal);
+                if (electedNow && elected == null) elected = loss;
+                _standing.HoldTerminal(terminal);
+                _standing.LossRecorded();
+                attempt.Established = true;
+            }
+        }
+
+        private bool RecordFact(StartupStanding held, LifecycleFact fact, Attempt attempt)
+        {
+            LifecycleAnswer answer = Record(held, fact, attempt);
+            if (answer == null || !LifecycleTranslation.Established(answer.Status)) return false;
+            _standing.MarkRecorded(fact.Identity);
+            _standing.HoldTerminal(answer.Terminal);
+            attempt.Established = true;
+            return true;
+        }
+
+        private LifecycleAnswer Record(StartupStanding held, LifecycleFact fact, Attempt attempt)
+        {
+            LifecycleAnswer answer = _history.RecordLifecycle(new LifecycleRequest(held.Grant, fact, attempt.Cut), attempt.Cancellation);
+            if (answer != null && answer.Status == LifecycleStatus.StaleAuthority) _standing.MarkFenced();
+            return answer;
+        }
+
+        private EndAnswer EndReport()
+        {
+            if (_standing.Abandoned.HasValue || _standing.Fenced) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            TerminalSnapshot terminal = _standing.Terminal;
+            if (terminal != null) return new EndAnswer(EndStatus.TerminalReported, terminal, true, ImmutableArray<ReleaseBlocker>.Empty);
+            return new EndAnswer(EndStatus.Owed, null, true, TerminalBlockers());
+        }
+
+        private ReleaseAnswer ReleaseReport()
+        {
+            if (_standing.Phase == RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
+            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            return new ReleaseAnswer(ReleaseStatus.Owed, _standing.Terminal == null ? TerminalBlockers() : _standing.Blockers);
+        }
+
+        // [Constraint] the latest attempt's blockers when they name the owed terminal, otherwise TerminalOwed alone.
+        private ImmutableArray<ReleaseBlocker> TerminalBlockers()
+        {
+            ImmutableArray<ReleaseBlocker> blockers = _standing.Blockers;
+            for (int i = 0; i < blockers.Length; i++)
+            {
+                if (blockers[i] == ReleaseBlocker.TerminalOwed) return blockers;
+            }
+            return ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
+        }
+
+        // [Constraint] the ending's frozen cutoff: the receipt or lapse reading in the held clock domain, frozen on
+        //   first use; a loss election froze its own observation.
+        private ObservationTime Cutoff(StartupStanding held)
+        {
+            ObservationTime cutoff = _standing.Cutoff;
+            if (cutoff != null) return cutoff;
+            long? receipt = _standing.NormalEndReceipt;
+            long? lapse = _standing.LapseTimestamp;
+            string domain = held.Inputs != null && held.Inputs.Deadline != null ? held.Inputs.Deadline.ClockDomain : null;
+            if (receipt.HasValue) _standing.FreezeCutoff(LifecycleTranslation.Reading(receipt.Value, _time.TimestampFrequency, domain));
+            else if (lapse.HasValue) _standing.FreezeCutoff(LifecycleTranslation.Reading(lapse.Value, _time.TimestampFrequency, domain));
+            return _standing.Cutoff;
+        }
+
+        private MonotonicCut EndingCut()
+        {
+            return new MonotonicCut(_time.GetTimestamp(), EndingAttemptBound);
+        }
+
+        private LineAnswer Ended()
+        {
+            TerminalSnapshot terminal = _standing.Terminal;
+            if (terminal != null) return new LineAnswer(LineStatus.Terminal, RunEnded, ContinuationKind.Stop, terminal, TerminalPersistence.Durable);
+            return new LineAnswer(LineStatus.Terminal, RunEnded, ContinuationKind.Stop, null, TerminalPersistence.Unconfirmed);
+        }
+
+        private static LineAnswer Refused(string message)
+        {
+            return new LineAnswer(LineStatus.Refused, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+        }
+
+        // [Constraint] the execution's OwnedScope, derived and never allocated: (execution id, Execution).
+        private static OwnedScope Scope(ExecutionBinding binding)
+        {
+            return new OwnedScope(binding.ExecutionId, OwnedScopeKind.Execution);
+        }
+
+        private enum LossOrder { BeforeTerminal, ByReceipt, AfterTerminal }
+
+        // [Constraint] one lifecycle attempt's own operation: its cut and token, whether it established a step
+        //   (OwedEndingProgress's input) and what it left owed.
+        private sealed class Attempt
+        {
+            internal Attempt(MonotonicCut cut, CancellationToken cancellation) { Cut = cut; Cancellation = cancellation; }
+            internal MonotonicCut Cut { get; }
+            internal CancellationToken Cancellation { get; }
+            internal bool Established;
+            internal bool Reported;
+            internal ImmutableArray<ReleaseBlocker> Blockers = ImmutableArray<ReleaseBlocker>.Empty;
+        }
     }
 }

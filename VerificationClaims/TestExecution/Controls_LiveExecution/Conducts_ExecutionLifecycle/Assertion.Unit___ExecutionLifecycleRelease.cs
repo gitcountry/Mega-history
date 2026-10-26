@@ -1,0 +1,308 @@
+// ◆ Cases for ExecutionLifecycle's ending course to release: step order, frozen facts resent unchanged, one Cleanup
+//   fact per change, owed release and storage kept owed with a wake-up, the ending class, a fenced grant, the
+//   startup-failure delivery exit and host retirement, over scripted collaborators and the WakeClock.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Xunit;
+
+namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
+{
+    // [Constraint] Unit scope as ExecutionLifecycleStartupUnitTest. Released here is the lifecycle's own answer
+    //   over substitutes that answered Released or HandoffBound; it proves no real authority or handoff join.
+    public sealed class ExecutionLifecycleReleaseUnitTest
+    {
+        // [Constraint] The healthy course: after the terminal report, AwaitRelease records Delivered (observed at its
+        //   own arrival reading) and runs, in order, capture retirement, one Observed Cleanup, delivery, the
+        //   recording's closure, the handoff (temporary frames removed), the timer retired before Release, Release
+        //   and the kick; Released once, nothing after it repeats, the host closes and host retirement completes.
+        [Fact]
+        public void AwaitRelease_AfterTheTerminalReport_RunsTheCourseInOrder_AndReleasesOnce()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                EndAnswer end = rig.End();
+                int disposalsAtRelease = -1;
+                rig.Authority.OnRelease = () => disposalsAtRelease = rig.Clock.Timer(0).Disposals;
+                int readings = rig.Host.Readings.Length;
+
+                ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
+                ReleaseAnswer again = rig.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Empty(released.Blockers);
+                AssertOrder(rig.Journal.Calls(), "RecordLifecycle:normal-end", "RetireCapture", "RecordLifecycle:cleanup:1", "RecordLifecycle:terminal-delivery", "CloseCommandRecording", "OfferLiveHandoff", "Release", "Kick");
+                Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                LifecycleFact delivery = rig.Record.Fact(LifecycleTranslation.DeliveryIdentity);
+                Assert.Equal(TerminalDeliveryStanding.Delivered, delivery.Delivery);
+                Assert.Same(rig.Host.Readings[readings].Observed, delivery.Observed);
+                LiveHandoffRequest handoff = Assert.Single(rig.Obligations.HandoffRequests);
+                Assert.True(handoff.TemporaryFramesRemoved);
+                Assert.Equal(ScriptedAuthority.GrantEpoch, handoff.Grant.Epoch);
+                Assert.Equal(1, disposalsAtRelease);
+                Assert.Equal(ReleaseStatus.Released, again.Status);
+                Assert.Single(rig.Authority.ReleaseRequests);
+                Assert.Single(rig.Obligations.Kicks);
+                Assert.Single(rig.Record.CloseRequests);
+                Assert.False(rig.Progress.Schedule(rig.Binding, true, () => { }));
+                Assert.Equal(RefusalExplanation.Closed, rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None).Refusal);
+                LineAnswer after = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                Assert.Equal(LineStatus.Terminal, after.Status);
+                Assert.Equal(TerminalPersistence.Durable, after.Persistence);
+                Assert.Equal(RunRetireStatus.Retired, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] An AwaitRelease naming another terminal is refused and records no delivery; one before any
+        //   terminal report is Owed (TerminalOwed).
+        [Fact]
+        public void AwaitRelease_NamingAnotherTerminal_IsRefused_AndBeforeTheReportIsOwed()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                ReleaseAnswer early = rig.AwaitRelease("terminal-1");
+                rig.End();
+
+                ReleaseAnswer other = rig.AwaitRelease("terminal-other");
+
+                Assert.Equal(ReleaseStatus.Owed, early.Status);
+                Assert.Equal(new[] { ReleaseBlocker.TerminalOwed }, early.Blockers);
+                Assert.Equal(ReleaseStatus.Refused, other.Status);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Empty(rig.Authority.ReleaseRequests);
+            }
+        }
+
+        // [Constraint] A Release answering Owed keeps the phase and authority: AwaitRelease answers Owed
+        //   (AuthorityOwed), a wake-up retries only the release step, and nothing established before is sent again.
+        [Fact]
+        public void Release_Owed_KeepsThePhase_AndAWakeUpRetriesOnlyTheReleaseStep()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                EndAnswer end = rig.End();
+                rig.Authority.QueueRelease(AuthorityReleaseStatus.Owed);
+
+                ReleaseAnswer owed = rig.AwaitRelease(end.Terminal.Identity);
+                rig.Wake();
+                ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.AuthorityOwed }, owed.Blockers);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(2, rig.Authority.ReleaseRequests.Length);
+                Assert.Equal(1, rig.Journal.Count("RecordLifecycle:terminal-delivery"));
+                Assert.Equal(1, rig.Journal.Count("CloseCommandRecording"));
+                Assert.Equal(1, rig.Journal.Count("OfferLiveHandoff"));
+                Assert.Equal(1, rig.Journal.Count("RetireCapture"));
+            }
+        }
+
+        // [Constraint] Exact retry: a record write answered Uncertain or Unavailable is owed and resent as the same
+        //   frozen fact (the same value, still observed at the receipt), never rebuilt from a later reading.
+        [Fact]
+        public void UncertainOrUnavailableRecords_AreResentAsTheSameFrozenFact()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Record.Fail(LifecycleTranslation.NormalEndIdentity, LifecycleStatus.Uncertain);
+                rig.Record.Fail(LifecycleTranslation.DeliveryIdentity, LifecycleStatus.Unavailable);
+
+                EndAnswer owed = rig.End();
+                rig.Wake();
+                EndAnswer reported = rig.End();
+                ReleaseAnswer pending = rig.AwaitRelease(reported.Terminal.Identity);
+                rig.Wake();
+                ReleaseAnswer released = rig.AwaitRelease(reported.Terminal.Identity);
+
+                Assert.Equal(EndStatus.Owed, owed.Status);
+                Assert.Equal(EndStatus.TerminalReported, reported.Status);
+                LifecycleRequest[] ends = Array.FindAll(rig.Record.LifecycleRequests, request => request.Fact.Identity == LifecycleTranslation.NormalEndIdentity);
+                Assert.Equal(2, ends.Length);
+                Assert.Same(ends[0].Fact, ends[1].Fact);
+                LifecycleRequest[] deliveries = Array.FindAll(rig.Record.LifecycleRequests, request => request.Fact.Identity == LifecycleTranslation.DeliveryIdentity);
+                Assert.Equal(2, deliveries.Length);
+                Assert.Same(deliveries[0].Fact, deliveries[1].Fact);
+                Assert.Equal(ReleaseStatus.Owed, pending.Status);
+                Assert.Equal(new[] { ReleaseBlocker.HandoffOwed }, pending.Blockers);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+            }
+        }
+
+        // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it, the
+        //   record holds one Unknown Cleanup (not one per attempt), and the first Retired adds one Observed Cleanup;
+        //   nothing later runs before it.
+        [Fact]
+        public void Cleanup_NotObserved_IsReDrivenEachAttempt_AndRecordedOncePerChange()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
+
+                EndAnswer end = rig.End();
+                ReleaseAnswer owed = rig.AwaitRelease(end.Terminal.Identity);
+                int closesWhileOwed = rig.Record.CloseRequests.Length;
+                rig.Wake();
+                ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.BrowserOwed, ReleaseBlocker.CleanupNotObserved }, owed.Blockers);
+                Assert.Equal(0, closesWhileOwed);
+                Assert.Equal(4, rig.Journal.Count("RetireBrowser"));
+                Assert.Equal(1, rig.Journal.Count("RecordLifecycle:cleanup:1"));
+                Assert.Equal(ObservedEffect.Unknown, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(2)).Effect);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.CleanupIdentity(3)));
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+            }
+        }
+
+        // [Constraint] A command-elected terminal keeps its basis, and RetireCapture receives the class the record's
+        //   own committed command gives it: a Blocking failure is BlockingFailure; a ContinuationPermitted one over
+        //   the frozen soft maximum is ContinuationThreshold.
+        [Fact]
+        public void CommandTerminal_RetiresCaptureWithItsBasis_AndTheClassOfItsCommittedCommand()
+        {
+            using (var blocking = new LifecycleRig())
+            using (var threshold = new LifecycleRig())
+            {
+                Prepare(blocking, EffectiveClassification.Blocking, 1);
+                Prepare(threshold, EffectiveClassification.ContinuationPermitted, 5);
+
+                EndAnswer blocked = blocking.End();
+                EndAnswer exceeded = threshold.End();
+
+                Assert.Equal("admission-1", blocked.Terminal.Basis.FactId);
+                Assert.Equal(BasisKind.Command, blocked.Terminal.Basis.Kind);
+                RetireCaptureRequest first = Assert.Single(blocking.Capture.RetireRequests);
+                Assert.Equal("admission-1", first.TerminalBasis.FactId);
+                Assert.Equal(TriggerClass.BlockingFailure, first.TerminalClass);
+                Assert.Equal(TriggerClass.ContinuationThreshold, Assert.Single(threshold.Capture.RetireRequests).TerminalClass);
+                Assert.Equal(blocked.Terminal.Identity, Assert.Single(blocking.Record.ReadRequests).ExpectedTerminalIdentity);
+                Assert.NotNull(blocking.Record.Fact(LifecycleTranslation.NormalEndIdentity));
+                Assert.Equal(EndStatus.TerminalReported, exceeded.Status);
+            }
+        }
+
+        // [Constraint] A stale grant answered during the ending fences this host: no further record write, End and
+        //   AwaitRelease Refused, and the stale grant released after physical retirement, with the later writer kicked.
+        [Fact]
+        public void StaleAuthority_DuringTheEnding_FencesTheHost_ReleasingAfterPhysicalRetirement()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Record.Fail(LifecycleTranslation.NormalEndIdentity, LifecycleStatus.StaleAuthority);
+
+                EndAnswer end = rig.End();
+
+                Assert.Equal(EndStatus.Refused, end.Status);
+                Assert.Equal(ReleaseStatus.Refused, rig.AwaitRelease("terminal-1").Status);
+                Assert.Single(rig.Authority.ReleaseRequests);
+                Assert.Single(rig.Obligations.Kicks);
+                Assert.Empty(rig.Record.CloseRequests);
+                Assert.Equal(1, rig.Journal.Count("RecordLifecycle:normal-end"));
+                Assert.Equal(RunRetireStatus.Retired, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] The startup-failure delivery exit: an activation whose reply was lost before the lapse is read
+        //   back by D4 under this tenure, so the Deadline elects Failed and End and AwaitRelease follow the normal
+        //   course. Twin: an activation frozen under another epoch abandons as OtherTenure and stays Refused.
+        [Fact]
+        public void LapseAfterALostActivationReply_ReadsBackThisTenure_AndDeliversTheDeadlineTerminal()
+        {
+            using (var tenure = new LifecycleRig())
+            using (var other = new LifecycleRig())
+            {
+                RunActivationAnswer failed = LapseDuringActivate(tenure, ScriptedAuthority.GrantEpoch);
+                RunActivationAnswer foreign = LapseDuringActivate(other, 9);
+
+                EndAnswer end = tenure.End();
+                ReleaseAnswer released = tenure.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(RunActivationStatus.Failed, failed.Status);
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, end.Terminal.Basis.FactId);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(RunActivationStatus.Failed, foreign.Status);
+                Assert.Null(other.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.Equal(EndStatus.Refused, other.End().Status);
+                Assert.Equal(ReleaseStatus.Refused, other.AwaitRelease("terminal-1").Status);
+                Assert.Single(other.Authority.ReleaseRequests);
+            }
+        }
+
+        // [Constraint] Host retirement with nothing acquired takes the slot, closes the host (a later Activate is
+        //   Refused(Closed) and acquires nothing) and retires both Workers; while a run is held it answers Owed and
+        //   starts, elects or delivers nothing.
+        [Fact]
+        public void Retire_WithNothingAcquired_ClosesTheHost_WhileAHeldRunAnswersOwedAndStartsNothing()
+        {
+            using (var idle = new LifecycleRig())
+            using (var held = new LifecycleRig())
+            {
+                held.Admit();
+                int mark = held.Journal.Mark();
+
+                RunRetireAnswer retired = idle.Run.Retire(new RunRetireRequest(idle.Cut()), CancellationToken.None);
+                RunRetireAnswer owed = held.Run.Retire(new RunRetireRequest(held.Cut()), CancellationToken.None);
+
+                Assert.Equal(RunRetireStatus.Retired, retired.Status);
+                Assert.Equal(RefusalExplanation.Closed, idle.Run.Activate(idle.Activation(), idle.Stop, CancellationToken.None).Refusal);
+                Assert.Empty(idle.Authority.AcquireRequests);
+                Assert.Equal(RunRetireStatus.Owed, owed.Status);
+                Assert.Empty(held.Journal.Since(mark));
+            }
+        }
+
+        private static void Prepare(LifecycleRig rig, EffectiveClassification classification, int softFailures)
+        {
+            rig.Admit();
+            rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+            var reference = new CommandReference("exec-" + LifecycleRig.Invocation, "admission-1", 1);
+            var admission = new CommandAdmission(reference, null, classification, rig.Observed(), 1);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, null);
+            rig.Record.Commands = ImmutableArray.Create(new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, null, ContinuationKind.Stop, softFailures, 2));
+            rig.Record.ElectFromCommand("admission-1", TerminalOutcome.Failed, rig.Observed());
+        }
+
+        private static RunActivationAnswer LapseDuringActivate(LifecycleRig rig, long epoch)
+        {
+            Hold activation = rig.NewHold("activation");
+            rig.Record.ActivateHold = activation;
+            rig.Record.ActivationEpoch = epoch;
+            RunActivationAnswer answer = null;
+            CaseThread startup = rig.Start(() => answer = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+            Assert.True(activation.AwaitEntered());
+            rig.Lapse();
+            activation.Release();
+            Assert.True(startup.Join(LifecycleRig.Watchdog));
+            rig.Wake();
+            return answer;
+        }
+
+        private static void AssertOrder(string[] journal, params string[] calls)
+        {
+            Assert.True(CallJournal.InOrder(journal, calls), string.Join(", ", calls) + " out of order in: " + string.Join(", ", journal));
+        }
+    }
+}

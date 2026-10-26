@@ -1,5 +1,6 @@
 // ◆ Cases for RunStanding over the WakeClock: one invocation, immutable startup snapshots, no revival, attempt
-//   occupancy, the runner-loss latch, End against the deadline under one gate, and the line flag against owed facts.
+//   occupancy and the holder's finish, the runner-loss latch, End against D1's own lapse reading under one gate, the
+//   line flag against owed facts, and the ending memory's first-value and once-per-loss rules.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -542,6 +543,142 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Throws<ArgumentNullException>(() => standing.TryLatchRunnerLoss(Invocation, null));
             Assert.Null(standing.Startup);
             Assert.False(standing.RunnerLost);
+        }
+
+        // [Constraint] D1 latches only once the held cut has lapsed at its own reading inside the gate, freezing that
+        //   reading as the lapse; one tick earlier it changes nothing, an End received before it wins, and nothing
+        //   is latched without a held deadline.
+        [Fact]
+        public void TryEnterDeadline_LatchesOnlyAtTheLapse_FreezingItsReading_AndLosesToAnEarlierEnd()
+        {
+            var clock = new WakeClock();
+            var lapsing = new RunStanding(clock);
+            var ended = new RunStanding(clock);
+            var unheld = new RunStanding(clock);
+            Admit(lapsing, clock);
+            Admit(ended, clock);
+            clock.Advance(Duration - TimeSpan.FromTicks(1));
+
+            bool early = lapsing.TryEnterDeadline();
+            bool received = ended.TryReceiveEnd();
+            clock.Advance(TimeSpan.FromTicks(1));
+            long lapse = clock.GetTimestamp();
+            bool latched = lapsing.TryEnterDeadline();
+            bool again = lapsing.TryEnterDeadline();
+            bool afterEnd = ended.TryEnterDeadline();
+
+            Assert.False(early);
+            Assert.True(latched);
+            Assert.False(again);
+            Assert.Equal(RunPhase.Ending, lapsing.Phase);
+            Assert.Equal(RunStanding.DeadlineCause, lapsing.EndingCause);
+            Assert.Equal(lapse, lapsing.LapseTimestamp);
+            Assert.True(received);
+            Assert.False(afterEnd);
+            Assert.Null(ended.LapseTimestamp);
+            Assert.Equal(RunStanding.NormalEndCause, ended.EndingCause);
+            Assert.False(unheld.TryEnterDeadline());
+            Assert.Equal(RunPhase.Starting, unheld.Phase);
+        }
+
+        // [Constraint] The holder's finish: in Ending it keeps the slot exactly once to schedule, and again only for
+        //   a taker refused while it held the slot; in Admitting it frees the slot at once; a taker refused because
+        //   the host is Released leaves no request.
+        [Fact]
+        public void FinishAttempt_SchedulesOnceInEnding_AndAgainOnlyForATakerRefusedWhileHeld()
+        {
+            var clock = new WakeClock();
+            var admitting = new RunStanding(clock);
+            var ending = new RunStanding(clock);
+            Admit(admitting, clock);
+            Admit(ending, clock);
+            Assert.True(ending.TryEnterEnding("deadline"));
+
+            Assert.True(admitting.TryBeginLifecycleAttempt());
+            bool admittingSchedules = admitting.FinishAttempt(true);
+            Assert.True(ending.TryBeginLifecycleAttempt());
+            bool first = ending.FinishAttempt(true);
+            bool refused = ending.TryBeginLifecycleAttempt();
+            bool second = ending.FinishAttempt(false);
+            bool third = ending.FinishAttempt(false);
+            bool freed = ending.LifecycleAttemptInProgress;
+            ending.MarkReleased();
+            bool released = ending.TryBeginLifecycleAttempt();
+
+            Assert.False(admittingSchedules);
+            Assert.False(admitting.LifecycleAttemptInProgress);
+            Assert.True(first);
+            Assert.False(refused);
+            Assert.True(second);
+            Assert.False(third);
+            Assert.False(freed);
+            Assert.False(released);
+        }
+
+        // [Constraint] The ending memory keeps the first value of each frozen fact, cutoff, terminal and delivery,
+        //   and reads each loss sequence once, in order, with the before-terminal mark honoured.
+        [Fact]
+        public void EndingMemory_KeepsEachFirstFrozenValue_AndAddsEachLossSequenceOnceInOrder()
+        {
+            var standing = new RunStanding(new WakeClock());
+            LifecycleFact frozen = Fact("normal-end", Observed());
+            LifecycleFact later = Fact("normal-end", Observed());
+            LifecycleFact loss1 = Fact("loss:1", Observed());
+            LifecycleFact loss2 = Fact("loss:2", Observed());
+            ObservationTime cutoff = Observed();
+            var terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Succeeded, 0, 3, cutoff, null);
+            ObservationTime delivered = Observed();
+
+            LifecycleFact kept = standing.Freeze(frozen);
+            LifecycleFact resent = standing.Freeze(later);
+            standing.AddLoss(1, loss1, true);
+            standing.AddLoss(1, Fact("loss:1", Observed()), true);
+            standing.AddLoss(2, loss2, false);
+            LifecycleFact beforeOnly = standing.NextLoss(true);
+            standing.LossRecorded();
+            LifecycleFact afterOnly = standing.NextLoss(true);
+            LifecycleFact next = standing.NextLoss(false);
+            standing.FreezeCutoff(cutoff);
+            standing.FreezeCutoff(Observed());
+            standing.HoldTerminal(terminal);
+            standing.HoldTerminal(new TerminalSnapshot("terminal-2", TerminalOutcome.Failed, 0, 4, cutoff, null));
+            standing.RecordDelivery(TerminalDeliveryStanding.Delivered, delivered);
+            standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, Observed());
+
+            Assert.Same(frozen, kept);
+            Assert.Same(frozen, resent);
+            Assert.Same(loss1, beforeOnly);
+            Assert.Null(afterOnly);
+            Assert.Same(loss2, next);
+            Assert.Equal(2, standing.LossesRead);
+            Assert.Same(cutoff, standing.Cutoff);
+            Assert.Same(terminal, standing.Terminal);
+            Assert.Equal(TerminalDeliveryStanding.Delivered, standing.Delivery);
+            Assert.Same(delivered, standing.DeliveryObserved);
+        }
+
+        // [Constraint] A second invocation is never admitted, whether the first is held by a startup or only by a
+        //   latched runner loss.
+        [Fact]
+        public void AdmitsInvocation_RefusesASecondInvocation_HeldByAStartupOrALatchedLoss()
+        {
+            var clock = new WakeClock();
+            var started = new RunStanding(clock);
+            var latched = new RunStanding(clock);
+            Begin(started, clock);
+            Assert.True(latched.TryLatchRunnerLoss(Invocation, Observed()));
+
+            Assert.True(new RunStanding(clock).AdmitsInvocation(OtherInvocation));
+            Assert.True(started.AdmitsInvocation(Invocation));
+            Assert.False(started.AdmitsInvocation(OtherInvocation));
+            Assert.True(latched.AdmitsInvocation(Invocation));
+            Assert.False(latched.AdmitsInvocation(OtherInvocation));
+            Assert.Equal(Invocation, latched.InvocationId);
+        }
+
+        private static LifecycleFact Fact(string identity, ObservationTime observed)
+        {
+            return new LifecycleFact(identity, LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, observed, observed, observed, OwnClosureScope.Execution, null, null, null, 0);
         }
 
         private static MonotonicCut Begin(RunStanding standing, WakeClock clock)
