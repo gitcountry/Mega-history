@@ -1,8 +1,11 @@
 // ◆ The scripted neighbours of one reconciliation over a killed host's execution, answering contract-valid healthy
-//   replies from a small scenario state (producer retired, handoff bound, job done, scratch recorded, sealed) that a
-//   case overrides one reply at a time.
+//   replies from a small scenario state (producer retired, handoff bound, each job settled, scratch recorded,
+//   sealed) that a case overrides one reply at a time.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -53,9 +56,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Intake.OnRetire = r => { ProducerRetired = true; return new ProducerAnswer(ProducerStatus.Retired, 1, EvidenceRefusal.None); };
             Frames.OnRemove = r => new FrameCleanupAnswer(FrameCleanupStatus.Removed, 0, FrameCleanupRefusal.None);
             Finalization.OnBind = r => { HandoffBound = true; return new HandoffAnswer(HandoffStatus.Bound, RecoveryFacts.BoundHandoff(Epoch), HandoffOwedReason.None, EvidenceRefusal.None); };
-            Video.OnProcess = r => { JobDone = true; return new VideoProcessingAnswer(VideoProcessingStatus.Completed, RecoveryFacts.Frame("output-1"), PendingReason.None, null, CleanupOutcome.Removed); };
-            Finalization.OnCleanup = r => { if (r.DutyId == RecoveryFacts.ScratchDuty(false).DutyId && r.Outcome != CleanupOutcome.Remaining) ScratchRecorded = true; return new CleanupAnswer(CleanupStatus.Done, EvidenceRefusal.None); };
-            Jobs.OnRetireInputs = r => new RetireInputsAnswer(RetireInputsStatus.Retired, r.Inputs, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
+            Video.OnProcess = r => Complete(r.Job);
+            Finalization.OnCleanup = r => { RecordScratch(r); return new CleanupAnswer(CleanupStatus.Done, EvidenceRefusal.None); };
+            Jobs.OnRetireInputs = r => { foreach (EvidenceReference input in r.Inputs) _deleted.Add(input.ItemId); return new RetireInputsAnswer(RetireInputsStatus.Retired, r.Inputs, ImmutableArray<EvidenceReference>.Empty, ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None); };
             Finalization.OnSeal = r => { Sealed = true; return new SealAnswer(SealStatus.Sealed, RecoveryFacts.Manifest(), ImmutableArray<SealNotReadyReason>.Empty, EvidenceRefusal.None); };
             Publication.OnPublish = r => new PublicationResult(PublicationStatus.Completed, RecoveryFacts.Publication(), null);
         }
@@ -86,8 +89,50 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal ExecutionSnapshot Snapshot { get; set; }
         internal bool ProducerRetired { get; set; }
         internal bool HandoffBound { get; set; }
-        internal bool JobDone { get; set; }
-        internal bool ScratchRecorded { get; set; }
+        // [Constraint] JobDone and ScratchRecorded are job 1's; JobCount numbered jobs are listed (1 by default), each
+        //   over FramesOf(number), job 1 over frame-1 and frame-2 and every other job over its own input-number.
+        internal bool JobDone { get { return DispositionOf(1) == JobDisposition.Completed; } set { Settle(1, value ? JobDisposition.Completed : JobDisposition.Pending); } }
+        internal bool ScratchRecorded { get { return _scratchRecorded.Contains(1); } set { if (value) _scratchRecorded.Add(1); else _scratchRecorded.Remove(1); } }
+        internal int JobCount { get; set; } = 1;
+        // [Constraint] the JobRef the census lists for a job number, in the spelling the inventory holds it; a case
+        //   changes it between attempts to show a later census re-spelling a job.
+        internal Func<int, JobRef> Listed { get; set; } = RecoveryFacts.Job;
+        internal Func<int, string[]> FramesOf { get; set; } = n => n == 1 ? new[] { "frame-1", "frame-2" } : new[] { "input-" + n };
+        private readonly Dictionary<int, JobDisposition> _dispositions = new Dictionary<int, JobDisposition>();
+        private readonly HashSet<int> _scratchRecorded = new HashSet<int>();
+        // [Constraint] inputs whose deletion the default RetireInputs established; frame-2's is established from the
+        //   start, so job 1's only unretired input is frame-1.
+        private readonly HashSet<string> _deleted = new HashSet<string>();
+
+        internal static int Number(JobRef job) { return int.Parse(job.JobId.Substring("job-".Length), CultureInfo.InvariantCulture); }
+
+        internal JobDisposition DispositionOf(int number)
+        {
+            JobDisposition disposition;
+            return _dispositions.TryGetValue(number, out disposition) ? disposition : JobDisposition.Pending;
+        }
+
+        internal void Settle(int number, JobDisposition disposition) { _dispositions[number] = disposition; }
+
+        internal bool ScratchRecordedFor(int number) { return _scratchRecorded.Contains(number); }
+
+        // [Constraint] the healthy encoder by its Contract: the job becomes Completed with its own verified output and
+        //   its scratch, removed after acceptance, is answered Removed.
+        internal VideoProcessingAnswer Complete(JobRef job)
+        {
+            int number = Number(job);
+            Settle(number, JobDisposition.Completed);
+            return new VideoProcessingAnswer(VideoProcessingStatus.Completed, RecoveryFacts.Frame("output-" + number), PendingReason.None, null, CleanupOutcome.Removed);
+        }
+
+        // [Constraint] a recorded outcome other than Remaining closes that job's scratch duty.
+        internal void RecordScratch(CleanupRequest request)
+        {
+            for (int number = 1; number <= JobCount; number++)
+            {
+                if (request.DutyId == RecoveryFacts.ScratchDuty(number, false).DutyId && request.Outcome != CleanupOutcome.Remaining) _scratchRecorded.Add(number);
+            }
+        }
         internal bool Sealed { get; set; }
         internal bool FramesDutyOpen { get; set; }
 
@@ -121,18 +166,28 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         // [Constraint] the inventory as the scenario state makes it: the producer generation Registered until retired
-        //   (another, older generation already Retired), the one job Pending until processed, its scratch duty open
-        //   until recorded, and the handoff and seal once established.
+        //   (another, older generation already Retired), each job Pending until settled, a settled job's scratch duty
+        //   open until recorded, and the handoff and seal once established.
         internal EvidenceAnswer CurrentInventory()
         {
             var producers = ImmutableArray.Create(
                 new ProducerSummary(RecoveryFacts.Capture(ProducerGeneration), ProducerRetired ? ProducerStanding.Retired : ProducerStanding.Registered, ProducerRetired ? (GrantPurpose?)GrantPurpose.Recovery : null),
                 new ProducerSummary(RecoveryFacts.Capture(1), ProducerStanding.Retired, GrantPurpose.Live));
-            var jobs = ImmutableArray.Create(RecoveryFacts.JobSummary(JobDone ? JobDisposition.Completed : JobDisposition.Pending));
+            var jobs = ImmutableArray.CreateBuilder<JobSummary>();
             var duties = ImmutableArray.CreateBuilder<CleanupDuty>();
-            if (JobDone && !ScratchRecorded) duties.Add(RecoveryFacts.ScratchDuty(false));
+            var items = ImmutableArray.CreateBuilder<ItemSummary>();
+            for (int number = 1; number <= JobCount; number++)
+            {
+                JobDisposition disposition = DispositionOf(number);
+                jobs.Add(RecoveryFacts.JobSummary(Listed(number), number, disposition, FramesOf(number)));
+                if (disposition != JobDisposition.Pending && !_scratchRecorded.Contains(number)) duties.Add(RecoveryFacts.ScratchDuty(number, false));
+                foreach (string frame in FramesOf(number))
+                {
+                    if (!items.Any(i => i.Item.ItemId == frame)) items.Add(RecoveryFacts.Item(frame, frame == "frame-2" || _deleted.Contains(frame)));
+                }
+            }
             if (FramesDutyOpen) duties.Add(RecoveryFacts.FramesDuty(false));
-            return RecoveryFacts.Inventory(producers, jobs, HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
+            return RecoveryFacts.Inventory(producers, jobs.ToImmutable(), items.ToImmutable(), HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
         }
     }
 }

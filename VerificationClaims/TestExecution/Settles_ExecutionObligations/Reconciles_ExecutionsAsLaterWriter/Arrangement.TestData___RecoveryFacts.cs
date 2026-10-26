@@ -1,7 +1,8 @@
 // ◆ Closed values for the reconciliation unit: one killed host's execution (binding, grants, history facts), its
-//   inventory producers, job, frames and duties, and the independently computed ProducerLost gap identities.
+//   inventory producers, numbered jobs, frames and duties, and the independently computed ProducerLost gap identities.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -69,13 +70,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal static EvidenceReference Frame(string itemId) { return new EvidenceReference(ExecutionId, itemId, 3, "g1", 1000, "sha-" + itemId); }
 
-        internal static JobRef Job() { return new JobRef(ExecutionId, "job-1", "trigger-1", 4); }
+        internal static JobRef Job() { return Job(1); }
 
-        internal static JobSummary JobSummary(JobDisposition disposition)
+        internal static JobRef Job(int number) { return new JobRef(ExecutionId, "job-" + number, "trigger-1", 4); }
+
+        internal static JobSummary JobSummary(JobDisposition disposition) { return JobSummary(1, disposition, "frame-1", "frame-2"); }
+
+        // [Constraint] job number's one window over the named frames (its inputs); a Completed job carries its own
+        //   verified output, output-number.
+        internal static JobSummary JobSummary(int number, JobDisposition disposition, params string[] frames)
         {
-            var window = new JobWindow("window-1", null, null, false, ImmutableArray.Create(new JobFrame(Frame("frame-1"), null), new JobFrame(Frame("frame-2"), null)), ImmutableArray<EvidenceGap>.Empty);
-            EvidenceReference output = disposition == JobDisposition.Completed ? Frame("output-1") : null;
-            return new JobSummary(Job(), Capture(2), TriggerClass.InterruptionOrBoundaryLoss, disposition, PendingReason.None, output, null, ImmutableArray.Create(window), null, null);
+            return JobSummary(Job(number), number, disposition, frames);
+        }
+
+        // [Constraint] the same summary over the JobRef the census lists, in whatever spelling it lists it.
+        internal static JobSummary JobSummary(JobRef job, int number, JobDisposition disposition, params string[] frames)
+        {
+            var window = new JobWindow("window-" + number, null, null, false, frames.Select(f => new JobFrame(Frame(f), null)).ToImmutableArray(), ImmutableArray<EvidenceGap>.Empty);
+            EvidenceReference output = disposition == JobDisposition.Completed ? Frame("output-" + number) : null;
+            return new JobSummary(job, Capture(2), TriggerClass.InterruptionOrBoundaryLoss, disposition, PendingReason.None, output, null, ImmutableArray.Create(window), null, null);
         }
 
         // [Constraint] frame-2's deletion is already established, so only frame-1 is an unretired input.
@@ -84,7 +97,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return ImmutableArray.Create(new ItemSummary(Frame("frame-1"), Capture(2), null, ImmutableArray<ItemUse>.Empty, false, false), new ItemSummary(Frame("frame-2"), Capture(2), null, ImmutableArray<ItemUse>.Empty, true, true));
         }
 
-        internal static CleanupDuty ScratchDuty(bool done) { return new CleanupDuty("duty-scratch-1", CleanupKind.EncoderScratch, Job(), "scratch-1", done); }
+        internal static CleanupDuty ScratchDuty(bool done) { return ScratchDuty(1, done); }
+
+        internal static CleanupDuty ScratchDuty(int number, bool done) { return new CleanupDuty("duty-scratch-" + number, CleanupKind.EncoderScratch, Job(number), "scratch-" + number, done); }
 
         internal static CleanupDuty FramesDuty(bool done) { return new CleanupDuty("duty-frames-1", CleanupKind.TemporaryFrames, null, "frames-1", done); }
 
@@ -93,9 +108,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new Handoff(TerminalId, 1, ImmutableArray.Create(new OwedWork(OwedWorkKind.Job, Job(), ImmutableArray.Create(Frame("frame-1"))), new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty)), 5, epoch);
         }
 
+        internal static ItemSummary Item(string itemId, bool deleted) { return new ItemSummary(Frame(itemId), Capture(2), null, ImmutableArray<ItemUse>.Empty, deleted, deleted); }
+
         internal static EvidenceAnswer Inventory(ImmutableArray<ProducerSummary> producers, ImmutableArray<JobSummary> jobs, Handoff handoff, string sealedDigest, ImmutableArray<CleanupDuty> duties)
         {
-            var snapshot = new EvidenceSnapshot(6, handoff == null ? EvidenceStage.Open : (sealedDigest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed), producers, Items(), ImmutableArray<EvidenceGap>.Empty, null, jobs, handoff, sealedDigest, Completeness.Unknown, ImmutableArray<string>.Empty, duties);
+            return Inventory(producers, jobs, Items(), handoff, sealedDigest, duties);
+        }
+
+        internal static EvidenceAnswer Inventory(ImmutableArray<ProducerSummary> producers, ImmutableArray<JobSummary> jobs, ImmutableArray<ItemSummary> items, Handoff handoff, string sealedDigest, ImmutableArray<CleanupDuty> duties)
+        {
+            var snapshot = new EvidenceSnapshot(6, handoff == null ? EvidenceStage.Open : (sealedDigest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed), producers, items, ImmutableArray<EvidenceGap>.Empty, null, jobs, handoff, sealedDigest, Completeness.Unknown, ImmutableArray<string>.Empty, duties);
             return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
         }
 
