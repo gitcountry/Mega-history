@@ -126,6 +126,27 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "1500" }, CommandSemantics.ConsumedValues(Setting(TimeSpan.FromMilliseconds(1500))).ToArray());
         }
 
+        // [Constraint] An establish- or end-session line consumes no value payload: its consumed values are the empty
+        //   sequence and its digest ValueDigest.Of([]) even when it carries a nonempty authored value and expected
+        //   values, while the meaning keeps its command, target and fields verbatim (Root B/Page ruling).
+        [Fact]
+        public void Meaning_OfASessionLine_DigestsAnEmptyPayload_AndKeepsItsAuthoredTrace()
+        {
+            foreach (CommandIntent intent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
+            {
+                var line = new AuthoredLine("s-1", 4, "Login As | admin |", intent, WaitIntent.NotAWait, null, " https://site/Login ", "unused value", ImmutableArray.Create("unused expected"), "g", "p", ImmutableArray.Create("Login As", " admin "), "");
+
+                ProtectedCommandMeaning meaning = Digest(line);
+
+                Assert.Empty(CommandSemantics.ConsumedValues(line));
+                Assert.Equal(ValueDigest.Of(ImmutableArray<string>.Empty), meaning.ProtectedInputDigest);
+                Assert.NotEqual(ValueDigest.Of(ImmutableArray.Create("unused value", "unused expected")), meaning.ProtectedInputDigest);
+                Assert.Same(line.Command, meaning.OriginalCommand);
+                Assert.Equal(" https://site/Login ", meaning.OriginalTarget);
+                Assert.Equal(new[] { "Login As", " admin " }, meaning.OriginalFields.ToArray());
+            }
+        }
+
         [Fact]
         public void RequestedTimeout_IsTheSetting_OrTheDefaultForAReset_AndNothingForOtherLines()
         {

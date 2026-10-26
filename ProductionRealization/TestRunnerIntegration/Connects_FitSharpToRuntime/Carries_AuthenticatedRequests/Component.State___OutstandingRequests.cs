@@ -8,8 +8,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     // [Constraint] under this State's own short lock: at most one open request; exactly one answer per open request id
     //   (the first to arrive, whether the dispatch's reply or the timeout answer), queued with its own cut; a send
     //   queue of fixed capacity two (the open request's answer and one refusal); and a closed flag after peer loss or
-    //   failed initial serving setup, after which nothing is admitted and answers are ChannelGone. The most recent
-    //   write's outcome is kept as a bounded diagnostic only (a refusal's write can replace it); it is no delivery
+    //   failed initial serving setup or unused retirement, after which nothing is admitted and answers are ChannelGone.
+    //   The most recent write's outcome is kept as a bounded diagnostic only (a refusal's write can replace it); it is no
+    //   delivery
     //   ledger, and its absence never means Undeliverable: Delivered is established only by the runner's
     //   reported-terminal acknowledgment (AwaitRelease, RecordDelivery), never by a queued reply or a Done write.
     // [Constraint] A request occupies admission from Open until the writer has taken its winning answer and any

@@ -1510,5 +1510,64 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(3, arrangement.Record.Results.Count);
             Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
         }
+
+        // [Constraint] a session line binds the inputs actually consumed: its admission digests the empty sequence
+        //   even with a nonempty authored value, while the meaning keeps the exact original command, target and fields;
+        //   the establish request carries that exact target as StartLocation and the end request as AuthoredTarget,
+        //   with the current session as its only selector (Root B/Page ruling). A scripted issuance gate compares the
+        //   received target and the empty-payload digest with the admitted meaning, as the record's exact binding
+        //   comparison does: the exact inputs pass, and a changed end target is refused with nothing performed.
+        [Fact]
+        public void SessionLines_BindAnEmptyConsumedPayload_AndTheExactAuthoredTarget()
+        {
+            var arrangement = new LineArrangement();
+            string empty = ValueDigest.Of(ImmutableArray<string>.Empty);
+            arrangement.Browser.OnEstablish = request =>
+            {
+                ProtectedCommandMeaning admitted = arrangement.Record.LastAdmission.Meaning;
+                bool bound = string.Equals(request.StartLocation, admitted.OriginalTarget) && admitted.ProtectedInputDigest == empty;
+                return LineInputs.Established(LineInputs.Session(1), ImmutableArray<ProcessRef>.Empty, bound ? SessionStatus.Established : SessionStatus.NotStarted, bound ? IssueStatus.FreshIssued : IssueStatus.Refused, 0, bound);
+            };
+            arrangement.Browser.OnEnd = request =>
+            {
+                ProtectedCommandMeaning admitted = arrangement.Record.LastAdmission.Meaning;
+                bool bound = string.Equals(request.AuthoredTarget, admitted.OriginalTarget) && admitted.ProtectedInputDigest == empty;
+                return LineInputs.Ended(bound ? SessionEndStatus.Ended : SessionEndStatus.NotStarted, bound ? IssueStatus.FreshIssued : IssueStatus.Refused);
+            };
+            AuthoredLine establish = LineInputs.Line("e-1", CommandIntent.EstablishSession, " https://site/Login?x=1 ", "unused value");
+            AuthoredLine end = LineInputs.Line("x-1", CommandIntent.EndSession, " #logout ", "unused too");
+
+            LineAnswer opened = arrangement.Run(establish);
+            LineAnswer closed = arrangement.Run(end);
+
+            Assert.Equal(LineStatus.Passed, opened.Status);
+            Assert.Equal(LineStatus.Passed, closed.Status);
+            ProtectedCommandMeaning openedMeaning = arrangement.Record.Admits[0].Meaning;
+            ProtectedCommandMeaning closedMeaning = arrangement.Record.Admits[1].Meaning;
+            Assert.Equal(empty, openedMeaning.ProtectedInputDigest);
+            Assert.Equal(empty, closedMeaning.ProtectedInputDigest);
+            Assert.Equal(" https://site/Login?x=1 ", openedMeaning.OriginalTarget);
+            Assert.Equal(" #logout ", closedMeaning.OriginalTarget);
+            Assert.Same(establish.Command, openedMeaning.OriginalCommand);
+            Assert.Equal(establish.OriginalFields, openedMeaning.OriginalFields);
+            Assert.Equal(" https://site/Login?x=1 ", Assert.Single(arrangement.Browser.Establishes).StartLocation);
+            EndSessionRequest ending = Assert.Single(arrangement.Browser.Ends);
+            Assert.Equal(" #logout ", ending.AuthoredTarget);
+            Assert.Equal("session-1", ending.Session.SessionId);
+
+            var changed = new LineArrangement();
+            changed.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
+            changed.Browser.OnEnd = request =>
+            {
+                ProtectedCommandMeaning admitted = changed.Record.LastAdmission.Meaning;
+                bool bound = string.Equals(request.AuthoredTarget, admitted.OriginalTarget) && admitted.ProtectedInputDigest == empty;
+                return LineInputs.Ended(bound ? SessionEndStatus.Ended : SessionEndStatus.NotStarted, bound ? IssueStatus.FreshIssued : IssueStatus.Refused);
+            };
+            changed.Record.OnAdmit = request => ScriptedRecord.Accepted(new AdmitRequest(request.Grant, new ProtectedCommandMeaning(request.Meaning.AuthoredId, request.Meaning.Row, request.Meaning.Intent, request.Meaning.OriginalCommand, " #other ", request.Meaning.Group, request.Meaning.SessionId, request.Meaning.ProtectedInputDigest, request.Meaning.WaitIntent, request.Meaning.Page, request.Meaning.OriginalFields, request.Meaning.CollectionRowKey, request.Meaning.EffectiveTimeout, request.Meaning.TimeoutSource), request.Started, request.Cut), 2);
+            LineAnswer refused = changed.Run(end);
+            Assert.Equal(LineStatus.Refused, refused.Status);
+            Assert.Empty(changed.Record.Uncertainties);
+            Assert.Single(changed.Record.Results);
+        }
     }
 }
