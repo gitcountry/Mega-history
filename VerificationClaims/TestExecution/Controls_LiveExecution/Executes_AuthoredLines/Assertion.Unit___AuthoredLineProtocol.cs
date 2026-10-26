@@ -697,8 +697,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] the answer follows the durable receipt: a receipt electing the terminal answers Terminal with
-        //   it, Durable; a continued soft failure FailedContinue; a durable result whose receipt is missing has no
-        //   answer to freeze and answers Unestablished.
+        //   it, Durable (a terminal its receipt did not elect is not claimed: its own result answers); a continued soft
+        //   failure FailedContinue; a durable result whose receipt is missing has no answer to freeze and answers
+        //   Unestablished.
         [Fact]
         public void Run_AnswersFromTheDurableReceipt()
         {
@@ -726,6 +727,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             threshold.Record.OnResult = request => ScriptedRecord.Receipt(ContinuationKind.Stop, terminal);
             threshold.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"));
             Assert.Equal(TriggerClass.ContinuationThreshold, threshold.Capture.Boundaries[1].TriggerClass);
+
+            var earlier = new LineArrangement();
+            earlier.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.FreshIssued, 0, true, LineInputs.At(6000));
+            earlier.Record.OnResult = request => new ResultAnswer(ResultStatus.Accepted, new CommandReceipt(null, ContinuationKind.Stop, false, terminal, 100), RefusalExplanation.None);
+            LineAnswer underEarlier = earlier.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
+            Assert.Equal(LineStatus.FailedStop, underEarlier.Status);
+            Assert.Null(underEarlier.Terminal);
 
             var unreceipted = new LineArrangement();
             unreceipted.Record.OnResult = request => new ResultAnswer(ResultStatus.Accepted, null, RefusalExplanation.None);
