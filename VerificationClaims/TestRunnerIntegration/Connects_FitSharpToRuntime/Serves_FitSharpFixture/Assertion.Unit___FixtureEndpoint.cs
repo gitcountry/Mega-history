@@ -500,7 +500,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 c => c.Status(ChannelReplyStatus.Undelivered),
                 c => c.Channel.Queue(frame => Reply(frame, c.Codec.Malformed)),
                 c => c.Channel.Queue(frame => Reply(frame, c.Codec.EncodeTimeout(new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null)))),
-                c => c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None))
+                c => c.Answer(new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None)),
+                c =>
+                {
+                    c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+                    c.Status(ChannelReplyStatus.Disconnected);
+                },
+                c =>
+                {
+                    c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+                    c.Channel.Queue(frame => Reply(frame, c.Codec.EncodeTimeout(new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+                }
             };
             foreach (Action<Case> lose in shapes)
             {
@@ -510,7 +520,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 second.Start();
                 lose(second);
                 Assert.NotEqual(ScriptActivateStatus.Activated, second.Activate("inv-2").Status);
-                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, second.Kinds());
+                Assert.Equal(ChannelFrameKind.Activate, second.Kinds().First());
+                Assert.Equal(ChannelFrameKind.Retire, second.Kinds().Last());
+                Assert.Equal(1, second.Kinds().Count(kind => kind == ChannelFrameKind.Retire));
+                Assert.DoesNotContain(second.Kinds(), kind => kind == ChannelFrameKind.End || kind == ChannelFrameKind.AwaitRelease);
                 Assert.Equal("inv-1", shared.Read().InvocationId);
                 Assert.Equal("inv-2", shared.ReadLostActivation());
 
@@ -671,6 +684,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(boundGate.ReadLostActivation());
             Assert.Equal("e2", boundGate.Read().Execution.ExecutionId);
             Assert.True(NextTestStarts(boundGate, "inv-3"));
+
+            var overBoundGate = (NextTestGate)FixtureFactory.CreateGate();
+            WithOlderPredecessor(overBoundGate);
+            var reasked = new Case(overBoundGate);
+            reasked.Start();
+            reasked.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+            reasked.Status(ChannelReplyStatus.OverBound);
+            Assert.Equal(ScriptActivateStatus.Failed, reasked.Activate("inv-2").Status);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Activate, ChannelFrameKind.Retire }, reasked.Kinds());
+            Assert.Null(overBoundGate.ReadLostActivation());
+            Assert.True(NextTestStarts(overBoundGate, "inv-3"));
         }
 
         [Fact]
@@ -678,8 +702,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         {
             foreach (var shape in new[]
             {
-                Tuple.Create(RefusalExplanation.Invalid, "the runtime refused the activation: Invalid"),
-                Tuple.Create(RefusalExplanation.Conflict, "the runtime refused the activation: Conflict"),
+                Tuple.Create(RefusalExplanation.Invalid, "the runtime refused the activation (Invalid)"),
+                Tuple.Create(RefusalExplanation.Conflict, "the runtime refused the activation (Conflict)"),
                 Tuple.Create(RefusalExplanation.None, "the runtime refused the activation")
             })
             {

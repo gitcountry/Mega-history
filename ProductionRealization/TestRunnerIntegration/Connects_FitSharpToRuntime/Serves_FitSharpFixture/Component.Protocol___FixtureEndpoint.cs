@@ -33,21 +33,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.
-    // [Constraint] Protocol: Lost-activation hold (REQ-017). An Activate for which a frame was sent, no decoded answer
-    //   settled, no answer named a binding, and an older predecessor was held when it began, and whose last exchange
-    //   was not a decoded answer without a binding (a lost or unknown reply, an Undelivered reply, a malformed answer, a
-    //   Timeout reply, or an activated answer naming nothing) leaves that older predecessor held and records the invocation in NextTestGate: a
-    //   newer invocation may have started that no answer named. While it is recorded, any other invocation's Activate
-    //   sends no Activate frame and answers PredecessorUnsettled naming the lost reply; the bounded cleanup of the
-    //   unknown activation (Retire frame, Close, launch Retire) and of the refused fixture still run. A known
-    //   PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a decoded Uncertain, Unavailable or
-    //   Expired answer without a binding that lasts until the budget ends or a withdrawal (the runtime answers those
-    //   before any acquisition began), a reply refused before dispatch
-    //   (OverBound), a local refusal and an activation that began on an open gate record nothing, and a known
-    //   successful activation with its real release advances as usual. Recovery limit: the record is cleared only by a
-    //   later Activate for that same invocation id whose answer names its binding; the older predecessor's release,
-    //   time and other invocations do not clear it. If that outcome cannot be learned with the supported operations,
-    //   the runner process stays blocked: there is no automatic recovery within the runner.
+    // [Constraint] Protocol: Lost-activation hold (REQ-017). An Activate for which a frame was sent, no answer named a
+    //   binding, and an older predecessor was held when it began, and whose last exchange was not a decoded answer
+    //   (a lost or unknown reply, an Undelivered reply, a malformed answer, a Timeout reply, or an activated answer
+    //   naming nothing, which is no valid answer) leaves that older predecessor held and records the invocation in NextTestGate: a newer
+    //   invocation may have started that no answer named. A lost re-ask after a decoded Uncertain, Unavailable or
+    //   Expired answer without a binding is such a last exchange and records. While it is recorded, any other
+    //   invocation's Activate sends no Activate frame and answers PredecessorUnsettled naming the lost reply; the
+    //   bounded cleanup of the unknown activation (Retire frame, Close, launch Retire) and of the refused fixture
+    //   still run. A known PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a decoded Uncertain,
+    //   Unavailable or Expired answer without a binding that lasts until the budget ends or a withdrawal (the runtime
+    //   answers those before any acquisition began), a reply refused before dispatch (OverBound, even on a re-ask
+    //   after such a decoded answer), a local refusal and an activation that began on an open gate record nothing,
+    //   and a known successful activation with its real release advances as usual. Recovery limit: the record is
+    //   cleared only by a later Activate for that same invocation id whose answer names its binding; the older
+    //   predecessor's release, time and other invocations do not clear it. If that outcome cannot be learned with the
+    //   supported operations, the runner process stays blocked: there is no automatic recovery within the runner.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
@@ -239,9 +240,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     message = "withdrawn before the activation was asked again";
                     break;
                 }
-                decided = false;
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Activate, NextId(), payload), cut, cancellation);
-                if (reply.Status != ChannelReplyStatus.OverBound) asked = true;
+                if (reply.Status != ChannelReplyStatus.OverBound)
+                {
+                    asked = true;
+                    decided = false;
+                }
                 if (reply.Status == ChannelReplyStatus.Answered)
                 {
                     if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout && _codec.DecodeTimeout(reply.Payload) != null)
@@ -504,11 +508,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptEndStatus.ReleaseOwed;
         }
 
-        // [Constraint] the runtime's Refused answer keeps its RefusalExplanation in the visible message (for example
-        //   Invalid for an out-of-range override), so the runner can see why; None adds nothing.
+        // [Constraint] the runtime's Refused answer keeps its RefusalExplanation in the visible message, so the runner
+        //   can see why; None adds nothing.
         private static string RefusedMessage(RefusalExplanation refusal)
         {
-            return refusal == RefusalExplanation.None ? "the runtime refused the activation" : "the runtime refused the activation: " + refusal;
+            return refusal == RefusalExplanation.None ? "the runtime refused the activation" : "the runtime refused the activation (" + refusal + ")";
         }
 
         private static string ReplyMessage(ChannelReplyStatus status)
