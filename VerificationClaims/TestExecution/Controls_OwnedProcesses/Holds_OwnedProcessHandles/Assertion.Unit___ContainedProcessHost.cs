@@ -219,30 +219,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        // [Constraint] Late and healthy twins of each query's final classification, on a tree that already ended by
-        //   itself (an empty Job, so the reading counts are fixed). ObserveMembers' readings after the stamp: 1 entry,
-        //   2 after the opening reading, 3 before the closing reading, 4 after it. TerminateContainment's: 1 entry,
-        //   2 before its first reading, 3 after it. A lapse or withdrawal at the last of each answers the stop, never
-        //   Observed or Empty, while keeping the real closing reading (no active process); the healthy twin under a
-        //   live cut answers Observed/Partial and Empty from the same kind of reading.
+        // [Constraint] Late and healthy twins of ObserveMembers' final classification, on a tree that already ended by
+        //   itself (an empty Job, so the reading counts are fixed): readings after the stamp are 1 entry, 2 after the
+        //   opening reading, 3 before the closing reading, 4 after it. A lapse or withdrawal at the fourth answers the
+        //   stop, never Observed, while keeping the real closing reading (no active process); the twin under a live
+        //   cut answers Observed and Partial from the same kind of reading.
         [Fact]
-        public void FinalQueries_AReadingReturnedAfterTheCut_AnswersTheStopKeepingTheReading_WhileItsTwinInTimeSucceeds()
+        public void ObserveMembers_AClosingReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsObserved()
         {
-            ChildRoot tree = Root("tree-");
             var host = new NativeProcessHost(TimeProvider.System);
-            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
-            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
-            ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess root = Track(launch.Process);
-            int grandPid;
-            DateTimeOffset grandStart;
-            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
-            PinnedProcess grandchild = AwaitPinned(host, job, root, grandPid).Pinned.Single(pin => pin.Pid == grandPid);
-            tree.Release();
-            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, root).ExitCode);
-            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
-            NativeMembership settled = AwaitNoneActive(host, job);
-            Assert.Equal(0, settled.Listed);
+            ContainmentJob job = EndedTreeJob(host);
             var clock = new SteppingClock();
             var stepping = new NativeProcessHost(clock);
             ImmutableArray<PinnedProcess> held = ImmutableArray<PinnedProcess>.Empty;
@@ -264,6 +250,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(NativeMembershipStatus.Observed, timelyRound.Status);
             Assert.Equal(MembershipCoverage.Partial, timelyRound.Coverage);
             Assert.Equal(0, timelyRound.After.ActiveProcesses);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+        }
+
+        // [Constraint] Late and healthy twins of TerminateContainment's final classification, on a tree that already
+        //   ended by itself (an empty Job, so the reading counts are fixed): readings after the stamp are 1 entry,
+        //   2 before its first reading, 3 after it. A lapse or withdrawal at the third answers the stop, never Empty,
+        //   while keeping that real reading (no active process) as Last; the twin under a live cut answers Empty from
+        //   the same kind of reading.
+        [Fact]
+        public void TerminateContainment_AReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsEmpty()
+        {
+            var host = new NativeProcessHost(TimeProvider.System);
+            ContainmentJob job = EndedTreeJob(host);
+            var clock = new SteppingClock();
+            var stepping = new NativeProcessHost(clock);
 
             var endCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
             clock.LapseAt(clock.Reads + 3);
@@ -283,6 +285,26 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, timelyEnd.Last.ActiveProcesses);
             ReleaseAll(host);
             host.ReleaseContainment(Untrack(job));
+        }
+
+        // [Constraint] A contained tree that ended by itself (exit 29 for root and grandchild), observed with no
+        //   active process and nothing listed, its Job still held; every pin so far is tracked for Release.
+        private ContainmentJob EndedTreeJob(NativeProcessHost host)
+        {
+            ChildRoot tree = Root("tree-");
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            int grandPid;
+            DateTimeOffset grandStart;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Watchdog, out grandPid, out grandStart), "the grandchild published nothing");
+            PinnedProcess grandchild = AwaitPinned(host, job, root, grandPid).Pinned.Single(pin => pin.Pid == grandPid);
+            tree.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
+            Assert.Equal(0, AwaitNoneActive(host, job).Listed);
+            return job;
         }
 
         // [Constraint] CreateContained reads the cut on entry, before the Job is created, before its limits are set,
