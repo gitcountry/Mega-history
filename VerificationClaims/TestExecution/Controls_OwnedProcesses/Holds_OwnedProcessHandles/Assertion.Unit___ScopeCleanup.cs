@@ -84,6 +84,89 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
+        // [Constraint] A native cleanup call held on its activity stays Owed at root retirement. After the held call
+        //   returns, retirement joins the activity and a later request can start cleanup again and must also join.
+        [Fact]
+        public void RootRetire_AHeldCleanupCall_StaysOwed_ThenJoins_AndALaterRequestStillProgresses()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult member = o.LaunchNow();
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                o.Host.OnAwaitExit = (process, cut, token) =>
+                {
+                    entered.Set();
+                    if (!release.Wait(Watchdog)) throw new InvalidOperationException("the cleanup call was never released");
+                    return ScriptedProcessHost.Exited();
+                };
+                try
+                {
+                    o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
+                    Assert.True(entered.Wait(Watchdog), "the cleanup never reached the held exit call");
+
+                    Assert.Equal(AcquisitionRetirementStatus.Owed, o.Composed.Cleanup.Retire(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None));
+                    Assert.Empty(o.Host.Released);
+                }
+                finally
+                {
+                    release.Set();
+                    Assert.Equal(AcquisitionRetirementStatus.Retired, BoundedCall.Within(() => o.Composed.Cleanup.Retire(o.Cut(), CancellationToken.None), "released cleanup retirement"));
+                }
+            }
+            Assert.Equal(member.Process.Pid, o.Host.Released.Single().Pid);
+            o.Host.OnAwaitExit = null;
+            var later = new OwnedScope("exec-after-cleanup-retirement", OwnedScopeKind.Execution);
+            PinnedProcess tail = o.Host.NewProcess();
+            Reservation reservation = o.Composed.Registry.BeginAcquisition(later);
+            Assert.True(o.Composed.Registry.TryAdmit(reservation, tail));
+            o.Composed.Registry.EndAcquisition(reservation);
+            o.Composed.Cleanup.Request(later, o.Composed.Registry.ClaimRetirement(later));
+
+            Assert.Equal(AcquisitionRetirementStatus.Retired, BoundedCall.Within(() => o.Composed.Cleanup.Retire(o.Cut(), CancellationToken.None), "later cleanup retirement"));
+            Assert.Equal(1, o.Host.Count("Release", tail.Pid));
+            Assert.Equal(RetireOwnedStatus.Retired, o.Composed.Registry.ReadRetirement(later).Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+        }
+
+        // [Constraint] A request admitted while an earlier attempt holds a native call belongs to a later attempt.
+        //   It must run without timer delivery, even when the earlier attempt released nothing and would pause.
+        [Fact]
+        public void Request_DuringAHeldAttempt_IsNotLostToItsFollowingPause_AndTheNextAttemptProgresses()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult member = o.LaunchNow();
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                int waits = 0;
+                o.Host.OnAwaitExit = (process, cut, token) =>
+                {
+                    if (Interlocked.Increment(ref waits) != 1) return ScriptedProcessHost.Exited();
+                    entered.Set();
+                    if (!release.Wait(Watchdog)) throw new InvalidOperationException("the first attempt was never released");
+                    return ScriptedProcessHost.StillRunning();
+                };
+                try
+                {
+                    long first = o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
+                    Assert.True(entered.Wait(Watchdog), "the first cleanup attempt never reached its held call");
+                    long later = o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
+                    Assert.True(later > first);
+                    release.Set();
+
+                    AwaitReleased(o, 1);
+                    Assert.Equal(1, o.Host.Count("Release", member.Process.Pid));
+                    Assert.Equal(RetireOwnedStatus.Retired, o.Composed.Registry.ReadRetirement(o.Scope).Status);
+                }
+                finally
+                {
+                    release.Set();
+                    Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                }
+            }
+        }
+
         // [Constraint] Still-acting ownership: while the exit is not observed the caller is answered Owed with the
         //   member listed and unreleased, and root retirement answers Owed (it joins the cleanup, which still holds
         //   the pin); once the exit is observed, root retirement wakes the cleanup, which releases it, and is Retired.

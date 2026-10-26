@@ -73,7 +73,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   kept handle only after its process was observed exited; a contained root's Job is first terminated and
         //   read empty (TerminateContainment), and the Job is closed with the root's handle. Never by pid; never a
         //   close of a stopping process not observed exited. Settled when nothing stays kept (with nothing kept,
-        //   Settled and no native call); otherwise Owed with the count still kept.
+        //   Settled and no native call); otherwise Owed with the count still kept. A creation in flight (its keeper
+        //   registered, not yet filled or vacated) is never claimed and counts kept. Callers are serialized (the
+        //   acquisition slot's activity, then its root retirement after the join); concurrent calls are not supported.
         UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Opt-in containment; Create stays uncontained, and nothing contained ever stands in for it. The

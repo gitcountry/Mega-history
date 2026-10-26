@@ -51,10 +51,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
     //   succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
     //   thrown; the one exception is a contained root already created: then the root's exact handle and its Job
-    //   are kept together, neither killed nor closed there (KeepUnissued; SettleUnissued is its only exit). No
-    //   finalizer is relied on. Create and Pin keep the same single temporary owner until they answer: Create keeps
-    //   an unissued created process's exact handle, never killing or closing it there, and Pin only closes its
-    //   unissued handle, owning no process.
+    //   are kept together, neither killed nor closed there (SettleUnissued is their only exit). No finalizer is
+    //   relied on. Pin keeps the same single temporary owner until it answers and only closes its unissued handle,
+    //   owning no process.
+    // [Constraint] Create and CreateContained register their keeper before the creation effect: one KeptProcess
+    //   record is allocated and added to the kept list (Reserve) before CreateProcess or CreateProcessInJob, so a
+    //   fault after the effect only fills that record (field stores and one Volatile.Write, no allocation, no list
+    //   growth, no lock), keeping the exact handle (and the Job), neither killed nor closed. A record is vacated
+    //   (one Volatile.Write) when nothing was created or the answer was issued, and purged later under the list's
+    //   lock. A reserved record not yet filled or vacated is in flight: it is never claimed and SettleUnissued
+    //   counts it kept (Owed), so no settlement reads an in-flight creation as settled.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -86,6 +92,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ProcThreadAttributeJobList = 0x0002000D;
         // [Constraint] The pause between two accounting readings while TerminateContainment awaits emptiness.
         private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
+        private const int KeptReserved = 0;
+        private const int KeptFilled = 1;
+        private const int KeptVacant = 2;
         private readonly object _keptGate = new object();
         private readonly List<KeptProcess> _kept = new List<KeptProcess>(8);
 
@@ -114,46 +123,52 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             StringBuilder commandLine = CommandLine(spec.Image, spec.Arguments);
             if (commandLine == null) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
             var startup = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)) };
-            ProcessInformation created;
-            bool started;
-            int error;
-            IntPtr block = environment == null ? IntPtr.Zero : Marshal.StringToHGlobalUni(environment);
-            try
-            {
-                stopped = NotSubmitted(Ended(cut, cancellation));
-                if (stopped != null) return stopped;
-                started = CreateProcess(spec.Image, commandLine, IntPtr.Zero, IntPtr.Zero, false, environment == null ? 0 : CreateUnicodeEnvironment, block, null, ref startup, out created);
-                error = Marshal.GetLastWin32Error();
-            }
-            finally
-            {
-                if (block != IntPtr.Zero) Marshal.FreeHGlobal(block);
-            }
-            if (!started) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, error);
-            CloseHandle(created.hThread);
-            IntPtr rawProcess = created.hProcess;
+            ProcessInformation created = default(ProcessInformation);
             SafeWaitHandle handle = null;
             NativeLaunchOutcome issued = null;
+            KeptProcess keeper = Reserve();
             try
             {
-                handle = new SafeWaitHandle(rawProcess, true);
-                rawProcess = IntPtr.Zero;
+                bool started;
+                int error;
+                IntPtr block = environment == null ? IntPtr.Zero : Marshal.StringToHGlobalUni(environment);
+                try
+                {
+                    stopped = NotSubmitted(Ended(cut, cancellation));
+                    if (stopped != null) return stopped;
+                    started = CreateProcess(spec.Image, commandLine, IntPtr.Zero, IntPtr.Zero, false, environment == null ? 0 : CreateUnicodeEnvironment, block, null, ref startup, out created);
+                    error = Marshal.GetLastWin32Error();
+                }
+                finally
+                {
+                    if (block != IntPtr.Zero) Marshal.FreeHGlobal(block);
+                }
+                if (!started) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, error);
+                CloseHandle(created.hThread);
+                handle = new SafeWaitHandle(created.hProcess, true);
                 DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(handle) : null;
                 issued = new NativeLaunchOutcome(NativeLaunchStatus.Created, new PinnedProcess(created.dwProcessId, startTime, handle), 0);
                 return issued;
             }
             finally
             {
-                if (issued == null) KeepUnissued(handle, rawProcess);
+                // [Constraint] The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
+                if (issued == null && (handle != null || created.hProcess != IntPtr.Zero))
+                {
+                    keeper.Handle = handle;
+                    keeper.Raw = handle == null ? created.hProcess : IntPtr.Zero;
+                    Volatile.Write(ref keeper.State, KeptFilled);
+                }
+                else Volatile.Write(ref keeper.State, KeptVacant);
             }
         }
 
-        // [Constraint] The fault course of a created, uncontained process that was never issued (an allocation failure
-        //   between CreateProcess and its answer): its exact handle (the wrapper, else the raw handle) is kept in this
-        //   host's kept list, unclaimed, and neither killed nor closed here, since only the caller's course knows
-        //   whether it was an owned or an independent creation; SettleUnissued is its only exit. The fault is then
-        //   thrown. Internal rather than private only so the unit's own test can place a real process on this course
-        //   (the allocation fault itself is not forced).
+        // [Constraint] The fault course of a created process that was never issued (an allocation failure between its
+        //   creation and its answer) leaves its exact handle (the wrapper, else the raw handle) in this host's kept
+        //   list, unclaimed, neither killed nor closed, since only the caller's course knows whether it was an owned or
+        //   an independent creation; SettleUnissued is its only exit. KeepUnissued places a process exactly there,
+        //   through the same Reserve and fill as that fault course; internal rather than private only so the unit's
+        //   own test can place a real process on this course (the allocation fault itself is not forced).
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
         {
             KeepUnissued(handle, rawProcess, null);
@@ -163,8 +178,39 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   settlement that read it empty after the root's observed exit, never by Release.
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess, SafeWaitHandle job)
         {
-            if (handle == null && rawProcess == IntPtr.Zero) return;
-            lock (_keptGate) _kept.Add(new KeptProcess(handle, rawProcess, job));
+            KeptProcess keeper = Reserve();
+            if (handle == null && rawProcess == IntPtr.Zero)
+            {
+                Volatile.Write(ref keeper.State, KeptVacant);
+                return;
+            }
+            keeper.Handle = handle;
+            keeper.Raw = rawProcess;
+            keeper.Job = job;
+            Volatile.Write(ref keeper.State, KeptFilled);
+        }
+
+        // [Constraint] The keeper registered before a creation effect: allocated and added to the kept list under its
+        //   lock (vacated records purged first), so the fault course needs neither. A failure here is thrown before
+        //   any effect.
+        private KeptProcess Reserve()
+        {
+            var keeper = new KeptProcess();
+            lock (_keptGate)
+            {
+                Purge();
+                _kept.Add(keeper);
+            }
+            return keeper;
+        }
+
+        // [Constraint] Under the list's lock: removes every vacated record, allocating nothing.
+        private void Purge()
+        {
+            for (int at = _kept.Count - 1; at >= 0; at--)
+            {
+                if (Volatile.Read(ref _kept[at].State) == KeptVacant) _kept.RemoveAt(at);
+            }
         }
 
         public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
@@ -172,11 +218,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             KeptProcess[] kept;
             lock (_keptGate)
             {
+                Purge();
                 if (course == UnissuedCourse.Release || course == UnissuedCourse.Stop)
                 {
                     foreach (KeptProcess process in _kept)
                     {
-                        if (process.Claim != KeptClaim.Unclaimed) continue;
+                        if (process.Claim != KeptClaim.Unclaimed || Volatile.Read(ref process.State) != KeptFilled) continue;
                         if (course == UnissuedCourse.Stop) process.Claim = KeptClaim.Stopping;
                         else if (process.Job == null) process.Claim = KeptClaim.Released;
                     }
@@ -189,7 +236,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 else if (process.Claim == KeptClaim.Stopping && course != UnissuedCourse.Release && KeptEnded(process, cut, cancellation)) Drop(process);
             }
             int still;
-            lock (_keptGate) still = _kept.Count;
+            lock (_keptGate)
+            {
+                Purge();
+                still = _kept.Count;
+            }
             return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
         }
 
@@ -232,7 +283,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   Job (closes that cannot throw).
         private void Drop(KeptProcess process)
         {
-            lock (_keptGate) _kept.Remove(process);
+            lock (_keptGate)
+            {
+                for (int at = 0; at < _kept.Count; at++)
+                {
+                    if (_kept[at] != process) continue;
+                    _kept.RemoveAt(at);
+                    break;
+                }
+            }
             if (process.Handle != null) process.Handle.Dispose();
             else CloseHandle(process.Raw);
             if (process.Job != null) process.Job.Dispose();
@@ -240,16 +299,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private enum KeptClaim { Unclaimed, Released, Stopping }
 
-        // [Constraint] A created process this host could not issue: its only handle (the wrapper or, when none could
-        //   be made, the raw handle), its Job when it is a contained root (else null), and the course that claimed
-        //   it, if any.
+        // [Constraint] A keeper record: registered empty (KeptReserved) before a creation effect, then either filled
+        //   (KeptFilled) with the created process this host could not issue (its only handle, the wrapper or, when none
+        //   could be made, the raw handle; its Job when it is a contained root, else null) or vacated (KeptVacant).
+        //   Fields, not properties, so the fault course fills it with plain stores; State is written last with
+        //   Volatile.Write and read with Volatile.Read. Claim is the course that claimed a filled record, if any.
         private sealed class KeptProcess
         {
-            internal KeptProcess(SafeWaitHandle handle, IntPtr raw, SafeWaitHandle job) { Handle = handle; Raw = raw; Job = job; }
-            internal SafeWaitHandle Handle { get; }
-            internal IntPtr Raw { get; }
-            internal SafeWaitHandle Job { get; }
-            internal KeptClaim Claim { get; set; }
+            internal SafeWaitHandle Handle;
+            internal IntPtr Raw;
+            internal SafeWaitHandle Job;
+            internal int State;
+            internal KeptClaim Claim;
         }
 
         // [Constraint] A handle opened for this exact pid, bound to the start time read through that same handle; null
@@ -357,11 +418,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   and no breakaway limit before any process exists, and reaches CreateProcess only as its Job-list attribute
         //   (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later). Until both capabilities are issued
         //   the Job is this call's own temporary: every course that created no root closes it.
-        // [Constraint] The created root's raw handle stays this call's own until its wrapper exists. A fault after the
-        //   root was created (an allocation failure before both capabilities were issued) keeps the root's exact
-        //   handle (the wrapper, else the raw handle) together with its Job, unclaimed, neither killed nor closed
-        //   here (KeepUnissued), so no handle is left to a finalizer and no root's end goes unobserved; the fault is
-        //   then thrown. After CreateProcess returns, StartInJob runs only frees that do not throw.
+        // [Constraint] A fault after the root was created (an allocation failure before both capabilities were issued)
+        //   fills the keeper registered before the effect with the root's exact handle (the wrapper, else the raw
+        //   handle) and its Job, unclaimed, neither killed nor closed here, so no handle is left to a finalizer and no
+        //   root's end goes unobserved; the fault is then thrown. created is written by CreateProcessInJob itself (a
+        //   blittable out struct, pinned, not copied back), so the root's raw handle is in this frame even when
+        //   StartInJob's later frees fail.
         public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
         {
             NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
@@ -381,38 +443,45 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (commandLine == null) return ContainedFailed(ErrorInvalidParameter);
             stopped = ContainedNotSubmitted(Ended(cut, cancellation));
             if (stopped != null) return stopped;
-            SafeWaitHandle job = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
-            int error = Marshal.GetLastWin32Error();
-            IntPtr rawProcess = IntPtr.Zero;
+            SafeWaitHandle job = null;
+            ProcessInformation created = default(ProcessInformation);
             SafeWaitHandle process = null;
             NativeContainedLaunch issued = null;
+            KeptProcess keeper = Reserve();
             try
             {
+                job = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
+                int error = Marshal.GetLastWin32Error();
                 if (job.IsInvalid) return ContainedFailed(error);
                 stopped = ContainedNotSubmitted(Ended(cut, cancellation));
                 if (stopped != null) return stopped;
                 var limits = new ExtendedLimitInformation();
                 limits.BasicLimitInformation.LimitFlags = KillOnJobClose;
                 if (!SetInformationJobObject(job, JobExtendedLimits, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation)))) return ContainedFailed(Marshal.GetLastWin32Error());
-                ProcessInformation created;
                 CutEnd beforeCreation;
                 bool started = StartInJob(job, spec.Image, commandLine, environment, cut, cancellation, out created, out error, out beforeCreation);
                 if (beforeCreation != CutEnd.None) return ContainedNotSubmitted(beforeCreation);
                 if (!started) return ContainedFailed(error);
-                rawProcess = created.hProcess;
                 CloseHandle(created.hThread);
-                process = new SafeWaitHandle(rawProcess, true);
-                rawProcess = IntPtr.Zero;
+                process = new SafeWaitHandle(created.hProcess, true);
                 DateTimeOffset? startTime = Ended(cut, cancellation) == CutEnd.None ? StartTimeOf(process) : null;
                 issued = new NativeContainedLaunch(NativeLaunchStatus.Created, new ContainmentJob(job), new PinnedProcess(created.dwProcessId, startTime, process), 0);
                 return issued;
             }
             finally
             {
-                if (issued == null)
+                // [Constraint] The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
+                if (issued == null && (process != null || created.hProcess != IntPtr.Zero))
                 {
-                    if (process != null || rawProcess != IntPtr.Zero) KeepUnissued(process, rawProcess, job);
-                    else job.Dispose();
+                    keeper.Handle = process;
+                    keeper.Raw = process == null ? created.hProcess : IntPtr.Zero;
+                    keeper.Job = job;
+                    Volatile.Write(ref keeper.State, KeptFilled);
+                }
+                else
+                {
+                    Volatile.Write(ref keeper.State, KeptVacant);
+                    if (issued == null && job != null) job.Dispose();
                 }
             }
         }

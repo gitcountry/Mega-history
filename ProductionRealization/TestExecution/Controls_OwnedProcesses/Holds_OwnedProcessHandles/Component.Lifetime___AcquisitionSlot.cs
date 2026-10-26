@@ -22,6 +22,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
         //   exit), an internal operation of this owner with its own cut, never a caller's; not a configuration knob.
         private static readonly TimeSpan UnpublishedCleanupBudget = TimeSpan.FromSeconds(5);
+        // [Constraint] The pause, on the received clock, before the idle activity retries the host's kept creations
+        //   (SettleUnissued(Continue)) while a faulted creation's reservation is still owed; not a configuration knob.
+        private static readonly TimeSpan UnsettledRetryPause = TimeSpan.FromMilliseconds(100);
         private readonly IProcessHost _host;
         private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
@@ -29,7 +32,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly object _gate = new object();
         private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
         // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
-        //   answered Owed): owed by this slot, never ended, until its retirement observes the host Settled.
+        //   answered Owed): owed by this slot, never ended, until its activity's paced retry or its retirement observes
+        //   the host Settled.
         private readonly List<Reservation> _unsettled = new List<Reservation>();
         // [Constraint] The same for faulted contained creations: settled with no Job, never ended, until then.
         private readonly List<Reservation> _unsettledContained = new List<Reservation>();
@@ -37,6 +41,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private bool _creating;
         private bool _activityEnded;
         private bool _closed;
+        private bool _retryArmed;
+        private bool _retryDue;
+        private ITimer _retryTimer;
         private long _numbers;
         private long _wakes;
         private Course _course;
@@ -305,29 +312,131 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The activity: take the one started course, run its native call outside the monitor unless the
         //   last check before submission refuses it, publish the result and keep it until the caller takes delivery
         //   (which frees the slot in the same monitor step) or abandons it; an abandoned result is settled here before
-        //   the slot is freed, so the slot stays busy while that settlement acts. It ends once root retirement closed
-        //   admission and no course is left.
+        //   the slot is freed, so the slot stays busy while that settlement acts. While idle with a faulted creation's
+        //   reservation still owed, it retries the host's kept creations every UnsettledRetryPause (RetryUnsettled);
+        //   a new course waits for a retry in progress, as for any course. It ends once root retirement closed
+        //   admission and no course is left; the ending activity disposes its pending retry timer.
         private void Run()
         {
             while (true)
             {
-                Course course;
+                Course course = null;
+                ITimer ended = null;
+                bool exit = false, arm = false, retry = false;
                 lock (_gate)
                 {
-                    while (_course == null || _course.Started)
+                    while (true)
                     {
+                        if (_course != null && !_course.Started)
+                        {
+                            course = _course;
+                            course.Started = true;
+                            break;
+                        }
                         if (_closed && _course == null)
                         {
+                            ended = _retryTimer;
+                            _retryTimer = null;
                             _activityEnded = true;
                             Monitor.PulseAll(_gate);
-                            return;
+                            exit = true;
+                            break;
+                        }
+                        if (_course == null && (_unsettled.Count > 0 || _unsettledContained.Count > 0))
+                        {
+                            if (_retryDue)
+                            {
+                                _retryDue = false;
+                                retry = true;
+                                break;
+                            }
+                            if (!_retryArmed)
+                            {
+                                _retryArmed = true;
+                                arm = true;
+                                break;
+                            }
                         }
                         Monitor.Wait(_gate);
                     }
-                    course = _course;
-                    course.Started = true;
                 }
-                Acquire(course);
+                if (exit)
+                {
+                    DisposeQuietly(ended);
+                    return;
+                }
+                if (arm) ArmRetry();
+                else if (retry) RetryUnsettled();
+                else Acquire(course);
+            }
+        }
+
+        // [Constraint] Arms one retry of the kept creations after UnsettledRetryPause on the received clock, outside
+        //   the monitor. A timer that cannot be created leaves the retry unarmed for good: those reservations stay
+        //   owed until root retirement's own Continue, as before this retry existed.
+        private void ArmRetry()
+        {
+            ITimer timer;
+            try
+            {
+                timer = _time.CreateTimer(RetryDue, null, UnsettledRetryPause, Timeout.InfiniteTimeSpan);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            lock (_gate) _retryTimer = timer;
+        }
+
+        private void RetryDue(object state)
+        {
+            lock (_gate)
+            {
+                _retryDue = true;
+                _wakes++;
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        // [Constraint] One paced retry on this activity, so SettleUnissued keeps its single caller (this activity,
+        //   then root retirement after the join): Continue under this owner's own budget, and on Settled the owed
+        //   reservations end (a contained one with no Job) exactly as root retirement would end them. Otherwise the
+        //   next pause re-arms it while any stays owed.
+        private void RetryUnsettled()
+        {
+            ITimer fired;
+            lock (_gate)
+            {
+                fired = _retryTimer;
+                _retryTimer = null;
+            }
+            DisposeQuietly(fired);
+            bool settled = HostSettled(UnissuedCourse.Continue, new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget), CancellationToken.None);
+            Reservation[] ended = new Reservation[0], contained = new Reservation[0];
+            lock (_gate)
+            {
+                if (settled)
+                {
+                    ended = _unsettled.ToArray();
+                    _unsettled.Clear();
+                    contained = _unsettledContained.ToArray();
+                    _unsettledContained.Clear();
+                }
+                _retryArmed = false;
+            }
+            foreach (Reservation reservation in ended) _registry.EndAcquisition(reservation);
+            foreach (Reservation reservation in contained) _registry.SettleContained(reservation, null, null);
+        }
+
+        private static void DisposeQuietly(ITimer timer)
+        {
+            if (timer == null) return;
+            try
+            {
+                timer.Dispose();
+            }
+            catch (Exception)
+            {
             }
         }
 
@@ -398,13 +507,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   ends (the port closed its unissued handle and owns no process). A creation's port may have kept the created
         //   process it could not issue, so the host is asked once, under this owner's own cleanup budget: an owned
         //   creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
-        //   while anything else (Owed, or a throw) keeps it owed in _unsettled for this owner's retirement; an
-        //   independent creation takes Release (its handle closed, the process never killed) and has no reservation.
+        //   while anything else (Owed, or a throw) keeps it owed in _unsettled for the activity's paced retry
+        //   (RetryUnsettled) and this owner's retirement; an independent creation takes Release (its handle closed,
+        //   the process never killed) and has no reservation.
         //   A contained creation's port may have kept a created root with its Job: it takes Stop exactly as an owned
         //   creation does, and Settled settles its reservation with no Job while anything else keeps it pending, owed
-        //   in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until this
-        //   owner's retirement observes the host Settled. An observation's claim returns with no pin. The fault itself
-        //   is published unchanged.
+        //   in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until the paced
+        //   retry or this owner's retirement observes the host Settled. An observation's claim returns with no pin.
+        //   The fault itself is published unchanged.
         private void SettleFault(Course course)
         {
             if (course.Kind == CourseKind.Pin)

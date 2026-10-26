@@ -90,7 +90,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   pinned nothing), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
     //   port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one with no Job),
     //   an observation's claim returned, or, while the host still keeps an owned creation (a contained root with its
-    //   Job included) it could not issue, held owed by the slot until its root retirement; the caller only rethrows
+    //   Job included) it could not issue, held owed by the slot until its paced retry or its root retirement observes
+    //   the host Settled; the caller only rethrows
     //   it. Lapsed, Withdrawn and Closed carry nothing: none of them establishes whether anything was created or
     //   pinned.
     internal sealed class AcquisitionHandoff
