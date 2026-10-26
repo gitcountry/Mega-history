@@ -31,9 +31,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Log.Calls());
         }
 
-        // [Constraint] the line's one cut is stamped from the context's arrival timestamp and the budget snapshot, so a
-        //   delay before Run spends the line's own budget; every seam receives that same cut and the arrival
-        //   observation is the admission's Started, unchanged.
         // [Constraint] a session or operation line with a null Target has no authored target to give the browser: it
         //   is refused before admission with no call; the same line with an empty target is admitted.
         [Fact]
@@ -54,7 +51,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] two cuts, each named for what it covers: the arrival cut (the line's budget from the arrival
         //   timestamp, stamped once, never restarted) reaches admission, the Start boundary and the browser operation
         //   unchanged; the settlement cut (a private ten seconds stamped when the operation returned) reaches the
-        //   result record and the closing boundary, so it starts after the operation's own time, not at arrival.
+        //   result record and the closing boundary, so it starts after the operation's own time, not at arrival. A
+        //   delay before Run spends the line's own budget, and the arrival observation is the admission's Started,
+        //   unchanged.
         [Fact]
         public void Run_StampsTheOperationCutFromArrival_AndASettlementCutWhenTheOperationReturns()
         {
@@ -784,7 +783,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   whole operation cut, yet its already-obtained result is recorded under the separate settlement cut, so a
         //   record that honors the cut accepts it and the line answers FailedContinue (the run continues) with its
         //   frozen result recorded once, no operation repeated and the one ending sent under the same settlement cut.
-        //   A healthy ordinary line under the same record is recorded and passes.
+        //   The line runs under a non-default 2 s budget while the settlement stays the fixed 10 s (its store call
+        //   itself takes 3 s, which a settlement bounded by the line's budget would not survive). A healthy ordinary
+        //   line under the same record is recorded and passes.
         [Fact]
         public void FailedVerification_SpendingItsWholeOperationBudget_IsRecordedUnderTheSettlementCut_AndContinues()
         {
@@ -794,9 +795,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             var arrangement = new LineArrangement();
             HonorTheCut(arrangement);
+            Func<ResultRequest, ResultAnswer> honoring = arrangement.Record.OnResult;
+            arrangement.Record.OnResult = request =>
+            {
+                arrangement.Time.Advance(TimeSpan.FromSeconds(3));
+                return honoring(request);
+            };
+            Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.SetTimeout("s-1", TimeSpan.FromSeconds(2))).Status);
+            int resultsBefore = arrangement.Record.Results.Count;
+            int boundariesBefore = arrangement.Capture.Boundaries.Count;
+            long returned = 0;
             arrangement.Browser.OnPerform = request =>
             {
                 arrangement.Time.Advance(request.Cut.Bound);
+                returned = arrangement.Time.GetTimestamp();
                 return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
             };
 
@@ -805,18 +817,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.FailedContinue, answer.Status);
             Assert.Equal(ContinuationKind.Continue, answer.Continuation);
             PerformRequest perform = Assert.Single(arrangement.Browser.Performs);
+            Assert.Equal(TimeSpan.FromSeconds(2), perform.Cut.Bound);
             Assert.True(perform.Cut.Lapsed(arrangement.Time.GetElapsedTime(perform.Cut.EntryTimestamp)));
-            ResultRequest result = Assert.Single(arrangement.Record.Results);
+            Assert.Equal(resultsBefore + 1, arrangement.Record.Results.Count);
+            ResultRequest result = arrangement.Record.Results[resultsBefore];
             Assert.Equal(ObjectiveResultKind.Failed, result.Result.Kind);
             Assert.Equal(TimeSpan.FromSeconds(10), result.Cut.Bound);
-            Assert.Equal(arrangement.Time.GetTimestamp(), result.Cut.EntryTimestamp);
-            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
-            Assert.Equal(perform.Cut, arrangement.Capture.Boundaries[0].Cut);
-            Assert.Equal(result.Cut, arrangement.Capture.Boundaries[1].Cut);
-            Assert.Equal(TriggerClass.ContinuedFailure, arrangement.Capture.Boundaries[1].TriggerClass);
+            Assert.Equal(returned, result.Cut.EntryTimestamp);
+            Assert.Equal(boundariesBefore + 2, arrangement.Capture.Boundaries.Count);
+            Assert.Equal(perform.Cut, arrangement.Capture.Boundaries[boundariesBefore].Cut);
+            Assert.Equal(result.Cut, arrangement.Capture.Boundaries[boundariesBefore + 1].Cut);
+            Assert.Equal(TriggerClass.ContinuedFailure, arrangement.Capture.Boundaries[boundariesBefore + 1].TriggerClass);
             Assert.Empty(arrangement.Record.Reads);
             Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
-            Assert.Single(arrangement.Record.Results);
+            Assert.Equal(resultsBefore + 1, arrangement.Record.Results.Count);
             Assert.Single(arrangement.Browser.Performs);
         }
 
@@ -860,6 +874,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(own, arrangement.Capture.Boundaries[1].Cut);
             Assert.Single(arrangement.Browser.Performs);
             Assert.Empty(arrangement.Record.Reads);
+        }
+
+        // [Constraint] the caller's token is the withdrawal authority at settlement: a record that honors both the cut
+        //   and the token answers Cancelled to a result written after the caller withdrew, so the obtained failed
+        //   result stays owed, the line answers Unestablished and Stop (never FailedContinue, no continuation forced
+        //   after the withdrawal won), no ending is sent yet, and nothing is repeated.
+        [Fact]
+        public void WithdrawalDuringTheOperation_ReachesTheSettlement_AndLeavesTheResultOwed()
+        {
+            var arrangement = new LineArrangement();
+            HonorTheCut(arrangement);
+            arrangement.Record.HonorsToken = true;
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                arrangement.Browser.OnPerform = request =>
+                {
+                    withdrawal.Cancel();
+                    return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, null, 0, false, LineInputs.At(6000));
+                };
+
+                LineAnswer answer = arrangement.Protocol.Run(arrangement.Arrive(), LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"), withdrawal.Token);
+
+                Assert.Equal(LineStatus.Unestablished, answer.Status);
+                Assert.Equal(ContinuationKind.Stop, answer.Continuation);
+            }
+            Assert.Single(arrangement.Browser.Performs);
+            Assert.Single(arrangement.Record.Results);
+            Assert.Single(arrangement.Capture.Boundaries);
+            var own = new MonotonicCut(arrangement.Time.GetTimestamp(), TimeSpan.FromSeconds(10));
+            Assert.Equal(OwedLineFacts.Owed, arrangement.Protocol.SettleOwed(own, new CancellationToken(true)));
+            Assert.Equal(2, arrangement.Record.Results.Count);
+            Assert.Single(arrangement.Capture.Boundaries);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(own, CancellationToken.None));
+            Assert.Equal(3, arrangement.Record.Results.Count);
+            Assert.Equal(2, arrangement.Capture.Boundaries.Count);
+            Assert.Single(arrangement.Browser.Performs);
         }
 
         private static string[] Head(string[] calls, int count)
