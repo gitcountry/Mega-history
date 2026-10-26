@@ -172,8 +172,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         // [Constraint] the byte offsets name fields of the literal vectors above: the failure's reason (10) and its
-        //   presence byte (9), the sample's first disposition (15), the observed UTC-before offset (129: 1 hour, made
-        //   one tick more), and the foundation's content kind (10).
+        //   presence byte (9), the sample's first disposition (15), its observed SourceKnown bool (100), the observed
+        //   UTC-before offset (129: 1 hour, made one tick more), and the foundation's content kind (10). A bool byte 2
+        //   would otherwise read as false and decode without any other error.
         [Fact]
         public void Decode_RefusesOutOfRangeEnumsPresenceBytesAndDateTimeOffsets()
         {
@@ -181,6 +182,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             reason[10] = 3;
             byte[] presence = Bytes(FailureVector);
             presence[9] = 2;
+            byte[] known = Bytes(SeriesVector);
+            known[100] = 2;
             byte[] disposition = Bytes(SeriesVector);
             disposition[15] = 3;
             byte[] offset = Bytes(SeriesVector);
@@ -190,6 +193,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
             Assert.Null(ReviewBundleFormat.DecodeFailure(reason));
             Assert.Null(ReviewBundleFormat.DecodeFailure(presence));
+            Assert.True(ReviewBundleFormat.DecodeSeries(known).IsDefault);
+            Assert.Equal(1, Bytes(SeriesVector)[100]);
             Assert.True(ReviewBundleFormat.DecodeSeries(disposition).IsDefault);
             Assert.True(ReviewBundleFormat.DecodeSeries(offset).IsDefault);
             Assert.Null(ReviewBundleFormat.DecodeFoundation(content));
