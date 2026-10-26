@@ -2,13 +2,8 @@
 //   real host has not established, leaves the owned roots whole and reported beside the primary failure; only a
 //   Released writer and an established exit let cleanup remove them.
 using System;
-using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Observes_HostMachine;
 using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
@@ -43,49 +38,38 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.False(Directory.Exists(participants.OwnedRoot), "the owned root remained after a Released writer");
         }
 
-        // [Constraint] The held root is a real waitfor.exe child of this test, started through ShellExecute so that it
-        //   inherits no handle of this test process, and ended by this case killing its own child. While it lives, and
-        //   while the real host's observation of its exit is withheld as Unavailable after it has really exited, the
-        //   released writer's roots must stay whole and each reason be reported with the exact process duty kept; only
-        //   the real host's later Exited observation lets cleanup remove them.
+        // [Constraint] The held root is a real child of this test (HeldRootChild) that this case ends by killing it.
+        //   While it lives, and while the real host's observation of its exit is withheld as Unavailable after it has
+        //   really exited, the released writer's roots must stay whole and each reason be reported with the exact
+        //   process duty kept; only the real host's later Exited observation lets cleanup remove them.
         [Fact]
         public void Cleanup_RetainsTheOwnedRoots_UntilTheRealHostEstablishesTheHeldRootsExit()
         {
-            WithholdingHost host = null;
-            var participants = new SessionLineParticipants(real => host = new WithholdingHost(real));
-            Process child = null;
+            WithheldProcessObservation host = null;
+            var participants = new SessionLineParticipants(real => host = new WithheldProcessObservation(real));
+            var child = new HeldRootChild();
             Exception assertion = null;
             try
             {
                 participants.Prepare();
-                child = StartWaitingChild();
-                Assert.False(child.HasExited, "the held child exited before the alive arm");
-                participants.HoldRoot(new ProcessRef(child.Id, new DateTimeOffset(child.StartTime.ToUniversalTime()), participants.Scope));
+                child.Start();
+                Assert.True(child.Alive, "the held child exited before the alive arm");
+                participants.HoldRoot(child.Identity(participants.Scope));
                 string[] before = Entries(participants.OwnedRoot);
                 Assert.NotEmpty(before);
 
-                AssertRetained(participants, before, "the independently held Chrome root is still alive", participants.Cleanup());
+                AssertRetained(participants, before, "the independently held root is still alive", participants.Cleanup());
 
-                child.Kill();
-                Assert.True(child.WaitForExit(30000), "the held child did not exit after it was killed");
+                Assert.True(child.End(), "the held child did not exit after it was killed");
                 host.Withholding = true;
-                AssertRetained(participants, before, "the real host did not establish the exact Chrome root's exit", participants.Cleanup());
+                AssertRetained(participants, before, "the real host did not establish the exact held root's exit", participants.Cleanup());
 
                 host.Withholding = false;
                 Assert.Null(participants.Cleanup());
                 Assert.False(Directory.Exists(participants.OwnedRoot), "the owned root remained after the real host established the exit");
             }
             catch (Exception failure) { assertion = failure; }
-            if (child != null)
-            {
-                try
-                {
-                    if (!child.HasExited) child.Kill();
-                    child.WaitForExit(30000);
-                    child.Dispose();
-                }
-                catch (Exception failure) { assertion = SessionLineParticipants.Combine(assertion, failure); }
-            }
+            assertion = SessionLineParticipants.Combine(assertion, child.Cleanup());
             SessionLineParticipants.Conclude(assertion, participants.Cleanup());
         }
 
@@ -96,40 +80,6 @@ namespace Mega.Tests.CooperationGuarantees
             Exception[] reported = Assert.IsType<AggregateException>(cleanup).Flatten().InnerExceptions.ToArray();
             Assert.Contains(reported, failure => failure.Message == reason);
             Assert.Contains(reported, failure => failure.Message == "owned session-line roots remain: " + participants.OwnedRoot);
-        }
-
-        private static Process StartWaitingChild()
-        {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "waitfor.exe"), "/t 60 MegaHeld" + Guid.NewGuid().ToString("N").Substring(0, 12)) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
-            return Process.Start(start);
-        }
-
-        private sealed class WithholdingHost : IHostObservation
-        {
-            private readonly IHostObservation _real;
-
-            internal WithholdingHost(IHostObservation real)
-            {
-                _real = real;
-            }
-
-            internal bool Withholding { get; set; }
-
-            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
-            {
-                if (Withholding) return new ObserveProcessesResult(ReadingStatus.Unavailable, ImmutableArray<ProcessStanding>.Empty);
-                return _real.ObserveProcesses(request, cancellation);
-            }
-
-            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
-            {
-                return _real.SampleMachine(request, cancellation);
-            }
-
-            public ClockReading ReadClock()
-            {
-                return _real.ReadClock();
-            }
         }
 
         private static string[] Entries(string root)

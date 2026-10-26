@@ -1,5 +1,5 @@
 // ◆ Real writer, record and browser roots for one issuance cooperation; owns its loopback effect witness, exact
-//   Chrome handle, storage and profile roots, and every participant's checked cleanup.
+//   held-root handle, storage and profile roots, and every participant's checked cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -128,7 +128,7 @@ namespace Mega.Tests.CooperationGuarantees
             _rootProcess = root;
             _rootHandle = Process.GetProcessById(root.Pid);
             IntPtr handle = _rootHandle.Handle;
-            if (handle == IntPtr.Zero || new DateTimeOffset(_rootHandle.StartTime.ToUniversalTime()) != root.StartTime) throw new InvalidOperationException("the independent handle did not identify the returned Chrome root");
+            if (handle == IntPtr.Zero || new DateTimeOffset(_rootHandle.StartTime.ToUniversalTime()) != root.StartTime) throw new InvalidOperationException("the independent handle did not identify the returned held root");
         }
 
         internal bool AwaitEffects(int count)
@@ -269,9 +269,9 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 try
                 {
-                    if (_rootHandle != null && !_rootHandle.WaitForExit(0)) throw new InvalidOperationException("the independently held Chrome root is still alive");
+                    if (_rootHandle != null && !_rootHandle.WaitForExit(0)) throw new InvalidOperationException("the independently held root is still alive");
                     ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(_rootProcess), Cut()), CancellationToken.None);
-                    if (observed.Status != ReadingStatus.Found || observed.Standings.Length != 1 || observed.Standings[0].State != ProcessState.Exited) throw new InvalidOperationException("the real host did not establish the exact Chrome root's exit");
+                    if (observed.Status != ReadingStatus.Found || observed.Standings.Length != 1 || observed.Standings[0].State != ProcessState.Exited) throw new InvalidOperationException("the real host did not establish the exact held root's exit");
                     _rootExitEstablished = true;
                 }
                 catch (Exception failure) { failures.Add(failure); }
