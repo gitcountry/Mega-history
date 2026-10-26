@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -167,6 +168,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
             throw new InvalidOperationException("the encode did not finish in 1000 slices");
         }
+
+        // [Constraint] This host's actual free-disk call (GetDiskFreeSpaceExW, the call the real host reader makes) for
+        //   a directory: Observed bytes free to the caller when it succeeds, Unavailable when it fails (a directory that
+        //   does not exist answers ERROR_PATH_NOT_FOUND).
+        internal static Measured<long> FreeDisk(string directory)
+        {
+            ulong free, total, totalFree;
+            return GetDiskFreeSpaceEx(directory, out free, out total, out totalFree) ? new Measured<long>(Disposition.Observed, (long)free) : new Measured<long>(Disposition.Unavailable, 0);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetDiskFreeSpaceExW")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetDiskFreeSpaceEx(string directory, out ulong freeToCaller, out ulong total, out ulong totalFree);
 
         internal static string Hex(byte[] digest)
         {

@@ -25,6 +25,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal Queue<ReadingStatus> Statuses { get; } = new Queue<ReadingStatus>();
         internal bool ClockAbsent { get; set; }
 
+        // [Constraint] When set, a Found sample's free disk is this reading of the request's StorageRoot (a case gives
+        //   EncoderScratchSetup.FreeDisk, this host's actual call); otherwise it is Observed long.MaxValue.
+        internal Func<string, Measured<long>> DiskAt { get; set; }
+
         internal MachineSampleRequest[] Requests()
         {
             lock (_gate) return _requests.ToArray();
@@ -44,10 +48,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 if (status != ReadingStatus.Found) return new MachineSampleResult(status, null);
                 _tick += 100;
                 var observed = new ObservationTime(Domain, false, 0, _tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
-                var sample = new MachineSample(new Measured<double>(Disposition.Observed, 10.0), new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(_tick)), new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(_tick * 4)), new Measured<long>(Disposition.Observed, 1), new Measured<long>(Disposition.Observed, 1), new Measured<long>(Disposition.Observed, long.MaxValue), ImmutableArray<OwnProcessSample>.Empty, observed);
+                var sample = new MachineSample(new Measured<double>(Disposition.Observed, 10.0), new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(_tick)), new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromTicks(_tick * 4)), new Measured<long>(Disposition.Observed, 1), new Measured<long>(Disposition.Observed, 1), Disk(request.StorageRoot), ImmutableArray<OwnProcessSample>.Empty, observed);
                 _samples.Add(sample);
                 return new MachineSampleResult(ReadingStatus.Found, sample);
             }
+        }
+
+        private Measured<long> Disk(string storageRoot)
+        {
+            return DiskAt == null ? new Measured<long>(Disposition.Observed, long.MaxValue) : DiskAt(storageRoot);
         }
 
         public ClockReading ReadClock()

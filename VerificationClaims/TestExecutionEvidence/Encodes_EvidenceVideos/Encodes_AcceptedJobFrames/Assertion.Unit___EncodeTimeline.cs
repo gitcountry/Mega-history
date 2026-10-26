@@ -233,6 +233,41 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
+        // [Constraint] Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
+        //   The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
+        //   sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
+        //   differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
+        //   then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
+        //   the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
+        //   sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
+        //   written 1000, 3: half-up, so the half-to-even 2 differs.
+        [Fact]
+        public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
+        {
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedLag), Recorded(4000, SinkObservationsTestData.ShapedLagObserved)));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedAhead), Recorded(4000, SinkObservationsTestData.ShapedAheadObserved)));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedLag), Recorded(4000, LastChanged(SinkObservationsTestData.ShapedLagObserved, 1064))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedLag), Recorded(4000, LastChanged(SinkObservationsTestData.ShapedLagObserved, 1062))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedAhead), Recorded(4000, LastChanged(SinkObservationsTestData.ShapedAheadObserved, 750))));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.ShapedAhead), Recorded(4000, LastChanged(SinkObservationsTestData.ShapedAheadObserved, 752))));
+
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 2 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 1 })));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 625, 625, 625, 625, 625), Recorded(4000, new long[] { 1000, 0, 0, 0, 0, 0 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 625, 625, 625, 625, 625), Recorded(4000, new long[] { 1000, 0, 0, 0, 0, 1 })));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 1, 2 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 3750, 3750, 3750, 3750), Recorded(4000, new long[] { 1000, 2, 2, 2, 2 })));
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(Intervals(2500000, 6250), Recorded(4000, new long[] { 1000, 3 })));
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(2500000, 6250), Recorded(4000, new long[] { 1000, 2 })));
+        }
+
+        private static long[] LastChanged(long[] durations, long last)
+        {
+            var changed = (long[])durations.Clone();
+            changed[changed.Length - 1] = last;
+            return changed;
+        }
+
         // [Constraint] A decoded outcome whose samples last the given durations and present at their running sum.
         private static DecodeBackOutcome Recorded(long timescale, long[] durations)
         {
