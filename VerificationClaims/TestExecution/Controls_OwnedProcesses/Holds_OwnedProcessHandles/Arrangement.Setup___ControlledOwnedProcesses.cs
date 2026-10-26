@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal LaunchRequest Launch(MonotonicCut cut)
         {
-            return new LaunchRequest(Scope, Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut);
+            return new LaunchRequest(Scope, Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut);
         }
 
         internal RegisterRequest Register(int pid, DateTimeOffset start, MonotonicCut cut)

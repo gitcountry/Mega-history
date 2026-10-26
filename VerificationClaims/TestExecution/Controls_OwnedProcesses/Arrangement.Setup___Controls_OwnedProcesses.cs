@@ -50,7 +50,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
         internal LaunchRequest Launch(StdioInheritance stdio)
         {
-            return new LaunchRequest(Scope, WaitingImage, WaitingArguments(), ImmutableArray<EnvironmentEntry>.Empty, stdio, Cut());
+            return new LaunchRequest(Scope, WaitingImage, WaitingArguments(), ImmutableArray<EnvironmentEntry>.Empty, stdio, ProcessContainment.None, Cut());
         }
 
         internal Process Watch(int pid, DateTimeOffset start)
@@ -118,6 +118,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { return _inner.Intervene(request, cancellation); }
             public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { return _inner.Retire(request, cancellation); }
             public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { return _inner.ReleaseExited(process, cut, cancellation); }
+            public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { return Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers"); }
         }
 
         private sealed class BoundedIndependent : IIndependentLaunch

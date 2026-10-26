@@ -43,4 +43,22 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal int ExitCode { get; }
         internal DateTimeOffset ObservedUtc { get; }
     }
+
+    // [Constraint] One reading of a containment Job's own kernel accounting, taken at one instant. TotalProcesses
+    //   counts every process ever associated with the Job, ended and never-pinned ones included: cumulative, never a
+    //   live count. ActiveProcesses counts the associated processes not yet terminated at that instant. Neither is a
+    //   member list, and no difference of the two, or of either with a pin count, is an established member count.
+    internal sealed class JobAccounting
+    {
+        internal JobAccounting(int totalProcesses, int activeProcesses) { TotalProcesses = totalProcesses; ActiveProcesses = activeProcesses; }
+        internal int TotalProcesses { get; }
+        internal int ActiveProcesses { get; }
+    }
+
+    // [Constraint] How far one membership observation establishes the containment's members; there is no Complete.
+    //   Partial: the round finished, both accounting readings were taken and every listed member was pinned, already
+    //   held, or found gone or outside; members that joined after the listing, or ended before it, are still not
+    //   covered. Unknown: the round stopped early, a reading failed, or a listed member could not be established, so
+    //   a listed member may be live and unpinned. A pinned member never makes the rest of the membership known.
+    internal enum MembershipCoverage { Partial, Unknown }
 }

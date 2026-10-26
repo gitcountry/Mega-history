@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks] = members.Self.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture);
                 arguments[LaunchBootstrap.ArgumentAuthenticationDigest] = bootstrap.AuthenticationDigest;
                 var request = new LaunchRequest(scope, _hostImage, ImmutableArray.Create(arguments),
-                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut);
+                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut);
                 CutEnd before = Ended(cut, cancellation);
                 lock (_gate)
                 {
@@ -124,7 +124,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                     if (_closed) return Answer(RuntimeLaunchStatus.Failed);
                     if (binding != null)
                     {
-                        var answer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, launched.Process, binding);
+                        var answer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, launched.Process, members.Self, binding);
                         _published = launched.Process;
                         _scopeOwed = false;
                         return answer;
@@ -312,7 +312,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
 
         private static RuntimeLaunchAnswer Answer(RuntimeLaunchStatus status)
         {
-            return new RuntimeLaunchAnswer(status, null, null);
+            return new RuntimeLaunchAnswer(status, null, null, null);
         }
     }
 }

@@ -286,7 +286,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var composed = new ComposedOwnedProcesses(recorder, clock);
             BoundedOwnedProcesses processes = composed.Processes;
             NativeLaunchSpec worker = LaunchedChild.WorkerSpec(root.Path);
-            var request = new LaunchRequest(_scope, worker.Image, worker.Arguments, worker.Environment, worker.Stdio, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)));
+            var request = new LaunchRequest(_scope, worker.Image, worker.Arguments, worker.Environment, worker.Stdio, ProcessContainment.None, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)));
 
             LaunchResult late = processes.Launch(request, CancellationToken.None);
 
