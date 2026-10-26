@@ -123,6 +123,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
+        // [Constraint] The root must be a full path; its parent is the directory part of its full form. A refused or
+        //   failed query or creation leaves the root as it was.
+        public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
+            try
+            {
+                string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
+                string parent = Path.GetDirectoryName(root);
+                if (string.IsNullOrEmpty(parent) || Directory.Exists(root) || !Directory.Exists(parent)) return;
+                Directory.CreateDirectory(root);
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException || failure is System.Security.SecurityException)
+            {
+                return;
+            }
+        }
+
         // [Constraint] Throws for anything but a not-found answer, so an indeterminate query is never absence.
         private static bool Absent(string path)
         {
