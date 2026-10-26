@@ -40,5 +40,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation) { throw new NotSupportedException("the lifecycle adopts nothing"); }
         public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { throw new NotSupportedException("the lifecycle kills no process itself"); }
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { throw new NotSupportedException("the lifecycle releases no pin"); }
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { throw new InvalidOperationException("not reached by this owner's cases"); }
     }
 }

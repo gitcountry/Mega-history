@@ -65,6 +65,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { throw Unreached("Launch"); }
         public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { throw Unreached("Intervene"); }
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { throw new InvalidOperationException("not reached by this owner's cases"); }
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { throw Unreached("ReleaseExited"); }
 
         public void Dispose() { _released.Set(); }

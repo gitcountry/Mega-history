@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks] = members.Self.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture);
                 arguments[LaunchBootstrap.ArgumentAuthenticationDigest] = bootstrap.AuthenticationDigest;
                 var request = new LaunchRequest(scope, _hostImage, ImmutableArray.Create(arguments),
-                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut);
+                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut);
                 CutEnd before = Ended(cut, cancellation);
                 lock (_gate)
                 {

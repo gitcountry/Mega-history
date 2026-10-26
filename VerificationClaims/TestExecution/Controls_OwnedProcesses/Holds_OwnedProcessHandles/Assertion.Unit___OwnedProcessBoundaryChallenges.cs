@@ -75,9 +75,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, host.Count("Terminate", 77));
             Assert.Equal(0, host.Count("Terminate", 81));
             Assert.Equal(81, processes.ReadMembers(worker).Members.Single().Pid);
-            LaunchResult admitted = processes.Launch(new LaunchRequest(worker, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut()), CancellationToken.None);
+            LaunchResult admitted = processes.Launch(new LaunchRequest(worker, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut()), CancellationToken.None);
             Assert.Equal(LaunchStatus.Launched, admitted.Status);
-            LaunchResult closed = processes.Launch(new LaunchRequest(execution, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut()), CancellationToken.None);
+            LaunchResult closed = processes.Launch(new LaunchRequest(execution, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut()), CancellationToken.None);
             Assert.Equal(OwnedRefusal.RetiredScope, closed.Refusal);
         }
 
