@@ -435,6 +435,50 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Close_AnswersActingWhileAConnectSetupStillActs_ThenClosedOnceThatSetupEndsByItself()
+        {
+            var clock = new TimerSignallingClock();
+            var transport = new NamedPipeTransport(clock);
+            string endpoint = Endpoint();
+            TransportStatus connected = TransportStatus.Done;
+            var connector = new Thread(() => connected = transport.Connect(endpoint, Self(), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status) { IsBackground = true };
+            connector.Start();
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                try
+                {
+                    Assert.True(clock.TimerArmed.Wait(TimeSpan.FromSeconds(10)));
+                    Assert.Equal(TransportCloseStatus.Acting, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
+                    Assert.True(connector.IsAlive);
+                    clock.Advance(TimeSpan.FromMilliseconds(10));
+                    Assert.True(connector.Join(TimeSpan.FromSeconds(10)));
+                }
+                finally
+                {
+                    clock.Advance(TimeSpan.FromSeconds(60));
+                    connector.Join(TimeSpan.FromSeconds(20));
+                }
+                Assert.Equal(TransportStatus.Disconnected, connected);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
+            }
+        }
+
+        // [Constraint] A manually moved clock that signals once any timer was created on it: here, the transport's
+        //   Connect retry pause (its framework Delay), which proves the setup is counted and waiting.
+        private sealed class TimerSignallingClock : Microsoft.Extensions.Time.Testing.FakeTimeProvider
+        {
+            internal readonly ManualResetEventSlim TimerArmed = new ManualResetEventSlim(false);
+
+            public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+            {
+                ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+                TimerArmed.Set();
+                return timer;
+            }
+        }
+
+        [Fact]
         public void Close_EndsAHeldRead_AndAnswersClosed()
         {
             string endpoint = Endpoint();
@@ -503,8 +547,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
                 Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
-                Assert.StartsWith("ack", child.Await("ack"));
                 child.Complete();
             }
         }

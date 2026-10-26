@@ -28,12 +28,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   ends the operation, publishes its outcome, and only then stops counting it. A caller waits for that outcome
     //   within its own cut and token; one that leaves keeps the operation held, and no later call is needed. An
     //   operation whose start throws was never started and stops counting at once. The stream and handle are
-    //   disposed exactly once, by whichever party ends the last acting operation or setup after Close was asked (or
-    //   by Close itself when none acts); Closed is published only after that disposal. Waits use the framework's
-    //   WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
-    // [Constraint] A token that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, a short
-    //   nonblocking request; no cancellation registration is made. An operation started after Close or a cancellation
-    //   ended admission is cancelled the same way as soon as its start returns.
+    //   disposed exactly once, by whichever party ends the last acting operation, setup or cancellation after Close
+    //   was asked (or by Close itself when none acts); Closed is published only after that disposal. Waits use the
+    //   framework's WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
+    // [Constraint] The caller's token is observed only through the framework waits' own registrations (WaitAsync,
+    //   Delay), which do short nonblocking notification; a token that ends a wait cancels the handle's I/O
+    //   (CancelIoEx) on the waiting thread, itself counted as acting. An operation started after Close or a
+    //   cancellation ended admission is cancelled the same way as soon as its start returns.
+    // [Constraint] Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
+    //   requested byte is written or it fails, so a write that ends without failure transferred its whole frame.
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;
@@ -94,7 +97,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     return Ended(TransportStatus.Refused);
                 }
                 byte[] presented;
-                TransportStatus read = ReadFrame(HandshakeBytes, cut, cancellation, out presented);
+                TransportStatus read = ReadFrame(HandshakeBytes, false, cut, cancellation, out presented);
                 if (read != TransportStatus.Done && read != TransportStatus.OverBound) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
                 string credential = read == TransportStatus.Done ? Utf16(presented) : null;
                 if (credential == null || !CredentialDigest.Matches(credential, authenticationDigest))
@@ -141,7 +144,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 TransportStatus presented = WriteFrame(Utf16(credential), cut, cancellation);
                 if (presented != TransportStatus.Done) return Ended(presented);
                 byte[] answer;
-                TransportStatus read = ReadFrame(AnswerBytes, cut, cancellation, out answer);
+                TransportStatus read = ReadFrame(AnswerBytes, true, cut, cancellation, out answer);
                 if (read != TransportStatus.Done) return Ended(read == TransportStatus.Expired ? TransportStatus.Expired : TransportStatus.Disconnected);
                 if (answer.Length == 1 && answer[0] == 1) return Authenticated(pid);
                 return Ended(answer.Length == 1 && answer[0] == 0 ? TransportStatus.Refused : TransportStatus.Disconnected);
@@ -165,7 +168,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             if (!Open(true)) return new TransportRead(TransportStatus.Disconnected, null);
             byte[] frame;
-            TransportStatus status = ReadFrame(maxFrameBytes, cut, cancellation, out frame);
+            TransportStatus status = ReadFrame(maxFrameBytes, true, cut, cancellation, out frame);
             return new TransportRead(status, frame);
         }
 
@@ -218,7 +221,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] The one release: disposes the stream and the handle it was made over (the handle alone when no
-        //   stream was made), then publishes Closed as its last act.
+        //   stream was made), then publishes Closed as its last act. A disposal that throws certifies nothing: Closed is
+        //   not published, so Close keeps answering Acting, and nothing escapes onto a framework thread.
         private void ReleaseNow()
         {
             PipeStream stream;
@@ -233,10 +237,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 if (stream != null) stream.Dispose();
                 if (handle != null) handle.Dispose();
             }
-            finally
+            catch (Exception)
             {
-                _released.TrySetResult(true);
+                return;
             }
+            _released.TrySetResult(true);
         }
 
         private bool Open(bool authenticated)
@@ -295,8 +300,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return end == CutEnd.Withdrawn ? TransportStatus.Disconnected : TransportStatus.Done;
         }
 
-        // [Constraint] One frame, resuming the held read's partial header or body; Expired keeps the read held.
-        private TransportStatus ReadFrame(int maxFrameBytes, MonotonicCut cut, CancellationToken cancellation, out byte[] frame)
+        // [Constraint] One frame, resuming the held read's partial header or body; Expired keeps the read held. An
+        //   over-bound frame ends admission, except for the handshake's credential, whose 0 refusal is still written.
+        private TransportStatus ReadFrame(int maxFrameBytes, bool endOnOverBound, MonotonicCut cut, CancellationToken cancellation, out byte[] frame)
         {
             frame = null;
             while (true)
@@ -322,7 +328,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     _headerHave += op.Transferred;
                     if (_headerHave < _header.Length) continue;
                     int length = _header[0] | (_header[1] << 8) | (_header[2] << 16) | (_header[3] << 24);
-                    if (length < 0 || length > maxFrameBytes) return Ended(TransportStatus.OverBound).Status;
+                    if (length < 0 || length > maxFrameBytes) return endOnOverBound ? Ended(TransportStatus.OverBound).Status : TransportStatus.OverBound;
                     _body = new byte[length];
                     _bodyHave = 0;
                 }
@@ -457,13 +463,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             EndActing();
         }
 
+        // [Constraint] The cancelling party is counted as acting for the whole native CancelIoEx call (its SafeHandle
+        //   reference included), so the release, and Closed, cannot happen until that call has returned. Once the
+        //   release is claimed there is nothing left to cancel and no call is made.
         private void CancelAll()
         {
             SafePipeHandle handle;
-            lock (_gate) handle = _handle;
-            if (handle == null) return;
+            lock (_gate)
+            {
+                if (_releaseClaimed || _handle == null) return;
+                _acting++;
+                handle = _handle;
+            }
             try { CancelIoEx(handle, IntPtr.Zero); }
             catch (ObjectDisposedException) { }
+            finally { EndActing(); }
         }
 
         // [Constraint] The pipe peer's PID and creation time against expectedPeer; Unknown when either could not be

@@ -20,9 +20,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
     //   echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
     //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
-    //   credential frame announcing 70000 bytes) replace the fixture's credential; answer2 (answer frame 1 1) and
-    //   answer0 (an empty answer frame) replace the host's answer; each then reads nothing. Every wait is bounded by a
-    //   60 s watchdog; the child exits on the exit order.
+    //   credential frame announcing 70000 bytes, written without waiting so the answer is still read) replace the
+    //   fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame) replace the host's
+    //   answer; each then reads nothing. Every wait is bounded by a 60 s watchdog; the child exits on the exit order.
     public static class PipePeerChild
     {
         public const int Completed = 0;
@@ -50,7 +50,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static int Fixture(string endpoint, string credential, string script, string control)
         {
             PublishReady(control);
-            using (var pipe = new NamedPipeClientStream(".", endpoint, PipeDirection.InOut, PipeOptions.None))
+            using (var pipe = new NamedPipeClientStream(".", endpoint, PipeDirection.InOut, script == "hugecred" ? PipeOptions.Asynchronous : PipeOptions.None))
             {
                 Stopwatch waited = Stopwatch.StartNew();
                 while (true)
@@ -72,7 +72,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     return AwaitOrder(control, "exit") ? Completed : Abandoned;
                 }
                 if (script == "oddcred") WriteFrame(pipe, new byte[] { 0x61, 0x00, 0x62 });
-                else if (script == "hugecred") WriteFrame(pipe, new byte[70000]);
+                else if (script == "hugecred") StartFrame(pipe, new byte[70000]);
                 else WriteFrame(pipe, Utf16(credential));
                 byte[] ack = ReadFrame(pipe, 16);
                 Publish(control, "ack", ack == null || ack.Length != 1 ? "ack none" : "ack " + ack[0]);
@@ -177,6 +177,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 have += read;
             }
             return bytes;
+        }
+
+        // [Constraint] Starts writing one frame without waiting, so the answer can still be read while the host leaves
+        //   it unread; the pending write ends with the pipe.
+        private static void StartFrame(Stream pipe, byte[] frame)
+        {
+            byte[] bytes = new byte[4 + frame.Length];
+            bytes[0] = (byte)frame.Length;
+            bytes[1] = (byte)(frame.Length >> 8);
+            bytes[2] = (byte)(frame.Length >> 16);
+            bytes[3] = (byte)(frame.Length >> 24);
+            try { pipe.BeginWrite(bytes, 0, bytes.Length, null, null); }
+            catch (IOException) { }
         }
 
         private static void WriteFrame(Stream pipe, byte[] frame)
