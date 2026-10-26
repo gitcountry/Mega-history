@@ -29,7 +29,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] whether `asked` names this startup's binding, by the binding identity ExecutionDeadline uses.
         internal bool Names(ExecutionBinding asked)
         {
-            ExecutionBinding held = Binding;
+            return SameBinding(Binding, asked);
+        }
+
+        // [Constraint] that binding identity: the same storage root, execution id (ignoring case) and activation id;
+        //   false when either is missing.
+        internal static bool SameBinding(ExecutionBinding held, ExecutionBinding asked)
+        {
             if (held == null || asked == null || held.Root == null || asked.Root == null) return false;
             return string.Equals(held.Root.Identity, asked.Root.Identity, StringComparison.Ordinal)
                 && string.Equals(held.ExecutionId, asked.ExecutionId, StringComparison.OrdinalIgnoreCase)

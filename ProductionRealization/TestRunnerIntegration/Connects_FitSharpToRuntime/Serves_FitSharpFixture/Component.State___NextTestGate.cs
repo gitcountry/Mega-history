@@ -20,6 +20,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   binding, by whichever path, and is kept only while the same invocation is refined from its invocation id to
     //   its binding (CloseFor), so an earlier execution's true never carries into a new one. False means unknown,
     //   never that activation did not happen.
+    // [Constraint] Lost-activation hold: a second fact beside the held predecessor. It records the invocation whose first
+    //   Activate reply was lost or unknown while an older predecessor was held, so that a newer invocation may have
+    //   started that no answer ever named. The older predecessor is neither replaced nor discharged by it, and the gate
+    //   is not opened or closed by it. It is cleared only when a later Activate for that same invocation id has an
+    //   answer that names its binding (CloseFor): nothing else clears it, not the older predecessor's release, not
+    //   time and not another invocation. Until then the fixture refuses every other invocation's activation. If that
+    //   outcome cannot be learned with the supported operations, the runner process stays blocked.
     // [Constraint] State: every member reads or changes the held predecessor under this gate's own short lock and
     //   calls nothing. Two bindings are the same execution when their storage root identities match exactly, their
     //   execution ids match ignoring ASCII letter case (ExecutionBinding's rule) and their activation ids match
@@ -36,6 +43,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private ExecutionBinding _execution;
         private string _reportedTerminal;
         private bool _acknowledged;
+        private string _lostInvocation;
 
         // [Constraint] Open reads Standing None with nothing named and ActivationAcknowledged false; Closed reads
         //   Unreleased with the held invocation, host, binding (null until an answer named it), reported terminal and
@@ -75,6 +83,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (activated == null) return;
             lock (_gate)
             {
+                if (string.Equals(_lostInvocation, invocationId, StringComparison.Ordinal)) _lostInvocation = null;
                 bool refine = _closed && string.Equals(_invocationId, invocationId, StringComparison.Ordinal)
                     && (_execution == null || Same(_execution, activated));
                 if (refine)
@@ -88,6 +97,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 _execution = activated;
                 _reportedTerminal = null;
                 _acknowledged = false;
+            }
+        }
+
+        // [Constraint] the invocation id of the first activation whose reply was lost or unknown while an older
+        //   predecessor was held, or null. The older predecessor is not touched and the gate is not closed for the lost
+        //   invocation (it cannot be bound); the two facts live side by side. The first lost invocation is kept: a
+        //   later call changes nothing while one is held.
+        internal void HoldAfterLostActivation(string invocationId)
+        {
+            lock (_gate)
+            {
+                if (_lostInvocation == null) _lostInvocation = invocationId;
+            }
+        }
+
+        internal string ReadLostActivation()
+        {
+            lock (_gate)
+            {
+                return _lostInvocation;
             }
         }
 

@@ -26,12 +26,29 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   only while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
     //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
     //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
-    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: whatever binding it carries is only this
-    //   invocation's derived one, so it never refines or replaces the gate (the earlier, unsettled predecessor stays
-    //   held) and the exit below takes the no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
+    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: it never refines or replaces the gate, whatever
+    //   binding it carries, so the earlier, unsettled predecessor stays held (a binding it names for this invocation's
+    //   own retry was already put into the gate by the answer that first named it) and the exit below takes the
+    //   no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
     //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.
+    // [Constraint] Protocol: Lost-activation hold (REQ-017). An Activate for which a frame was sent, no answer named a
+    //   binding, and an older predecessor was held when it began, and whose last exchange was not a decoded answer
+    //   (a lost or unknown reply, an Undelivered reply, a malformed answer, a Timeout reply, or an activated answer
+    //   naming nothing, which is no valid answer) leaves that older predecessor held and records the invocation in NextTestGate: a newer
+    //   invocation may have started that no answer named. A lost re-ask after a decoded Uncertain, Unavailable or
+    //   Expired answer without a binding is such a last exchange and records. While it is recorded, any other
+    //   invocation's Activate sends no Activate frame and answers PredecessorUnsettled naming the lost reply; the
+    //   bounded cleanup of the unknown activation (Retire frame, Close, launch Retire) and of the refused fixture
+    //   still run. A known PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a decoded Uncertain,
+    //   Unavailable or Expired answer without a binding that lasts until the budget ends or a withdrawal (the runtime
+    //   answers those before any acquisition began), a reply refused before dispatch (OverBound, even on a re-ask
+    //   after such a decoded answer), a local refusal and an activation that began on an open gate record nothing,
+    //   and a known successful activation with its real release advances as usual. Recovery limit: the record is
+    //   cleared only by a later Activate for that same invocation id whose answer names its binding; the older
+    //   predecessor's release, time and other invocations do not clear it. If that outcome cannot be learned with the
+    //   supported operations, the runner process stays blocked: there is no automatic recovery within the runner.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
@@ -40,7 +57,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   bound; the startup-failure exit then runs. An Undelivered reply or a malformed answer keeps the activation unknown: it
     //   answers Failed, is never retried and never acknowledged, and the gate stays closed (by invocation id unless an
     //   earlier answer named the binding). A reply refused before dispatch
-    //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed.
+    //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed. A runtime
+    //   Refused answers Refused and names its RefusalExplanation in the message.
     // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
     //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
     //   false when the gate was open (never this fixture's own invocation), otherwise the earlier predecessor it held,
@@ -175,21 +193,30 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (_activateAttempted) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "Activate was already asked for this fixture");
             _activateAttempted = true;
             ExecutionBinding named;
-            ScriptActivateAnswer answer = AskFirstActivation(request, cut, cancellation, out named);
+            bool lost;
+            ScriptActivateAnswer answer = AskFirstActivation(request, cut, cancellation, out named, out lost);
+            if (lost) _gate.HoldAfterLostActivation(request.InvocationId);
             if (answer.Status != ScriptActivateStatus.Activated && _connected) StartupFailureExit(named, request.ReleaseBudget, cancellation);
             return answer;
         }
 
-        private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named)
+        private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named, out bool lost)
         {
             named = null;
+            lost = false;
             long seconds = Count(request.DurationOverride);
             if (seconds < -1 || seconds > TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond)
                 return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "malformed DurationOverride");
             long soft = Count(request.SoftMaximumOverride);
             if (soft < -1 || soft > int.MaxValue) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "malformed SoftMaximumOverride");
             if (!_connected) return new ScriptActivateAnswer(ScriptActivateStatus.Disconnected, null, "no connected runtime host");
+            string lostInvocation = _gate.ReadLostActivation();
+            if (lostInvocation != null && !string.Equals(lostInvocation, request.InvocationId, StringComparison.Ordinal))
+                return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "an earlier activation's reply was lost and its outcome is unknown, so no further test starts in this runner");
             RunnerPredecessor predecessor = _gate.Read();
+            bool olderHeld = predecessor.Standing != PredecessorStanding.None && !string.Equals(predecessor.InvocationId, request.InvocationId, StringComparison.Ordinal);
+            bool asked = false;
+            bool decided = false;
             var activation = new RunActivationRequest(request.InvocationId, request.ExternalReferences, seconds >= 0,
                 seconds >= 0 ? new TimeSpan(seconds * TimeSpan.TicksPerSecond) : TimeSpan.Zero, soft >= 0, soft >= 0 ? (int)soft : 0,
                 _runner, predecessor, cut);
@@ -214,6 +241,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     break;
                 }
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.Activate, NextId(), payload), cut, cancellation);
+                if (reply.Status != ChannelReplyStatus.OverBound)
+                {
+                    asked = true;
+                    decided = false;
+                }
                 if (reply.Status == ChannelReplyStatus.Answered)
                 {
                     if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout && _codec.DecodeTimeout(reply.Payload) != null)
@@ -253,18 +285,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
                     {
+                        decided = true;
                         _pause.Pause(cut, cancellation);
                         continue;
                     }
+                    decided = true;
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
                         : answer.Status == RunActivationStatus.Cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Failed;
-                    message = answer.Status == RunActivationStatus.Refused ? "the runtime refused the activation" : "the runtime did not activate";
+                    message = answer.Status == RunActivationStatus.Refused ? RefusedMessage(answer.Refusal) : "the runtime did not activate";
                     break;
                 }
                 outcome = ReplyFailure(reply.Status);
                 message = ReplyMessage(reply.Status);
                 break;
             }
+            lost = olderHeld && asked && !decided && named == null;
             return new ScriptActivateAnswer(outcome, named == null ? null : named.ExecutionId, message);
         }
 
@@ -471,6 +506,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (status == ChannelReplyStatus.Cancelled) return ScriptEndStatus.Cancelled;
             if (status == ChannelReplyStatus.Disconnected) return ScriptEndStatus.RuntimeGone;
             return ScriptEndStatus.ReleaseOwed;
+        }
+
+        // [Constraint] the runtime's Refused answer keeps its RefusalExplanation in the visible message, so the runner
+        //   can see why; None adds nothing.
+        private static string RefusedMessage(RefusalExplanation refusal)
+        {
+            return refusal == RefusalExplanation.None ? "the runtime refused the activation" : "the runtime refused the activation (" + refusal + ")";
         }
 
         private static string ReplyMessage(ChannelReplyStatus status)
