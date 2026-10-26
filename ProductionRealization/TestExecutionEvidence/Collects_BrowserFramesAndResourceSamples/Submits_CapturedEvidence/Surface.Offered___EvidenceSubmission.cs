@@ -34,19 +34,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         // [Constraint] one delivery attempt for a windowed protection: read its frames, AcceptCandidate each with its
         //   occurrence (OccurrenceId = the buffered FrameId, session = its Session, captured = its Source time, held =
-        //   its Held, its binding) and a VideoInput use for this window and its trigger class (a frame already accepted
-        //   as a still or for another window gains a use, not a second payload), then AcceptVideoWork (exact job id,
-        //   the scope's frozen VideoSpecification, one JobWindow of exactly `decided`: its WindowId, From, To and
-        //   Clamped, never re-derived from frames, the cap or the last frame). JobRequest carries this trigger class;
-        //   JobWindow.Missing carries one CaptureMissing EvidenceGap per frozen read extent in its order, with From/To
-        //   unchanged, JobWindow.Missing's identities and the frozen class requirement. Stage/Diagnostics add no count,
-        //   cause or meaning and are never parsed for it. AcceptVideoWork commits those gaps atomically with the job;
-        //   do not send them separately through RecordGap. Established: every present frame and the job are accepted.
-        //   Refused: Maintains_EvidenceInventory definitively refused. NotSubmitted: nothing reached
-        //   Maintains_EvidenceInventory. Owed: the finite window admission barrier is pending (nothing sent yet), or a
-        //   sent call has an unknown outcome; repeating the same window converges (Existing). Ends no protection.
-        //   Submitted under the scope's FrameProducer; a scope without one submits no window.
-        WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, MonotonicCut cut, CancellationToken cancellation);
+        //   its Held, its binding) and a VideoInput use for this window and `video`'s trigger class (a frame already
+        //   accepted as a still or for another window gains a use, not a second payload), then AcceptVideoWork (exact
+        //   job id, the scope's frozen VideoSpecification, one JobWindow of exactly `decided`: its WindowId, From, To
+        //   and Clamped, never re-derived from frames, the cap or the last frame). `video` is the frozen FailureVideo
+        //   obligation CaptureLifecycle selected for the window's trigger class (the scope carries no obligations);
+        //   JobRequest carries its trigger class; JobWindow.Missing carries one CaptureMissing EvidenceGap per frozen
+        //   read extent in its order, with From/To unchanged, JobWindow.Missing's identities and `video`'s frozen
+        //   requirement. Stage/Diagnostics add no count, cause or meaning and are never parsed for it. AcceptVideoWork
+        //   commits those gaps atomically with the job; do not send them separately through RecordGap. Established:
+        //   every present frame and the job are accepted. Refused: Maintains_EvidenceInventory definitively refused.
+        //   NotSubmitted: nothing reached Maintains_EvidenceInventory. Owed: the finite window admission barrier is
+        //   pending (nothing sent yet), or a sent call has an unknown outcome; repeating the same window converges
+        //   (Existing). Ends no protection. Submitted under the scope's FrameProducer, after its registration is
+        //   established (an owed one is attempted first); a scope without one submits no window.
+        WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, EvidenceObligation video, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] accepts the frame with an AdmittedStill use of `still`'s requirement and TriggerClass (the owner
         //   checks both against the frozen terms); its owed-record priority is that requirement. Memory admission

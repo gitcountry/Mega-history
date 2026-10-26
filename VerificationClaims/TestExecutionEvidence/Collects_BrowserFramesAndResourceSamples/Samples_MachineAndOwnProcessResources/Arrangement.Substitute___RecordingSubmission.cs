@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
         public void Begin(SubmissionScope scope) { throw NotCalled(); }
-        public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, TriggerClass triggerClass, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
+        public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, EvidenceObligation video, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
         public SubmissionAnswer RecordGap(WriterGrant grant, ProducerRef producer, EvidenceGap gap, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
         public SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation) { throw NotCalled(); }
