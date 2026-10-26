@@ -80,7 +80,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public string FoundationDigest { get; }
     }
 
-    public enum ReviewStatus { Found, Absent, Unavailable, Expired, Cancelled }
+    public enum ReviewStatus { Found, Absent, Unavailable, Expired, Cancelled, Refused }
 
     public sealed class ReviewAnswer
     {
@@ -93,13 +93,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     }
 
     // [Constraint] a conjunction of optional constraints over the REQ-038 index fields; a null or empty list or a null
-    //   time constrains nothing, and the sequence range 0 to long.MaxValue constrains nothing. Command sequence range
-    //   (a command by its Sequence; an index entry, trigger or lifecycle fact by its command context; one with no
-    //   command context is excluded and counted when the range is narrowed), roles, gaps only (returns Gaps and the
-    //   entries they name); represented-time range (Occurrence.Captured, same clock domain only); producer;
-    //   availability; window; trigger; session (an entry by its occurrence's session, a command by its result's
-    //   Session). Not a query language and not a fixed matrix of mandatory filters (REQ-013 O74). Every exclusion for
-    //   an unknown field is counted, never silent.
+    //   time constrains nothing, and the sequence range 0 to long.MaxValue constrains nothing. Not a query language and
+    //   not a fixed matrix of mandatory filters (REQ-013 O74). A row whose constrained field is unknown is excluded and
+    //   counted in UnknownExcluded, never silent; a known non-match is excluded silently. Per list:
+    //     Sequence range: timeline command by its Sequence; lifecycle fact and trigger by their Command; index entry by
+    //       any use's Command; a row with no command context (every gap) is excluded and counted.
+    //     Session: command by its result's (or Uncertain observations') Session; lifecycle fact by its Session;
+    //       entry by its occurrence's Session; none known (every trigger and gap) is excluded and counted.
+    //     Represented time: command Admission.Started, lifecycle Observed, entry Occurrence.Captured, trigger Observed,
+    //       gap From..To overlapping the bounds; no time, another or an unestablished domain is excluded and counted.
+    //     Roles, producer, availability, window: index entries only; when any is set, timeline and gaps are empty and
+    //       triggers and jobs come only by relation to returned rows.
+    //     Trigger ids: those triggers; the entries their jobs pin (window frames, verified output); their jobs; the
+    //       timeline commands they name; the gaps named by their FootageGapId or CoverageGapId.
+    //     Gaps only: returns the matching Gaps only (a gap names no entry).
     public sealed class ReviewFilter
     {
         public ReviewFilter(long fromSequence, long toSequence, ImmutableArray<ItemRole> roles, bool gapsOnly, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedFrom, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedTo, ImmutableArray<string> producerIds, ImmutableArray<SealedPayload> availability, ImmutableArray<string> windowIds, ImmutableArray<string> triggerIds, ImmutableArray<string> sessionIds)
@@ -112,7 +119,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //   data being queried: a stored observation, or a known stored anchor plus an offset in its units. The reading
         //   process's own clock is not an anchor (its domain differs). An entry of another domain, or under a bound
         //   with an unestablished domain, is excluded and counted in UnknownExcluded; no UTC-to-monotonic guess is
-        //   made.
+        //   made. Bound and row compare on ReceiptTick (the represented point), within one non-empty
+        //   ClockDomain.
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedFrom { get; }
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedTo { get; }
         public ImmutableArray<string> ProducerIds { get; }
@@ -159,6 +167,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         // [Constraint] entries left out only because a constrained field was unknown for them (no capture time, another
         //   clock domain); counted, never silently treated as matching or as absent.
         public int UnknownExcluded { get; }
+        // [Constraint] null when the selection has no further row; it resumes only under the same filter (another
+        //   filter is Refused) and the same source (another source gets no rows).
         public string Continuation { get; }
     }
 
