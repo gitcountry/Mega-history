@@ -274,15 +274,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] A stale grant answered during the ending fences this host: no further record write, End and
         //   AwaitRelease Refused, and the stale grant released after physical retirement, with the later writer kicked.
+        //   Twin: a browser retirement still Owed (Root's B1 containment course (c)) holds no fenced release once the
+        //   owned processes are Retired.
         [Fact]
         public void StaleAuthority_DuringTheEnding_FencesTheHost_ReleasingAfterPhysicalRetirement()
         {
             using (var rig = new LifecycleRig())
+            using (var stuck = new LifecycleRig())
             {
                 rig.Admit();
+                stuck.Admit();
                 rig.Record.Fail(LifecycleTranslation.NormalEndIdentity, LifecycleStatus.StaleAuthority);
+                stuck.Record.Fail(LifecycleTranslation.NormalEndIdentity, LifecycleStatus.StaleAuthority);
+                stuck.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
 
                 EndAnswer end = rig.End();
+                EndAnswer stuckEnd = stuck.End();
 
                 Assert.Equal(EndStatus.Refused, end.Status);
                 Assert.Equal(ReleaseStatus.Refused, rig.AwaitRelease("terminal-1").Status);
@@ -291,6 +298,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(rig.Record.CloseRequests);
                 Assert.Equal(1, rig.Journal.Count("RecordLifecycle:normal-end"));
                 Assert.Equal(RunRetireStatus.Retired, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
+                Assert.Equal(EndStatus.Refused, stuckEnd.Status);
+                Assert.Single(stuck.Authority.ReleaseRequests);
+                Assert.Single(stuck.Obligations.Kicks);
+                Assert.Empty(stuck.Record.CloseRequests);
             }
         }
 
