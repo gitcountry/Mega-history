@@ -1,4 +1,5 @@
-// ◆ Submissions admitted but not yet established, with their reservations.
+// ◆ One submission scope's owed records: pending samples, the formed batch, owed gap records, each producer's standing
+//   and final gaps, and the bounded disclosures of what will not be stored.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -38,9 +39,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private long _arrivals;
         private int _dropped;
 
-        internal void Add(string submissionId) { throw new NotImplementedException(); }
-        internal void Establish(string submissionId) { throw new NotImplementedException(); }
-        internal ImmutableArray<string> Owed() { throw new NotImplementedException(); }
 
         // [Constraint] binds the scope: an equal scope (both producers) is no change; a scope naming other producers
         //   starts fresh state (BatchSequence 0, nothing owed) only when no scope is bound or every applicable producer

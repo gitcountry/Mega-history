@@ -15,6 +15,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   nothing; Refuse applies nothing and answers Refused(Conflict).
     internal enum IntakeFault { None, LoseReply, Unavailable, Refuse }
 
+    // [Constraint] a model of the intake's public rules, not the intake: convergence by exact identity is shown
+    //   against this model only; the real Submits-to-Maintains_EvidenceInventory Pair stays owed.
     internal sealed class SourceCheckingIntake : IEvidenceIntake
     {
         private readonly object _gate = new object();

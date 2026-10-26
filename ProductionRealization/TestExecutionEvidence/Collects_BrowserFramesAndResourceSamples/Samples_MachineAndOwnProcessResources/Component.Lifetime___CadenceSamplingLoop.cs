@@ -10,17 +10,19 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    // [Constraint] Protocol: each tick passes the loop's last successful sample as Previous (a failed tick changes
+    // [Constraint] Lifetime: the tick is this activity's own work: ISeriesControl's operation is the activity itself,
+    //   so the loop implements it and no Protocol forwards to it (CHECKS, Activity); its schedule arithmetic is
+    //   CadenceSchedule's. Each tick passes the loop's last successful sample as Previous (a failed tick changes
     //   nothing), so every stored CPU value covers the interval since the loop's previous successful sample (stored or
     //   not; a lost batch is a gap, not a longer interval); only the series' first sample has CPU Unavailable. Each
     //   tick reads IOwnedProcessRead.ReadMembers(the execution's scope) and samples Self plus the current Members (so
     //   the set follows registration and retirement); a member whose reading fails stays in the sample as Unavailable,
-    //   never dropped; an absent Self (its identity unreadable at that read) is an explicit gap for this host in that
-    //   sample (REQ-016), never a fabricated Self entry and never a block. Machine processes outside that set are
-    //   never sampled. The tick then calls QueueSamples with a taken sample and QueueSamplingGap once per fact it
-    //   established (MissedScheduledInterval, SelfUnestablished, or SampleReadUnestablished with no sample), all on
-    //   this thread; a counter Unavailable inside a taken sample, the first CPU included, is no gap.
-    // [Constraint] Protocol: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
+    //   never dropped; an absent Self (its identity unreadable at that read, or the members read failed) is an explicit
+    //   gap for this host in that sample (REQ-016), never a fabricated Self entry and never a block. Machine processes
+    //   outside that set are never sampled. The tick then calls QueueSamples with a taken sample and QueueSamplingGap
+    //   once per fact it established (MissedScheduledInterval, SelfUnestablished, or SampleReadUnestablished with no
+    //   sample), all on this thread; a counter Unavailable inside a taken sample, the first CPU included, is no gap.
+    // [Constraint] Lifetime: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
     //   process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
     //   earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
     //   lapsed (elapsed read first), so at most 1 + floor((executionCut end - t0) / cadence) ticks are admitted, never
@@ -30,7 +32,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
     //   k + 1 has not been reached; a tick due while the previous one is still held, or a due time a late timer
     //   reaches after k + 1, is a gap, never a late sample and never part of a burst. Once admission has closed, due
     //   times that will not come are no gap (an intentionally closed future window is not missing evidence).
-    // [Constraint] Protocol: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
+    // [Constraint] Lifetime: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
     //   IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
     //   returns, its late result kept, and is never reported joined. Stop only closes admission and reports: the
     //   loop's own lifetime joins the acting tick and makes the final hand-off to Submits_CapturedEvidence by itself;
@@ -146,7 +148,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             try
             {
                 timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                while (next <= long.MaxValue / cadence.Ticks)
+                while (CadenceSchedule.Representable(next, cadence))
                 {
                     long now = _time.GetTimestamp();
                     TimeSpan cutElapsed = _time.GetElapsedTime(executionCut.EntryTimestamp, now);
@@ -158,7 +160,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                         seen = _wakes;
                     }
                     TimeSpan reached = _time.GetElapsedTime(t0, now);
-                    TimeSpan due = new TimeSpan(next * cadence.Ticks);
+                    TimeSpan due = CadenceSchedule.DueOf(next, cadence);
                     if (reached < due)
                     {
                         TimeSpan wait = due - reached;
@@ -171,13 +173,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                         }
                         continue;
                     }
-                    long tick = reached.Ticks / cadence.Ticks;
+                    long tick = CadenceSchedule.Reached(reached, cadence);
                     TimeSpan bound = executionCut.Remaining(cutElapsed);
                     if (cadence < bound) bound = cadence;
                     previous = Tick(tick, lastHandled, previous, storageRoot, scope, new MonotonicCut(now, bound));
                     lastHandled = tick;
-                    long finished = _time.GetElapsedTime(t0).Ticks / cadence.Ticks;
-                    next = finished > tick ? finished + 1 : tick + 1;
+                    next = CadenceSchedule.NextAfter(tick, _time.GetElapsedTime(t0), cadence);
                 }
                 ExitGap(cadence, executionCut, t0, lastHandled, previous);
             }
@@ -253,8 +254,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             {
                 if (_stopAtKnown && _stopAt < closed) closed = _stopAt;
             }
-            if (closed <= TimeSpan.Zero) return;
-            long last = (closed.Ticks - 1) / cadence.Ticks;
+            long last = CadenceSchedule.LastBefore(closed, cadence);
             if (last <= lastHandled) return;
             _submission.QueueSamplingGap(new ResourceSamplingGap(SamplingGapCause.MissedScheduledInterval, lastHandled + 1, last - lastHandled, previous == null ? null : previous.Observed, null));
         }

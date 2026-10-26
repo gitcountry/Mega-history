@@ -14,8 +14,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] Owns: owed stills, gaps and sample batches (PendingSubmissions) and the exact identities that make
-    //   retries converge.
+    // [Constraint] Owns: the order of each producer's registration, its record attempts and its retirement, and the
+    //   exact identities its retries send; the owed stills, gaps and sample batches themselves are PendingSubmissions'
+    //   memory, which this Protocol holds and drives.
     // [Constraint] Excludes: hold or end frame protections, decide windows, or retry an uncertain UI effect (only
     //   idempotent record submissions).
     // [Constraint] Owns: Unit Submits_CapturedEvidence: its scope is exactly what capture submitted but

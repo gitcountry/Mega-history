@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    public sealed class Samples_MachineAndOwnProcessResourcesUnitTest : IDisposable
+    public sealed class CadenceSamplingLoopUnitTest : IDisposable
     {
         private static readonly TimeSpan Cadence = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly RecordingSubmission _submission = new RecordingSubmission();
         private readonly CadenceSamplingLoop _loop;
 
-        public Samples_MachineAndOwnProcessResourcesUnitTest()
+        public CadenceSamplingLoopUnitTest()
         {
             _loop = new CadenceSamplingLoop(_host, _submission, _owned, _clock);
         }
