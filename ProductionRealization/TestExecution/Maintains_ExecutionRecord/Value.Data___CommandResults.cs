@@ -140,6 +140,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         // [Constraint] null when no effect was issued (a local setting, a read-only verification or wait, a command
         //   not yet issued, or an Admitted state-changing command completed Failed before issuance).
         public EffectIssuance Issuance { get; }
+        // [Constraint] the objective result with its observations: present only when Stage is Completed; null at
+        //   Admitted, Issued and Uncertain (an Uncertain command keeps its own Observations instead).
         public ObjectiveResult Result { get; }
         public UncertaintyKind Uncertainty { get; }
         // [Constraint] an Uncertain command's retained observations (UncertaintyRequest.Observations): null when its

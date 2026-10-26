@@ -395,12 +395,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.NotEqual(lists[0], lists[1]);
         }
 
-        // [Constraint] Root's discriminant ruling: version 3 refuses a command whose payload its stage does not carry
-        //   (Completed without its result or with its own observations; Uncertain with a result; Admitted or Issued
-        //   with either). The writer refuses each as invalid input, the version 2 specimen's own tuples included. A
-        //   reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and whose payload digest
-        //   was made consistent again, while the unchanged frame is read. The version 2 literal holding such tuples is
-        //   still read as written (Fold_ReadsAVersionTwoLog_...).
+        // [Constraint] version 3's command shape (HistoryFormat.Canonical) refuses a command whose payload its stage
+        //   does not carry (Completed without its result or with its own observations; Uncertain with a result;
+        //   Admitted or Issued with either). The writer refuses each as invalid input, the version 2 specimen's own
+        //   tuples included. A reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and
+        //   whose payload digest was made consistent again, while the unchanged frame is read. The version 2 literal
+        //   holding such tuples is still read as written (Fold_ReadsAVersionTwoLog_...).
         [Fact]
         public void VersionThree_RefusesACommandWhosePayloadItsStageDoesNotCarry_OnWriteAndOnRead()
         {
@@ -436,11 +436,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] Root's stage-closure ruling: only Admitted and Issued carry an empty payload. A stage value that
-        //   names no command stage, with neither a result nor own observations, is invalid input to the writer. A
-        //   version 3 frame whose empty Admitted or Issued command had its 4-byte Stage changed to such a value, its
-        //   payload digest made consistent again, is Corrupt, while the unchanged empty neighbours are written and read
-        //   back at their own stage.
+        // [Constraint] version 3's closed stage (HistoryFormat.Canonical): only Admitted and Issued carry an empty
+        //   payload. A stage value that names no command stage, with neither a result nor own observations, is invalid
+        //   input to the writer. A version 3 frame whose empty Admitted or Issued command had its 4-byte Stage changed
+        //   to such a value, its payload digest made consistent again, is Corrupt, while the unchanged empty
+        //   neighbours are written and read back at their own stage.
         [Fact]
         public void VersionThree_RefusesAnUnknownStageWithEmptyPayloads_AndKeepsEmptyAdmittedAndIssued()
         {

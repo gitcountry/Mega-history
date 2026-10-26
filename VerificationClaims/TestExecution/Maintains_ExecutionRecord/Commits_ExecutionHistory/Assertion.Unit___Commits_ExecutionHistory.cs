@@ -593,9 +593,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(UncertaintyKind.ProviderLost, outcomes[7].Uncertainty);
         }
 
-        // [Constraint] Root's audit filter (CO-1): CommandOutcome.ResultKind is the stored result's kind and absent
-        //   without one. An Admitted, Issued or Uncertain line projects null, never an invented Succeeded; each
-        //   Completed kind keeps its own; Stage and Uncertainty stay the stored ones.
+        // [Constraint] CommandOutcome.ResultKind is the stored result's kind and absent without one. An Admitted,
+        //   Issued or Uncertain line projects null, never an invented Succeeded; each Completed kind keeps its own;
+        //   Stage and Uncertainty stay the stored ones.
         [Fact]
         public void Outcomes_CarryTheStoredResultKind_AndNoneForALineWithoutAResult()
         {
