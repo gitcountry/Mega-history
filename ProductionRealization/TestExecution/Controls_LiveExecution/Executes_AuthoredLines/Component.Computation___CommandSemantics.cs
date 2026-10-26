@@ -21,12 +21,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   and its OriginalFields and ExpectedValues present; a supported intent; WaitCondition with Neutral or
         //   Verification and every other intent with NotAWait (no classification override exists); OperationTimeout
         //   exactly on a SetOperationTimeout line, in whole milliseconds and not negative; a set or reset line with an
-        //   empty ProtectedValue and no ExpectedValues. Anything else is malformed and refused, never resolved by
-        //   reading Command. A setting outside the product range is well-formed (InSettableRange decides it).
+        //   empty ProtectedValue and no ExpectedValues; every other line with a non-null Target (the operation's or
+        //   session's exact authored target: an empty one is a target, null is none). Anything else is malformed and
+        //   refused, never resolved by reading Command. A setting outside the product range is well-formed
+        //   (InSettableRange decides it).
         internal static bool IsWellFormed(AuthoredLine line)
         {
             if (line == null || line.Command == null || line.OriginalFields.IsDefault || line.ExpectedValues.IsDefault) return false;
             if (!Supported(line.Intent)) return false;
+            if (line.Target == null && !IsLocalSetting(line.Intent)) return false;
             if (line.Intent == CommandIntent.WaitCondition)
             {
                 if (line.WaitIntent != WaitIntent.Neutral && line.WaitIntent != WaitIntent.Verification) return false;

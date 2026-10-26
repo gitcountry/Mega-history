@@ -147,6 +147,34 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
+        // [Constraint] A line's Target is non-null, and an empty one means the row has none: every line except a set
+        //   or reset carries its exact authored target, null is malformed, an empty target is well-formed, and no
+        //   other intent is exempt (a row with no natural target says so with an empty one). A set or reset line is
+        //   well-formed whatever its Target.
+        [Fact]
+        public void IsWellFormed_RefusesANullTarget_ForEveryTargetedIntent()
+        {
+            var targeted = new[]
+            {
+                CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.Navigate, CommandIntent.ConfigureViewport,
+                CommandIntent.ActivateTarget, CommandIntent.EnterText, CommandIntent.SelectOption, CommandIntent.VerifyProperty,
+                CommandIntent.VerifyCollection, CommandIntent.WaitCondition,
+            };
+            foreach (CommandIntent intent in targeted)
+            {
+                WaitIntent wait = intent == CommandIntent.WaitCondition ? WaitIntent.Neutral : WaitIntent.NotAWait;
+                Assert.False(CommandSemantics.IsWellFormed(Targeted(intent, wait, null)), intent + " with a null target");
+                Assert.True(CommandSemantics.IsWellFormed(Targeted(intent, wait, "")), intent + " with an empty target");
+            }
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "set", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("set"), "")));
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "reset", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("reset"), "")));
+        }
+
+        private static AuthoredLine Targeted(CommandIntent intent, WaitIntent wait, string target)
+        {
+            return new AuthoredLine("id", 1, "command", intent, wait, null, target, "value", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("field"), "");
+        }
+
         [Fact]
         public void RequestedTimeout_IsTheSetting_OrTheDefaultForAReset_AndNothingForOtherLines()
         {
