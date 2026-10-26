@@ -22,8 +22,8 @@ namespace Mega.Tests.ProductGoals
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
         }
 
-        // [Constraint] An absolute path in this case's root where no file exists: a start against it fails, so no case
-        //   here launches a runtime host.
+        // [Constraint] An absolute path in this case's root where no file exists: a start against it fails at host
+        //   process creation.
         internal string AbsentHostImage { get { return Path.Combine(_root, "absent-host", "Mega.Runtime.exe"); } }
 
         // [Constraint] This test executable, beside the test assembly.

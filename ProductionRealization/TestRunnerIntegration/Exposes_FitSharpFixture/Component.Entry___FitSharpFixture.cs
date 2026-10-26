@@ -1,5 +1,5 @@
-// ◆ The pinned public FitSharp fixture (RI-01..10): forwards each FitSharp call to the runner scope's fixture
-//   execution.
+// ◆ The pinned public FitSharp fixture (RI-01..10): reads the runner's startup configuration, maps each pinned call
+//   onto the runner scope's fixture execution and refuses visibly what it cannot carry.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,8 +12,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 //   type.
 namespace Mega.Automation.RunnerIntegration
 {
-    // [Constraint] Pinned identity Mega.Automation.RunnerIntegration.Mega (p2-base
-    //   Adapter.RunnerFacingAdapter___FitNesse.cs) and its members.
+    // [Constraint] Pinned identity Mega.Automation.RunnerIntegration.Mega and its member signatures: FitNesse pages
+    //   call them by name.
     // [Constraint] Every visible refusal or failure is an ArgumentException whose message names the cause; FitSharp
     //   shows it on the row. Each member forwards with CancellationToken.None: FitSharp offers no cancellation.
     public sealed class Mega : IDisposable
@@ -27,12 +27,14 @@ namespace Mega.Automation.RunnerIntegration
         internal const string RetireBudgetSetting = "MEGA_FIXTURE_RETIRE_TIMEOUT_MS";
         private const int MaxFrameBytesBound = 65536;
         private const string EndpointPrefix = "Mega.Fixture.";
-        private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
+        private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
+        private const string UnsupportedFinalization ="FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
 
         private readonly FixtureBudgets _budgets;
         private readonly ILaunchSecrets _secrets;
         private bool _started;
         private bool _acknowledged;
+        private bool _rowsRefused;
         private string _executionId;
 
         // [Constraint] binds this fixture object to RunnerComposition.CreateFixture(Root), the runner scope's one
@@ -128,16 +130,18 @@ namespace Mega.Automation.RunnerIntegration
         // [Constraint] true only after this fixture's Begin answered Activated.
         public bool Acknowledged { get { return _acknowledged; } }
 
-        // [Constraint] never throws: "Mega <execution id>" once activated, otherwise "Mega (not activated)".
+        // [Constraint] never throws: "Mega <execution id>" after an Activated answer, otherwise "Mega (no Activated
+        //   answer)", which says nothing about an activation whose outcome stayed unknown.
         public override string ToString()
         {
-            return _acknowledged ? "Mega " + _executionId : "Mega (not activated)";
+            return _acknowledged ? "Mega " + _executionId : "Mega (no Activated answer)";
         }
 
-        // [Constraint] the Activated answer's execution identity; before activation it throws.
+        // [Constraint] the Activated answer's execution identity; without an Activated answer it throws, claiming no
+        //   activation outcome.
         public string ExecutionIdentity()
         {
-            if (!_acknowledged) throw new ArgumentException("Mega has no activated execution on this fixture.");
+            if (!_acknowledged) throw new ArgumentException("Mega has no Activated answer on this fixture.");
             return _executionId;
         }
 
@@ -162,14 +166,22 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         // [Constraint] Returns the row answer's Message (it begins with the exact line status) only when Passed;
-        //   otherwise throws with that Message, so the row is visibly not passing. A row refused by its parameters
-        //   throws with nothing sent.
+        //   otherwise throws with that Message, so the row is visibly not passing. ScriptRowAnswer.ContinueScript is
+        //   not surfaced: continuation is the fixture execution's own latch, which refuses every row after a stop.
+        // [Constraint] A row this entry refuses by its parameters (Row) throws with nothing sent and stops the script
+        //   the same way: every later row of this fixture throws RowsStopped with nothing sent, so one authoring
+        //   mistake halts the script whether this entry or the fixture execution detects it.
         public string ExecuteAuthoredRow(string sourcePage, string sourceRow, string sourceGroup, string originalCommand, string originalFields)
         {
+            if (_rowsRefused) throw new ArgumentException(RowsStopped);
             int row;
             ImmutableArray<string> cells;
             string refusal = Row(sourceRow, originalCommand, originalFields, out row, out cells);
-            if (refusal != null) throw new ArgumentException("Mega row refused: " + refusal);
+            if (refusal != null)
+            {
+                _rowsRefused = true;
+                throw new ArgumentException("Mega row refused: " + refusal);
+            }
             ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
             if (!answer.Passed) throw new ArgumentException(answer.Message);
             return answer.Message;
@@ -199,10 +211,11 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         // [Constraint] The pinned Begin parameters as the box requests carry them: InvocationId is
-        //   scriptInvocationIdentity, required non-empty; the start's script identity is scriptIdentity; the
-        //   ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, each an empty
-        //   value absent (null) and non-empty text kept exactly. They are caller labels only (REQ-001): never the
-        //   runner's process identity, writer authority, idempotency or an aggregated execution.
+        //   scriptInvocationIdentity, required non-empty; the start's script identity is scriptIdentity exactly as
+        //   given (empty stays empty); the ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt
+        //   requestIdentity, each an empty value absent (null) and non-empty text kept exactly. They are caller labels
+        //   only (REQ-001): never the runner's process identity, writer authority, idempotency or an aggregated
+        //   execution.
         //   No request field carries meaningFingerprint, requiredEvidenceSchema, evidenceCapabilityFingerprint or
         //   decisionProvenance: a non-empty value is refused before launch, naming the parameter but never its value;
         //   none is dropped or folded into another field. This development mapping leaves company callers that pass
@@ -215,7 +228,7 @@ namespace Mega.Automation.RunnerIntegration
             if (!string.IsNullOrEmpty(decisionProvenance)) return BeginTerms.Refused("no contract carries decisionProvenance");
             if (string.IsNullOrEmpty(scriptInvocationIdentity)) return BeginTerms.Refused("scriptInvocationIdentity is empty");
             var references = new ExternalReferences(Absent(runnerIdentity), Absent(scriptIdentity), Absent(requestIdentity));
-            return new BeginTerms(null, scriptInvocationIdentity, references, Absent(scriptIdentity));
+            return new BeginTerms(null, scriptInvocationIdentity, references, scriptIdentity);
         }
 
         // [Constraint] The pinned row parameters as ScriptRowRequest carries them, a development serialization:

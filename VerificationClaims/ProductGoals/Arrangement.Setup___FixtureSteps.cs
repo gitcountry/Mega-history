@@ -9,9 +9,9 @@ namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Steps: one per line, the action then its arguments in ChildText form. Report, written whole (beside,
     //   then renamed) after the last step: per step "ok <value>" or "threw <exception kind> <ParamName> <message>".
-    //   Actions: new (a fixture becomes current), begin (8 arguments), row (5), end, dispose, acknowledged, text,
-    //   execution, finalization, and set-env (name, value; null removes), which changes only this child process's own
-    //   environment between steps.
+    //   Actions: new (a fixture becomes current), begin (8 arguments), begin-duration (9), row (5), end, dispose,
+    //   acknowledged, text, execution, finalization, and set-env (name, value; null removes), which changes only this
+    //   child process's own environment between steps.
     internal static class FixtureSteps
     {
         internal static int Run(string stepsPath, string reportPath)
@@ -45,6 +45,7 @@ namespace Mega.Tests.ProductGoals
             {
                 case "new": fixture = new Fixture(); return null;
                 case "begin": return ReferenceEquals(fixture.BeginExecution(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]), fixture) ? "this" : "other";
+                case "begin-duration": return ReferenceEquals(fixture.BeginExecutionWithDuration(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]), fixture) ? "this" : "other";
                 case "row": return fixture.ExecuteAuthoredRow(a[0], a[1], a[2], a[3], a[4]);
                 case "end": return fixture.EndExecution();
                 case "dispose": fixture.Dispose(); return null;

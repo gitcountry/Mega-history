@@ -7,11 +7,14 @@ using Xunit;
 namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
-    //   runner composition, fixture execution, private-host launch and owned processes; no runtime host exists (the
-    //   image is absent), so nothing here proves a crossing, a live runtime, Chrome or the stock FitSharp runner.
+    //   runner composition, fixture execution, private-host launch and owned processes. No runtime host serves: the
+    //   image is absent, or this executable, which exits at once on a launch vector. So nothing here proves a
+    //   crossing, a live runtime, Chrome or the stock FitSharp runner.
     public sealed class FixtureEntryProductTest
     {
         private const string Refusal = "System.ArgumentException";
+        private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
+        private const string NotStarted = "Mega runtime did not start: ";
 
         [Fact]
         public void FixtureEntry_ThrowsTheCachedRefusalOnEveryConstructor_WhenTheRuntimeExecutableIsMissing()
@@ -25,7 +28,7 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("set-env", "MEGA_RUNTIME_EXECUTABLE", entry.AbsentHostImage),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("new"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, 4);
                 Assert.True(run.Launch.SingleProcess, run.Describe());
                 AssertRefused(run.Steps[0], "MEGA_RUNTIME_EXECUTABLE", "Missing");
                 Assert.True(run.Steps[1].Returned, run.Describe());
@@ -45,10 +48,10 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("set-env", "MEGA_CHANNEL_MAX_FRAME_BYTES", null),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("text"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, 4);
                 Assert.True(run.Steps[0].Returned, run.Describe());
                 Assert.True(run.Steps[2].Returned, run.Describe());
-                Assert.Equal("Mega (not activated)", run.Steps[3].Value);
+                Assert.Equal("Mega (no Activated answer)", run.Steps[3].Value);
             }
         }
 
@@ -76,7 +79,7 @@ namespace Mega.Tests.ProductGoals
                     Dictionary<string, string> environment = entry.CompleteEnvironment();
                     environment[setting[0]] = setting[1];
                     FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"), FixtureEntryCase.Step("new"));
-                    Assert.True(run.Launch.NormalCompletion, run.Describe());
+                    AssertRan(run, 2);
                     AssertRefused(run.Steps[0], setting[0], setting[2]);
                     AssertRefused(run.Steps[1], setting[0], setting[2]);
                     Assert.DoesNotContain(setting[1], run.Steps[0].Message);
@@ -95,7 +98,7 @@ namespace Mega.Tests.ProductGoals
                     environment.Remove(name);
                     if (name != "MEGA_FIXTURE_RETIRE_TIMEOUT_MS") environment.Remove("MEGA_FIXTURE_RETIRE_TIMEOUT_MS");
                     FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"));
-                    Assert.True(run.Launch.NormalCompletion, run.Describe());
+                    AssertRan(run, 1);
                     AssertRefused(run.Steps[0], name, "Missing");
                 }
             }
@@ -112,12 +115,12 @@ namespace Mega.Tests.ProductGoals
                 environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "922337203685477";
                 environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "0010";
                 FixtureRun run = entry.Run(environment, FixtureEntryCase.Step("new"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, 1);
                 Assert.True(run.Steps[0].Returned, run.Describe());
 
                 environment["MEGA_FIXTURE_RETIRE_TIMEOUT_MS"] = "922337203685478";
                 FixtureRun past = entry.Run(environment, FixtureEntryCase.Step("new"));
-                Assert.True(past.Launch.NormalCompletion, past.Describe());
+                AssertRan(past, 1);
                 AssertRefused(past.Steps[0], "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "OutOfRange");
             }
         }
@@ -134,12 +137,12 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("execution"),
                     FixtureEntryCase.Step("end"),
                     FixtureEntryCase.Step("dispose"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, 6);
                 Assert.True(run.Launch.SingleProcess, run.Describe());
                 Assert.Equal("false", run.Steps[1].Value);
-                Assert.Equal("Mega (not activated)", run.Steps[2].Value);
+                Assert.Equal("Mega (no Activated answer)", run.Steps[2].Value);
                 Assert.Equal(Refusal, run.Steps[3].ExceptionType);
-                Assert.Equal("Mega has no activated execution on this fixture.", run.Steps[3].Message);
+                Assert.Equal("Mega has no Activated answer on this fixture.", run.Steps[3].Message);
                 Assert.Equal(Refusal, run.Steps[4].ExceptionType);
                 Assert.StartsWith("Mega end did not release: ReleaseOwed", run.Steps[4].Message);
                 Assert.True(run.Steps[5].Returned, run.Describe());
@@ -155,7 +158,7 @@ namespace Mega.Tests.ProductGoals
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("finalization"),
                     FixtureEntryCase.Step("finalization"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, 3);
                 foreach (StepOutcome outcome in new[] { run.Steps[1], run.Steps[2] })
                 {
                     Assert.Equal(Refusal, outcome.ExceptionType);
@@ -181,11 +184,12 @@ namespace Mega.Tests.ProductGoals
                         FixtureEntryCase.Step("begin", refused),
                         FixtureEntryCase.Step("acknowledged"),
                         FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", null, "", null));
-                    Assert.True(run.Launch.NormalCompletion, run.Describe());
+                    AssertRan(run, 4);
+                    Assert.True(run.Launch.SingleProcess, run.Describe());
                     Assert.Equal(Refusal, run.Steps[1].ExceptionType);
                     Assert.Equal("Mega begin refused: no contract carries " + names[i], run.Steps[1].Message);
                     Assert.Equal("false", run.Steps[2].Value);
-                    Assert.Equal("Mega runtime did not start: Failed", run.Steps[3].Message);
+                    Assert.Equal(NotStarted + "Failed", run.Steps[3].Message);
                 }
             }
             using (var entry = new FixtureEntryCase())
@@ -193,7 +197,31 @@ namespace Mega.Tests.ProductGoals
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("begin", "request-1", "", "", "runner-1", "script-1", "", "", ""));
+                AssertRan(run, 2);
+                Assert.True(run.Launch.SingleProcess, run.Describe());
                 Assert.Equal("Mega begin refused: scriptInvocationIdentity is empty", run.Steps[1].Message);
+            }
+        }
+
+        [Fact]
+        public void FixtureEntryBeginWithDuration_RefusesUncarriedParametersAndKeepsOneStart_LikeBegin()
+        {
+            using (var entry = new FixtureEntryCase())
+            {
+                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "unsupported-value", "120"),
+                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "", "0120"),
+                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "", "0120"),
+                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
+                    FixtureEntryCase.Step("acknowledged"));
+                AssertRan(run, 6);
+                Assert.True(run.Launch.SingleProcess, run.Describe());
+                Assert.Equal("Mega begin refused: no contract carries decisionProvenance", run.Steps[1].Message);
+                Assert.Equal(NotStarted + "Failed", run.Steps[2].Message);
+                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[3].Message);
+                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[4].Message);
+                Assert.Equal("false", run.Steps[5].Value);
             }
         }
 
@@ -202,18 +230,29 @@ namespace Mega.Tests.ProductGoals
         {
             using (var entry = new FixtureEntryCase())
             {
-                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
+                Dictionary<string, string> environment = entry.CompleteEnvironment();
+                environment["MEGA_FIXTURE_START_TIMEOUT_MS"] = "3000";
+                environment["MEGA_RUNTIME_EXECUTABLE"] = FixtureEntryCase.ExecutablePath;
+                FixtureRun present = entry.Run(environment,
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""));
+                AssertRan(present, 2);
+                Assert.True(present.Launch.TotalProcesses >= 2, present.Describe());
+                Assert.StartsWith(NotStarted, present.Steps[1].Message);
+
+                environment["MEGA_RUNTIME_EXECUTABLE"] = entry.AbsentHostImage;
+                FixtureRun absent = entry.Run(environment,
                     FixtureEntryCase.Step("new"),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
                     FixtureEntryCase.Step("acknowledged"),
                     FixtureEntryCase.Step("dispose"));
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
-                Assert.True(run.Launch.SingleProcess, run.Describe());
-                Assert.Equal("Mega runtime did not start: Failed", run.Steps[1].Message);
-                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
-                Assert.Equal("false", run.Steps[3].Value);
-                Assert.True(run.Steps[4].Returned, run.Describe());
+                AssertRan(absent, 5);
+                Assert.True(absent.Launch.SingleProcess, absent.Describe());
+                Assert.Equal(NotStarted + "Failed", absent.Steps[1].Message);
+                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", absent.Steps[2].Message);
+                Assert.Equal("false", absent.Steps[3].Value);
+                Assert.True(absent.Steps[4].Returned, absent.Describe());
             }
         }
 
@@ -242,11 +281,15 @@ namespace Mega.Tests.ProductGoals
             };
             var steps = new List<string> { FixtureEntryCase.Step("new") };
             foreach (string[] row in forwarded) steps.Add(FixtureEntryCase.Step("row", "Page 9", row[0], "Group 9", row[1], row[2]));
-            foreach (string[] row in refused) steps.Add(FixtureEntryCase.Step("row", "Page 9", row[0], "Group 9", row[1], row[2]));
+            foreach (string[] row in refused)
+            {
+                steps.Add(FixtureEntryCase.Step("new"));
+                steps.Add(FixtureEntryCase.Step("row", "Page 9", row[0], "Group 9", row[1], row[2]));
+            }
             using (var entry = new FixtureEntryCase())
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(), steps.ToArray());
-                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                AssertRan(run, steps.Count);
                 for (int i = 0; i < forwarded.Length; i++)
                 {
                     StepOutcome outcome = run.Steps[1 + i];
@@ -255,20 +298,47 @@ namespace Mega.Tests.ProductGoals
                 }
                 for (int i = 0; i < refused.Length; i++)
                 {
-                    StepOutcome outcome = run.Steps[1 + forwarded.Length + i];
+                    StepOutcome outcome = run.Steps[1 + forwarded.Length + 2 * i + 1];
                     Assert.Equal(Refusal, outcome.ExceptionType);
                     Assert.Equal(i < 7 ? "Mega row refused: sourceRow is not a decimal row number" : "Mega row refused: originalCommand is empty", outcome.Message);
                 }
             }
         }
 
-        // [Constraint] Owed oracle, through the real live runtime host: Begin returns this fixture and Acknowledged is
-        //   true; the host's RunActivationRequest carries InvocationId scriptInvocationIdentity and ExternalReferences
-        //   Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, an empty label as null and other text
-        //   exactly; DurationOverridden only for BeginExecutionWithDuration with its text's whole seconds; no soft
-        //   maximum override; Runner equal to the fixture child's own pid and creation time (the launch's exact Self)
-        //   and to the runner identity in the host's launch arguments; ExecutionIdentity is the host's execution id;
-        //   End returns "Released" only after the host released.
+        [Fact]
+        public void FixtureEntryRow_StopsEveryLaterRowWithNothingSent_AfterTheEntryRefusesARow()
+        {
+            using (var entry = new FixtureEntryCase())
+            {
+                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("row", "Page 1", "1", "Group 1", "EstablishSession", ""),
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("row", "Page 1", "x", "Group 1", "EstablishSession", ""),
+                    FixtureEntryCase.Step("row", "Page 1", "2", "Group 1", "EstablishSession", ""),
+                    FixtureEntryCase.Step("row", "Page 1", "3", "Group 1", "", "x"),
+                    FixtureEntryCase.Step("new"),
+                    FixtureEntryCase.Step("row", "Page 1", "4", "Group 1", null, ""),
+                    FixtureEntryCase.Step("row", "Page 1", "5", "Group 1", "EstablishSession", ""));
+                AssertRan(run, 9);
+                Assert.Equal("Refused: no activated execution", run.Steps[1].Message);
+                Assert.Equal("Mega row refused: sourceRow is not a decimal row number", run.Steps[3].Message);
+                Assert.Equal(RowsStopped, run.Steps[4].Message);
+                Assert.Equal(RowsStopped, run.Steps[5].Message);
+                Assert.Equal("Mega row refused: originalCommand is empty", run.Steps[7].Message);
+                Assert.Equal(RowsStopped, run.Steps[8].Message);
+            }
+        }
+
+        // [Constraint] Owed oracle, through the real live runtime host: Begin and BeginExecutionWithDuration return
+        //   this fixture and Acknowledged is true; the host's RunActivationRequest carries InvocationId
+        //   scriptInvocationIdentity and ExternalReferences Run runnerIdentity, Test scriptIdentity, Attempt
+        //   requestIdentity, an empty label as null and other text exactly; DurationOverridden only for
+        //   BeginExecutionWithDuration with its text's whole seconds, and its malformed text refused visibly by the
+        //   fixture execution with nothing activated; no soft maximum override; Runner equal to the fixture child's own
+        //   pid and creation time (the launch's exact Self) and to the runner identity in the host's launch arguments;
+        //   ExecutionIdentity is the host's execution id; a Passed row returns its Message; End returns "Released"
+        //   only after the host released; Dispose then answers Retired.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
@@ -284,6 +354,15 @@ namespace Mega.Tests.ProductGoals
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
             throw new NotImplementedException("owed: needs the shipping live runtime host (runtime-entry freeze)");
+        }
+
+        // [Constraint] The child ran every step to completion: its owned Job completed normally, it exited Completed,
+        //   and it reported exactly one outcome per step.
+        private static void AssertRan(FixtureRun run, int steps)
+        {
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(steps, run.Steps.Length);
         }
 
         private static void AssertRefused(StepOutcome outcome, string setting, string problem)
