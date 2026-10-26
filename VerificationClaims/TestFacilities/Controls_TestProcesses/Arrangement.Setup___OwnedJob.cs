@@ -373,7 +373,7 @@ public static class JobLaunch
                 // [Constraint] ERROR_MORE_DATA (234) still reports the assigned count.
                 if (!QueryInformationJobObject(job, 3, buffer, (uint)size, IntPtr.Zero) && Marshal.GetLastWin32Error() != 234) throw new Win32Exception();
                 int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
-                if (listed < assigned) { capacity = assigned + 16; continue; }
+                if (listed < assigned) { capacity = assigned + 32; continue; }
                 var ids = new int[listed];
                 for (int i = 0; i < listed; i++) ids[i] = (int)Marshal.ReadIntPtr(buffer, 8 + i * IntPtr.Size).ToInt64();
                 return ids;
