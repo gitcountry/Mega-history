@@ -185,6 +185,28 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             AssertEmpty(LocateStatus.Unavailable, Locate(reads, Request(null), CancellationToken.None));
         }
 
+        // [Constraint] a listed item without a binding reads nothing and an owner answering nothing derives nothing:
+        //   both are Unavailable(ReadFailed), while the other items keep their own readiness.
+        [Fact]
+        public void LocateExecutions_AttachesUnavailable_ForAnItemWithoutABinding_OrAnOwnerAnsweringNothing()
+        {
+            var page = new EnumerateResult(EnumerateStatus.Page, ImmutableArray.Create(new CatalogItem(null, null), new CatalogItem(A, null), new CatalogItem(B, null)), true, null, ImmutableArray<string>.Empty);
+            var reads = new ListedRecordReads(page);
+            OwnerAnswers running = RecordAnswers.Running(A);
+            OwnerAnswers published = RecordAnswers.Published(B);
+            reads.Answer(A, new OwnerAnswers(running.History, running.Evidence, null, running.Derived));
+            reads.Answer(B, published);
+
+            LocateAnswer answer = Locate(reads, Request(null), CancellationToken.None);
+
+            Assert.Equal(ReadinessKind.Unavailable, answer.Items[0].Readiness.Kind);
+            Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[0].Readiness.Unavailable);
+            Assert.Equal(ReadinessKind.Unavailable, answer.Items[1].Readiness.Kind);
+            Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[1].Readiness.Unavailable);
+            Assert.Same(published.Derived, answer.Items[2].Readiness);
+            Assert.Equal(7, reads.Calls.Length);
+        }
+
         [Fact]
         public void UnitFactoryCreate_BuildsANewWorkingDiscoveryOnEachCall()
         {

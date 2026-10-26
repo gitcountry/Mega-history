@@ -15,7 +15,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     //   disclosed and an empty page claims no absence unless the catalog says TraversalComplete. Each listed item then
     //   gets readiness from its own binding's history, inventory and publication reads under the same cut, through
     //   IReadinessRules, in listing order; each owner checks that cut and the withdrawal itself, and its Expired or
-    //   Cancelled answer derives Unavailable(ReadFailed), never a readiness the item was not observed to have.
+    //   Cancelled answer is never read as a fact it did not establish (a failed history read derives
+    //   Unavailable(ReadFailed)). An item without a binding, or an owner answering nothing, is Unavailable(ReadFailed).
     internal sealed class ExecutionDiscovery : ILocateExecutions
     {
         private readonly IInvocationRead _invocations;
