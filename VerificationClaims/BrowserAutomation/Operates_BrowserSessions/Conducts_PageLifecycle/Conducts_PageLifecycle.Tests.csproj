@@ -3,12 +3,6 @@
   <PropertyGroup>
     <AssemblyName>Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle</AssemblyName>
   </PropertyGroup>
-  <!-- The unit's browser SDK closure reaches this compilation; its three source generators are declined as in the unit. -->
-  <PropertyGroup>
-    <DisableMicrosoftExtensionsLoggingSourceGenerator>true</DisableMicrosoftExtensionsLoggingSourceGenerator>
-    <DisableMicrosoftExtensionsOptionsSourceGenerator>true</DisableMicrosoftExtensionsOptionsSourceGenerator>
-    <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
-  </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>

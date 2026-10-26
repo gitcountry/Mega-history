@@ -2,6 +2,8 @@
 <Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AssemblyName>Mega.Tests.ProductGoals</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>Mega.Tests.ProductGoals.FixtureEntryChild</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />

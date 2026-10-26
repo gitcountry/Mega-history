@@ -10,9 +10,11 @@
     <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />

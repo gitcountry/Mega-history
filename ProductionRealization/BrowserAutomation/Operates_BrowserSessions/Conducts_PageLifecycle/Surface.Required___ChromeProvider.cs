@@ -35,16 +35,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   is kept, including one arriving while Retire acts.
         ProviderDisconnect ReadDisconnect();
 
-        // [Constraint] Non-blocking: whether the exact members its Opens returned are every process this provider
-        //   caused to exist (containment course (c)). Exact only when they demonstrably are; the browser's own
-        //   children, an unidentified creation or an unknown launch outcome make it Partial, and a known root's exit
-        //   never upgrades Partial.
+        // [Constraint] Non-blocking: how the processes this provider caused to exist are held (containment course (a)).
+        //   Contained only when every launch it submitted asked B1 for the scope's own OwnedJob; any other launch, or a
+        //   process it caused to exist outside that Job, makes it Partial, and a known root's exit never upgrades
+        //   Partial.
         ProcessMembership ReadMembership();
     }
 
-    // [Constraint] None: no browser launch was ever submitted. Partial makes RetireBrowser answer Owed whatever the
-    //   known members' exits, so the whole-browser promise is never weakened to the known root.
-    internal enum ProcessMembership { None, Exact, Partial }
+    // [Constraint] None: no browser launch was ever submitted. Contained: every launch was submitted with
+    //   ProcessContainment.OwnedJob, so whatever it created, root and every descendant, is inside the scope's one
+    //   B1-owned, no-breakaway Job before it runs (or was never created); B1's Retire answering Retired for the scope
+    //   then establishes that all of it ended and was released. Partial: some process is not so contained; it makes
+    //   RetireBrowser answer Owed whatever the known members' exits, so the whole-browser promise is never weakened to
+    //   the known root.
+    internal enum ProcessMembership { None, Contained, Partial }
 
     // [Constraint] One open page. Each call returns only after the provider call has settled or reports
     //   CompletionUnknown; Close reports callbacks still running rather than assuming they stopped. Unsubscribe, Close

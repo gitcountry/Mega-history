@@ -113,7 +113,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
         //   navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
-        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2).
+        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2). The
+        //   root is requested into the scope's OwnedJob, membership is then Contained, and B1 is asked to observe the
+        //   contained members after the Open and after the completed navigation (containment course (a)).
         [Fact]
         public void ChromeProvider_OpensABlankPageCapturesActsAndReads_AndJoinsEveryTailOnRetire()
         {
@@ -123,7 +125,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
                 Assert.Equal(ProcessMembership.None, provider.ReadMembership());
                 IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProcessMembership.Partial, provider.ReadMembership());
+                Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
+                Assert.Equal(ProcessMembership.Contained, provider.ReadMembership());
+                Assert.Equal(1, launcher.Observations);
                 ProviderObservation blank = page.Observe(CommandIntent.VerifyCollection, "body *", Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
                 Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
@@ -136,6 +140,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(navigated.DeliveryObserved);
                 Assert.Contains(navigated.Diagnostics, entry => entry.Kind == "console.log" && entry.Message == "mega-console-fact" && entry.Observed != null);
                 Assert.Equal(DiagnosticsCollection.Observed, navigated.Collection);
+                Assert.Equal(2, launcher.Observations);
                 FrameEvent frame = ingress.AwaitFrame();
                 Assert.Equal(0xFF, frame.Jpeg[0]);
                 Assert.Equal(0xD8, frame.Jpeg[1]);
