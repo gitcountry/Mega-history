@@ -526,6 +526,61 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
+        // [Constraint] The Path budget at a real deep root of 120 characters: a bundle whose longest staged file
+        //   ("payloads/" and 64 digits) is exactly MaxFilePath long, and a failure record whose staged file is, both
+        //   publish; one character deeper, each write is VerifyFailed with no admission check, no tail and nothing
+        //   written. The bundle's key length comes from UnitFactory.MaxPublicationRootLength, so the root budget startup
+        //   enforces is the one these limits give (46 + 96 - 120 = 22 characters).
+        [Fact]
+        public void Writes_BeyondThePlatformPathLimit_AreRefusedBeforeAnyNativeCall_AndTheExactLimitPublishes()
+        {
+            const int RootLength = 120;
+            int bundleKey = UnitFactory.MaxPublicationRootLength + PublicationStore.MaxKeyLength - RootLength;
+            int recordKey = PublicationStore.MaxFilePath - PublicationStore.StagingOverhead - ".failure-record".Length - RootLength;
+            Assert.Equal(46, UnitFactory.MaxPublicationRootLength);
+            Assert.Equal(22, bundleKey);
+            foreach (int extra in new[] { 0, 1 })
+            {
+                using (var outer = new PublicationRoot())
+                {
+                    string root = Deep(outer.Path, RootLength + extra);
+                    var clock = new SteppingClock();
+                    var tail = new ScriptedExecutionWriteTail();
+                    var store = new PublicationStore(root, tail, clock);
+                    string bundleId = "b" + new string('x', bundleKey - 1);
+                    string recordId = "r" + new string('x', recordKey - 1);
+                    ImmutableArray<StagedFile> files = ImmutableArray.Create(Staged("foundation", Foundation), Staged("payloads/" + new string('a', 64), Payload));
+
+                    PublishOutcome bundle = store.StageVerifyRename(Grant(bundleId), bundleId, files, Cut(clock), CancellationToken.None);
+                    PublishOutcome record = store.RecordFailure(Grant(recordId), recordId, new byte[] { 7 }, Cut(clock), CancellationToken.None);
+
+                    if (extra == 0)
+                    {
+                        Assert.Equal(PublishOutcomeStatus.Published, bundle.Status);
+                        Assert.Equal(PublishOutcomeStatus.FailureRecorded, record.Status);
+                        Assert.Equal(PublishedReadStatus.Found, store.Read(bundleId, Cut(clock), CancellationToken.None).Status);
+                        Assert.Equal(PublishedReadStatus.Failed, store.Read(recordId, Cut(clock), CancellationToken.None).Status);
+                        continue;
+                    }
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, bundle.Status);
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, record.Status);
+                    Assert.Equal(0, clock.Reads);
+                    Assert.Empty(tail.Begun);
+                    Assert.Empty(Directory.GetFileSystemEntries(root));
+                }
+            }
+        }
+
+        // [Constraint] an existing directory beneath the case's own root whose full path is exactly the given length.
+        private static string Deep(string root, int length)
+        {
+            Assert.True(root.Length + 2 <= length, "the case's temporary root is too long for a " + length + "-character publication root");
+            string deep = Path.Combine(root, new string('d', length - root.Length - 1));
+            Directory.CreateDirectory(deep);
+            Assert.Equal(length, deep.Length);
+            return deep;
+        }
+
         [Fact]
         public void ReadFile_ReadsBoundedPagesOfAPublishedFile_AndNothingElse()
         {

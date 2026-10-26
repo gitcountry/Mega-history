@@ -19,6 +19,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   read back in a fresh .staging-<key>-<nonce> directory beside it, then appears whole by one directory rename,
     //   which never replaces an existing namespace. The root must already exist as a fully qualified directory; it is
     //   never created. A staging directory is never read as a namespace, and one left by a dead process stays behind.
+    // [Constraint] Path budget: no long-path policy is assumed, so every path the store creates stays within the
+    //   platform limit, a file path of at most MaxFilePath (259) characters and a directory path of at most
+    //   MaxDirectoryPath (247). The longest is a staged file: the root, StagingOverhead (44: a separator, ".staging-",
+    //   '-', 32 hex digits, a separator) plus the key, then the relative path with native separators. A write whose
+    //   staging would exceed either limit at this root is VerifyFailed before any native submission, never a
+    //   transient Unavailable. With the longest key (MaxKeyLength 96) and the longest relative path the review
+    //   bundle stages (ReviewBundleFormat.LongestPath 73), a root of at most 259 - 44 - 96 - 73 = 46 characters always
+    //   fits (UnitFactory.MaxPublicationRootLength).
     // [Constraint] Admission: every native submission is preceded by a check of the original cut, elapsed first, and of
     //   cancellation; once either has ended nothing further is submitted, only removing this call's own staging
     //   directory still runs (A32 storage: an admitted call may return late, synchronously). The write tail is held
@@ -32,6 +40,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private const string StagingPrefix = ".staging-";
         private const string IndexHeader = "mega-bundle-index/1";
         private const int MaxPathLength = 240;
+        internal const int MaxFilePath = 259;
+        internal const int MaxDirectoryPath = 247;
+        internal const int StagingOverhead = 1 + 9 + 1 + 32 + 1;
+        internal const int MaxKeyLength = 96;
         private const int MaxSegmentLength = 100;
         private const int MaxMetadataBytes = 16 * 1024 * 1024;
         private const int MaxReadBytes = 16 * 1024 * 1024;
@@ -54,6 +66,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             string key = Key(executionId);
             ImmutableArray<Entry> entries = Stageable(files);
             if (key == null || !Grants(grant, key) || entries.IsDefault) return Outcome(PublishOutcomeStatus.VerifyFailed);
+            var paths = new string[entries.Length + 1];
+            for (int i = 0; i < entries.Length; i++) paths[i] = entries[i].Path;
+            paths[entries.Length] = IndexName;
+            if (!WithinPathBudget(key, paths)) return Outcome(PublishOutcomeStatus.VerifyFailed);
             byte[] index = IndexOf(entries);
             Pending[] pending = new Pending[entries.Length + 1];
             for (int i = 0; i < entries.Length; i++) pending[i] = new Pending(entries[i].Path, entries[i].Bytes, entries[i].Sha256);
@@ -67,6 +83,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!QualifiedRoot(_root)) return Outcome(PublishOutcomeStatus.Unavailable);
             string key = Key(executionId);
             if (key == null || !Grants(grant, key) || failureRecord == null || failureRecord.Length == 0 || failureRecord.Length > MaxMetadataBytes) return Outcome(PublishOutcomeStatus.VerifyFailed);
+            if (!WithinPathBudget(key, new[] { FailureName })) return Outcome(PublishOutcomeStatus.VerifyFailed);
             ImmutableArray<byte> record = ImmutableArray.Create(failureRecord);
             Pending[] pending = { new Pending(FailureName, record, Sha256Of(record)) };
             string space = Path.Combine(_root, key);
@@ -524,11 +541,25 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return relativePath.Replace('/', Path.DirectorySeparatorChar);
         }
 
+        // [Constraint] the Path budget for one staging at this root: its directory, every staged file and each file's
+        //   directory within their limits. The nonce is always 32 hex digits, so the check needs no native call.
+        private bool WithinPathBudget(string key, string[] relativePaths)
+        {
+            string staging = Path.Combine(_root, StagingPrefix + key + "-" + new string('0', 32));
+            if (staging.Length > MaxDirectoryPath) return false;
+            foreach (string relativePath in relativePaths)
+            {
+                string full = Path.Combine(staging, Native(relativePath));
+                if (full.Length > MaxFilePath || full.LastIndexOf(Path.DirectorySeparatorChar) > MaxDirectoryPath) return false;
+            }
+            return true;
+        }
+
         // [Constraint] ExecutionBinding's rule: 1 to 96 ASCII letters, digits, '-', '_' or '.', neither starting nor
         //   ending with '.', no reserved device name before the first '.'; null otherwise.
         private static string Key(string id)
         {
-            if (string.IsNullOrEmpty(id) || id.Length > 96 || id[0] == '.' || id[id.Length - 1] == '.') return null;
+            if (string.IsNullOrEmpty(id) || id.Length > MaxKeyLength || id[0] == '.' || id[id.Length - 1] == '.') return null;
             for (int i = 0; i < id.Length; i++)
             {
                 char c = id[i];

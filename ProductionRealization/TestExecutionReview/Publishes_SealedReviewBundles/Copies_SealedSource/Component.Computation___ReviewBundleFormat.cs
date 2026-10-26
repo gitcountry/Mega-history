@@ -34,6 +34,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const string FoundationPath = "foundation";
         internal const string SeriesPath = "series";
         private const string PayloadDirectory = "payloads/";
+        // [Constraint] the longest relative path a bundle stages: PayloadPath, "payloads/" and a 64-digit digest.
+        internal const int LongestPath = 9 + 64;
         private const byte FoundationKind = 1;
         private const byte SeriesKind = 2;
         private const byte FailureKind = 3;
