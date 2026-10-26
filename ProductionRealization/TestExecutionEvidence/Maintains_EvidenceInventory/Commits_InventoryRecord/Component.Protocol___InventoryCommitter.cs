@@ -708,6 +708,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return null;
         }
 
+        // [Constraint] the duty's job is recorded Completed or Irrecoverable; a missing job is not terminal.
+        private static bool JobTerminal(InventoryRecord record, JobRef job)
+        {
+            JobSummary recorded = job == null ? null : FindJob(record, job.JobId);
+            return recorded != null && (recorded.Disposition == JobDisposition.Completed || recorded.Disposition == JobDisposition.Irrecoverable);
+        }
+
         private static int AttemptNumberOf(JobSummary job, ProgressRequest request)
         {
             return request.Kind == ProgressKind.Processing && job.Attempts != null && job.Attempts.Latest != null ? job.Attempts.Latest.Number : 0;
@@ -854,6 +861,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (duty == null) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
                 if (duty.Done) return new CleanupAnswer(CleanupStatus.Existing, EvidenceRefusal.None);
                 if (request.Outcome == CleanupOutcome.Remaining) return new CleanupAnswer(CleanupStatus.Owed, EvidenceRefusal.None);
+                if (duty.Kind == CleanupKind.EncoderScratch && !JobTerminal(loaded.Record, duty.Job)) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
                 var closed = new CleanupDuty(duty.DutyId, duty.Kind, duty.Job, duty.Locator, true);
                 var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray.Create(closed));
                 Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);

@@ -1072,6 +1072,30 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Held);
         }
 
+        // [Constraint] a mismatch is classified at its actual end: the length mismatch after the fourth check (entry,
+        //   root probe, payload folder, scratch open), the digest mismatch after the tenth (the read-back's second).
+        [Fact]
+        public void AdoptScratch_AnswersAMismatchFoundAfterTheCutLapsed_NotPublished_AndBindingMismatchJustBefore()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] changed = (byte[])Video.Clone();
+            changed[15] = 9;
+            string sameLength = Scratch(changed);
+            string longer = Scratch(new byte[Video.Length + 1]);
+
+            StoreOutcomeStatus lengthLapsed = NewStore(new LapsingClock(4)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus lengthInTime = NewStore(new LapsingClock(5)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestLapsed = NewStore(new LapsingClock(10)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestInTime = NewStore(new LapsingClock(11)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+
+            Assert.Equal(StoreOutcomeStatus.NotPublished, lengthLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, lengthInTime);
+            Assert.Equal(StoreOutcomeStatus.NotPublished, digestLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, digestInTime);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5")));
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5") + ".tmp"));
+        }
+
         [Fact]
         public void AdoptScratchAndDeletePayload_ChangeNothing_WhenAdmissionRefusesOrTheRequestIsInadmissible()
         {

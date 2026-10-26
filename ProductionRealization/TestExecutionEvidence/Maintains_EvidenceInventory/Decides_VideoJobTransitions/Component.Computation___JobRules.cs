@@ -103,7 +103,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         }
 
         // [Constraint] a Processing opening (AttemptOpening): the same AttemptId as the latest attempt, with equal
-        //   opening facts, is that attempt again (NoChange while Processing, else back to Processing; same number);
+        //   recorded opening facts (SameOpening), is that attempt again (NoChange while Processing, else back to
+        //   Processing; same number);
         //   an AttemptId already found unclosed, or another open attempt than the stated predecessor (null when none is
         //   open), is Refused(Conflict) with Changed. Otherwise the open predecessor becomes FoundUnclosed at
         //   Opened and the new attempt is numbered AttemptsOpened + 1. The job's one EncoderScratch duty is proposed
@@ -139,10 +140,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         }
 
         // [Constraint] a keyed deferral (ProgressRequest.Opening on Pending, AttemptState.Deferred): it ends the latest
-        //   attempt only when that attempt is Open with the same AttemptId and equal opening facts, as Deferred with no
-        //   time of its own; the job becomes Pending with the reason. The same deferral again (latest already Deferred,
-        //   same reason) is NoChange; another reason, or the same AttemptId with other opening facts, is
-        //   Refused(Conflict); any other attempt than the latest is Refused(Conflict) with Changed. Counts are kept.
+        //   attempt only when that attempt is Open with the same AttemptId and equal recorded opening facts
+        //   (SameOpening), as Deferred with no time of its own; the job becomes Pending with the reason. The same
+        //   deferral again (latest already Deferred, same reason) is NoChange; another reason, or the same AttemptId
+        //   with other recorded opening facts, is Refused(Conflict); any other attempt than the latest is
+        //   Refused(Conflict) with Changed. Counts are kept.
         private static JobDecision Deferral(JobSummary job, AttemptSummary attempts, ProgressRequest request)
         {
             AttemptFact latest = attempts.Latest;
@@ -159,7 +161,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, next), null, null);
         }
 
-        // [Constraint] Completed: the qualified representation must be this unit's MP4 v1 rule with exactly the
+        // [Constraint] Completed: the job has a recorded Processing, so its EncoderScratch duty, whose Locator is the
+        //   candidate's ScratchLocator (CleanupKind.EncoderScratch), and its latest attempt is Open (a Deferred
+        //   attempt's native work ended without this candidate, so completing it needs a new opening); else
+        //   Refused(Conflict). Then the qualified
+        //   representation must be this unit's MP4 v1 rule with exactly the
         //   candidate's length and digest (else Refused(QualificationRefused), with BindingMismatch for a length or
         //   digest difference). The verified output is a new item: ItemId "item-" and the next ordinal of the record's
         //   items, InventoryRevision the committing revision, Generation ItemId + "-r" + that revision, no producer or
@@ -168,6 +174,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         //   job has neither, never a silent downgrade).
         private static JobDecision Completion(JobView view, JobSummary job, AttemptSummary attempts, VideoCandidate candidate, QualifiedRepresentation qualified)
         {
+            CleanupDuty duty = FindScratchDuty(view.Cleanup, job.Job.JobId);
+            if (duty == null || !string.Equals(duty.Locator, candidate.ScratchLocator)) return Refuse(EvidenceRefusal.Conflict);
+            if (attempts.Latest == null || attempts.Latest.State != AttemptState.Open) return Refuse(EvidenceRefusal.Conflict);
             if (qualified == null || qualified.Kind != RepresentationKind.Mp4 || !string.Equals(qualified.RuleId, RepresentationRules.Mp4V1RuleId)) return Refuse(EvidenceRefusal.QualificationRefused);
             if (qualified.Length != candidate.Binding.Length || !string.Equals(qualified.Sha256, candidate.Binding.Sha256))
                 return new JobDecision(JobDecisionKind.Refused, null, EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);
@@ -257,6 +266,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 && job.Failure.OmittedBytes == request.Failure.OmittedBytes && SameTime(job.Failure.Observed, request.Failure.Observed);
         }
 
+        // [Constraint] the opening facts an AttemptFact records: ProcessId, ProcessStart (ticks and offset) and Opened.
+        //   PredecessorAttemptId is not recorded, so it is not compared; the caller has already matched AttemptId.
         private static bool SameOpening(AttemptFact latest, AttemptOpening opening)
         {
             return latest.ProcessId == opening.ProcessId && latest.ProcessStart.UtcTicks == opening.ProcessStart.UtcTicks && latest.ProcessStart.Offset == opening.ProcessStart.Offset

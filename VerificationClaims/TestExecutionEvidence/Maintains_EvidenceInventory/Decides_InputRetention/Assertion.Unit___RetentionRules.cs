@@ -198,8 +198,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             RetentionDecision present = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.StillPresent, 30));
             RetentionDecision unknown = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.Unknown, 30));
             RetentionDecision notMarked = rules.ConfirmDeletion(view, new RemovalObservation(unmarked.Item, RemovalStatus.Absent, 30));
-            RetentionDecision future = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.Absent, 31));
-            RetentionDecision beforeItem = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.Absent, 0));
+            RetentionDecision later = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.Absent, 31));
+            RetentionDecision earlier = rules.ConfirmDeletion(view, new RemovalObservation(marked.Item, RemovalStatus.Absent, 29));
 
             Assert.Same(marked.Item, absent.Proposal.Established.Single());
             Assert.Empty(absent.Proposal.Marked);
@@ -208,8 +208,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             Assert.Empty(unknown.Proposal.Established);
             Assert.Same(marked.Item, unknown.Proposal.Marked.Single());
             AssertRefused(notMarked, EvidenceRefusal.Conflict);
-            AssertRefused(future, EvidenceRefusal.Invalid);
-            AssertRefused(beforeItem, EvidenceRefusal.Invalid);
+            AssertRefused(later, EvidenceRefusal.Invalid);
+            AssertRefused(earlier, EvidenceRefusal.Invalid);
         }
     }
 }

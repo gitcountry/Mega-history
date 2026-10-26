@@ -71,7 +71,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return answer.Job;
         }
 
-        internal string Locator(string jobId) { return Path.Combine(_box.RootPath, "scratch", jobId); }
+        // [Constraint] the job's one scratch locator, which is also its candidate's (CleanupKind.EncoderScratch).
+        internal string Locator(string jobId) { return Path.Combine(_box.RootPath, "scratch", jobId, "out.mp4"); }
 
         internal ProgressRequest Processing(JobRef job, string attemptId = "a-1", string predecessor = null)
         {
@@ -89,8 +90,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         //   bytes, as the encoder's decode-back would.
         internal string WriteScratch(JobRef job, byte[] bytes)
         {
-            Directory.CreateDirectory(Locator(job.JobId));
-            string path = Path.Combine(Locator(job.JobId), "out.mp4");
+            string path = Locator(job.JobId);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllBytes(path, bytes);
             return path;
         }

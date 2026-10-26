@@ -60,10 +60,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   cadence or bound is invented), so the baseline's producer never registered: its Required SourceNeverStarted
         //   gap is named and completeness is Incomplete, never Complete; no media gap is invented. The resolution
         //   itself stays in the source.
-        // [Constraint] owed: the coverage adequacy of a footage-requesting trigger with a verified job (the paragraph
-        //   below) and the BrowserFrames per-run obligation, which no presence rule here assesses. Reaching the
-        //   adequacy branch throws (owed), never answers a coverage; no job can be accepted until AcceptVideoWork
-        //   exists.
+        // [Constraint] owed: the BrowserFrames per-run obligation, which no presence rule here assesses (v1 settings
+        //   support BrowserFrames in no scope, so Expected never yields it from a Resolved freeze).
         // [Constraint] independent Required gaps remain Incomplete even with a verified MP4 or an adequate alternative.
         //   For each footage-requesting trigger T, use its actual TriggerFact.Jobs relation, never merely every video
         //   in the execution. No verified eligible job => FootageGapId. A verified job is adequate only when all

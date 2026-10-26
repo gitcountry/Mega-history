@@ -180,6 +180,73 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(File.Exists(_box.PayloadPath(a.Item.Generation)));
         }
 
+        // [Constraint] the operation's write tails in order: the mark commit, the delete, the confirmation commit. Time
+        //   moved after the n-th is given back lapses the cut exactly after that step.
+        private RetireInputsAnswer RetireLapsingAfter(VideoWorkSetup work, JobRef job, EvidenceReference output, EvidenceReference input, int tail)
+        {
+            int givenBack = 0;
+            _box.Tail.AfterGiveBack = n => { if (++givenBack == tail) _box.Clock.Advance(TimeSpan.FromSeconds(31)); };
+            try
+            {
+                return Retire(work, job, output, ImmutableArray.Create(input));
+            }
+            finally
+            {
+                _box.Tail.AfterGiveBack = null;
+            }
+        }
+
+        [Fact]
+        public void RetireInputs_IsUncertainNeverRetired_WhenTheDeletionHappenedButItsConfirmationCommitPublishedAfterTheCut()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobFrame a = work.Frame(FrameA, "frame-1", "w-1");
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), a)));
+            EvidenceReference output = work.Complete(job, Video);
+            work.RetireProducer();
+
+            RetireInputsAnswer late = RetireLapsingAfter(work, job, output, a.Item, 3);
+            bool gone = !File.Exists(_box.PayloadPath(a.Item.Generation));
+            long log = _box.LogLength;
+            RetireInputsAnswer retry = Retire(work, job, output, ImmutableArray.Create(a.Item));
+
+            Assert.Equal(RetireInputsStatus.Uncertain, late.Status);
+            Assert.Empty(late.Retired);
+            Assert.True(gone);
+            Assert.Equal(RetireInputsStatus.Retired, retry.Status);
+            Assert.Equal(log, _box.LogLength);
+            Assert.True(Recorded(work.Read(), a.Item).DeletionEstablished);
+        }
+
+        [Fact]
+        public void RetireInputs_IsExpiredWhenTheCutLapsesAfterTheDelete_AndUncertainWhenTheMarkPublishesAfterIt_ThenConverges()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobFrame a = work.Frame(FrameA, "frame-1", "w-1");
+            JobFrame b = work.Frame(FrameB, "frame-2", "w-1");
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), a, b)));
+            EvidenceReference output = work.Complete(job, Video);
+            work.RetireProducer();
+
+            RetireInputsAnswer afterDelete = RetireLapsingAfter(work, job, output, a.Item, 2);
+            EvidenceSnapshot owed = work.Read();
+            RetireInputsAnswer afterMark = RetireLapsingAfter(work, job, output, b.Item, 1);
+            EvidenceSnapshot marked = work.Read();
+            bool keptAfterMark = File.Exists(_box.PayloadPath(b.Item.Generation));
+            RetireInputsAnswer converged = Retire(work, job, output, ImmutableArray.Create(a.Item, b.Item));
+
+            Assert.Equal(RetireInputsStatus.Expired, afterDelete.Status);
+            Assert.False(File.Exists(_box.PayloadPath(a.Item.Generation)));
+            Assert.True(Recorded(owed, a.Item).RetirementMarked);
+            Assert.False(Recorded(owed, a.Item).DeletionEstablished);
+            Assert.Equal(RetireInputsStatus.Uncertain, afterMark.Status);
+            Assert.True(Recorded(marked, b.Item).RetirementMarked);
+            Assert.True(keptAfterMark);
+            Assert.Equal(RetireInputsStatus.Retired, converged.Status);
+            Assert.Equal(new[] { a.Item.ItemId, b.Item.ItemId }, converged.Retired.Select(r => r.ItemId));
+            Assert.False(File.Exists(_box.PayloadPath(b.Item.Generation)));
+        }
+
         [Fact]
         public void RetireInputs_UnderASupersededGrant_IsStaleAuthority_AndNeitherMarksNorDeletes()
         {
