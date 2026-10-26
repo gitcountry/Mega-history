@@ -109,7 +109,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   ended early at a fault and its loop handed over the missed interval to the close itself, SeriesStopAnswer),
     //   otherwise Owed(Series or Frames); a later call repeats the idempotent requests and so re-reads the statuses.
     // [Constraint] Protocol: RetireCapture holds the execution lifecycle's exclusive attempt slot; it first latches
-    //   Retiring and, unless StopCaptureSources already latched one, the exact terminal cutoff, then closes all
+    //   Retiring and, unless StopCaptureSources already latched one, the request's exact SourceCutoff, then closes all
     //   boundary admission (CloseEndingAdmission). Later boundary calls answer Released with no effect; pending Start
     //   cannot publish/restart a source. Answer CutoffLatched=true on EVERY subsequent answer, whatever its Status
     //   (including Expired/Cancelled). Call ISeriesControl.Stop() and RetireFrames(cutoff), both nonblocking, in the
@@ -122,29 +122,34 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   withdraws a requested source stop. Observe CaptureStanding.BoundariesActing == 0. While any admitted boundary
     //   still acts, Owed(CaptureCalls): no Flush, producer fence, unresolved End or Finish, even when that call holds
     //   no claim yet. Once all three joins are established, boundary admission stays closed and the lifecycle slot
-    //   excludes another Start/Retire driver. Decide EVERY remaining Open protection with the original terminal
-    //   basis/class/window rule, including an Open or Pending standing left by a pre-latch call finishing after the
-    //   latch. No trailing footage. Then re-drive each pending course, Still before Window; all admitted JPEG marks are
-    //   now processed. Every exit releases its claim, retaining the immutable stage for a fresh bounded attempt; no
-    //   gate spans a collaborator. Final Unavailable records Degraded(temporary-read-unavailable) for that still's
-    //   requirement, never claims no frame. Final Expired/Cancelled answers that attempt and preserves the pending use
-    //   for a fresh bounded retirement attempt; it never waits for evidence recovery. An acting temporary native read
-    //   keeps its actual tail/join owed. Then Flush. Merge final Provider/Ingress Ordinary/Ingress Cutoff
-    //   FrameRetireAnswer.Losses and protection.Losses (TemporaryStorage) into at most four final Optional Degraded
-    //   BrowserFrames gaps, one per fixed stage/group, no raw full-run retention. Their stable GapIds use EvidenceGap's
-    //   one full-producer frame-loss convention over FrameProducer. Complete source envelopes use Gap.From/To;
-    //   otherwise SourceKnown=false with actual receipt brackets and partial known extent disclosed in bounded
-    //   diagnostics. Counts, count/extent completeness, reason bits and omitted-stage bytes are rendered in fixed
-    //   bounded form; no growing text. These final summaries carry no claim of exact holes. Inventory's assessment
-    //   derives applicable Required/Optional window coverage from the already durable jobs; capture retains no
-    //   historical window list or per-frame loss ledger. RetireProducer(grant, p, cut) for each applicable producer p
-    //   (ResourceProducer always, FrameProducer when media was requested), each with its own identical final gaps also
-    //   when its registration was never confirmed; an unknown/late reply for either leaves Owed(Producer) and is
-    //   retained for that producer alone, never mutates a sent gap, and one producer's Retired or Existing never stands
-    //   for the other. Only after FrameProducer's fence: end only remaining claimed Window-owed protections Unresolved,
-    //   then Finish. Retired only after all joins, every applicable producer's fence and temporary operations settled;
-    //   FailedDeferred files remain later-writer cleanup. A no-terms/no-media run follows the existing honest
-    //   gap/no-source rules and invents no frame loss or new obligation.
+    //   excludes another Start/Retire driver. Decide EVERY remaining Open protection, including an Open or Pending
+    //   standing left by a pre-latch call finishing after the latch, by the request's Terminal: an established terminal
+    //   (Succeeded included) applies the original terminal basis/class/window rule (Terminal.Basis as trigger source,
+    //   TerminalClass for the requirement); with Terminal null the protection ends Unresolved with no window, trigger,
+    //   success release or gap, because no ending or obligation of its command was established, and is counted in
+    //   WindowsUnresolved. Pending courses of boundaries admitted before the latch keep their own established facts and
+    //   are re-driven either way; accepted windows, jobs and known facts stand. No trailing footage. Then re-drive each
+    //   pending course, Still before Window; all admitted JPEG marks are now processed. Every exit releases its claim,
+    //   retaining the immutable stage for a fresh bounded attempt; no gate spans a collaborator. Final Unavailable
+    //   records Degraded(temporary-read-unavailable) for that still's requirement, never claims no frame. Final
+    //   Expired/Cancelled answers that attempt and preserves the pending use for a fresh bounded retirement attempt; it
+    //   never waits for evidence recovery. An acting temporary native read keeps its actual tail/join owed. Then Flush.
+    //   Merge final Provider/Ingress Ordinary/Ingress Cutoff FrameRetireAnswer.Losses and protection.Losses
+    //   (TemporaryStorage) into at most four final Optional Degraded BrowserFrames gaps, one per fixed stage/group, no
+    //   raw full-run retention. Their stable GapIds use EvidenceGap's one full-producer frame-loss convention over
+    //   FrameProducer. Complete source envelopes use Gap.From/To; otherwise SourceKnown=false with actual receipt
+    //   brackets and partial known extent disclosed in bounded diagnostics. Counts, count/extent completeness, reason
+    //   bits and omitted-stage bytes are rendered in fixed bounded form; no growing text. These final summaries carry
+    //   no claim of exact holes. Inventory's assessment derives applicable Required/Optional window coverage from the
+    //   already durable jobs; capture retains no historical window list or per-frame loss ledger. RetireProducer(grant,
+    //   p, cut) for each applicable producer p (ResourceProducer always, FrameProducer when media was requested), each
+    //   with its own identical final gaps also when its registration was never confirmed; an unknown/late reply for
+    //   either leaves Owed(Producer) and is retained for that producer alone, never mutates a sent gap, and one
+    //   producer's Retired or Existing never stands for the other. Only after FrameProducer's fence: end only remaining
+    //   claimed Window-owed protections Unresolved, then Finish. Retired only after all joins, every applicable
+    //   producer's fence and temporary operations settled; FailedDeferred files remain later-writer cleanup. A
+    //   no-terms/no-media run follows the existing honest gap/no-source rules and invents no frame loss or new
+    //   obligation.
     // [Constraint] Protocol: process loss: protections end with the host and its pending native I/O ends with the
     //   process. Accepted frames and jobs are durable. A later writer retires each surviving producer (ProducerLost)
     //   and removes this execution's temporary directory under its Recovery grant (ITemporaryFrameCleanup).

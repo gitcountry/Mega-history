@@ -50,14 +50,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         // [Constraint] RetireCapture [REQ-017, REQ-047, REQ-016]: Close boundary admission, request both source stops
         //   unless StopCaptureSources already did (its cutoff then holds), read both sources' joins from their
         //   nonblocking status (Owed with the stage while either is unjoined; never a waiting join), join
-        //   already-admitted boundary calls, then end or window every remaining open protection, re-drive each
-        //   pending boundary still-before-window after the source joins, give each owed window one last
-        //   delivery attempt within the cut (never waiting for evidence recovery), retire every applicable producer,
-        //   each with its own final gaps (Owed(Producer) while any one's fence is unestablished, never Retired on one
-        //   producer's answer), and only after the media fence end each window whose delivery is still unknown as
-        //   Unresolved (never claimed refused or abandoned; the inventory's record decides what was accepted), then
-        //   finish the temporary buffer; answer Owed only for a stage that must be joined or established first, and
-        //   resume from current standing when called again.
+        //   already-admitted boundary calls, then end or window every remaining open protection (a window under the
+        //   request's established terminal; with no terminal, Unresolved: never a success release or a terminal-derived
+        //   window), re-drive each pending boundary still-before-window after the source joins, give each owed window
+        //   one last delivery attempt within the cut (never waiting for evidence recovery), retire every applicable
+        //   producer, each with its own final gaps (Owed(Producer) while any one's fence is unestablished, never
+        //   Retired on one producer's answer), and only after the media fence end each window whose delivery is still
+        //   unknown as Unresolved (never claimed refused or abandoned; the inventory's record decides what was
+        //   accepted), then finish the temporary buffer; answer Owed only for a stage that must be joined or
+        //   established first, and resume from current standing when called again. Physical retirement completes with
+        //   or without a terminal and establishes no terminal, handoff or release.
         RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation);
     }
 }
