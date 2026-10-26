@@ -22,7 +22,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
     //   credential frame announcing 70000 bytes, written without waiting so the answer is still read) replace the
     //   fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame) replace the host's
-    //   answer; each then reads nothing. Every wait is bounded by a 60 s watchdog; the child exits on the exit order.
+    //   answer; each then reads nothing. delayhost creates the host pipe only on the listen order, then echoes. Every
+    //   wait is bounded by a 60 s watchdog; the child exits on the exit order.
     public static class PipePeerChild
     {
         public const int Completed = 0;
@@ -80,11 +81,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
+        // [Constraint] delayhost publishes its identity first and creates the pipe only on the listen order, then
+        //   echoes.
         private static int Host(string endpoint, string expectedCredential, string script, string control)
         {
-            using (var pipe = new NamedPipeServerStream(endpoint, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+            bool delayed = script == "delayhost";
+            if (delayed)
             {
                 PublishReady(control);
+                if (!AwaitOrder(control, "listen")) return Abandoned;
+                script = "echo";
+            }
+            using (var pipe = new NamedPipeServerStream(endpoint, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+            {
+                if (!delayed) PublishReady(control);
                 IAsyncResult waiting = pipe.BeginWaitForConnection(null, null);
                 if (!waiting.AsyncWaitHandle.WaitOne(OrderWait)) return Abandoned;
                 pipe.EndWaitForConnection(waiting);

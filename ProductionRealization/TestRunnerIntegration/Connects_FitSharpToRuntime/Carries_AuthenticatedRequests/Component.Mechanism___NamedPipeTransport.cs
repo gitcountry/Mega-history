@@ -31,12 +31,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   disposed exactly once, by whichever party ends the last acting operation, setup or cancellation after Close
     //   was asked (or by Close itself when none acts); Closed is published only after that disposal. Waits use the
     //   framework's WaitAsync and Delay over the received TimeProvider; nothing here owns an event, timer or thread.
-    // [Constraint] The caller's token is observed only through the framework waits' own registrations (WaitAsync,
-    //   Delay), which do short nonblocking notification; a token that ends a wait cancels the handle's I/O
-    //   (CancelIoEx) on the waiting thread, itself counted as acting. An operation started after Close or a
-    //   cancellation ended admission is cancelled the same way as soon as its start returns.
+    // [Constraint] Mega registers no cancellation callback of its own. The caller's token is observed only through
+    //   the framework's registrations inside WaitAsync and Delay, which do short nonblocking notification; a token
+    //   that ends a wait cancels the handle's I/O (CancelIoEx) on the waiting thread, itself counted as acting. An
+    //   operation started after Close or a cancellation ended admission is cancelled the same way as soon as its start
+    //   returns. Every Mega call that uses the pipe handle runs inside a counted setup, operation, start or
+    //   cancellation, and none begins once the release is claimed.
     // [Constraint] Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
-    //   requested byte is written or it fails, so a write that ends without failure transferred its whole frame.
+    //   requested byte is written or it fails; the framework's EndWrite reports that failure and exposes no count,
+    //   so a write that ends without failure transferred its whole frame.
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;
@@ -414,19 +417,23 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         // [Constraint] Starts one counted operation unless admission ended; null when it was not started (its start
-        //   threw, so nothing acts for it). After a start that returns, ended admission cancels it at once.
+        //   threw, so nothing acts for it). The starting call is counted too, until Begin has returned and its
+        //   post-start check is done, so a completion callback that runs early (even inside Begin) cannot let the
+        //   release happen while this call still uses the stream. After a start that returns, ended admission cancels
+        //   it at once.
         private PipeOp Start(Operation operation, byte[] buffer, int offset, int count)
         {
             PipeStream stream;
             lock (_gate)
             {
                 if (_ended || _stream == null) return null;
-                _acting++;
+                _acting += 2;
                 stream = _stream;
             }
-            var op = new PipeOp(operation, buffer);
+            PipeOp op;
             try
             {
+                op = new PipeOp(operation, buffer);
                 if (operation == Operation.Connect) ((NamedPipeServerStream)stream).BeginWaitForConnection(Completed, op);
                 else if (operation == Operation.Read) stream.BeginRead(buffer, offset, count, Completed, op);
                 else stream.BeginWrite(buffer, offset, count, Completed, op);
@@ -434,11 +441,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (Exception)
             {
                 EndActing();
+                EndActing();
                 return null;
             }
-            bool ended;
-            lock (_gate) ended = _ended;
-            if (ended) CancelAll();
+            try
+            {
+                bool ended;
+                lock (_gate) ended = _ended;
+                if (ended) CancelAll();
+            }
+            finally
+            {
+                EndActing();
+            }
             return op;
         }
 

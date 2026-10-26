@@ -479,6 +479,45 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Connect_ThatWaitedInItsRetryPause_CompletesWhenTheHostAppears_AndCloseThenAnswersClosed()
+        {
+            var clock = new TimerSignallingClock();
+            string endpoint = Endpoint();
+            using (var child = new PipePeerRun("host", endpoint, Credential, "delayhost"))
+            {
+                var transport = new NamedPipeTransport(clock);
+                child.Release = () => transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
+                TransportStatus connected = TransportStatus.Expired;
+                var connector = new Thread(() => connected = transport.Connect(endpoint, Identity(child), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status) { IsBackground = true };
+                connector.Start();
+                try
+                {
+                    Assert.True(clock.TimerArmed.Wait(TimeSpan.FromSeconds(10)));
+                    child.Order("listen");
+                    Stopwatch waited = Stopwatch.StartNew();
+                    while (!PipePeerChild.Listening(endpoint) && waited.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(5);
+                    Assert.True(PipePeerChild.Listening(endpoint));
+                    clock.Advance(TimeSpan.FromMilliseconds(10));
+                    Assert.True(connector.Join(TimeSpan.FromSeconds(10)));
+                }
+                finally
+                {
+                    clock.Advance(TimeSpan.FromSeconds(60));
+                    connector.Join(TimeSpan.FromSeconds(20));
+                }
+                Assert.Equal(TransportStatus.Done, connected);
+                Assert.Equal("credential " + Credential, child.Await("credential"));
+                using (var cancelled = new CancellationTokenSource())
+                {
+                    cancelled.Cancel();
+                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
+                }
+                Assert.Equal("ended", child.Await("ended"));
+                child.Complete();
+            }
+        }
+
+        [Fact]
         public void Close_EndsAHeldRead_AndAnswersClosed()
         {
             string endpoint = Endpoint();
