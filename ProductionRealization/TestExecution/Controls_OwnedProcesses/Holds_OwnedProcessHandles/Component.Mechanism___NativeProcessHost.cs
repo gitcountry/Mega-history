@@ -50,10 +50,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] A contained course never throws past a resource it acquired: each raw handle and each new member
     //   pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
     //   succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
-    //   thrown, and closing the Job kills a root already created inside it. No finalizer is relied on. Create and
-    //   Pin keep the same single temporary owner until they answer: Create keeps an unissued created process's
-    //   exact handle, never killing or closing it there (KeepUnissued; SettleUnissued is its only exit), and Pin
-    //   only closes its unissued handle, owning no process.
+    //   thrown; the one exception is a contained root already created: then the root's exact handle and its Job
+    //   are kept together, neither killed nor closed there (KeepUnissued; SettleUnissued is its only exit). No
+    //   finalizer is relied on. Create and Pin keep the same single temporary owner until they answer: Create keeps
+    //   an unissued created process's exact handle, never killing or closing it there, and Pin only closes its
+    //   unissued handle, owning no process.
     // [Constraint] Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
     //   not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
     //   on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
@@ -155,8 +156,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   (the allocation fault itself is not forced).
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
         {
+            KeepUnissued(handle, rawProcess, null);
+        }
+
+        // [Constraint] The same for a contained root: job is the root's Job, kept with it and closed only by the
+        //   settlement that read it empty after the root's observed exit, never by Release.
+        internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess, SafeWaitHandle job)
+        {
             if (handle == null && rawProcess == IntPtr.Zero) return;
-            lock (_keptGate) _kept.Add(new KeptProcess(handle, rawProcess));
+            lock (_keptGate) _kept.Add(new KeptProcess(handle, rawProcess, job));
         }
 
         public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
@@ -168,7 +176,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     foreach (KeptProcess process in _kept)
                     {
-                        if (process.Claim == KeptClaim.Unclaimed) process.Claim = course == UnissuedCourse.Release ? KeptClaim.Released : KeptClaim.Stopping;
+                        if (process.Claim != KeptClaim.Unclaimed) continue;
+                        if (course == UnissuedCourse.Stop) process.Claim = KeptClaim.Stopping;
+                        else if (process.Job == null) process.Claim = KeptClaim.Released;
                     }
                 }
                 kept = _kept.ToArray();
@@ -176,11 +186,20 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             foreach (KeptProcess process in kept)
             {
                 if (process.Claim == KeptClaim.Released) Drop(process);
-                else if (process.Claim == KeptClaim.Stopping && course != UnissuedCourse.Release && KilledAndExited(process.Handle, process.Raw, cut, cancellation)) Drop(process);
+                else if (process.Claim == KeptClaim.Stopping && course != UnissuedCourse.Release && KeptEnded(process, cut, cancellation)) Drop(process);
             }
             int still;
             lock (_keptGate) still = _kept.Count;
             return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
+        }
+
+        // [Constraint] A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its Job,
+        //   terminated, was read empty within the cut (TerminateContainment) and then the root's own kill and wait
+        //   observed its exit; anything less keeps both.
+        private bool KeptEnded(KeptProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (process.Job != null && TerminateContainment(new ContainmentJob(process.Job), cut, cancellation).Status != ContainmentEndStatus.Empty) return false;
+            return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
         }
 
         // [Constraint] One kill through the kept handle, then (behind its own check) one wait for the exit: for the
@@ -198,23 +217,27 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return WaitForRawObject(rawProcess, milliseconds >= LongestWait ? LongestWait : (uint)milliseconds) == WaitObject0;
         }
 
-        // [Constraint] Removes a kept process from the list, then closes its one handle (a close that cannot throw).
+        // [Constraint] Removes a kept process from the list, then closes its one handle and, for a contained root, its
+        //   Job (closes that cannot throw).
         private void Drop(KeptProcess process)
         {
             lock (_keptGate) _kept.Remove(process);
             if (process.Handle != null) process.Handle.Dispose();
             else CloseHandle(process.Raw);
+            if (process.Job != null) process.Job.Dispose();
         }
 
         private enum KeptClaim { Unclaimed, Released, Stopping }
 
         // [Constraint] A created process this host could not issue: its only handle (the wrapper or, when none could
-        //   be made, the raw handle) and the course that claimed it, if any.
+        //   be made, the raw handle), its Job when it is a contained root (else null), and the course that claimed
+        //   it, if any.
         private sealed class KeptProcess
         {
-            internal KeptProcess(SafeWaitHandle handle, IntPtr raw) { Handle = handle; Raw = raw; }
+            internal KeptProcess(SafeWaitHandle handle, IntPtr raw, SafeWaitHandle job) { Handle = handle; Raw = raw; Job = job; }
             internal SafeWaitHandle Handle { get; }
             internal IntPtr Raw { get; }
+            internal SafeWaitHandle Job { get; }
             internal KeptClaim Claim { get; set; }
         }
 
@@ -322,9 +345,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The Job is created unnamed with default security (a non-inheritable handle), gets kill-on-close
         //   and no breakaway limit before any process exists, and reaches CreateProcess only as its Job-list attribute
         //   (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later). Until both capabilities are issued
-        //   the Job is this call's own temporary: every other course closes it, which kills a root created in it.
-        // [Constraint] The created root's raw handle stays this call's own until its wrapper exists: a fault before
-        //   that closes the raw handle itself (and the Job close kills the root), so no handle is left to a finalizer.
+        //   the Job is this call's own temporary: every course that created no root closes it.
+        // [Constraint] The created root's raw handle stays this call's own until its wrapper exists. A fault after the
+        //   root was created (an allocation failure before both capabilities were issued) keeps the root's exact
+        //   handle (the wrapper, else the raw handle) together with its Job, unclaimed, neither killed nor closed
+        //   here (KeepUnissued), so no handle is left to a finalizer and no root's end goes unobserved; the fault is
+        //   then thrown. After CreateProcess returns, StartInJob runs only frees that do not throw.
         public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
         {
             NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
@@ -374,9 +400,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             {
                 if (issued == null)
                 {
-                    job.Dispose();
-                    if (process != null) process.Dispose();
-                    else if (rawProcess != IntPtr.Zero) CloseHandle(rawProcess);
+                    if (process != null || rawProcess != IntPtr.Zero) KeepUnissued(process, rawProcess, job);
+                    else job.Dispose();
                 }
             }
         }

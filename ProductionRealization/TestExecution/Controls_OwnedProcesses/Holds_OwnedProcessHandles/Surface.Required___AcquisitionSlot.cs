@@ -22,8 +22,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] An OwnedJob launch (CreateContained) on the same slot, its reservation made by
         //   BeginContainedAcquisition. A lost handoff leaves any later Job and root to the slot's unpublished
-        //   contained cleanup; a fault (the port closed its own Job) or nothing created settles the reservation with no
-        //   Job.
+        //   contained cleanup; nothing created settles the reservation with no Job; a fault takes the owned fault
+        //   course (Stop on any root the host kept with its Job), the reservation staying pending until Settled.
         AcquisitionStart BeginCreateContained(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] One membership round (ObserveMembers) of the scope's owned Job, which the caller claimed through
@@ -82,9 +82,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (null when the port
     //   pinned nothing), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
     //   port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one with no Job),
-    //   an observation's claim returned, or, while the host still keeps an owned creation it could not issue, held
-    //   owed by the slot until its root retirement; the caller only rethrows it. Lapsed, Withdrawn and Closed carry
-    //   nothing: none of them establishes whether anything was created or pinned.
+    //   an observation's claim returned, or, while the host still keeps an owned creation (a contained root with its
+    //   Job included) it could not issue, held owed by the slot until its root retirement; the caller only rethrows
+    //   it. Lapsed, Withdrawn and Closed carry nothing: none of them establishes whether anything was created or
+    //   pinned.
     internal sealed class AcquisitionHandoff
     {
         internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, PinnedProcess pinned, NativeContainedLaunch contained, NativeMembership membership, Exception fault)

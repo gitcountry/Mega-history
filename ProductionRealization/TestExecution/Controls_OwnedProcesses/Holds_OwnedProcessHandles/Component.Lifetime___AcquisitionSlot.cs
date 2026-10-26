@@ -31,6 +31,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
         //   answered Owed): owed by this slot, never ended, until its retirement observes the host Settled.
         private readonly List<Reservation> _unsettled = new List<Reservation>();
+        // [Constraint] The same for faulted contained creations: settled with no Job, never ended, until then.
+        private readonly List<Reservation> _unsettledContained = new List<Reservation>();
         private Thread _activity;
         private bool _creating;
         private bool _activityEnded;
@@ -209,11 +211,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
         //   and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
-        //   (each faulted owned creation it kept killed again and observed exited before its handle closed), and only
-        //   while no temporary pin whose Release threw is held; Owed otherwise. Only that Settled ends the
-        //   reservations held for those creations; a later Retire tries again. Then the scope-cleanup activity's own
-        //   root retirement (IScopeCleanup.Retire) must answer Retired under the same cut, else Owed. A result
-        //   delivered before closure is its caller's, and that caller's own retirement covers what it then does.
+        //   (each faulted owned creation it kept killed again and observed exited before its handle closed, a contained
+        //   one's Job read empty first), and only while no temporary pin whose Release threw is held; Owed otherwise.
+        //   Only that Settled ends the reservations held for those creations; a later Retire tries again. Then the
+        //   scope-cleanup activity's own root retirement (IScopeCleanup.Retire) must answer Retired under the same
+        //   cut, else Owed. A result delivered before closure is its caller's, and that caller's own retirement
+        //   covers what it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
@@ -235,13 +238,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
                 }
                 if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-                Reservation[] settled;
+                Reservation[] settled, contained;
                 lock (_gate)
                 {
                     settled = _unsettled.ToArray();
                     _unsettled.Clear();
+                    contained = _unsettledContained.ToArray();
+                    _unsettledContained.Clear();
                 }
                 foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
+                foreach (Reservation reservation in contained) _registry.SettleContained(reservation, null, null);
             }
             if (_cleanup.Retire(cut, cancellation) != AcquisitionRetirementStatus.Retired) return AcquisitionRetirementStatus.Owed;
             lock (_gate) return Unreleased();
@@ -394,19 +400,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
         //   while anything else (Owed, or a throw) keeps it owed in _unsettled for this owner's retirement; an
         //   independent creation takes Release (its handle closed, the process never killed) and has no reservation.
-        //   A contained creation's port closed its own Job (kill-on-close; the root's exit is not observed), so its
-        //   reservation settles with no Job; an observation's claim returns with no pin. The fault itself is published
-        //   unchanged.
+        //   A contained creation's port may have kept a created root with its Job: it takes Stop exactly as an owned
+        //   creation does, and Settled settles its reservation with no Job while anything else keeps it pending, owed
+        //   in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until this
+        //   owner's retirement observes the host Settled. An observation's claim returns with no pin. The fault itself
+        //   is published unchanged.
         private void SettleFault(Course course)
         {
             if (course.Kind == CourseKind.Pin)
             {
                 _registry.EndAcquisition(course.Reservation);
-                return;
-            }
-            if (course.Kind == CourseKind.CreateContained)
-            {
-                _registry.SettleContained(course.Reservation, null, null);
                 return;
             }
             if (course.Kind == CourseKind.Observe)
@@ -417,6 +420,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             var cleanup = new MonotonicCut(_time.GetTimestamp(), UnpublishedCleanupBudget);
             bool settled = HostSettled(course.Kind == CourseKind.Independent ? UnissuedCourse.Release : UnissuedCourse.Stop, cleanup, CancellationToken.None);
             if (course.Reservation == null) return;
+            if (course.Kind == CourseKind.CreateContained)
+            {
+                if (settled) _registry.SettleContained(course.Reservation, null, null);
+                else
+                {
+                    lock (_gate) _unsettledContained.Add(course.Reservation);
+                }
+                return;
+            }
             if (settled) _registry.EndAcquisition(course.Reservation);
             else
             {

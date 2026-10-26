@@ -1,5 +1,5 @@
-// ◆ Cases for a created process the host could not issue (Create's fault course): the actual NativeProcessHost keeps
-//   it and settles it by course on real processes, and the slot holds the owned launch's reservation owed until then.
+// ◆ Cases for a created process the host could not issue (Create's and CreateContained's fault course): the actual
+//   NativeProcessHost keeps it, settles it by course on real processes, and the slot holds the reservation until then.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,6 +21,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private const int KillExitCode = 137;
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private readonly List<OwnedChildSetup> _children = new List<OwnedChildSetup>();
+        private readonly List<ChildRoot> _trees = new List<ChildRoot>();
+        private readonly List<SafeWaitHandle> _watched = new List<SafeWaitHandle>();
 
         [Fact]
         public void SettleUnissued_Stop_KillsAKeptOwnedCreation_ObservesItsExit_AndOnlyThenClosesItsHandle()
@@ -163,9 +165,83 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Continue" }, Courses(o));
         }
 
+        // [Constraint] The contained fault course on a real tree: a created root kept with its Job is never released
+        //   (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it empty, observes
+        //   the root's exit through its kept handle and only then closes both; the root and its grandchild show 137.
+        [Fact]
+        public void SettleUnissued_AKeptContainedRoot_IsNeverReleased_AndStopEndsItsJobBeforeClosingBoth()
+        {
+            ChildRoot tree = Tree();
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), Cut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            int grandPid;
+            DateTimeOffset grandStart;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(tree.Path), Generous, out grandPid, out grandStart), "the grandchild published nothing");
+            SafeWaitHandle root = Watch(launch.Process.Pid), grandchild = Watch(grandPid);
+            host.KeepUnissued(launch.Process.Handle, IntPtr.Zero, launch.Containment.Handle);
+
+            UnissuedSettlement released = host.SettleUnissued(UnissuedCourse.Release, Cut(), CancellationToken.None);
+
+            Assert.Equal(UnissuedStatus.Owed, released.Status);
+            Assert.Equal(1, released.Kept);
+            Assert.False(launch.Containment.Handle.IsClosed || launch.Process.Handle.IsClosed);
+            Assert.Null(LaunchedChild.ExitCodeWithin(root, TimeSpan.Zero));
+            Assert.Null(LaunchedChild.ExitCodeWithin(grandchild, TimeSpan.Zero));
+
+            UnissuedSettlement stopped = host.SettleUnissued(UnissuedCourse.Stop, Cut(), CancellationToken.None);
+
+            Assert.Equal(UnissuedStatus.Settled, stopped.Status);
+            Assert.Equal(0, stopped.Kept);
+            Assert.True(launch.Containment.Handle.IsClosed && launch.Process.Handle.IsClosed);
+            Assert.Equal(KillExitCode, LaunchedChild.ExitCodeWithin(root, Generous));
+            Assert.Equal(KillExitCode, LaunchedChild.ExitCodeWithin(grandchild, Generous));
+        }
+
+        // [Constraint] The slot over the scripted port: a CreateContained that throws after creation propagates that
+        //   exact fault and takes Stop; while the host answers Owed, the contained reservation stays pending: a second
+        //   OwnedJob is refused Invalid, observation is Unknown, the scope's Retire and root retirement answer Owed.
+        //   Once a later Continue settles, root retirement is Retired, settles the reservation with no Job, and the
+        //   scope retires.
+        [Fact]
+        public void LaunchOwnedJob_FaultAfterCreation_KeepsTheContainedReservationPending_UntilTheKeptRootIsObservedEnded()
+        {
+            var o = new ControlledOwnedProcesses();
+            var fault = new InvalidOperationException("allocation failed after contained creation");
+            o.Host.OnCreateContained = (spec, cut, token) => { throw fault; };
+            UnissuedStatus continued = UnissuedStatus.Owed;
+            o.Host.OnSettleUnissued = (course, cut, token) => new UnissuedSettlement(course == UnissuedCourse.Continue ? continued : UnissuedStatus.Owed, continued == UnissuedStatus.Settled && course == UnissuedCourse.Continue ? 0 : 1);
+
+            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => o.LaunchContainedNow());
+
+            Assert.Same(fault, thrown);
+            Assert.Equal(ContainedMembersStatus.Unknown, o.Observe().Status);
+            LaunchResult second = o.LaunchContainedNow();
+            Assert.Equal(LaunchStatus.Refused, second.Status);
+            Assert.Equal(OwnedRefusal.Invalid, second.Refusal);
+            Assert.Equal(1, o.Host.Count("CreateContained"));
+            Assert.Equal(RetireOwnedStatus.Owed, o.Retire().Status);
+            Assert.Equal(AcquisitionRetirementStatus.Owed, o.Quiesce());
+            continued = UnissuedStatus.Settled;
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
+        }
+
         public void Dispose()
         {
             var problems = new List<string>();
+            foreach (ChildRoot tree in _trees)
+            {
+                tree.Release();
+                LaunchedChild.ReleaseGrandchild(tree.Path);
+            }
+            foreach (SafeWaitHandle watched in _watched) watched.Dispose();
+            foreach (ChildRoot tree in _trees)
+            {
+                try { tree.Dispose(); }
+                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+            }
             foreach (OwnedChildSetup child in _children)
             {
                 try { child.Dispose(); }
@@ -184,6 +260,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var child = new OwnedChildSetup();
             _children.Add(child);
             return child;
+        }
+
+        private ChildRoot Tree()
+        {
+            var tree = new ChildRoot("tree-");
+            _trees.Add(tree);
+            return tree;
+        }
+
+        // [Constraint] A handle that only waits and reads the exit code (never terminates), opened while it is alive.
+        private SafeWaitHandle Watch(int pid)
+        {
+            SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);
+            _watched.Add(watched);
+            Assert.False(watched.IsInvalid, "pid " + pid + " could not be watched");
+            return watched;
         }
 
         private static MonotonicCut Cut()

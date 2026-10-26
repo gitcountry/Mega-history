@@ -65,13 +65,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   read; never a sentinel pid.
         NativeSelf ObserveSelf();
 
-        // [Constraint] the exit of every created process this host kept from Create's fault course, by UnissuedCourse:
-        //   Release closes each unclaimed one's handle without any kill; Stop claims each unclaimed one for stopping
+        // [Constraint] the exit of every created process this host kept from Create's or CreateContained's fault
+        //   course, by UnissuedCourse: Release closes each unclaimed uncontained one's handle without any kill (a
+        //   contained root is never released, its Job close being a kill); Stop claims each unclaimed one for stopping
         //   and continues; Continue kills each claimed one again through its kept handle and awaits its exit within
         //   the caller's original cut (elapsed first; nothing submitted once the cut or the token ended), closing a
-        //   kept handle only after its process was observed exited. Never by pid; never a close of a stopping process
-        //   not observed exited. Settled when nothing stays kept (with nothing kept, Settled and no native call);
-        //   otherwise Owed with the count still kept.
+        //   kept handle only after its process was observed exited; a contained root's Job is first terminated and
+        //   read empty (TerminateContainment), and the Job is closed with the root's handle. Never by pid; never a
+        //   close of a stopping process not observed exited. Settled when nothing stays kept (with nothing kept,
+        //   Settled and no native call); otherwise Owed with the count still kept.
         UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Opt-in containment; Create stays uncontained, and nothing contained ever stands in for it. The
@@ -82,7 +84,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   the start-identity read is refused (Created with a null StartTime, as for Create). Failed (the Win32 error
         //   of the refused Job setup, Job assignment or creation, including an unsupported host below the Job-list
         //   floor), Expired and Cancelled carry neither: no process was created, the Job this call made is already
-        //   closed, and no uncontained creation is ever attempted instead.
+        //   closed, and no uncontained creation is ever attempted instead. A fault thrown after the root was
+        //   created keeps the root and its Job in this host (SettleUnissued), never closing the Job unobserved.
         NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] One round over the containment's own members under the caller's cut: an accounting reading,
