@@ -1,0 +1,74 @@
+// ◆ One returned line's frozen facts: what its answer records and what the record still owes for it.
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+
+namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
+{
+    // [Constraint] Nothing: the answer records nothing (a refusal, NotStarted, an unissued state-changing withdrawal
+    //   or no returned response). Result: one objective result. Uncertainty: one typed uncertainty.
+    internal enum LineRecording { Nothing, Result, Uncertainty }
+
+    // [Constraint] Owed: not yet durable. Durable: the record answered it established (also an exact retry).
+    //   Refused: the record refused it for good; it is kept, never dropped.
+    internal enum FactStanding { Owed, Durable, Refused }
+
+    // [Constraint] what the exact read-back of a Refused(Foreign) pre-issuance result establishes. Issued: the
+    //   committed command holds this line's own original attempt. Foreign: it holds another attempt, or no command
+    //   with the full reference exists. Owed: the read was not Found, or the command is still Admitted.
+    internal enum ReadBackVerdict { Issued, Foreign, Owed }
+
+    // [Constraint] Nothing: no frozen facts are held. Claimed: the caller now alone sends them. Busy: another caller
+    //   holds them.
+    internal enum SettlementClaim { Nothing, Claimed, Busy }
+
+    // [Constraint] the outcome one returned answer's own facts decide, frozen once: Result holds the objective result
+    //   with its observations; Uncertainty its kind and the returned observations (never null: an absent response
+    //   records Nothing). AttemptId is the issued attempt it is recorded under, null without issuance. Withdrawn: the
+    //   answer was the caller's withdrawal (Cancelled).
+    internal sealed class LineConclusion
+    {
+        internal LineConclusion(LineRecording recording, ObjectiveResult result, UncertaintyKind uncertainty, CommandObservations observations, string attemptId, bool withdrawn)
+        { Recording = recording; Result = result; Uncertainty = uncertainty; Observations = observations; AttemptId = attemptId; Withdrawn = withdrawn; }
+        internal LineRecording Recording { get; }
+        internal ObjectiveResult Result { get; }
+        internal UncertaintyKind Uncertainty { get; }
+        internal CommandObservations Observations { get; }
+        internal string AttemptId { get; }
+        internal bool Withdrawn { get; }
+    }
+
+    // [Constraint] one admitted line's frozen facts in their settlement order: its Participant facts, then its result
+    //   or uncertainty, then its closing boundary at the frozen End (the answer's own closing observation, null when
+    //   none was obtained). Every resend uses these exact values with the sending call's own cut. OriginalAttempt is
+    //   the attempt this line asked issuance for (null for a line that asks none); RecordedAttempt the attempt the
+    //   result is sent under, which only an Issued read-back changes from null to OriginalAttempt. Receipt is the
+    //   record's receipt once the result is durable.
+    internal sealed class OwedLine
+    {
+        internal OwedLine(WriterGrant grant, CommandReference command, long admissionRevision, EffectiveClassification classification, bool verification, TimeSpan lineTimeout, ImmutableArray<LifecycleFact> participants, ImmutableArray<FactStanding> participantStandings, LineConclusion conclusion, string originalAttempt, string recordedAttempt, bool readBackOwed, FactStanding resultStanding, CommandReceipt receipt, ObservationTime end, FactStanding boundaryStanding)
+        {
+            Grant = grant; Command = command; AdmissionRevision = admissionRevision; Classification = classification; Verification = verification; LineTimeout = lineTimeout;
+            Participants = participants; ParticipantStandings = participantStandings; Conclusion = conclusion; OriginalAttempt = originalAttempt; RecordedAttempt = recordedAttempt;
+            ReadBackOwed = readBackOwed; ResultStanding = resultStanding; Receipt = receipt; End = end; BoundaryStanding = boundaryStanding;
+        }
+        internal WriterGrant Grant { get; }
+        internal CommandReference Command { get; }
+        internal long AdmissionRevision { get; }
+        internal EffectiveClassification Classification { get; }
+        internal bool Verification { get; }
+        internal TimeSpan LineTimeout { get; }
+        internal ImmutableArray<LifecycleFact> Participants { get; }
+        internal ImmutableArray<FactStanding> ParticipantStandings { get; }
+        internal LineConclusion Conclusion { get; }
+        internal string OriginalAttempt { get; }
+        internal string RecordedAttempt { get; }
+        internal bool ReadBackOwed { get; }
+        internal FactStanding ResultStanding { get; }
+        internal CommandReceipt Receipt { get; }
+        internal ObservationTime End { get; }
+        internal FactStanding BoundaryStanding { get; }
+    }
+}
