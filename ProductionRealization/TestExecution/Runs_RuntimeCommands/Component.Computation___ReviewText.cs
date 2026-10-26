@@ -145,13 +145,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return text;
         }
 
+        // [Constraint] A command line keeps its display prefix and ends with CommandFactText's exact fields
+        //   (REQ-022, REQ-038). The prefix writes AdmissionId raw, so only the appended admission token is exact:
+        //   a reader anchors on " execution " and never takes the identity from the prefix.
         private static string Timeline(TimelineEntry entry)
         {
             if (entry == null) return "none";
             if (entry.Command != null)
             {
                 CommandReference reference = entry.Command.Admission == null ? null : entry.Command.Admission.Reference;
-                return "command " + (reference == null ? "none" : Number(reference.Sequence) + " " + Text(reference.AdmissionId)) + " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision);
+                return "command " + (reference == null ? "none" : Number(reference.Sequence) + " " + Text(reference.AdmissionId)) + " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision) + CommandFactText.Format(entry.Command);
             }
             if (entry.Lifecycle != null)
                 return "lifecycle " + Text(entry.Lifecycle.Identity) + " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed " + ObservationTimeText.Format(entry.Lifecycle.Observed);

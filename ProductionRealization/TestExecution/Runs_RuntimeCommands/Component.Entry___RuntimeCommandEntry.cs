@@ -35,8 +35,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   file, registry, PATH, current directory or a CLI override. Only fields required by the selected mode are
     //   mandatory. DataRoot and PublicationRoot are common; RuntimeExecutable, WorkerLaunchBudget and retirement
     //   terms are required where the root can kick. Live additionally requires browser image/positive viewport,
-    //   frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Read modes require their
-    //   finite read budget, and final wait/extraction require output/retirement budgets. All requested budgets are
+    //   frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Review requires its finite
+    //   read budget; final wait requires output/retirement budgets and no read budget, since its request carries only
+    //   its own overall --timeout-seconds and poll. Review evidence extraction additionally needs the output and
+    //   retirement budgets, which its other views leave optional. All requested budgets are
     //   positive finite ASCII decimal milliseconds, overflow checked; no sentinel or absent-value default.
     //   The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
     //   EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
@@ -113,7 +115,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             TimeSpan reconciliation = Budget(RuntimeDeployment.ReconciliationBudgetSetting, worker ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan waiter = Budget(RuntimeDeployment.WorkerWaiterBudgetSetting, worker ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan retirement = Budget(RuntimeDeployment.RetirementBudgetSetting, kicks || worker || wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
-            TimeSpan read = Budget(RuntimeDeployment.ReadBudgetSetting, review || wait ? Need.Required : Need.Ignored, ref refusal);
+            TimeSpan read = Budget(RuntimeDeployment.ReadBudgetSetting, review ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan output = Budget(RuntimeDeployment.OutputBudgetSetting, wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
             if (refusal != null)
             {
