@@ -58,6 +58,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Observe("jitter-1", Video(320, 200, 1), SinkObservationsTestData.Jitter(), 1000, SinkObservationsTestData.Fps1JitterObserved);
         }
 
+        // [Constraint] The provider observation behind Compare's last-sample rule, as literal tables of this host's
+        //   real sink at the product profile (4 fps 960x600, timescale 4000): a drift beyond one unit on the last
+        //   sample is left uncorrected, a run-ahead of 1.5 (2500000 then 3750 x3) and a lag of 1.25 (2500000 then
+        //   625 x5), while the same run-ahead on an earlier sample is corrected (one more 3750); and the two recorded
+        //   product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) are written exactly as
+        //   recorded. Evidence of this host only.
+        [Fact]
+        public void Sink_LeavesTheLastSampleUncorrected_BeyondOneUnitOfDrift_AtTheProductProfile()
+        {
+            Observe("ahead-last-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 3750, 3750, 3750 }, 4000, new long[] { 1000, 2, 2, 2 });
+            Observe("lag-last-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 625, 625, 625, 625, 625 }, 4000, new long[] { 1000, 0, 0, 0, 0, 0 });
+            Observe("ahead-earlier-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 3750, 3750, 3750, 3750 }, 4000, new long[] { 1000, 2, 2, 1, 2 });
+            Observe("shaped-lag-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.ShapedLag, 4000, SinkObservationsTestData.ShapedLagObserved);
+            Observe("shaped-ahead-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.ShapedAhead, 4000, SinkObservationsTestData.ShapedAheadObserved);
+        }
+
         // [Constraint] Presentations are the running sum of the literal durations (the container's decode times),
         //   checked against the decoded samples as well as the durations themselves.
         private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] duration)
