@@ -156,7 +156,34 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
     internal sealed class CaptureLifecycle : ICaptureControl
     {
-        internal CaptureLifecycle(IFrameProtection protection, IFrameSink sink, IWindowFrames windowFrames, IWindowRules windows, IEvidenceSubmission submission, ISeriesControl series, IFrameStreamControl frames, IInvocationRead invocations, IAuthorityRead authority, string sampleRoot, TimeProvider time) { throw new NotImplementedException(); }
+        private readonly IFrameProtection _protection;
+        private readonly IFrameSink _sink;
+        private readonly IWindowFrames _windowFrames;
+        private readonly IWindowRules _windows;
+        private readonly IEvidenceSubmission _submission;
+        private readonly ISeriesControl _series;
+        private readonly IFrameStreamControl _frames;
+        private readonly IInvocationRead _invocations;
+        private readonly IAuthorityRead _authority;
+        private readonly string _sampleRoot;
+        private readonly TimeProvider _time;
+
+        // [Constraint] inert: stores the received collaborators and options; no I/O, call or started work.
+        internal CaptureLifecycle(IFrameProtection protection, IFrameSink sink, IWindowFrames windowFrames, IWindowRules windows, IEvidenceSubmission submission, ISeriesControl series, IFrameStreamControl frames, IInvocationRead invocations, IAuthorityRead authority, string sampleRoot, TimeProvider time)
+        {
+            _protection = protection;
+            _sink = sink;
+            _windowFrames = windowFrames;
+            _windows = windows;
+            _submission = submission;
+            _series = series;
+            _frames = frames;
+            _invocations = invocations;
+            _authority = authority;
+            _sampleRoot = sampleRoot;
+            _time = time;
+        }
+
         public CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
         public RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation) { throw new NotImplementedException(); }
