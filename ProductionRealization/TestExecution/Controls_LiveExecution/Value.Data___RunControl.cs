@@ -62,10 +62,13 @@ namespace Mega.TestExecution.Controls_LiveExecution
 
     public sealed class RunActivationAnswer
     {
-        public RunActivationAnswer(RunActivationStatus status, ExecutionBinding binding, FrozenPolicyKind policy, RefusalExplanation refusal) { Status = status; Binding = binding; Policy = policy; Refusal = refusal; }
+        public RunActivationAnswer(RunActivationStatus status, ExecutionBinding binding, FrozenPolicyKind? policy, RefusalExplanation refusal) { Status = status; Binding = binding; Policy = policy; Refusal = refusal; }
         public RunActivationStatus Status { get; }
         public ExecutionBinding Binding { get; }
-        public FrozenPolicyKind Policy { get; }
+        // [Constraint] null before an actual frozen resolution is held (an answer given before ResolvePolicy's own
+        //   answer was frozen into the held inputs, refusals and expiries included); otherwise that held resolution's
+        //   exact Kind, a genuinely returned Unavailable included. Activated and Existing always carry it.
+        public FrozenPolicyKind? Policy { get; }
         public RefusalExplanation Refusal { get; }
     }
 

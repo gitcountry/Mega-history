@@ -360,8 +360,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             _standing = new RunStanding(time);
         }
 
-        // [Constraint] RunActivationAnswer.Policy is the held frozen resolution's kind once inputs are held, and
-        //   Unavailable (no resolution held) before; only Activated and Existing assert it.
         public RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -673,7 +671,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private RunActivationAnswer Activation(RunActivationStatus status, ExecutionBinding binding, RefusalExplanation refusal)
         {
             StartupStanding held = _standing.Startup;
-            FrozenPolicyKind policy = held != null && held.Inputs != null && held.Inputs.Policy != null ? held.Inputs.Policy.Kind : FrozenPolicyKind.Unavailable;
+            FrozenPolicyKind? policy = null;
+            if (held != null && held.Inputs != null && held.Inputs.Policy != null) policy = held.Inputs.Policy.Kind;
             return new RunActivationAnswer(status, binding, policy, refusal);
         }
 

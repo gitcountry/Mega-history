@@ -67,6 +67,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] RunActivationAnswer.Policy is null before an actual frozen resolution is held (an unsettled
+        //   predecessor, no S2 reading) and the held Kind once it is, a resolver's genuinely returned Unavailable
+        //   included, on every later answer of that startup (an Uncertain S3 too).
+        [Fact]
+        public void Activate_PolicyIsNullBeforeAResolutionIsHeld_AndTheExactHeldKindAfter_AReturnedUnavailableIncluded()
+        {
+            using (var gated = new LifecycleRig())
+            using (var unread = new LifecycleRig())
+            using (var unavailable = new LifecycleRig())
+            {
+                var predecessor = new RunnerPredecessor(PredecessorStanding.Unreleased, "invocation-0", null, "terminal-0", true, null);
+                gated.Obligations.QueueSettlement(SettlementStatus.Owed);
+                unread.Host.FailReadings(1);
+                unavailable.Policy.Queue(new PolicyResolutionResult(PolicyResolutionStatus.Unavailable, null, null, InvalidSettingsReason.None));
+                unavailable.Record.QueueActivate(ActivateStatus.Uncertain);
+
+                RunActivationAnswer unsettled = gated.Run.Activate(gated.Activation(predecessor), gated.Stop, CancellationToken.None);
+                RunActivationAnswer noReading = unread.Run.Activate(unread.Activation(), unread.Stop, CancellationToken.None);
+                RunActivationAnswer uncertain = unavailable.Run.Activate(unavailable.Activation(), unavailable.Stop, CancellationToken.None);
+                RunActivationAnswer existing = unavailable.Run.Activate(unavailable.Activation(), unavailable.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.PredecessorUnsettled, unsettled.Status);
+                Assert.Null(unsettled.Policy);
+                Assert.Equal(RunActivationStatus.Unavailable, noReading.Status);
+                Assert.Null(noReading.Policy);
+                Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
+                Assert.Equal(FrozenPolicyKind.Unavailable, uncertain.Policy);
+                Assert.Equal(RunActivationStatus.Existing, existing.Status);
+                Assert.Equal(FrozenPolicyKind.Unavailable, existing.Policy);
+                Assert.Single(unavailable.Policy.Requests);
+                Assert.Equal(FrozenPolicyKind.Unavailable, unavailable.Record.ActivateRequests[1].Policy.Kind);
+            }
+        }
+
         // [Constraint] A retry after an unknown activation reply resends a new envelope of the same held meaning
         //   under the retry's own cut: one acquisition, one policy resolution, one arrival reading for S2 and one
         //   armed timer whose due never changed; the startup completes as Existing.
