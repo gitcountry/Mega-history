@@ -1487,5 +1487,28 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Ends);
             Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
         }
+
+        // [Constraint] answer precedence: while any value is still owed SettleOwed answers Owed, even with a
+        //   Participant refused for good; once nothing is owed it answers RefusedParticipantOnly (and Refused for a
+        //   refused result, which precedes it).
+        [Fact]
+        public void SettleOwed_AnswersOwed_WhileAnyValueIsOwed_EvenWithARefusedParticipant()
+        {
+            var arrangement = new LineArrangement();
+            var members = ImmutableArray.Create(LineInputs.Member(41, 1));
+            arrangement.Browser.OnEstablish = request => LineInputs.Established(LineInputs.Session(1), members, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
+            arrangement.Record.OnLifecycle = request => new LifecycleAnswer(LifecycleStatus.Refused, null, null, 0, RefusalExplanation.Invalid);
+            arrangement.Record.OnResult = request => ScriptedRecord.Status(ResultStatus.Unavailable);
+
+            arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
+            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            arrangement.Record.OnResult = null;
+            OwedLineFacts participantOnly = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+
+            Assert.Equal(OwedLineFacts.Owed, owed);
+            Assert.Equal(OwedLineFacts.RefusedParticipantOnly, participantOnly);
+            Assert.Equal(3, arrangement.Record.Results.Count);
+            Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
+        }
     }
 }
