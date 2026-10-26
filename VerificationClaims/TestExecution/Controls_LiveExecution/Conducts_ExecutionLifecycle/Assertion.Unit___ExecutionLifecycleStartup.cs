@@ -285,6 +285,32 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] A deadline timer that cannot be armed answers Unavailable with the grant and the stamped cut
+        //   held; the retry arms that same cut again (its due is the remainder, never a restamp) and completes.
+        [Fact]
+        public void Activate_WhenTheDeadlineCannotBeArmed_AnswersUnavailable_AndTheRetryArmsTheSameHeldCut()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Clock.BeforeChange = timer => { throw new InvalidOperationException("timer refused"); };
+
+                RunActivationAnswer unavailable = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+                int resolvedBeforeRetry = rig.Policy.Requests.Length;
+                rig.Clock.BeforeChange = null;
+                rig.Clock.Advance(TimeSpan.FromSeconds(2));
+                RunActivationAnswer retried = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Unavailable, unavailable.Status);
+                Assert.Equal(0, resolvedBeforeRetry);
+                Assert.Single(rig.Policy.Requests);
+                Assert.Equal(RunActivationStatus.Existing, retried.Status);
+                Assert.Single(rig.Authority.AcquireRequests);
+                Assert.Equal(1, rig.Clock.Timer(0).Disposals);
+                Assert.Equal(LifecycleRig.Duration - TimeSpan.FromSeconds(2), rig.Clock.Timer(1).Dues[0]);
+                Assert.Equal(Assert.Single(rig.Record.ActivateRequests).Deadline.ArmedMonotonicTick, ObservedDuration.ToPersistedUnits(Assert.Single(rig.Capture.StartRequests).ExecutionCut.EntryTimestamp, rig.Clock.TimestampFrequency));
+            }
+        }
+
         // [Constraint] Clock absence at S2 performs nothing new: Unavailable before ResolvePolicy, and the retry's
         //   reading continues from the held grant and cut.
         [Fact]

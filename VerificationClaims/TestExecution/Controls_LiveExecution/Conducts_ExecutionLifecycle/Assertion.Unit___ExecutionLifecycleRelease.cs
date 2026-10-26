@@ -86,6 +86,57 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] With no AwaitRelease, an observed exit of the held runner makes delivery Undeliverable (observed
+        //   at that finding) and the course releases; a runner still Alive leaves delivery owed and authority held.
+        [Fact]
+        public void Delivery_WithoutAwaitRelease_IsUndeliverableOnlyOnceTheRunnerIsObservedExited()
+        {
+            using (var exited = new LifecycleRig())
+            using (var alive = new LifecycleRig())
+            {
+                exited.Admit();
+                alive.Admit();
+                exited.End();
+                alive.End();
+                exited.Host.RunnerState = ProcessState.Exited;
+
+                exited.Wake();
+                alive.Wake();
+
+                LifecycleFact delivery = exited.Record.Fact(LifecycleTranslation.DeliveryIdentity);
+                Assert.Equal(TerminalDeliveryStanding.Undeliverable, delivery.Delivery);
+                Assert.Equal(ObservedDuration.ToPersistedUnits(exited.Clock.GetTimestamp(), exited.Clock.TimestampFrequency), delivery.Observed.ReceiptTick);
+                Assert.Equal(LifecycleRig.Runner().Pid, exited.Host.Observations[1].Processes[0].Pid);
+                Assert.Single(exited.Authority.ReleaseRequests);
+                Assert.Null(alive.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Empty(alive.Authority.ReleaseRequests);
+                Assert.Equal(2, alive.Host.Observations.Length);
+            }
+        }
+
+        // [Constraint] Clock absence at AwaitRelease records no delivery (Owed, HandoffOwed); the next AwaitRelease
+        //   with a reading records it and releases.
+        [Fact]
+        public void AwaitRelease_WithoutAnArrivalReading_RecordsNoDelivery_AndTheNextOneReleases()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                EndAnswer end = rig.End();
+                rig.Host.FailReadings(1);
+
+                ReleaseAnswer owed = rig.AwaitRelease(end.Terminal.Identity);
+                LifecycleFact before = rig.Record.Fact(LifecycleTranslation.DeliveryIdentity);
+                ReleaseAnswer released = rig.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Equal(new[] { ReleaseBlocker.HandoffOwed }, owed.Blockers);
+                Assert.Null(before);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(TerminalDeliveryStanding.Delivered, rig.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
+            }
+        }
+
         // [Constraint] A Release answering Owed keeps the phase and authority: AwaitRelease answers Owed
         //   (AuthorityOwed), a wake-up retries only the release step, and nothing established before is sent again.
         [Fact]
