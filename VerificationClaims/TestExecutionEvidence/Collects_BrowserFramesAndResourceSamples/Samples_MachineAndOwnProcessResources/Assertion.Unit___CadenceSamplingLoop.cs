@@ -412,9 +412,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
-        // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at once
-        //   (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts no
-        //   series.
+        // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
+        //   once (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts
+        //   no series.
         [Fact]
         public void Stop_AfterAStartThatThrewBeforeItsLoopRan_AnswersStopped_AndALaterStartStartsNothing()
         {
