@@ -1,10 +1,10 @@
-// ◆ IEffectAuthorization for the B1 Pair, where the execution record is not a principal: every request is recorded
-//   and answered FreshIssued; never evidence about the record or the real authorization gate.
+// ◆ IEffectAuthorization for the contained-browser scenarios, where the execution record is not a contributing owner:
+//   every request is recorded and answered FreshIssued; never evidence about the record or its authorization gate.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
-namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
+namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] FreshIssued with the attempt's EffectIssuance (its revision is the request's ordinal) for every
     //   request; the requests stay readable in order.

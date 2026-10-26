@@ -45,9 +45,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     // [Constraint] None: no browser launch was ever submitted. Contained: every launch was submitted with
     //   ProcessContainment.OwnedJob, so whatever it created, root and every descendant, is inside the scope's one
     //   B1-owned, no-breakaway Job before it runs (or was never created); B1's Retire answering Retired for the scope
-    //   then establishes that all of it ended and was released. Partial: some process is not so contained; it makes
-    //   RetireBrowser answer Owed whatever the known members' exits, so the whole-browser promise is never weakened to
-    //   the known root.
+    //   then establishes that all of it ended and was released, under the supported launch profile (limit at the
+    //   Protocol's coverage Constraint). Partial: some process is not so contained; it makes RetireBrowser answer Owed
+    //   whatever the known members' exits, so the whole-browser promise is never weakened to the known root. Partial
+    //   is currently unreachable: the ChromeProvider submits every launch with OwnedJob and so answers None or
+    //   Contained; the value stays for a provider that launches anything uncontained.
     internal enum ProcessMembership { None, Contained, Partial }
 
     // [Constraint] One open page. Each call returns only after the provider call has settled or reports
