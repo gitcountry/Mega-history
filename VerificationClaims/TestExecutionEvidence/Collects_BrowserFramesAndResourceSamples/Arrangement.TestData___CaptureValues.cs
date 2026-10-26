@@ -77,6 +77,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new ObservationTime(Domain, true, tick, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(1));
         }
 
+        // [Constraint] a receipt-only host reading `seconds` into the test clock, in the shape the host clock's finding
+        //   has on the real line path (ClockCoordinates.Finding): no source time (SourceKnown false, SourceTick 0),
+        //   the receipt tick, an observed UTC bracket, a point. `domain` is its clock domain (empty: none established).
+        internal static ObservationTime Received(double seconds, string domain = Domain)
+        {
+            long tick = (long)(seconds * TimeSpan.TicksPerSecond);
+            DateTimeOffset utc = new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero).AddTicks(tick);
+            return new ObservationTime(domain, false, 0, tick, Disposition.Observed, utc, utc.AddTicks(1), TimeShape.Point, new TimeSpan(1));
+        }
+
         internal static CommandReference Command(string admissionId, long sequence) { return new CommandReference(ExecutionId, admissionId, sequence); }
 
         internal static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
