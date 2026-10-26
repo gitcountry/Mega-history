@@ -1,0 +1,162 @@
+// ◆ Composes the real PageLifecycle Protocol with its unit's real OutstandingOperations over scripted neighbours and
+//   one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+
+namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
+{
+    // [Constraint] each case builds its own world: no state is shared between cases.
+    internal sealed class PageLifecycleWorld
+    {
+        internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
+        internal static readonly BrowserLaunchTerms Launch = new BrowserLaunchTerms(@"C:\scripted\chrome.exe", @"C:\scripted\profiles", 1280, 720);
+
+        internal PageLifecycleWorld()
+        {
+            Clock = new ArmedTimerClock();
+            Log = new CallLog();
+            Chrome = new ScriptedChromeProvider(Log);
+            Host = new ScriptedHostObservation(Clock);
+            Record = new ScriptedEffectAuthorization();
+            Processes = new ScriptedOwnedProcessControl(Clock);
+            Frames = new ScriptedFrameStream();
+            Operations = new OutstandingOperations(Clock);
+            Binding = new ExecutionBinding(new StorageRoot("root-1"), "exec-1", "activation-1");
+            Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
+            Pages = new PageLifecycle(Processes, Host, Frames, Chrome, Record, Operations, Launch, Clock);
+        }
+
+        internal ArmedTimerClock Clock { get; }
+        internal CallLog Log { get; }
+        internal ScriptedChromeProvider Chrome { get; }
+        internal ScriptedHostObservation Host { get; }
+        internal ScriptedEffectAuthorization Record { get; }
+        internal ScriptedOwnedProcessControl Processes { get; }
+        internal ScriptedFrameStream Frames { get; }
+        internal OutstandingOperations Operations { get; }
+        internal PageLifecycle Pages { get; }
+        internal ExecutionBinding Binding { get; }
+        internal OwnedScope Scope { get; }
+
+        internal MonotonicCut Cut(TimeSpan bound)
+        {
+            return new MonotonicCut(Clock.GetTimestamp(), bound);
+        }
+
+        internal EffectAttempt Attempt(string id)
+        {
+            return new EffectAttempt(new WriterGrant(Binding, "holder-1", 1, "fence-1", GrantPurpose.Live), new CommandReference(Binding.ExecutionId, "adm-" + id, 1), id, EffectReason.First, null);
+        }
+
+        internal void ActivateFrames()
+        {
+            Frames.Reading = new FrameSubscriptionReading(FrameSubscriptionStatus.Active, new FrameBounds(200000, 1280, 720, TimeSpan.FromMilliseconds(200)));
+        }
+
+        internal EstablishSessionRequest Establish(TimeSpan bound)
+        {
+            return new EstablishSessionRequest(Binding, Scope, "https://start.example/login", Attempt("establish"), Cut(bound));
+        }
+
+        internal SessionRef Established()
+        {
+            SessionAnswer answer = Pages.EstablishSession(Establish(Budget), CancellationToken.None);
+            if (answer.Status != SessionStatus.Established) throw new InvalidOperationException("arrangement establishment answered " + answer.Status);
+            return answer.Session;
+        }
+
+        internal PerformRequest Action(SessionRef session, CommandIntent intent, string target, string value, string attempt, TimeSpan bound)
+        {
+            return new PerformRequest(session, intent, target, value, ImmutableArray<string>.Empty, Attempt(attempt), TimeSpan.FromMilliseconds(100), Cut(bound));
+        }
+
+        internal PerformRequest Read(SessionRef session, CommandIntent intent, string target, ImmutableArray<string> expected, TimeSpan interval, TimeSpan bound)
+        {
+            return new PerformRequest(session, intent, target, null, expected, null, interval, Cut(bound));
+        }
+
+        internal RetireBrowserRequest Retire(TimeSpan bound)
+        {
+            return new RetireBrowserRequest(Binding, Scope, Cut(bound));
+        }
+    }
+
+    // [Constraint] a held call: Enter signals entry and blocks until Release or, when allowed, its token's
+    //   cancellation; every wait is bounded by the real-time watchdog so a broken subject fails, never hangs.
+    internal sealed class Hold
+    {
+        private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
+        private readonly ManualResetEventSlim _released = new ManualResetEventSlim(false);
+        private int _enteredOn;
+
+        // [Constraint] true when the call was let go by its token's cancellation rather than by Release.
+        internal bool Enter(CancellationToken token, bool endOnCancellation)
+        {
+            Interlocked.Exchange(ref _enteredOn, Thread.CurrentThread.ManagedThreadId);
+            _entered.Set();
+            if (endOnCancellation)
+            {
+                int which = WaitHandle.WaitAny(new[] { _released.WaitHandle, token.WaitHandle }, ArmedTimerClock.Watchdog);
+                if (which == WaitHandle.WaitTimeout) throw new TimeoutException("held call was never released");
+                return which == 1;
+            }
+            if (!_released.Wait(ArmedTimerClock.Watchdog)) throw new TimeoutException("held call was never released");
+            return false;
+        }
+
+        internal void AwaitEntered()
+        {
+            if (!_entered.Wait(ArmedTimerClock.Watchdog)) throw new TimeoutException("the held call was never entered");
+        }
+
+        internal bool Entered { get { return _entered.IsSet; } }
+        internal int EnteredOn { get { return Volatile.Read(ref _enteredOn); } }
+
+        internal void Release()
+        {
+            _released.Set();
+        }
+    }
+
+    // [Constraint] runs one subject call on its own thread; Result waits at most the watchdog and rethrows the call's
+    //   own exception, so a stalled subject fails its case.
+    internal sealed class Background<T>
+    {
+        private readonly Thread _thread;
+        private T _result;
+        private Exception _failure;
+
+        internal Background(Func<T> call)
+        {
+            _thread = new Thread(() =>
+            {
+                try
+                {
+                    _result = call();
+                }
+                catch (Exception failure)
+                {
+                    _failure = failure;
+                }
+            }) { IsBackground = true };
+            _thread.Start();
+        }
+
+        internal bool Finished { get { return !_thread.IsAlive; } }
+
+        internal T Result()
+        {
+            if (!_thread.Join(ArmedTimerClock.Watchdog)) throw new TimeoutException("the subject call did not return within the watchdog");
+            if (_failure != null) throw new InvalidOperationException("the subject call threw", _failure);
+            return _result;
+        }
+    }
+}

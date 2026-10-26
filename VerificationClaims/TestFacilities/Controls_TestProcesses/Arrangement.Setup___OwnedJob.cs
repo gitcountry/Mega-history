@@ -92,6 +92,40 @@ public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
     {
+        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0);
+    }
+
+    // [Constraint] The child receives exactly this complete environment and nothing of the launcher's: a mandatory
+    //   block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is non-null
+    //   without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child exists.
+    //   Containment, inheritance and observation are Run's.
+    public static JobLaunchResult RunWithEnvironment(string commandLine, string workingDirectory, IDictionary<string, string> environment, string stdoutPath, string stderrPath, int timeoutMs)
+    {
+        if (environment == null) throw new ArgumentNullException("environment");
+        var names = new List<string>(environment.Keys);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        var block = new StringBuilder();
+        for (int i = 0; i < names.Count; i++)
+        {
+            string name = names[i], value = environment[name];
+            if (string.IsNullOrEmpty(name) || name.IndexOf('=') >= 0 || name.IndexOf('\0') >= 0) throw new ArgumentException("environment name is empty or holds '=' or NUL", "environment");
+            if (value == null || value.IndexOf('\0') >= 0) throw new ArgumentException("environment value of " + name + " is null or holds NUL", "environment");
+            if (i > 0 && string.Equals(names[i - 1], name, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("environment names differ only in case: " + name, "environment");
+            block.Append(name).Append('=').Append(value).Append('\0');
+        }
+        // [Constraint] an empty block is still terminated by two NULs; the marshaller appends the final one.
+        if (names.Count == 0) block.Append('\0');
+        IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
+        try
+        {
+            // [Constraint] CREATE_UNICODE_ENVIRONMENT.
+            return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400);
+        }
+        finally { Marshal.FreeHGlobal(native); }
+    }
+
+    private static JobLaunchResult Launch(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable, IntPtr environment, uint environmentFlags)
+    {
         var result = new JobLaunchResult();
         var watch = Stopwatch.StartNew();
         IntPtr job = CreateJobObject(IntPtr.Zero, null);
@@ -148,7 +182,7 @@ public static class JobLaunch
                     result.LauncherConsoleAttached = LauncherConsoleAttached();
                     // [Constraint] CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, plus CREATE_NO_WINDOW only without
                     //   a console to share
-                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | (result.LauncherConsoleAttached ? 0u : 0x08000000u), IntPtr.Zero, workingDirectory, ref info, out process)) throw new Win32Exception();
+                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | environmentFlags | (result.LauncherConsoleAttached ? 0u : 0x08000000u), environment, workingDirectory, ref info, out process)) throw new Win32Exception();
                     result.ChildPid = process.dwProcessId;
                     rootHandle = process.hProcess;
                     try

@@ -777,8 +777,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             }
         }
 
-        // [Constraint] Root's discriminant and stage-closure rulings for the seal: a Version 3 write or digest refuses
-        //   each command whose payload its stage does not carry (Completed without its result or with its own
+        // [Constraint] Version 3's sealed command shape (InventoryFormat.Canonical): a Version 3 write or digest
+        //   refuses each command whose payload its stage does not carry (Completed without its result or with its own
         //   observations; Uncertain with a result; Admitted or Issued with either) and each stage value that names no
         //   command stage, even with empty payloads, as invalid input. The canonical manifest and its empty Admitted
         //   and Issued neighbours seal, digest and fold.

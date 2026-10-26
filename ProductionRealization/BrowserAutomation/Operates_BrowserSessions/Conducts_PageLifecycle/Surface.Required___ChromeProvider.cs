@@ -30,12 +30,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         // [Constraint] Non-blocking: the first control-connection loss of the browser this provider launched or
         //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
-        //   before or without a page is kept. The page shares that one connection.
+        //   before or without a page is kept. The page shares that one connection. Only a disconnect the provider
+        //   positively attributes to its own disconnect request is not a loss; any other or unattributable disconnect
+        //   is kept, including one arriving while Retire acts.
         ProviderDisconnect ReadDisconnect();
+
+        // [Constraint] Non-blocking: whether the exact members its Opens returned are every process this provider
+        //   caused to exist (containment course (c)). Exact only when they demonstrably are; the browser's own
+        //   children, an unidentified creation or an unknown launch outcome make it Partial, and a known root's exit
+        //   never upgrades Partial.
+        ProcessMembership ReadMembership();
     }
 
+    // [Constraint] None: no browser launch was ever submitted. Partial makes RetireBrowser answer Owed whatever the
+    //   known members' exits, so the whole-browser promise is never weakened to the known root.
+    internal enum ProcessMembership { None, Exact, Partial }
+
     // [Constraint] One open page. Each call returns only after the provider call has settled or reports
-    //   CompletionUnknown; Close reports callbacks still running rather than assuming they stopped.
+    //   CompletionUnknown; Close reports callbacks still running rather than assuming they stopped. Unsubscribe, Close
+    //   and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
     internal interface IProviderPage
     {
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
@@ -44,7 +57,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   through partial registration, every callback and disposal; EndSubscription only after all actually joined,
         //   including a callback suspended before entering ingress. Refused reservation registers nothing.
         //   Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
-        ScreencastOutcome Subscribe(FrameBounds bounds, IFrameIngress ingress, MonotonicCut cut, CancellationToken cancellation);
+        //   Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
+        //   assigned before Open.
+        ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] marks the start of one Perform on this page: the Adapter discards its cursor's earlier entries
         //   (idle-time diagnostics belong to no command) and starts the first span there; non-blocking, no provider
         //   call.

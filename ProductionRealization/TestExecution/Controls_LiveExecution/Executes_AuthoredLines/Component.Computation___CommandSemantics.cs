@@ -1,5 +1,5 @@
-// ◆ Execution rules over a typed authored line: its typed validity, its protected meaning and digest, and the
-//   operation-timeout set and reset; no outward spelling is read here.
+// ◆ Execution rules over a typed authored line: its typed validity, intent kind, protected meaning and digest, the
+//   one attempt it asks issuance for, and the operation-timeout set and reset; no outward spelling is read here.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -90,6 +90,42 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static bool InSettableRange(TimeSpan requested)
         {
             return requested >= ShortestTimeout && requested <= LongestTimeout;
+        }
+
+        // [Constraint] an action that changes page state, and so asks issuance; session lines ask it too but are not
+        //   operations of IBrowserEffects.
+        internal static bool IsStateChanging(CommandIntent intent)
+        {
+            return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget
+                || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption;
+        }
+
+        // [Constraint] a local setting: no provider operation.
+        internal static bool IsLocalSetting(CommandIntent intent)
+        {
+            return intent == CommandIntent.SetOperationTimeout || intent == CommandIntent.ResetOperationTimeout;
+        }
+
+        // [Constraint] REQ-022 verification intent: a property or collection verification, or a verification wait.
+        internal static bool IsVerification(AuthoredLine line)
+        {
+            return line.Intent == CommandIntent.VerifyProperty || line.Intent == CommandIntent.VerifyCollection
+                || line.Intent == CommandIntent.WaitCondition && line.WaitIntent == WaitIntent.Verification;
+        }
+
+        // [Constraint] the one attempt a line asks issuance for: derived from the admitted command's AdmissionId alone,
+        //   so a retried line asks again for the same attempt and the record's gate, never a new attempt, decides.
+        internal static string AttemptId(CommandReference command)
+        {
+            return command.AdmissionId + "/attempt-1";
+        }
+
+        // [Constraint] the attempt a line asks issuance for: AttemptId for a state-changing or session line, null for a
+        //   local setting or a read-only verification or wait, which ask none.
+        internal static string AttemptFor(AuthoredLine line, CommandReference command)
+        {
+            bool asks = IsStateChanging(line.Intent) || line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.EndSession;
+            return asks ? AttemptId(command) : null;
         }
 
         private static bool Supported(CommandIntent intent)

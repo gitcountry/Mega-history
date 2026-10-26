@@ -3,6 +3,12 @@
   <PropertyGroup>
     <AssemblyName>Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle</AssemblyName>
   </PropertyGroup>
+  <!-- The unit's browser SDK closure reaches this compilation; its three source generators are declined as in the unit. -->
+  <PropertyGroup>
+    <DisableMicrosoftExtensionsLoggingSourceGenerator>true</DisableMicrosoftExtensionsLoggingSourceGenerator>
+    <DisableMicrosoftExtensionsOptionsSourceGenerator>true</DisableMicrosoftExtensionsOptionsSourceGenerator>
+    <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
@@ -15,6 +21,7 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

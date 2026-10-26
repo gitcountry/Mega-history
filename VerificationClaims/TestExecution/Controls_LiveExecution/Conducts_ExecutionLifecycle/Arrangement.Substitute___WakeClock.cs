@@ -9,9 +9,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     // [Constraint] Deliver runs, on the calling thread, the callback of each armed timer whose due reading was reached;
     //   DeliverEarly runs every armed timer's callback now (an early or spurious wake). A delivered timer is disarmed
     //   first, like a one-shot timer. BeforeCreate runs inside CreateTimer before the timer exists, BeforeChange inside
-    //   Change before it applies, and BeforeReading inside GetTimestamp before the reading, each on the calling thread
-    //   and outside this clock's lock, so a case can act exactly there. It decides nothing. A Change after disposal is
-    //   recorded and throws ObjectDisposedException, as a disposed runtime timer does.
+    //   Change before it applies, BeforeReading inside GetTimestamp before the reading, and BeforeFrequency inside
+    //   TimestampFrequency (every elapsed-time conversion reads it), each on the calling thread and outside this
+    //   clock's lock, so a case can act exactly there. It decides nothing. A Change after disposal is recorded and
+    //   throws ObjectDisposedException, as a disposed runtime timer does.
     internal sealed class WakeClock : TimeProvider
     {
         private readonly object _gate = new object();
@@ -21,6 +22,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal Action BeforeCreate { get; set; }
         internal Action<WakeTimer> BeforeChange { get; set; }
         internal Action BeforeReading { get; set; }
+        internal Action BeforeFrequency { get; set; }
 
         internal int Created { get { lock (_gate) return _timers.Count; } }
 
@@ -44,7 +46,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return Fire(true);
         }
 
-        public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
+        public override long TimestampFrequency
+        {
+            get
+            {
+                Action before = BeforeFrequency;
+                if (before != null) before();
+                return TimeSpan.TicksPerSecond;
+            }
+        }
 
         public override long GetTimestamp()
         {

@@ -47,9 +47,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //   the closure.
         internal const long FullRevision = 8;
 
-        // [Constraint] the record this writer commits, canonical in every stage: a Completed command keeps the rich
-        //   result (with its issuance and an uncertainty it completed after), an Uncertain one keeps its own rich
-        //   observations and no result, and a sparse read-only Completed one keeps a result of null and missing values.
+        // [Constraint] a record this writer can encode, each stage carrying only its own payload: a Completed command
+        //   keeps the rich result with its issuance, an Uncertain one keeps its own rich observations and no result,
+        //   and a sparse read-only Completed one keeps a result of null and missing values. The Completed command's
+        //   nonzero Uncertainty is codec field coverage only; the rules complete no command after an uncertainty, so
+        //   a Completed fact they produce has Uncertainty None.
         internal static HistoryRecord Full(ExecutionBinding binding, long revision)
         {
             var completed = new CommandFact(RichAdmission(binding), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);

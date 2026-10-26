@@ -494,10 +494,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        // [Constraint] decision 4 through the real record owner: an Admitted state-changing line whose budget lapsed
-        //   before issuance commits Completed Failed with no attempt or issuance, blocks at once (a Blocking Failed
-        //   elects Failed), retries exactly, and is read back unchanged by a fresh composition. A claimed success, a
-        //   reported start, or an issuance that already landed is refused with nothing committed. The completed line
+        // [Constraint] the narrow pre-issuance route (CommandStages.Complete) through the real record owner: an
+        //   Admitted state-changing line whose budget lapsed before issuance commits Completed Failed with no attempt
+        //   or issuance, blocks at once (a Blocking Failed elects Failed), retries exactly, and is read back unchanged
+        //   by a fresh composition. A claimed success, a reported start, or an issuance that already landed is refused
+        //   with nothing committed. The completed line
         //   gains no effect permission: its Blocking Failed elected the terminal in the same revision, so an issue is
         //   Refused(Closed) here. The Completed-stage guard behind that (Refused(Invalid) with an open cut) is not
         //   reachable through the real record, whose classification makes every state-changing line Blocking
@@ -620,10 +621,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
         }
 
-        // [Constraint] Root's elapsed ruling through the real record and codec: a returned unknown response with no
-        //   closing observation keeps Elapsed absent beside its full diagnostics, provider code, start and flags, while
-        //   a measured zero stays a zero; each retries exactly from a fresh composition over the decoded record, and
-        //   the other's elapsed is a Conflict, never an equal retry.
+        // [Constraint] CommandObservations.Elapsed through the real record and codec: a returned unknown response with
+        //   no closing observation keeps Elapsed absent beside its full diagnostics, provider code, start and flags,
+        //   while a measured zero stays a zero; each retries exactly from a fresh composition over the decoded record,
+        //   and the other's elapsed is a Conflict, never an equal retry.
         [Fact]
         public void HistoryRecord_KeepsAnUnclosedResponsesAbsentElapsed_DistinctFromAMeasuredZero()
         {
