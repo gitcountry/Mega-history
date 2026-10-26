@@ -29,8 +29,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   started by the deadline callback or an OwedEndingProgress wake-up is its own operation with a fixed bound of
     //   10 s (the REQ-021 default, not the authored setting), stamped when that attempt starts.
     // [Constraint] Protocol: Activation: one startup attempt, holding the lifecycle attempt slot from before its first
-    //   stage to after its last continuation (Startup fence). A call that cannot take the slot performs nothing:
-    //   Uncertain while the phase is Starting (another attempt is running), otherwise the phase answer below. With an
+    //   stage to after its last continuation (Startup fence). Before the slot, LifecycleTranslation.Settings gives
+    //   the effective settings, the only ones stamped, compared on a retry and frozen: the REQ-021 and REQ-020
+    //   defaults where not overridden; an override out of range is Refused(Invalid), nothing acquired, never
+    //   clamped. A call that cannot take the slot performs nothing:
+    //   Refused(Conflict) for another invocation than this host's (that request only: the held or acquiring startup
+    //   is untouched), Uncertain while the phase is Starting (another attempt is running), otherwise the phase answer
+    //   below. With an
     //   Unreleased predecessor (named by binding, or by invocation id when its binding was never learned:
     //   BindInvocation of that id), ReadSettlement(predecessor, its reported terminal, its ActivationAcknowledged,
     //   its OriginalHost), each passed unchanged into SettlementRequest, before acquiring anything (Settled on either
@@ -42,12 +47,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   answer Failed with the binding (the startup-failure delivery exit below). Abandoning or Released:
     //   Refused(Closed). Otherwise, in order, each stage recorded through the guarded RunStanding writes
     //   (TryBeginStartup, TryHoldDeadline, TryHoldInputs, TryReach); a false guard after any external call stops the
-    //   attempt without further writes: S1 Acquired: Acquire(that binding, Live); Acquired or Existing: TryBeginStartup
+    //   attempt without further writes: S1 Acquired: TryBeginAcquisition publishes the acquisition-attempt fact (false:
+    //   another invocation is this host's, Refused(Conflict), nothing acquired), then Acquire(that binding, Live);
+    //   Acquired or Existing: TryBeginStartup
     //   holds the grant. Busy or Refused: answer Refused; Unavailable, Expired or Cancelled: answer it; nothing held,
     //   so the retry acquires again. S2 Prepared: right after S1 holds the grant, in the same attempt and before any
     //   cancellation, cut check or external call (so a held grant always has a running deadline and an idle host can
-    //   always end), stamp the execution's MonotonicCut once from the process TimeProvider (bound = the execution
-    //   duration), TryHoldDeadline, and ExecutionDeadline.Arm(binding, that cut) at once, so a blocking ResolvePolicy
+    //   always end), stamp the execution's MonotonicCut once from the process TimeProvider (bound = the effective
+    //   execution duration), TryHoldDeadline, and ExecutionDeadline.Arm(binding, that cut) at once, so a blocking ResolvePolicy
     //   or Activate is already bounded (A34: the stop contract is held from this call). Then ResolvePolicy once; derive
     //   DeadlineCoordinates from the same stamp (ObservedDuration.ToPersistedUnits of its entry timestamp, ClockDomain
     //   from ReadClock, this clock's context): history only, never a live bound; build the ActivateRequest and
@@ -75,6 +82,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   newer epoch reconciles from recorded facts and the established end of the original live tenure, whose cause is
     //   unobserved; nothing here claims a host death, stop or disconnect. The runner gate keeps this binding as the
     //   unreleased predecessor until it reads Settled.
+    // [Constraint] Protocol: Activation binding. BindInvocation only derives an identity, no evidence of acquisition.
+    //   An answer names that binding only once its execution's acquisition may have begun: S1 publishes the
+    //   acquisition-attempt fact in RunStanding, inside the slot and before crossing Acquire, and never clears it, so
+    //   a no-slot Activate of the same invocation keeps that possible work while Acquire is in flight and after it
+    //   returned, granted, refused or unknown. Before the fact every answer carries a null binding and Policy: the
+    //   predecessor read's PredecessorUnsettled, Expired and Cancelled and an invalid or conflicting precondition
+    //   included. After the fact a same-invocation retry names it on every answer, the predecessor read's included
+    //   (a retry with no held startup reads the gate again). Null never proves the invocation did not activate. A
+    //   conflicting invocation never receives this host's binding or frozen Policy. Activated and Existing carry the
+    //   completed startup's exact binding.
     // [Constraint] Protocol: Startup fence (one lifecycle, no resurrection): the whole startup attempt (S1 to S4 and
     //   every continuation) runs only while holding the lifecycle attempt slot, taken only while the phase is Starting
     //   and, once held, the deadline cut has not lapsed (elapsed first); the slot is kept until the last call has
@@ -126,13 +143,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   Retire(cut) answers from standing and writes no record: - Released: no slot is needed (none can be taken any
     //   more), but the releasing attempt may still be finishing its kick, so Owed while it holds the slot; then
     //   retire OwedEndingProgress and ExecutionDeadline (bounded joins; any Owed join answers Owed), then
-    //   Retired; - nothing acquired (no startup held: PredecessorUnsettled, S1 Busy, Refused or Unavailable, or no
-    //   Activate at all): take the lifecycle attempt slot within the cut (Owed if a call still holds it), MarkReleased
-    //   so no later call can start a startup, retire both Workers as above, then Retired; - a held startup, Admitting,
+    //   Retired; - no startup held (PredecessorUnsettled; an S1 answer without a grant, whose possible acquisition
+    //   the answer's binding still names (Activation binding); or no Activate at all): take the lifecycle attempt
+    //   slot within the cut (Owed if a call still holds it), MarkReleased so no later call can start a startup,
+    //   retire both Workers as above, then Retired; - a held startup, Admitting,
     //   Ending or Abandoning: Owed. Nothing is started, elected or delivered to end it sooner: a startup or an admitted
     //   run left by its runner ends by its own deadline course, and an owed ending or abandonment progresses through
     //   Owed progress, so this answer becomes Retired by itself. Retired is about this process only: it never opens the
-    //   runner gate, never asserts the execution settled, and a binding this host acquired nothing for stays the
+    //   runner gate, never asserts the execution settled, and a binding this host holds no startup for stays the
     //   operator's exact recovery when the gate names it.
     // [Constraint] Protocol: Abandon(cause) (startup ended with nothing more this host may write):
     //   RunStanding.TryEnterAbandoning(cause); then ExecutionDeadline.Retire within the operation's cut; then, once
@@ -404,11 +422,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (string.IsNullOrEmpty(request.InvocationId) || request.Predecessor == null || stop == null) return Activation(RunActivationStatus.Refused, null, RefusalExplanation.Invalid);
             ExecutionBinding binding = _activation.BindInvocation(request.InvocationId);
-            if (!_standing.TryBeginLifecycleAttempt()) return Unstarted(binding);
+            LifecycleSettings settings = LifecycleTranslation.Settings(request);
+            if (settings == null) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Invalid);
+            if (!_standing.TryBeginLifecycleAttempt()) return Unstarted(request.InvocationId, binding);
             var attempt = new Attempt(request.Cut, cancellation);
             try
             {
-                return Startup(request, stop, binding, attempt);
+                return Startup(request, stop, binding, settings, attempt);
             }
             finally
             {
@@ -517,12 +537,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] S1 to S4 and their continuation, holding the slot: the predecessor gate only before any
-        //   startup is held, then BindInvocation's binding, Acquire, and at once the cut stamp, TryHoldDeadline and the
-        //   stop contract; then Continue.
-        private RunActivationAnswer Startup(RunActivationRequest request, IScriptStop stop, ExecutionBinding binding, Attempt attempt)
+        //   startup is held, then the acquisition-attempt fact for BindInvocation's binding, Acquire, and at once the
+        //   cut stamp, TryHoldDeadline and the stop contract; then Continue.
+        private RunActivationAnswer Startup(RunActivationRequest request, IScriptStop stop, ExecutionBinding binding, LifecycleSettings settings, Attempt attempt)
         {
             StartupStanding held = _standing.Startup;
-            if (held != null) return Resume(request, binding, held, attempt);
+            if (held != null) return Resume(request, binding, held, settings, attempt);
             if (_standing.Phase != RunPhase.Starting) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
             RunnerPredecessor predecessor = request.Predecessor;
             if (predecessor.Standing == PredecessorStanding.Unreleased)
@@ -541,7 +561,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     return Activation(RunActivationStatus.PredecessorUnsettled, binding, RefusalExplanation.None);
                 }
             }
-            if (!_standing.AdmitsInvocation(request.InvocationId)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            if (!_standing.TryBeginAcquisition(request.InvocationId, binding)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             AcquireResult acquired = _authority.Acquire(new AcquireRequest(binding, _holder, GrantPurpose.Live, request.Cut), attempt.Cancellation);
             if (acquired == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
             switch (acquired.Status)
@@ -562,13 +582,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 _authority.Release(new ReleaseRequest(grant, request.Cut), attempt.Cancellation);
                 return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             }
-            _standing.TryHoldDeadline(new MonotonicCut(_time.GetTimestamp(), request.Duration));
+            _standing.TryHoldDeadline(new MonotonicCut(_time.GetTimestamp(), settings.ExecutionDuration));
             _standing.HoldStop(stop);
             attempt.Established = true;
-            return Continue(request, binding, attempt, false);
+            return Continue(request, binding, settings, attempt, false);
         }
 
-        private RunActivationAnswer Resume(RunActivationRequest request, ExecutionBinding binding, StartupStanding held, Attempt attempt)
+        private RunActivationAnswer Resume(RunActivationRequest request, ExecutionBinding binding, StartupStanding held, LifecycleSettings settings, Attempt attempt)
         {
             if (!held.Names(binding)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             switch (_standing.Phase)
@@ -578,17 +598,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 case RunPhase.Starting: break;
                 default: return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Closed);
             }
-            if (held.DeadlineHeld && !held.StampedFor(request.Duration)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
-            if (held.Inputs != null && !held.AgreesWith(request.ExternalReferences, request.DurationOverridden, request.Duration, request.SoftMaximumOverridden, request.SoftMaximum))
+            if (held.DeadlineHeld && !held.StampedFor(settings.ExecutionDuration)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            if (held.Inputs != null && !held.AgreesWith(request.ExternalReferences, settings.DurationOverridden, settings.ExecutionDuration, settings.SoftFailureOverridden, settings.SoftFailureMaximum))
                 return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
-            return Continue(request, binding, attempt, true);
+            return Continue(request, binding, settings, attempt, true);
         }
 
         // [Constraint] An Arm that throws (its timer could not be armed) can only be the first arming, before
         //   anything is resolved or sent to the record, so nothing is durable: Abandon(NothingDurable) retires the
         //   deadline and releases the grant within this attempt, and the startup answers Refused; a held grant never
         //   waits for a caller retry to gain a running deadline.
-        private RunActivationAnswer Continue(RunActivationRequest request, ExecutionBinding binding, Attempt attempt, bool retry)
+        private RunActivationAnswer Continue(RunActivationRequest request, ExecutionBinding binding, LifecycleSettings settings, Attempt attempt, bool retry)
         {
             if (EnterDeadline(attempt.Cut, attempt.Cancellation)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
             StartupStanding held = _standing.Startup;
@@ -610,9 +630,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 PolicyResolutionResult resolved = _policy.ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, request.Cut), attempt.Cancellation);
                 if (resolved == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
                 if (!LifecycleTranslation.Resolution(resolved.Status)) return Activation(resolved.Status == PolicyResolutionStatus.Expired ? RunActivationStatus.Expired : RunActivationStatus.Cancelled, binding, RefusalExplanation.None);
-                var settings = new LifecycleSettings(held.DeadlineCut.Bound, request.DurationOverridden, request.SoftMaximum, request.SoftMaximumOverridden);
+                var frozen = new LifecycleSettings(held.DeadlineCut.Bound, settings.DurationOverridden, settings.SoftFailureMaximum, settings.SoftFailureOverridden);
                 DeadlineCoordinates coordinates = LifecycleTranslation.Coordinates(held.DeadlineCut, _time.TimestampFrequency, reading.Observed.ClockDomain, held.DeadlineCut.Bound);
-                var inputs = new ActivateRequest(held.Grant, request.InvocationId, request.ExternalReferences, settings, LifecycleTranslation.Frozen(resolved), coordinates, reading.Observed, request.Cut);
+                var inputs = new ActivateRequest(held.Grant, request.InvocationId, request.ExternalReferences, frozen, LifecycleTranslation.Frozen(resolved), coordinates, reading.Observed, request.Cut);
                 if (!_standing.TryHoldInputs(inputs) || !_standing.TryReach(StartupStage.Prepared)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
                 attempt.Established = true;
             }
@@ -689,11 +709,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        // [Constraint] the phase answer of an Activate that could not take the slot; it performs nothing.
-        private RunActivationAnswer Unstarted(ExecutionBinding binding)
+        // [Constraint] the phase answer of an Activate that could not take the slot; it performs nothing. Another
+        //   invocation than this host's (a held startup's, a begun acquisition's or a latched loss's) is
+        //   Refused(Conflict), as the slot holder would answer it.
+        private RunActivationAnswer Unstarted(string invocationId, ExecutionBinding binding)
         {
             StartupStanding held = _standing.Startup;
-            if (held != null && !held.Names(binding)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
+            if ((held != null && !held.Names(binding)) || !_standing.AdmitsInvocation(invocationId)) return Activation(RunActivationStatus.Refused, binding, RefusalExplanation.Conflict);
             switch (_standing.Phase)
             {
                 case RunPhase.Starting: return Activation(RunActivationStatus.Uncertain, binding, RefusalExplanation.None);
@@ -703,11 +725,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
+        // [Constraint] every activation answer, from one matching-invocation view: `binding` (this call's own
+        //   BindInvocation) is named only when the held startup names it or RunStanding's acquisition-attempt fact
+        //   does (its acquisition may have begun, by this or a concurrent attempt of the same startup), else null;
+        //   Policy only from a held startup that names it. The view cannot mix invocations: the fact is published
+        //   before any startup is held, never cleared, and both only ever name this host's one invocation.
         private RunActivationAnswer Activation(RunActivationStatus status, ExecutionBinding binding, RefusalExplanation refusal)
         {
             StartupStanding held = _standing.Startup;
+            bool matching = held != null && held.Names(binding);
+            if (!matching && !_standing.AcquisitionMayHaveBegun(binding)) return new RunActivationAnswer(status, null, null, refusal);
             FrozenPolicyKind? policy = null;
-            if (held != null && held.Inputs != null && held.Inputs.Policy != null) policy = held.Inputs.Policy.Kind;
+            if (matching && held.Inputs != null && held.Inputs.Policy != null) policy = held.Inputs.Policy.Kind;
             return new RunActivationAnswer(status, binding, policy, refusal);
         }
 
