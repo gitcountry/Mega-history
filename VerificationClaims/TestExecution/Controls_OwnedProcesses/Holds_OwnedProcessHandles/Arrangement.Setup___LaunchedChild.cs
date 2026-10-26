@@ -1,11 +1,13 @@
-// ◆ The compiled children the real cases start, and their owned roots: a worker, an inheritance probe and a launcher
-//   that drives the actual host or protocol from inside an owned Job. No outcome is scripted here.
+// ◆ The compiled children the real cases start, and their owned roots: a worker, a tree worker with a real grandchild,
+//   an inheritance probe and a launcher that drives the actual host or protocol from inside an owned Job. No outcome
+//   is scripted here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -20,9 +22,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
     //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
     //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
+    // [Constraint] A tree worker's first act records the pid list of the Job it is immediately in, before it creates
+    //   anything; it then starts one ordinary worker in its root's grandchild folder (its own real
+    //   descendant), publishes like a worker, and on its own release releases that grandchild before exiting with 29.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
+        internal const string GrandchildFolder = "grandchild";
+        private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
 
         // [Constraint] This test executable by its fixed assembly name in the folder it runs from; a child started from
@@ -35,6 +42,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static int Run(string[] args)
         {
             if (args.Length == 2 && args[0] == "worker") return ChildRoot.PublishThenAwaitRelease(args[1], WorkerExitCode);
+            if (args.Length == 2 && args[0] == "tree-worker") return TreeWorker(args[1]);
             if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
             if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
@@ -46,6 +54,95 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static NativeLaunchSpec WorkerSpec(string workerRoot)
         {
             return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        // [Constraint] The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
+        internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
+        {
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+        }
+
+        internal static string GrandchildOf(string treeRoot)
+        {
+            return Path.Combine(treeRoot, GrandchildFolder);
+        }
+
+        // [Constraint] The tree worker's first-act record, waited for at most the publication bound: the pids its
+        //   immediate Job listed at that act; empty when that Job's list could not be read (no Job); null when no
+        //   record appeared.
+        internal static int[] ReadFirstJobPids(string treeRoot)
+        {
+            string path = Path.Combine(treeRoot, FirstJobFile);
+            var waited = Stopwatch.StartNew();
+            while (!File.Exists(path) && waited.Elapsed < Published) Thread.Sleep(20);
+            if (!File.Exists(path)) return null;
+            string record = File.ReadAllText(path);
+            if (!record.StartsWith("pids ", StringComparison.Ordinal)) return new int[0];
+            string listed = record.Substring(5);
+            return listed.Length == 0 ? new int[0] : listed.Split(',').Select(pid => int.Parse(pid, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        }
+
+        internal static bool FirstJobRecorded(string treeRoot)
+        {
+            return File.Exists(Path.Combine(treeRoot, FirstJobFile));
+        }
+
+        // [Constraint] Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
+        internal static void ReleaseGrandchild(string treeRoot)
+        {
+            string folder = GrandchildOf(treeRoot);
+            string release = Path.Combine(folder, "release");
+            if (Directory.Exists(folder) && !File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        // [Constraint] The pid list of the Job this process is immediately in (JobObjectBasicProcessIdList through a
+        //   null Job handle): "pids <p1,p2,...>", or "none <error>" when it cannot be read. The buffer grows while the
+        //   assigned count exceeds what was listed, at most eight times.
+        private static string ImmediateJobPids()
+        {
+            int capacity = 64;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int size = 8 + IntPtr.Size * capacity;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(IntPtr.Zero, 3, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != 234) return "none " + error.ToString(CultureInfo.InvariantCulture);
+                    }
+                    int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
+                    if (listed < assigned)
+                    {
+                        capacity = assigned + 64;
+                        continue;
+                    }
+                    var pids = new List<string>();
+                    for (int at = 0; at < listed; at++) pids.Add(Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64().ToString(CultureInfo.InvariantCulture));
+                    return "pids " + string.Join(",", pids);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            return "none 234";
+        }
+
+        private static int TreeWorker(string root)
+        {
+            string staged = Path.Combine(root, FirstJobFile + ".tmp");
+            File.WriteAllText(staged, ImmediateJobPids());
+            File.Move(staged, Path.Combine(root, FirstJobFile));
+            string grandchild = GrandchildOf(root);
+            Directory.CreateDirectory(grandchild);
+            using (Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
+            {
+            }
+            int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
+            ReleaseGrandchild(root);
+            return code;
         }
 
         // [Constraint] Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
@@ -266,6 +363,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
+
+        // [Constraint] A null Job handle reads the Job the calling process is immediately in.
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length, IntPtr returned);
     }
 
     // [Constraint] This process's hidden environment entries (names starting with '=', such as the per-drive =X:

@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             clock.Advance(TimeSpan.FromSeconds(2));
             Assert.Equal(AcquisitionRetirementStatus.Retired, unused.RetireAcquisitions(lapsed, CancellationToken.None));
             var live = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
-            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, live), CancellationToken.None);
+            LaunchResult closed = unused.Processes.Launch(new LaunchRequest(scope, ControlledOwnedProcesses.Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, live), CancellationToken.None);
             Assert.Equal(LaunchStatus.Refused, closed.Status);
             Assert.Equal(OwnedRefusal.AcquisitionClosed, closed.Refusal);
             Assert.Null(closed.Process);
@@ -397,7 +397,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = new ControlledOwnedProcesses();
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             ImmutableArray<EnvironmentEntry> empty = ImmutableArray<EnvironmentEntry>.Empty;
-            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, o.Cut()), CancellationToken.None);
+            Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, ProcessContainment.None, o.Cut()), CancellationToken.None);
             string image = ControlledOwnedProcesses.Image;
 
             AssertRefused(OwnedRefusal.Invalid, launch(image, default(ImmutableArray<string>), empty, StdioInheritance.Disabled));

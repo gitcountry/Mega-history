@@ -3,6 +3,7 @@
 //   proves ownership order, not OS behavior.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -16,6 +17,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   inside the port call, after the call is recorded, so it can move a test clock, cancel a test token or call the
     //   unit under test again, exactly while that native call is in flight. Calls arrive from the slot's activity and
     //   from callers, so the records are kept under one lock and read as snapshots.
+    // [Constraint] The contained calls (CreateContained, ObserveMembers, TerminateContainment, ReleaseContainment) are
+    //   recorded like the others but have no unscripted answer: no Protocol of this unit reaches them yet, so an
+    //   unscripted one throws, naming the call.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call
@@ -52,6 +56,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnObserveExit { get; set; }
         internal Action<PinnedProcess> OnRelease { get; set; }
         internal Func<NativeSelf> OnObserveSelf { get; set; }
+        internal Func<NativeLaunchSpec, MonotonicCut, CancellationToken, NativeContainedLaunch> OnCreateContained { get; set; }
+        internal Func<ContainmentJob, ImmutableArray<PinnedProcess>, MonotonicCut, CancellationToken, NativeMembership> OnObserveMembers { get; set; }
+        internal Func<ContainmentJob, MonotonicCut, CancellationToken, NativeContainmentEnd> OnTerminateContainment { get; set; }
+        internal Action<ContainmentJob> OnReleaseContainment { get; set; }
 
         internal PinnedProcess NewProcess()
         {
@@ -148,6 +156,43 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Record(new Call("ObserveSelf", 0, default(MonotonicCut), CancellationToken.None));
             var script = OnObserveSelf;
             return script != null ? script() : new NativeSelf(NativeSelfStatus.Observed, SelfPid, SelfStart, 0);
+        }
+
+        public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("CreateContained", 0, cut, cancellation));
+            var script = OnCreateContained;
+            if (script == null) throw Unscripted("CreateContained");
+            return script(spec, cut, cancellation);
+        }
+
+        public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("ObserveMembers", 0, cut, cancellation));
+            var script = OnObserveMembers;
+            if (script == null) throw Unscripted("ObserveMembers");
+            return script(containment, held, cut, cancellation);
+        }
+
+        public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("TerminateContainment", 0, cut, cancellation));
+            var script = OnTerminateContainment;
+            if (script == null) throw Unscripted("TerminateContainment");
+            return script(containment, cut, cancellation);
+        }
+
+        public void ReleaseContainment(ContainmentJob containment)
+        {
+            Record(new Call("ReleaseContainment", 0, default(MonotonicCut), CancellationToken.None));
+            var script = OnReleaseContainment;
+            if (script == null) throw Unscripted("ReleaseContainment");
+            script(containment);
+        }
+
+        private static InvalidOperationException Unscripted(string call)
+        {
+            return new InvalidOperationException("unscripted contained call " + call + ": no case of this unit scripts it");
         }
 
         private void Record(Call call)
