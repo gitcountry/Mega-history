@@ -43,10 +43,11 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.False(Directory.Exists(participants.OwnedRoot), "the owned root remained after a Released writer");
         }
 
-        // [Constraint] The held root is a real sort.exe child of this test that reads its input until it is closed.
-        //   While it lives, and while the real host's observation of its exit is withheld as Unavailable after it has
-        //   really exited, the released writer's roots must stay whole and each reason be reported with the exact process
-        //   duty kept; only the real host's later Exited observation lets cleanup remove them.
+        // [Constraint] The held root is a real waitfor.exe child of this test, started through ShellExecute so that it
+        //   inherits no handle of this test process, and ended by this case killing its own child. While it lives, and
+        //   while the real host's observation of its exit is withheld as Unavailable after it has really exited, the
+        //   released writer's roots must stay whole and each reason be reported with the exact process duty kept; only
+        //   the real host's later Exited observation lets cleanup remove them.
         [Fact]
         public void Cleanup_RetainsTheOwnedRoots_UntilTheRealHostEstablishesTheHeldRootsExit()
         {
@@ -65,8 +66,8 @@ namespace Mega.Tests.CooperationGuarantees
 
                 AssertRetained(participants, before, "the independently held Chrome root is still alive", participants.Cleanup());
 
-                child.StandardInput.Close();
-                Assert.True(child.WaitForExit(30000), "the held child did not exit after its input closed");
+                child.Kill();
+                Assert.True(child.WaitForExit(30000), "the held child did not exit after it was killed");
                 host.Withholding = true;
                 AssertRetained(participants, before, "the real host did not establish the exact Chrome root's exit", participants.Cleanup());
 
@@ -99,14 +100,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         private static Process StartWaitingChild()
         {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sort.exe"))
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
+            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "waitfor.exe"), "/t 60 MegaHeld" + Guid.NewGuid().ToString("N").Substring(0, 12)) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
             return Process.Start(start);
         }
 
