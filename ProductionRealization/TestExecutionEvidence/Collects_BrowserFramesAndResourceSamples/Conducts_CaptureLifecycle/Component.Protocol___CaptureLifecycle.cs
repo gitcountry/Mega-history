@@ -65,6 +65,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   and exact decided FrameWindow/trigger/video obligation. Verification stills apply only to
     //   EndSucceeded/EndFailed verification lines and their frozen class/per-run terms. A failed line's window comes
     //   from FailureWindowBounds.OnEnd once, never a later image or retry. NotPerformed has no use.
+    // [Constraint] Precondition (IFrameProtection.TakeDisplaced): before each Protect attempt, call TakeDisplaced and
+    //   own or transfer every handle it returns, recording its abandoned uses and gaps within the existing work
+    //   bounds; a handle is never dropped or forgotten, and dropping one never makes room. Taking a handle does not by
+    //   itself make its gap durable: that gap stays owed until its own record is established or fenced. TakeDisplaced
+    //   then Protect is not atomic: an arrival may refill the set in between, and the resulting OverBound is truthful,
+    //   never hidden and never a reason to retry without bound (a later bounded attempt may drain again). Protect's
+    //   own Displaced list is a separate immediate hand-back, owned the same way, and never reappears in
+    //   TakeDisplaced.
     // [Constraint] Protocol: claim one pending protection before driving it; no gate spans a collaborator. First Still,
     //   then Window, then End; this ordering is per protection, not a global queue. ReadStill uses its frozen
     //   Observed/admitted mark. Read or PartiallyMissing with a selected nearest-before frame (Held is valid):
