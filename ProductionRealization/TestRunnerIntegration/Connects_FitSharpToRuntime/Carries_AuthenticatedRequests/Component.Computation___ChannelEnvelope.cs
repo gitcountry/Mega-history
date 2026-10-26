@@ -40,11 +40,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), Payload(bytes, payloadAt));
         }
 
+        // [Constraint] the byte length of the one envelope a request or reply with these fields encodes to (head, two
+        //   bytes per request id unit, the payload), computed without encoding it; Encode allocates exactly this.
+        internal static long Length(string requestId, ImmutableArray<byte> payload)
+        {
+            return HeadBytes + 2L * (requestId == null ? 0 : requestId.Length) + (payload.IsDefault ? 0 : payload.Length);
+        }
+
         private static ImmutableArray<byte> Encode(byte tag, string requestId, ImmutableArray<byte> payload)
         {
             int idUnits = requestId == null ? 0 : requestId.Length;
             int payloadBytes = payload.IsDefault ? 0 : payload.Length;
-            byte[] bytes = new byte[checked(HeadBytes + 2 * idUnits + payloadBytes)];
+            byte[] bytes = new byte[checked((int)Length(requestId, payload))];
             bytes[0] = tag;
             int idCount = requestId == null ? -1 : idUnits;
             bytes[1] = (byte)idCount;
