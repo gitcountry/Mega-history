@@ -517,12 +517,118 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             IssueRequest issued = world.Record.Requests()[1];
             Assert.Equal(CommandIntent.EndSession, issued.Actual.Intent);
             Assert.Equal("session-1", issued.Actual.SessionId);
-            Assert.Equal("", issued.Actual.AuthoredTarget);
+            Assert.Equal("#sign-out", issued.Actual.AuthoredTarget);
             Assert.Equal(BrowserRefusal.SessionClosed, world.Pages.Perform(world.Action(first, CommandIntent.EnterText, "#user", "alice", "type-1", Budget), CancellationToken.None).Refusal);
             SessionRef second = world.Established();
             Assert.Equal(2, second.Occurrence);
             Assert.Equal("session-2", second.SessionId);
             Assert.Equal(2, world.Log.Count("Open"));
+        }
+
+        private static EstablishSessionRequest EstablishAt(PageLifecycleWorld world, string startLocation)
+        {
+            return new EstablishSessionRequest(world.Binding, world.Scope, startLocation, world.Attempt("establish"), world.Cut(Budget));
+        }
+
+        private static OperationBinding SessionLine(CommandIntent intent, string sessionId, string authoredTarget)
+        {
+            return new OperationBinding(intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
+        }
+
+        // [Constraint] session-line ruling: both session lines consume no ProtectedValue or ExpectedValues, so each
+        //   binds ValueDigest.Of the empty sequence, never a digest of the value the line authored (here a nonempty
+        //   "remember-me" the provider never consumes); against admitted meanings with that empty digest both issue.
+        [Fact]
+        public void PageLifecycle_BindsTheEmptyConsumedPayload_ForBothSessionLines_WhateverValueTheLineAuthored()
+        {
+            var world = new PageLifecycleWorld();
+            string unconsumed = ValueDigest.Of(ImmutableArray.Create("remember-me"));
+            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
+            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
+            SessionAnswer established = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Equal(SessionStatus.Established, established.Status);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(established.Session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Ended, ended.Status);
+            IssueRequest[] issued = world.Record.Requests();
+            Assert.Equal(2, issued.Length);
+            foreach (IssueRequest each in issued)
+            {
+                Assert.Equal(ValueDigest.Of(ImmutableArray<string>.Empty), each.Actual.ProtectedInputDigest);
+                Assert.NotEqual(unconsumed, each.Actual.ProtectedInputDigest);
+            }
+        }
+
+        // [Constraint] session-line ruling: the exact original targets are preserved, never normalized: the
+        //   establishment binds and navigates to its StartLocation byte for byte, and EndSession binds the received
+        //   AuthoredTarget byte for byte.
+        [Fact]
+        public void PageLifecycle_PreservesTheExactOriginalTargets_OfBothSessionLines()
+        {
+            var world = new PageLifecycleWorld();
+            const string start = " HTTPS://Start.Example/Login?Next=%2F#Top ";
+            const string target = "  #Sign-Out  ";
+            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", start));
+            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", target));
+            string navigated = null;
+            var page = new ScriptedPage(world.Log, "page1");
+            page.OnExecute = call =>
+            {
+                navigated = call.Target;
+                return ScriptedPage.Outcome(ProviderOperationStatus.Completed, true);
+            };
+            world.Chrome.Prepare(page);
+            SessionAnswer established = world.Pages.EstablishSession(EstablishAt(world, start), CancellationToken.None);
+            Assert.Equal(SessionStatus.Established, established.Status);
+            Assert.Equal(start, navigated);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(established.Session, target, world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Ended, ended.Status);
+            IssueRequest[] issued = world.Record.Requests();
+            Assert.Equal(start, issued[0].Actual.AuthoredTarget);
+            Assert.Equal(target, issued[1].Actual.AuthoredTarget);
+            Assert.Equal("session-1", issued[1].Actual.SessionId);
+        }
+
+        // [Constraint] session-line ruling: a changed consumed start location, or a changed session, is refused by the
+        //   record (OperationMismatch) and nothing is performed: no Open, no Unsubscribe or Close.
+        [Fact]
+        public void PageLifecycle_PerformsNothing_WhenTheConsumedStartLocationOrSessionChanged()
+        {
+            var world = new PageLifecycleWorld();
+            world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
+            SessionAnswer moved = world.Pages.EstablishSession(EstablishAt(world, "https://start.example/elsewhere"), CancellationToken.None);
+            Assert.Equal(SessionStatus.NotStarted, moved.Status);
+            Assert.Equal(IssueStatus.Refused, moved.Issuance);
+            Assert.Empty(world.Log.Calls());
+            SessionRef session = world.Established();
+            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-9", "#sign-out"));
+            SessionEndAnswer other = world.Pages.EndSession(new EndSessionRequest(session, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.NotStarted, other.Status);
+            Assert.Equal(IssueStatus.Refused, other.Issuance);
+            Assert.Equal(0, world.Log.Count("page1.Unsubscribe"));
+            Assert.Equal(0, world.Log.Count("page1.Close"));
+        }
+
+        // [Constraint] session-line ruling: a changed EndSession authored target is refused and closes nothing; a null
+        //   target is Refused Invalid before any issuance; the exact admitted target then ends the session (healthy
+        //   twin).
+        [Fact]
+        public void PageLifecycle_PerformsNothing_WhenTheEndSessionAuthoredTargetChanged()
+        {
+            var world = new PageLifecycleWorld();
+            SessionRef session = world.Established();
+            world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
+            SessionEndAnswer changed = world.Pages.EndSession(new EndSessionRequest(session, "#log-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.NotStarted, changed.Status);
+            Assert.Equal(IssueStatus.Refused, changed.Issuance);
+            Assert.Equal(0, world.Log.Count("page1.Close"));
+            int requests = world.Record.Requests().Length;
+            SessionEndAnswer missing = world.Pages.EndSession(new EndSessionRequest(session, null, world.Attempt("end-2"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Refused, missing.Status);
+            Assert.Equal(BrowserRefusal.Invalid, missing.Refusal);
+            Assert.Equal(requests, world.Record.Requests().Length);
+            SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(session, "#sign-out", world.Attempt("end-3"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Ended, ended.Status);
+            Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
         // [Constraint] F2 regression: a page whose Close waits out its whole cut must not leave the owned-process

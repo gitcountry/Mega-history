@@ -83,9 +83,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     // [Constraint] Bound: this host serves one execution binding. The first well-formed binding any operation brings
     //   (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
     //   later operation naming another binding is Foreign there and changes nothing.
-    // [Constraint] Issuance bindings: session lines bind an empty value list (they carry no value), EstablishSession
-    //   session id "" and its start location as target, EndSession its session id and target ""; Perform binds the
-    //   session id, authored target and [Value, ExpectedValues...].
+    // [Constraint] Issuance bindings, each from one snapshot of the received request, never normalized: session lines
+    //   consume no ProtectedValue or ExpectedValues, so they bind ValueDigest.Of the empty sequence whatever value the
+    //   line authored; EstablishSession binds session id "" and its StartLocation as the exact authored target,
+    //   EndSession its session id and the received AuthoredTarget (the line's exact authored target, never a selector
+    //   or provider action: Session alone selects the closed session); Perform binds the session id, authored target
+    //   and [Value, ExpectedValues...].
     // [Constraint] decision order of every operation: input validation (Refused Invalid, no reading), the session's
     //   standing and registration (Refused with its reason, Busy as OperationOwed), then the closing reading decides
     //   elapsed first: before provider work a lapse is Expired (Perform: Concluded Failed, a standalone wait
@@ -148,7 +151,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
         {
             var course = new Course(false);
-            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || !Valid(request.Attempt)) return EndAnswer(RefusedSession(course, BrowserRefusal.Invalid));
+            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.AuthoredTarget == null || !Valid(request.Attempt)) return EndAnswer(RefusedSession(course, BrowserRefusal.Invalid));
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
             if (found != PageAdmission.InUse) return EndAnswer(RefusedSession(course, Refusal(found)));
@@ -316,7 +319,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             MonotonicCut cut = request.Cut;
             SessionRef session = request.Session;
-            var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, "", ValueDigest.Of(ImmutableArray<string>.Empty));
+            var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, request.AuthoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
             if (!Issued(request.Attempt, actual, cut, course, cancellation) || !Admitted(operation, course) || !Started(course)) return DecideSession(course, cut, cancellation);
             IProviderPage page;
             PageAdmission ending = _pages.TryBeginEnd(session, out page);
