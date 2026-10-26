@@ -135,7 +135,7 @@ namespace Mega.Tests.ProductGoals
             {
                 string[] expected = { WorkerMode, Path.Combine(command.Root, "mega data", "root"), "execution-1", "activation-1" };
                 Assert.Contains(" ", expected[1]);
-                WatchedRecovery run = RecoveryWatchLaunch.Run(command, command.CompleteEnvironment(), WatchBoundMs, RecoverMode, "execution-1", "activation-1");
+                WatchedRecovery run = RecoveryWatchLaunch.Run(command.Root, command.CompleteEnvironment(), WatchBoundMs, RecoverMode, "execution-1", "activation-1");
 
                 Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == RecoveryWatch.Settled, run.Describe());
                 Assert.True(run.RecoveryExitCode == 0, run.Describe());

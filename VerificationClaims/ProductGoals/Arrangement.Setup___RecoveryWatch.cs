@@ -264,9 +264,9 @@ namespace Mega.Tests.ProductGoals
         [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
     }
 
-    // [Constraint] Test side: owns nothing beyond this run's files in the case's root. Runs the recovery-watch root in
-    //   an owned Job with the case's complete explicit environment, bounded by the watch bound plus a margin, and reads
-    //   back what the root reported.
+    // [Constraint] Test side: owns nothing beyond this run's files in the given case folder, which its case owns. Runs
+    //   the recovery-watch root in an owned Job with the case's complete explicit environment, bounded by the watch
+    //   bound plus a margin, and reads back what the root reported.
     internal static class RecoveryWatchLaunch
     {
         private const int Margin = 60000;
@@ -276,18 +276,18 @@ namespace Mega.Tests.ProductGoals
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, RecoveryWatch.Executable); }
         }
 
-        internal static WatchedRecovery Run(ShippingRuntimeCommand command, IDictionary<string, string> environment, int boundMs, params string[] arguments)
+        internal static WatchedRecovery Run(string caseFolder, IDictionary<string, string> environment, int boundMs, params string[] arguments)
         {
             string name = "watch-" + Guid.NewGuid().ToString("N");
-            string requestPath = Path.Combine(command.Root, name + ".request");
-            string reportPath = Path.Combine(command.Root, name + ".report");
+            string requestPath = Path.Combine(caseFolder, name + ".request");
+            string reportPath = Path.Combine(caseFolder, name + ".report");
             var request = new List<string> { boundMs.ToString(CultureInfo.InvariantCulture), ChildText.Encode(ShippingRuntimeCommand.ExecutablePath) };
             foreach (string argument in arguments) request.Add(ChildText.Encode(argument));
             File.WriteAllLines(requestPath, request);
-            string stdout = Path.Combine(command.Root, name + ".out");
-            string stderr = Path.Combine(command.Root, name + ".err");
+            string stdout = Path.Combine(caseFolder, name + ".out");
+            string stderr = Path.Combine(caseFolder, name + ".err");
             string line = RecoveryWatch.Quote(ExecutablePath) + " recovery-watch " + RecoveryWatch.Quote(requestPath) + " " + RecoveryWatch.Quote(reportPath);
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, command.Root, environment, stdout, stderr, boundMs + Margin);
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, caseFolder, environment, stdout, stderr, boundMs + Margin);
             string[] report = File.Exists(reportPath) ? File.ReadAllLines(reportPath) : new string[0];
             return new WatchedRecovery(launch, report, File.Exists(stderr) ? File.ReadAllText(stderr) : "");
         }
