@@ -1,8 +1,200 @@
-// ◆ Intent only: owed unit cases for Locates_Executions; no Fact exists yet.
+// ◆ Unit cases for ExecutionDiscovery over a scripted catalog page and scripted owner reads: the page passes through
+//   unchanged (status, completeness, continuation) and each listed execution carries its own readiness.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions;
+using Xunit;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
-    internal sealed class Locates_ExecutionsUnitTest
+    public sealed class Locates_ExecutionsUnitTest
     {
+        private static readonly ExecutionBinding A = RecordAnswers.Binding("exec-a1", "act-a");
+        private static readonly ExecutionBinding B = RecordAnswers.Binding("exec-b2", "act-b");
+        private static readonly ExecutionBinding C = RecordAnswers.Binding("exec-c3", "act-c");
+        private static readonly ExecutionSelector Selector = new ExecutionSelector(null, new ExternalReferences("run-4", null, null));
+        private static readonly MonotonicCut Cut = new MonotonicCut(4200, TimeSpan.FromSeconds(30));
+
+        private static EnumerateResult PageOf(EnumerateStatus status, bool complete, CatalogContinuation next, params ExecutionBinding[] listed)
+        {
+            var items = new CatalogItem[listed.Length];
+            for (int i = 0; i < listed.Length; i++) items[i] = new CatalogItem(listed[i], new ExternalReferences("run-4", "test-" + i, null));
+            return new EnumerateResult(status, ImmutableArray.Create(items), complete, next, status == EnumerateStatus.Partial ? ImmutableArray.Create("key-damaged") : ImmutableArray<string>.Empty);
+        }
+
+        private static CatalogContinuation Next(string afterKey)
+        {
+            return new CatalogContinuation(RecordAnswers.Root, Selector, afterKey, 3, 1024 * 1024, true, true);
+        }
+
+        private static LocateRequest Request(CatalogContinuation continuation)
+        {
+            return new LocateRequest(RecordAnswers.Root, Selector, 3, 1024 * 1024, continuation, Cut);
+        }
+
+        private static LocateAnswer Locate(ListedRecordReads reads, LocateRequest request, CancellationToken cancellation)
+        {
+            return UnitFactory.Create(reads, reads, reads, reads, reads.Rules).LocateExecutions(request, cancellation);
+        }
+
+        private static void AssertEmpty(LocateStatus status, LocateAnswer answer)
+        {
+            Assert.True(status == answer.Status, "expected " + status + " but was " + answer.Status);
+            Assert.False(answer.Items.IsDefault);
+            Assert.Empty(answer.Items);
+            Assert.False(answer.TraversalComplete);
+            Assert.Null(answer.Continuation);
+        }
+
+
+        // [Constraint] the request reaches the catalog unchanged; each listed item, in listing order, carries the
+        //   readiness of its own binding's answers, read under the request's cut and token; the page's status,
+        //   completeness and continuation come back as the catalog gave them.
+        [Fact]
+        public void LocateExecutions_AttachesEachListedExecutionsOwnReadiness_AndReturnsThePageUnchanged()
+        {
+            CatalogContinuation previous = Next("key-0");
+            CatalogContinuation next = Next("key-3");
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, false, next, A, B, C));
+            OwnerAnswers published = RecordAnswers.Published(A);
+            OwnerAnswers running = RecordAnswers.Running(B);
+            OwnerAnswers absent = RecordAnswers.ActivationAbsent(C);
+            reads.Answer(A, published);
+            reads.Answer(B, running);
+            reads.Answer(C, absent);
+
+            using (var caller = new CancellationTokenSource())
+            {
+                LocateAnswer answer = Locate(reads, Request(previous), caller.Token);
+
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.False(answer.TraversalComplete);
+                Assert.Same(next, answer.Continuation);
+                Assert.Equal(3, answer.Items.Length);
+                for (int i = 0; i < 3; i++) Assert.Same(reads.Page.Items[i], answer.Items[i].Item);
+                Assert.Same(published.Derived, answer.Items[0].Readiness);
+                Assert.Same(running.Derived, answer.Items[1].Readiness);
+                Assert.Same(absent.Derived, answer.Items[2].Readiness);
+
+                Assert.Same(RecordAnswers.Root, reads.Requested.Root);
+                Assert.Same(Selector, reads.Requested.Selector);
+                Assert.Equal(3, reads.Requested.MaxItems);
+                Assert.Equal(1024 * 1024, reads.Requested.MaxBytes);
+                Assert.Same(previous, reads.Requested.Continuation);
+                foreach (OwnerCall call in reads.Calls)
+                {
+                    Assert.Equal(Cut.EntryTimestamp, call.Cut.EntryTimestamp);
+                    Assert.Equal(Cut.Bound, call.Cut.Bound);
+                    Assert.Equal(caller.Token, call.Token);
+                    if (call.Binding != null) Assert.Contains(call.Binding, new[] { A, B, C });
+                }
+                Assert.Equal(10, reads.Calls.Length);
+            }
+        }
+
+        // [Constraint] a Partial page is disclosed as Partial with the readiness of what it did list; it never
+        //   completes a traversal.
+        [Fact]
+        public void LocateExecutions_DisclosesPartial_WithTheListedExecutionsReadiness()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Partial, false, Next("key-9"), A));
+            OwnerAnswers published = RecordAnswers.Published(A);
+            reads.Answer(A, published);
+
+            LocateAnswer answer = Locate(reads, Request(null), CancellationToken.None);
+
+            Assert.Equal(LocateStatus.Partial, answer.Status);
+            Assert.False(answer.TraversalComplete);
+            Assert.Same(published.Derived, answer.Items[0].Readiness);
+        }
+
+        // [Constraint] an empty page claims absence (TraversalComplete) only when the catalog's complete clean
+        //   traversal does; an empty filtered page in mid-traversal does not, and keeps its continuation.
+        [Fact]
+        public void LocateExecutions_ClaimsACompleteTraversal_OnlyWhenTheCatalogDoes()
+        {
+            CatalogContinuation next = Next("key-6");
+            var complete = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null));
+            var midway = new ListedRecordReads(PageOf(EnumerateStatus.Page, false, next));
+
+            LocateAnswer none = Locate(complete, Request(null), CancellationToken.None);
+            LocateAnswer notYet = Locate(midway, Request(null), CancellationToken.None);
+
+            Assert.Equal(LocateStatus.Page, none.Status);
+            Assert.Empty(none.Items);
+            Assert.True(none.TraversalComplete);
+            Assert.Equal(LocateStatus.Page, notYet.Status);
+            Assert.Empty(notYet.Items);
+            Assert.False(notYet.TraversalComplete);
+            Assert.Same(next, notYet.Continuation);
+        }
+
+        // [Constraint] each failed listing keeps its own status, lists nothing and reads no record.
+        [Fact]
+        public void LocateExecutions_KeepsTheCatalogsFailure_WithNothingListedOrRead()
+        {
+            EnumerateStatus[] failed = { EnumerateStatus.Refused, EnumerateStatus.Unavailable, EnumerateStatus.Expired, EnumerateStatus.Cancelled };
+            LocateStatus[] expected = { LocateStatus.Refused, LocateStatus.Unavailable, LocateStatus.Expired, LocateStatus.Cancelled };
+
+            for (int i = 0; i < failed.Length; i++)
+            {
+                var reads = new ListedRecordReads(new EnumerateResult(failed[i], ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty));
+                AssertEmpty(expected[i], Locate(reads, Request(null), CancellationToken.None));
+                Assert.Single(reads.Calls);
+            }
+        }
+
+        // [Constraint] owner reads that answer Expired (the cut lapsed during the page) leave that item's readiness the
+        //   rules' Unavailable(ReadFailed), while an item read before it keeps its observed readiness.
+        [Fact]
+        public void LocateExecutions_AttachesTheUnreadableReadiness_ForAnItemWhoseReadsExpired()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A, B));
+            OwnerAnswers published = RecordAnswers.Published(A);
+            OwnerAnswers expired = RecordAnswers.Unreadable(B);
+            reads.Answer(A, published);
+            reads.Answer(B, expired);
+
+            LocateAnswer answer = Locate(reads, Request(null), CancellationToken.None);
+
+            Assert.Equal(ReadinessKind.Published, answer.Items[0].Readiness.Kind);
+            Assert.Same(expired.Derived, answer.Items[1].Readiness);
+            Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[1].Readiness.Unavailable);
+            Assert.True(answer.TraversalComplete);
+        }
+
+        [Fact]
+        public void LocateExecutions_RefusesAMissingRequest_WithNothingRead()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+
+            AssertEmpty(LocateStatus.Refused, Locate(reads, null, CancellationToken.None));
+            Assert.Empty(reads.Calls);
+        }
+
+        [Fact]
+        public void LocateExecutions_AnswersUnavailable_WhenTheCatalogAnswersNothing()
+        {
+            var reads = new ListedRecordReads(null);
+
+            AssertEmpty(LocateStatus.Unavailable, Locate(reads, Request(null), CancellationToken.None));
+        }
+
+        [Fact]
+        public void UnitFactoryCreate_BuildsANewWorkingDiscoveryOnEachCall()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            reads.Answer(A, RecordAnswers.Running(A));
+            ILocateExecutions first = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
+            ILocateExecutions second = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
+
+            Assert.NotSame(first, second);
+            Assert.Equal(ReadinessKind.Running, first.LocateExecutions(Request(null), CancellationToken.None).Items[0].Readiness.Kind);
+        }
     }
 }
