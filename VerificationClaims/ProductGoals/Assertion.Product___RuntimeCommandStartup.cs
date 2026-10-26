@@ -7,13 +7,6 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Owed Product Fact OfflineReview_RowsPrintEveryCommandField_OverARealRecord: run the shipping EXE
-    //   --mega-review rows over a real published record of a live execution and parse each timeline command line
-    //   with CommandFactText's grammar (REQ-022, REQ-038), and each lifecycle line with LifecycleFactText's
-    //   (REQ-040). It must assert every field those grammars print against the executed command or the recorded
-    //   loss, with exact values (untrimmed, Unicode with a supplementary character, TAB, empty), and an absent value
-    //   must print none, never an empty string or a default. The real-path lane replaces this Constraint with that
-    //   Fact in its own class.
     public sealed class RuntimeCommandStartupProductTest
     {
         private const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
