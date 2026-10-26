@@ -100,9 +100,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   null for a read-only one. A conclusion without FreshIssued for a line that asked issuance is recorded only
         //   as Failed (the pre-issuance route); any other kind there contradicts the answer's own contract and records
         //   nothing, as does a session Established or Ended without FreshIssued.
+        // [Constraint] Precondition for OfEffect, OfEstablish and OfEnd: the answer is present. An absent answer never
+        //   reaches these rules: AuthoredLineProtocol holds that line Unanswered, as if its call had thrown.
         internal static LineConclusion OfEffect(AuthoredLine line, EffectFacts facts, string attempt, ObservationTime arrival)
         {
-            if (facts == null) return Nothing(false);
             bool issued = attempt != null && facts.Issuance == IssueStatus.FreshIssued;
             switch (facts.Status)
             {
@@ -132,7 +133,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static LineConclusion OfEstablish(SessionAnswer answer, string attempt, ObservationTime arrival)
         {
-            if (answer == null) return Nothing(false);
             bool issued = answer.Issuance == IssueStatus.FreshIssued;
             string recorded = issued ? attempt : null;
             switch (answer.Status)
@@ -155,7 +155,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static LineConclusion OfEnd(SessionEndAnswer answer, SessionRef ended, string attempt, ObservationTime arrival)
         {
-            if (answer == null) return Nothing(false);
             bool issued = answer.Issuance == IssueStatus.FreshIssued;
             string recorded = issued ? attempt : null;
             switch (answer.Status)

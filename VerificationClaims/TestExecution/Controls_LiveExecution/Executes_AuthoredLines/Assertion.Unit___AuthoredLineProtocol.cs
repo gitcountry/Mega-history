@@ -1400,5 +1400,92 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
             Assert.Single(arrangement.Browser.Performs);
         }
+
+        // [Constraint] an operation that returns no answer (null) is no answer: it is never NotPerformed or Refused.
+        //   The line answers Unestablished, stays held Unanswered under its original attempt exactly as if the call had
+        //   thrown, and is settled only by the exact read-back (this attempt issued: DeliveryUnconfirmed, no
+        //   observations, EndFailed with no class); the unit admits no further line.
+        [Fact]
+        public void AbsentOperationAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
+        {
+            var arrangement = new LineArrangement();
+            arrangement.Browser.OnPerform = request => null;
+
+            LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
+            string asked = arrangement.Browser.Performs[0].Attempt.AttemptId;
+            CommandAdmission admission = arrangement.Record.LastAdmission;
+            Assert.Equal(new[] { "record:admit", "capture:Start", "browser:perform" }, arrangement.Log.Calls());
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, asked);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
+            Assert.Equal(ContinuationKind.Stop, answer.Continuation);
+            Assert.Null(answer.Terminal);
+            Assert.Equal(OwedLineFacts.None, settled);
+            UncertaintyRequest recorded = Assert.Single(arrangement.Record.Uncertainties);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, recorded.Kind);
+            Assert.Null(recorded.Observations);
+            Assert.Equal(asked, recorded.AttemptId);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[1].Phase);
+            Assert.Null(arrangement.Capture.Boundaries[1].TriggerClass);
+            Assert.Null(arrangement.Protocol.AttributedCommand(1));
+            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y")).Status);
+            Assert.Single(arrangement.Browser.Performs);
+        }
+
+        // [Constraint] an establish call that returns no answer makes no session current and records no Participant;
+        //   it answers Unestablished and is settled only by the exact read-back (a settled revision holding it
+        //   Admitted with no issuance: nothing recorded, NotPerformed).
+        [Fact]
+        public void AbsentEstablishAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
+        {
+            var arrangement = new LineArrangement();
+            arrangement.Browser.OnEstablish = request => null;
+
+            LineAnswer answer = arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
+            CommandAdmission admission = arrangement.Record.LastAdmission;
+            arrangement.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
+            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Admitted, null);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
+            Assert.Equal(OwedLineFacts.Owed, owed);
+            Assert.Equal(OwedLineFacts.None, settled);
+            Assert.Equal(2, arrangement.Record.Reads.Count);
+            Assert.Empty(arrangement.Record.Lifecycles);
+            Assert.Empty(arrangement.Record.Results);
+            Assert.Empty(arrangement.Record.Uncertainties);
+            Assert.Equal(BoundaryPhase.NotPerformed, arrangement.Capture.Boundaries[1].Phase);
+            Assert.Equal(LastCut, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Single(arrangement.Browser.Establishes);
+        }
+
+        // [Constraint] an end call that returns no answer clears no session; it answers Unestablished and is settled
+        //   only by the exact read-back under its original attempt (issued: DeliveryUnconfirmed, EndFailed).
+        [Fact]
+        public void AbsentEndAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
+        {
+            var arrangement = new LineArrangement();
+            arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
+            arrangement.Browser.OnEnd = request => null;
+
+            LineAnswer answer = arrangement.Run(LineInputs.Line("x-1", CommandIntent.EndSession, "", ""));
+            string asked = arrangement.Browser.Ends[0].Attempt.AttemptId;
+            CommandAdmission admission = arrangement.Record.LastAdmission;
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, asked);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+
+            Assert.Equal(LineStatus.Unestablished, answer.Status);
+            Assert.Equal(OwedLineFacts.None, settled);
+            UncertaintyRequest recorded = Assert.Single(arrangement.Record.Uncertainties);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, recorded.Kind);
+            Assert.Equal(asked, recorded.AttemptId);
+            Assert.Single(arrangement.Record.Results);
+            Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[3].Phase);
+            Assert.Single(arrangement.Browser.Ends);
+            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
+        }
     }
 }

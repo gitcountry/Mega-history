@@ -8,14 +8,15 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] Nothing: the answer records nothing (a refusal, NotStarted, an unissued state-changing withdrawal
-    //   or no returned response). Result: one objective result. Uncertainty: one typed uncertainty. Unasked: no
-    //   answer exists and no provider call was made for the line (an exception before it), so nothing was issued and
-    //   nothing is recorded. Unanswered: the provider call was made and threw, so issuance may or may not have
-    //   happened; only the exact read-back of the committed command settles what is recorded. Unresolved: no answer
-    //   and nothing the record can hold for it (a read-only line whose provider call threw: no response to keep,
-    //   and none is fabricated); the command stays as committed, unfinished, and its protection closes EndFailed
-    //   with no class and no endpoint.
+    // [Constraint] Nothing: the answer records nothing (a refusal, NotStarted, an unissued state-changing
+    //   withdrawal, or a settled read-back proving non-issuance). Result: one objective result. Uncertainty: one
+    //   typed uncertainty. Unasked: no answer exists and no provider call was made for the line (an exception before
+    //   it), so nothing was issued and nothing is recorded. Unanswered: the provider call was made and threw or
+    //   returned no answer (null), so issuance may or may not have happened; only the exact read-back of the
+    //   committed command settles what is recorded. Unresolved: no answer and nothing the record can hold for it (a
+    //   read-only line whose provider call threw or returned none: no response to keep, and none is fabricated);
+    //   the command stays as committed, unfinished, and its protection closes EndFailed with no class and no
+    //   endpoint.
     internal enum LineRecording { Nothing, Result, Uncertainty, Unasked, Unanswered, Unresolved }
 
     // [Constraint] Owed: not yet established. Durable: its receiver answered it established: the record for a

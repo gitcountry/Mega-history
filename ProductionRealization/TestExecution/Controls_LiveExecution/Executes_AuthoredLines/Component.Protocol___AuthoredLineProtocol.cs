@@ -22,7 +22,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //     SettleOwed resends exactly the values not yet established;
     //   - before any provider call (the Start boundary): nothing was issued, so nothing is recorded and SettleOwed
     //     closes its protection NotPerformed;
-    //   - after the provider call was asked (Unanswered): issuance may or may not have happened, so nothing is
+    //   - after the provider call was asked (Unanswered: it threw, or returned no answer, null, when Run answers
+    //     Unestablished instead of throwing): issuance may or may not have happened, so nothing is
     //     inferred from the missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed
     //     settles it by the one exact read-back of the committed command (never AuthorizeEffect, never a browser
     //     call): this attempt issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no
@@ -128,6 +129,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 _custody.Acting(unasked);
                 _capture.RecordCommandBoundary(new BoundaryRequest(context.Grant, admission.Reference, BoundaryPhase.Start, null, verification, budget, context.Arrival, cut), cancellation);
                 OwedLine frozen = Operate(context, line, admission, current, unasked, verification, budget, cut, cancellation, out endedByLoss);
+                if (frozen == null) return LineOutcomeRules.Plain(LineStatus.Unestablished);
                 attributed = admission.Reference;
                 _custody.Freeze(frozen);
                 OwedLine settled = frozen;
@@ -176,7 +178,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         // [Constraint] the one operation of an admitted line under the attempt Run already holds in custody (null
         //   for a line that asks no issuance), and its frozen facts. A setting applies to later lines only when it is
         //   applied (a set within range, or a reset); the current session changes only on an Established answer with
-        //   a reference, or on Ended for the exact session the end line named.
+        //   a reference, or on Ended for the exact session the end line named. An absent (null) provider answer is no
+        //   answer: nothing is frozen (null), so the line stays held Unanswered exactly as if the call had thrown.
         private OwedLine Operate(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CommandAdmission admission, SessionRef current, OwedLine unasked, bool verification, TimeSpan budget, MonotonicCut cut, CancellationToken cancellation, out long endedByLoss)
         {
             endedByLoss = 0;
@@ -200,38 +203,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 _custody.Acting(unanswered);
                 SessionAnswer answer = _sessions.EstablishSession(new EstablishSessionRequest(context.Binding, context.Scope, line.Target, Attempt(context, command, attempt), cut), cancellation);
+                if (answer == null) return null;
                 conclusion = LineOutcomeRules.OfEstablish(answer, attempt, context.Arrival);
-                if (answer != null)
-                {
-                    participants = LineOutcomeRules.Participants(executionId, answer);
-                    end = answer.Observed;
-                    endedByLoss = answer.EndedByLoss;
-                    if (answer.Status == SessionStatus.Established && answer.Session != null) _standing.SessionEstablished(executionId, answer.Session);
-                }
+                participants = LineOutcomeRules.Participants(executionId, answer);
+                end = answer.Observed;
+                endedByLoss = answer.EndedByLoss;
+                if (answer.Status == SessionStatus.Established && answer.Session != null) _standing.SessionEstablished(executionId, answer.Session);
             }
             else if (line.Intent == CommandIntent.EndSession)
             {
                 _custody.Acting(unanswered);
                 SessionEndAnswer answer = _sessions.EndSession(new EndSessionRequest(current, Attempt(context, command, attempt), cut), cancellation);
+                if (answer == null) return null;
                 conclusion = LineOutcomeRules.OfEnd(answer, current, attempt, context.Arrival);
-                if (answer != null)
-                {
-                    end = answer.Observed;
-                    endedByLoss = answer.EndedByLoss;
-                    if (answer.Status == SessionEndStatus.Ended && current != null) _standing.SessionEnded(executionId, current);
-                }
+                end = answer.Observed;
+                endedByLoss = answer.EndedByLoss;
+                if (answer.Status == SessionEndStatus.Ended && current != null) _standing.SessionEnded(executionId, current);
             }
             else
             {
                 EffectAttempt asked = attempt == null ? null : Attempt(context, command, attempt);
                 _custody.Acting(unanswered);
                 EffectFacts facts = _effects.Perform(new PerformRequest(current, line.Intent, line.Target, line.ProtectedValue, line.ExpectedValues, asked, PollInterval, cut), cancellation);
+                if (facts == null) return null;
                 conclusion = LineOutcomeRules.OfEffect(line, facts, attempt, context.Arrival);
-                if (facts != null)
-                {
-                    end = facts.Ended;
-                    endedByLoss = facts.EndedByLoss;
-                }
+                end = facts.Ended;
+                endedByLoss = facts.EndedByLoss;
             }
             var standings = new FactStanding[participants.Length];
             for (int at = 0; at < standings.Length; at++) standings[at] = FactStanding.Owed;
