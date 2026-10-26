@@ -7,14 +7,8 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <!-- Root's selected browser SDK and its exact 19-library closure (compatibility-handback.md cfd3727b): the four direct pins
-       of that locked graph; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure ships three
-       source generators (Logging, Options, Text.Json); the guard is the only adopted analyzer, so each package's own switch
-       declines its generator here. Every compilation whose restore graph reaches this unit must decline them too. -->
-  <PropertyGroup>
-    <DisableMicrosoftExtensionsLoggingSourceGenerator>true</DisableMicrosoftExtensionsLoggingSourceGenerator>
-    <DisableMicrosoftExtensionsOptionsSourceGenerator>true</DisableMicrosoftExtensionsOptionsSourceGenerator>
-    <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
-  </PropertyGroup>
+       of that locked graph; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure's three
+       source generators (Logging, Options, Text.Json) are declined once, for every compilation, in Mega.Skeleton.targets. -->
   <ItemGroup>
     <PackageReference Include="PuppeteerSharp" Version="20.2.5" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="9.0.20" />
