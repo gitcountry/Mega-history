@@ -68,7 +68,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   host, by this attempt or a concurrent attempt of the same startup, whatever the status. Null is no such
         //   fact and never proves the invocation did not activate. Answers before any acquisition of this invocation
         //   began carry null: PredecessorUnsettled, the predecessor read's Expired or Cancelled, an invalid or refused
-        //   precondition. A conflicting invocation never receives another invocation's binding. Activated and
+        //   precondition. Once it began, a same-invocation retry names it on every answer, the predecessor read's
+        //   included. A conflicting invocation never receives another invocation's binding. Activated and
         //   Existing always carry the completed startup's exact binding.
         public ExecutionBinding Binding { get; }
         // [Constraint] null before an actual frozen resolution is held by this invocation's own startup (an answer

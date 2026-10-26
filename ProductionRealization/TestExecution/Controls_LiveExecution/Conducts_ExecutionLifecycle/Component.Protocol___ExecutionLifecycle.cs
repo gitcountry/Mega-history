@@ -84,8 +84,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   a no-slot Activate of the same invocation keeps that possible work while Acquire is in flight and after it
     //   returned, granted, refused or unknown. Before the fact every answer carries a null binding and Policy: the
     //   predecessor read's PredecessorUnsettled, Expired and Cancelled and an invalid or conflicting precondition
-    //   included. Null never proves the invocation did not activate. A conflicting invocation never receives this
-    //   host's binding or frozen Policy. Activated and Existing carry the completed startup's exact binding.
+    //   included. After the fact a same-invocation retry names it on every answer, the predecessor read's included
+    //   (a retry with no held startup reads the gate again). Null never proves the invocation did not activate. A
+    //   conflicting invocation never receives this host's binding or frozen Policy. Activated and Existing carry the
+    //   completed startup's exact binding.
     // [Constraint] Protocol: Startup fence (one lifecycle, no resurrection): the whole startup attempt (S1 to S4 and
     //   every continuation) runs only while holding the lifecycle attempt slot, taken only while the phase is Starting
     //   and, once held, the deadline cut has not lapsed (elapsed first); the slot is kept until the last call has
