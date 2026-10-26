@@ -93,14 +93,17 @@
       <Private>false</Private>
     </Reference>
     <!-- TimeProvider 9.0.20's declared dependency (its nuspec): ITimer is IAsyncDisposable, so any timer use needs it to compile.
-         The same cached package version, compile reference only (closure 64); runtime loading is owed like TimeProvider's. -->
+         The same cached package version, a compile reference here (closure 64). Its runtime copy reaches a shipping folder through
+         Runs_RuntimeCommands.Entry's resolved package closure (Bcl.TimeProvider depends on it) and Exposes_FitSharpFixture.Entry's
+         Private=true copy of the pinned file; a production project that declares neither does not ship it. -->
     <Reference Include="Microsoft.Bcl.AsyncInterfaces">
       <HintPath>$(MegaAsyncInterfacesReference)</HintPath>
       <MegaPinnedSha256>$(MegaAsyncInterfacesSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
-    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). Compile reference only: package 1.5.0, the asset
-         NuGet selects for .NET Framework 4.5+, pinned by file hash below. Production package/runtime loading is still owed. -->
+    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). A compile reference here: package 1.5.0, the asset
+         NuGet selects for .NET Framework 4.5+, pinned by file hash below. Runs_RuntimeCommands.Entry declares the package
+         (ExcludeAssets=compile) so its resolved runtime copy ships in that folder, and Exposes_FitSharpFixture.Entry copies the pinned file. -->
     <Reference Include="System.Collections.Immutable">
       <HintPath>$(MegaImmutableReference)</HintPath>
       <MegaPinnedSha256>$(MegaImmutableSha256)</MegaPinnedSha256>
@@ -142,7 +145,8 @@
        package or project root reach the compiler, and build.ps1 admits them only from the selected restore graph. build.ps1 requires
        every copy of a producer's output, in any project's folder, to be byte-identical to that producer's fresh output. A production
        folder holds Mega assemblies and the normal runtime copies of declared PackageReferences (the shared baseline is compile-only);
-       dependency adoption, runtime loading and shipping packaging stay owed. -->
+       BuildVerification/Stage-ShippingFolders.ps1 stages the two Entry folders whole from a fresh verified build; installation and
+       deployment proof remain owed. -->
   <ItemDefinitionGroup>
     <ProjectReference>
       <Private>true</Private>
