@@ -1,4 +1,5 @@
-// ◆ Represented sample points, window and span membership, fixed loss envelopes and a window's Missing extents.
+// ◆ Represented sample points and reading precision, window and span membership, fixed loss envelopes and a window's
+//   Missing extents.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -24,6 +25,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         internal static ObservationTime Reading(string domain, long units, long precisionUnits, bool known)
         {
             return new ObservationTime(domain ?? "", known, known ? units : 0, units, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(precisionUnits < 1 ? 1 : precisionUnits));
+        }
+
+        // [Constraint] ObservedDuration's floor: never finer than max(1 unit, 1 / timestampFrequency), rounded up.
+        internal static long PrecisionUnits(long timestampFrequency)
+        {
+            if (timestampFrequency <= 0) return 1;
+            long units = 10000000L / timestampFrequency;
+            if (10000000L % timestampFrequency != 0) units++;
+            return units < 1 ? 1 : units;
         }
 
         internal static bool Known(ObservationTime time, string domain)

@@ -1,5 +1,5 @@
 // ◆ Temporary-disk frame files under <temporary root>/<binding key>; holds an Enforces_SingleExecutionWriter write
-//   tail around each native call and reports every deletion outcome.
+//   tail around each native call, answers each call's outcome and reports a late return to the buffer's pool.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,7 +20,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   digits, '-' or '_' reach a native call. A frame is <frame id>.jpg in the binding key's directory.
     // [Constraint] Physical completion: when the caller gave up (Unfinished) before the native call returned, the
     //   worker, still under the call's admitted tail, finishes it: a late write deletes its own file; then it reports
-    //   the actual return to the received FrameReservations (none for the later writer's view), before disposing the
+    //   the actual return to the received TemporaryFramePool (none for the later writer's view), before disposing the
     //   tail (ITemporaryFrames' completion report).
     internal sealed class TemporaryFrames : ITemporaryFrames
     {
@@ -37,9 +37,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private readonly Dictionary<string, int> _acting = new Dictionary<string, int>(StringComparer.Ordinal);
-        private readonly FrameReservations _completions;
+        private readonly TemporaryFramePool _completions;
 
-        internal TemporaryFrames(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, FrameReservations completions)
+        internal TemporaryFrames(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, TemporaryFramePool completions)
         {
             _root = temporaryRoot;
             _writeTail = writeTail;

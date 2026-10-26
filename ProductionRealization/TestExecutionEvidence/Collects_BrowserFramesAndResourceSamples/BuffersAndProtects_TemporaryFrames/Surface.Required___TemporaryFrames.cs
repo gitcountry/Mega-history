@@ -13,7 +13,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   the native call still acts; its tail stays registered until it returns.
     // [Constraint] Completion report: for a Write, Read or Delete answered Unfinished, once its native call returns and
     //   still under its tail, the store finishes it (a late Write deletes its own file) and reports the actual return
-    //   once to the buffer's FrameReservations (Completed: Done or AlreadyAbsent when the file's absence is
+    //   once to the buffer's TemporaryFramePool (Completed: Done or AlreadyAbsent when the file's absence is
     //   established; for a Delete, Expired, Cancelled or NotAdmitted when it was never submitted; otherwise Failed),
     //   before disposing the tail; no later caller is needed. The later writer's view has no buffer and reports none.
     // [Constraint] Precondition: the directory is the grant binding's key (FrameIdentity.BindingKey: root identity,

@@ -14,8 +14,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //   browser's frame sink and window reads.
         public static void Create(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, out IFrameProtection protection, out IFrameSink sink, out IWindowFrames windows)
         {
-            var ledger = new FrameReservations();
-            ProtectedFrameBuffer buffer = new ProtectedFrameBuffer(new TemporaryFrames(temporaryRoot, writeTail, time, ledger), ledger, time);
+            var pool = new TemporaryFramePool();
+            ProtectedFrameBuffer buffer = new ProtectedFrameBuffer(new TemporaryFrames(temporaryRoot, writeTail, time, pool), pool, time);
             protection = buffer;
             sink = buffer;
             windows = buffer;
