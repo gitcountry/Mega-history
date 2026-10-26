@@ -54,7 +54,12 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   started): Existing answers a retry of a startup this host already completed or has just completed. Uncertain,
     //   Unavailable and Expired leave startup incomplete and say nothing about durability; the same request retried
     //   resumes it. Evidence faults never cause any of these: capture degradation still completes startup. Refused and
-    //   Failed close this private host: it serves no further invocation. Failed with a binding means the execution may
+    //   Failed end the asking request's use of this private host: its fixture asks it no further Activate. Only a
+    //   Refused or Failed that ends the host's own startup (an abandonment, a fenced grant, the deadline) closes the
+    //   host: it then serves no further invocation. A request-level
+    //   refusal (Refused(Conflict) to another invocation or to a retry whose inputs differ, Refused(Invalid) of a
+    //   malformed request) refuses that request alone and leaves the legitimate owner's startup running as it was.
+    //   Failed with a binding means the execution may
     //   be durable: the fixture follows its bounded startup-failure delivery exit (End, then AwaitRelease) and
     //   otherwise keeps it as the unreleased predecessor. A step that returned after the deadline course began answers
     //   Failed, never Activated. The same status can come before or after acquisition; only Binding tells them apart.

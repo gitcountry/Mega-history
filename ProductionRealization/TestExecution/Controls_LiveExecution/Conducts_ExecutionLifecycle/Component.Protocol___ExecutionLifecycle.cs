@@ -30,8 +30,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   10 s (the REQ-021 default, not the authored setting), stamped when that attempt starts.
     // [Constraint] Protocol: Activation: one startup attempt, holding the lifecycle attempt slot from before its first
     //   stage to after its last continuation (Startup fence). A call that cannot take the slot performs nothing:
-    //   Refused(Conflict) for another invocation than this host's, Uncertain while the phase is Starting (another
-    //   attempt is running), otherwise the phase answer below. With an
+    //   Refused(Conflict) for another invocation than this host's (that request only: the held or acquiring startup
+    //   is untouched), Uncertain while the phase is Starting (another attempt is running), otherwise the phase answer
+    //   below. With an
     //   Unreleased predecessor (named by binding, or by invocation id when its binding was never learned:
     //   BindInvocation of that id), ReadSettlement(predecessor, its reported terminal, its ActivationAcknowledged,
     //   its OriginalHost), each passed unchanged into SettlementRequest, before acquiring anything (Settled on either
