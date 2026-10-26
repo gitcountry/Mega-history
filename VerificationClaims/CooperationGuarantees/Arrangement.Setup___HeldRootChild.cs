@@ -9,8 +9,9 @@ namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] Start acquires the child through ShellExecute, so that it inherits no handle of this test process,
     //   and it waits on a unique signal for at most a minute. The case ends it by killing this own child; Cleanup
-    //   kills it only if it still runs, joins it and releases the process object, and returns what failed instead of
-    //   throwing so the caller keeps its primary failure beside it.
+    //   kills it only if it still runs, joins it and releases the process object only once its exit is established, and
+    //   returns what failed (an unestablished join included, which keeps the process held for a later Cleanup) instead
+    //   of throwing so the caller keeps its primary failure beside it.
     internal sealed class HeldRootChild
     {
         private static readonly TimeSpan Join = TimeSpan.FromSeconds(30);
@@ -41,8 +42,9 @@ namespace Mega.Tests.CooperationGuarantees
             try
             {
                 if (!_process.HasExited) _process.Kill();
-                _process.WaitForExit((int)Join.TotalMilliseconds);
+                if (!_process.WaitForExit((int)Join.TotalMilliseconds)) return new InvalidOperationException("the held child did not exit within its join bound");
                 _process.Dispose();
+                _process = null;
                 return null;
             }
             catch (Exception failure) { return failure; }
