@@ -74,9 +74,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal int Kept { get; }
     }
 
-    // [Constraint] OwnedProcessRegistry.ClaimObservation's answer: what a scope's containment is for an observation.
-    internal enum ContainmentView { Closed, None, Unestablished, Busy, Owned }
-
     // [Constraint] How far one membership observation establishes the containment's members; there is no Complete.
     //   Partial: the round finished, both accounting readings were taken and every listed member was pinned, already
     //   held, or found gone or outside; members that joined after the listing, or ended before it, are still not
