@@ -412,6 +412,26 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
+        // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at once
+        //   (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts no
+        //   series.
+        [Fact]
+        public void Stop_AfterAStartThatThrewBeforeItsLoopRan_AnswersStopped_AndALaterStartStartsNothing()
+        {
+            MonotonicCut cut = ExecutionCut(TimeSpan.FromMinutes(1));
+            _clock.ThrowOnNextTimestamp = true;
+            Assert.Throws<InvalidOperationException>(() => Start(cut));
+
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Join();
+            Start(cut);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
+
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Empty(_host.Requests);
+            Assert.Equal(0, _clock.Arms);
+        }
+
         // [Constraint] a Stop before Start leaves nothing to join (Stopped), and the later Start starts no series.
         [Fact]
         public void StopBeforeStart_AnswersStopped_AndStartStartsNothing()
