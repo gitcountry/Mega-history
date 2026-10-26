@@ -380,8 +380,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] A permanently refused owed line result: no NormalEnd and no other terminal, even after the
         //   lapse; End and AwaitRelease report LineFactRefused; physical retirement still reaches Retired; host
-        //   retirement stays Owed. (The refused-Participant twin is not representable: OwedLineFacts does not say
-        //   which fact was refused, so any Refused holds NormalEnd.)
+        //   retirement stays Owed. Twin: a Participant-only refusal does not hold NormalEnd (the case below).
         [Fact]
         public void RefusedLineResult_KeepsNormalEndUnrecorded_AndReportsLineFactRefused_WhileTheBrowserStillRetires()
         {
@@ -408,6 +407,41 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.LineFactRefused, release.Blockers);
                 Assert.Empty(rig.Authority.ReleaseRequests);
                 Assert.Equal(RunRetireStatus.Owed, rig.Run.Retire(new RunRetireRequest(rig.Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
+        //   as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
+        //   election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
+        //   Cleanup recorded, while close, handoff and release stay held (LineFactRefused). Twin: a refused result
+        //   holds NormalEnd itself (the case above).
+        [Fact]
+        public void ParticipantOnlyRefusal_RefusesNewWork_LetsTheNormalEndElect_AndHoldsCloseHandoffAndRelease()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Run.Execute(rig.Line("line-1"), CancellationToken.None);
+                rig.Lines.SettleDefault = OwedLineFacts.RefusedParticipantOnly;
+                rig.Browser.Publish(BrowserLossKind.MemberExited, new SessionRef("exec-" + LifecycleRig.Invocation, "session-1", 1));
+
+                LineAnswer refused = rig.Run.Execute(rig.Line("line-2"), CancellationToken.None);
+                int recordsAtEntry = rig.Record.LifecycleRequests.Length;
+                EndAnswer end = rig.End();
+                ReleaseAnswer held = rig.AwaitRelease(end.Terminal.Identity);
+
+                Assert.Equal(LineStatus.Refused, refused.Status);
+                Assert.Single(rig.Lines.Contexts);
+                Assert.Equal(0, recordsAtEntry);
+                Assert.Equal(EndStatus.TerminalReported, end.Status);
+                Assert.True(rig.Record.FactIndex("loss:1") < rig.Record.FactIndex(LifecycleTranslation.NormalEndIdentity));
+                Assert.Single(rig.Capture.RetireRequests);
+                Assert.Equal(ObservedEffect.Observed, rig.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Empty(rig.Record.CloseRequests);
+                Assert.Empty(rig.Obligations.HandoffRequests);
+                Assert.Empty(rig.Authority.ReleaseRequests);
+                Assert.Equal(ReleaseStatus.Owed, held.Status);
+                Assert.Equal(new[] { ReleaseBlocker.LineFactRefused }, held.Blockers);
             }
         }
 

@@ -173,9 +173,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   ILineExecution.SettleOwed runs first, and a loss is recorded and a line admitted only after it answers None;
     //   while it answers anything else Execute answers Refused and records no loss. At the normal end a refused result
     //   or uncertainty holds the losses received before the receipt together with NormalEnd. A refused Participant
-    //   alone (RefusedParticipantOnly) holds no terminal election but still holds new admission and release
-    //   (LineFactRefused); until that value of B's OwedLineFacts is consumed, every Refused holds as a refused result
-    //   does, because the answer does not say which fact was refused. So every stop is recorded after its EndSession's
+    //   alone (OwedLineFacts.RefusedParticipantOnly, consumed as Executes_AuthoredLines declares it with SettleOwed's
+    //   offered Constraint) holds no terminal election: those losses and NormalEnd follow, while new admission and
+    //   close, handoff and release stay held (LineFactRefused). So every stop is recorded after its EndSession's
     //   result is committed, or after a terminal, and the record needs no exemption for an EndSession still pending.
     // [Constraint] Protocol: Deadline course (A34). Steps D1 to D3 never wait for storage, for the lifecycle attempt
     //   slot or for any durable terminal work: D1 lapse detected, elapsed first; standing Ending (TryEnterEnding, from
@@ -309,7 +309,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   source cutoff only, never a NormalEnd receipt or a terminal cause), and answers Unestablished with Stop, no
     //   terminal and NotApplicable (an earlier durable terminal is kept, Durable). It invents no terminal, result,
     //   NotPerformed or ProviderLost, adds no line-fault elector and replays nothing: the run ends by a real End's
-    //   normal end or, without one, by the original execution deadline; every later Execute is refused.
+    //   normal end or, without one, by the original execution deadline; every later Execute is refused, as the line
+    //   owner itself refuses every later Run after such an exit.
     // [Constraint] Collaborator exceptions: one thrown inside an ending or abandonment attempt leaves that step owed
     //   with its frozen facts kept, and the holder schedules a wake-up as for any owed step; one thrown by a Stop order
     //   step-2 request skips only that request, which later attempts re-drive. An Execute entry step that throws
@@ -1036,7 +1037,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] the normal end's terminal step: the returned line, SettleOwed None, the losses received before
         //   the receipt, then the frozen NormalEnd; any owed input keeps NormalEnd unrecorded (never an assumed
-        //   no-loss), and a refused line fact holds it for good (LineFactRefused).
+        //   no-loss), and a refused result or uncertainty holds it for good (LineFactRefused); a Participant-only
+        //   refusal does not hold it (the later steps hold release).
         private bool NormalEndStep(StartupStanding held, Attempt attempt)
         {
             if (_standing.Recorded(LifecycleTranslation.NormalEndIdentity) && _standing.Terminal != null) return true;
@@ -1132,8 +1134,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] step 2: SettleOwed again once no line is in progress (a line still running settles at step
         //   6), then every loss read after the terminal's own, appended in order. A transient Owed answers Owed and
-        //   records no loss; a definitive refusal still records the losses (the line owner sends the values after a
-        //   refused one) and answers Refused; an owed loss record answers LossesOwed.
+        //   records no loss; a definitive refusal, Participant-only included, still records the losses (the line owner
+        //   sends the values after a refused one) and answers Refused; an owed loss record answers LossesOwed.
         private LateStanding LateFacts(StartupStanding held, Attempt attempt)
         {
             bool refused = false;
@@ -1156,17 +1158,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return refused ? LateStanding.Refused : LateStanding.Settled;
         }
 
-        // [Constraint] the line owner's settlement answer as the course uses it: None settled; Owed transient; Refused,
-        //   and any value this owner does not yet consume, a definitive refusal that may include the result or
-        //   uncertainty (it holds the normal terminal). RefusedParticipantOnly (Root's B/C decision 1: every outcome
-        //   fact established, only a Participant refused) is mapped here once B's declaration is consumed; it then
-        //   lets the normal terminal be evaluated while still holding admission and release.
+        // [Constraint] the line owner's settlement answer (OwedLineFacts as Executes_AuthoredLines declares it) as the
+        //   course uses it: None settled; Owed transient; Refused a definitive refusal of the result or uncertainty
+        //   (it holds the normal terminal); RefusedParticipantOnly every other promised fact established and only a
+        //   Participant refused (Root's B/C decision 1), so the normal terminal is evaluated while admission, close,
+        //   handoff and release stay held. It is never read as None, and a value appended later holds as Refused.
         private LineFacts Settle(Attempt attempt)
         {
             switch (_lines.SettleOwed(attempt.Cut, attempt.Cancellation))
             {
                 case OwedLineFacts.None: return LineFacts.Settled;
                 case OwedLineFacts.Owed: return LineFacts.Owed;
+                case OwedLineFacts.RefusedParticipantOnly: return LineFacts.RefusedParticipantOnly;
                 default: return LineFacts.Refused;
             }
         }
