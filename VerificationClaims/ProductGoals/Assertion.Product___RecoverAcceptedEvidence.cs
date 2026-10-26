@@ -19,6 +19,10 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
         private const int RecoveryBoundMs = 300000;
+        private const int ReadBoundMs = 180000;
+        // [Constraint] The longest publication root under which the publication owner's staging paths (root + 44 + key
+        //   + 73 characters) stay below the 260-character path limit for the 96-character maximum execution key.
+        private const int ShortPublicationRootMaximum = 46;
 
         // [Constraint] C14 over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
         //   host (the named runtime) runs an owned Chrome session under evidence terms that request FailureVideo for
@@ -79,33 +83,43 @@ namespace Mega.Tests.ProductGoals
             string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
             Assert.True(before.Launch.NormalCompletion && before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
 
-            WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), live.CompleteEnvironment(), RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-            Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
-            Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", recovery.Output);
-            WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
-            Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
-            Assert.DoesNotContain(recovery.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+            // [Constraint] The recovery and every later read run under one publication root short enough for the
+            //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
+            string publication = Path.Combine(Path.GetTempPath(), "mp-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Assert.True(publication.Length <= ShortPublicationRootMaximum, "the run's TEMP is too long for a short publication root: " + publication);
+            Directory.CreateDirectory(publication);
+            Dictionary<string, string> recovering = live.CompleteEnvironment();
+            recovering["MEGA_PUBLICATION_ROOT"] = publication;
+            using (var reads = new ShippingRuntimeCommand("reads"))
+            {
+                WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
+                Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", recovery.Output);
+                WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
+                Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
+                Assert.DoesNotContain(recovery.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
 
-            string report = live.NewFile("final-wait.txt");
-            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
-            string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
-            Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
-            CommandRun rows = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-            string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
-            Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
-            Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
-            CommandRun overview = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-            Assert.Contains("final: true", overview.Output);
-            Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
-            Assert.DoesNotContain(", terminal none,", overview.Output);
+                string report = live.NewFile("final-wait.txt");
+                CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+                string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+                CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+                Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
+                CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                Assert.Contains("final: true", overview.Output);
+                Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
+                Assert.DoesNotContain(", terminal none,", overview.Output);
 
-            WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), live.CompleteEnvironment(), RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-            Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
-            WatchedMember repeated = again.Members.Single(m => m.StartedImage);
-            Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
-            Assert.DoesNotContain(again.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
-            Assert.Equal(rows.Output, live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100").Output);
-            Assert.Equal(overview.Output, live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId).Output);
+                WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
+                WatchedMember repeated = again.Members.Single(m => m.StartedImage);
+                Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
+                Assert.DoesNotContain(again.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.Equal(rows.Output, reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100").Output);
+                Assert.Equal(overview.Output, reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId).Output);
+            }
         }
 
         // [Constraint] shared-worker startup over the actual executable with a literal vector whose root holds a space.
