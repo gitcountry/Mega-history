@@ -38,7 +38,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
         public RetireCaptureAnswer RetireCapture(RetireCaptureRequest request, CancellationToken cancellation)
         {
-            StopCaptureSources(new StopCaptureSourcesRequest(request.Grant.Binding, request.Cutoff));
+            StopCaptureSources(new StopCaptureSourcesRequest(request.Grant.Binding, request.SourceCutoff));
             return new RetireCaptureAnswer(RetireCaptureStatus.Retired, CaptureOwedStage.None, 0, 0, 0, 0, 0, 0, true);
         }
         public BoundaryAnswer RecordCommandBoundary(BoundaryRequest request, CancellationToken cancellation) { throw new InvalidOperationException("no command boundary in this Pair"); }
