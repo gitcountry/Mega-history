@@ -31,6 +31,29 @@ $MaxStageRootLength = 40
 
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Fail([string]$Text) { Write-Output ('FAIL ' + $Text); exit 1 }
+function Job-Evidence($Job) {
+  if ($null -eq $Job) { return $null }
+  return [ordered]@{
+    normalCompletion = $Job.NormalCompletion; rootExitEstablished = $Job.RootExitEstablished; exitCode = $Job.ExitCode
+    timedOut = $Job.TimedOut; childPid = $Job.ChildPid
+    childCreatedUtc = $(if ($null -ne $Job.ChildCreatedUtc) { $Job.ChildCreatedUtc.ToString('o') } else { $null })
+    childExitedUtc = $(if ($Job.RootExitEstablished -and $null -ne $Job.ChildExitedUtc) { $Job.ChildExitedUtc.ToString('o') } else { $null })
+    totalProcesses = $Job.TotalProcesses; accountedActive = $Job.AccountedActive; liveMembers = $Job.LiveMembers; members = @($Job.Members)
+    forcedCleanup = $Job.ForcedCleanup; cleanupConfirmed = $Job.CleanupConfirmed; membershipChanged = $Job.MembershipChanged
+    unestablished = $Job.Unestablished; elapsedMs = $Job.ElapsedMs; launcherConsoleAttached = $Job.LauncherConsoleAttached
+  }
+}
+function Job-Ended($Job) {
+  return $null -ne $Job -and $Job.NormalCompletion -and $Job.RootExitEstablished -and $Job.LauncherConsoleAttached -and
+    $Job.CleanupConfirmed -and -not $Job.TimedOut -and -not $Job.MembershipChanged -and -not $Job.ForcedCleanup -and
+    $null -eq $Job.Unestablished -and $Job.LiveMembers -eq 0 -and $Job.AccountedActive -eq 0 -and
+    $Job.ChildPid -gt 0 -and $null -ne $Job.ChildCreatedUtc -and $null -ne $Job.ChildExitedUtc
+}
+function Save-JobEvidence([string]$Path, $Record) {
+  $jsonText = $Record | ConvertTo-Json -Depth 12
+  try { [IO.File]::WriteAllText($Path, $jsonText, [Text.UTF8Encoding]::new($false)) }
+  catch { Write-Output ('Partial actual Job evidence: ' + $jsonText); throw }
+}
 function Under([string]$Path, [string]$Folder) {
   $p = [IO.Path]::GetFullPath($Path).TrimEnd('\') + '\'
   $f = [IO.Path]::GetFullPath($Folder).TrimEnd('\') + '\'
@@ -102,7 +125,12 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   $listOut = Join-Path $WorkDir 'listing.json'; $listErr = Join-Path $WorkDir 'listing.stderr.txt'
   $cmd = '"' + (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'List-Facts.ps1') + '" -Paths "' + $built + '"'
   $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::Run($cmd, (Split-Path $PSScriptRoot -Parent), $listOut, $listErr, 120000, [IntPtr]::Zero)
-  if (-not $job.NormalCompletion -or $job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' did not complete normally: ' + $job.Describe())) }
+  Save-JobEvidence (Join-Path $WorkDir 'metadata-job.json') ([ordered]@{
+    command = $cmd; boundMilliseconds = 120000; stdoutFile = $listOut; stderrFile = $listErr
+    job = (Job-Evidence $job); description = $job.Describe()
+  })
+  if (-not (Job-Ended $job)) { throw ('the metadata listing of ' + $asm[0] + ' has unestablished owned completion: ' + $job.Describe()) }
+  if ($job.ExitCode -ne 0) { return (& $no ('the metadata listing of ' + $asm[0] + ' exited unsuccessfully: ' + $job.Describe())) }
   $declared = @((Get-Content -LiteralPath $listOut -Raw | ConvertFrom-Json).facts)
   foreach ($c in $Cases) { if ($declared -cnotcontains $c) { return (& $no "required case '$c' is not a Fact of $($asm[0]) in this build") } }
   $selHit = @($inputs.Keys | Where-Object { $_ -like 'selected:*' -and (Split-Path $_ -Leaf) -eq ($asm[0] + '.dll') })
@@ -205,7 +233,13 @@ if ($Prove) {
   $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
   if (-not (Test-Path -LiteralPath $facility)) { Fail "-Prove runs each child in the owned Job facility of the source tree; no $facility" }
   Add-Type -Path $facility
-  $results = @(); $failed = 0
+  $results = @()
+  $json = Join-Path $EvidenceDir 'refusal-runs.json'
+  $record = [ordered]@{
+    stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
+    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
+    cases = @()
+  }
   $caseNumber = 0
   foreach ($case in $cases) {
     $caseNumber++
@@ -215,33 +249,34 @@ if ($Prove) {
     foreach ($k in $case[2].Keys) { $env_[$k] = [string]$case[2][$k] }
     $quoted = @('"' + $exe + '"'); foreach ($a in $case[1]) { $quoted += ('"' + $a + '"') }
     $stdout = Join-Path $scratch ('case-{0:00}.stdout.txt' -f $caseNumber); $stderr = Join-Path $scratch ('case-{0:00}.stderr.txt' -f $caseNumber)
-    # The child is created inside a fresh kill-on-close Job and gets exactly this environment, nothing of this process's own.
-    $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::RunWithEnvironment(($quoted -join ' '), (Split-Path -Parent $exe), $env_, $stdout, $stderr, 30000)
-    $text = ''; foreach ($p in $stdout, $stderr) { if (Test-Path -LiteralPath $p) { $text += [IO.File]::ReadAllText($p) } }
-    $ok = $job.NormalCompletion -and $job.SingleProcess -and ($case[3] -contains $job.ExitCode) -and (@($case[4] | Where-Object { $_ -ne '' -and -not $text.Contains($_) }).Count -eq 0) -and (-not $case[5] -or (Test-Path -LiteralPath $case[5] -PathType Leaf))
-    if (-not $ok) { $failed++ }
-    $results += [pscustomobject]@{
-      name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); exitCode = $job.ExitCode
-      acceptedExit = @($case[3]); mustContain = @($case[4]); mustExist = $case[5]; ok = $ok
-      job = [ordered]@{ normalCompletion = $job.NormalCompletion; rootExitEstablished = $job.RootExitEstablished; timedOut = $job.TimedOut; childPid = $job.ChildPid
-        childCreatedUtc = $(if ($null -ne $job.ChildCreatedUtc) { $job.ChildCreatedUtc.ToString('o') } else { $null })
-        childExitedUtc = $(if ($job.RootExitEstablished) { $job.ChildExitedUtc.ToString('o') } else { $null })
-        totalProcesses = $job.TotalProcesses; accountedActive = $job.AccountedActive; liveMembers = $job.LiveMembers; forcedCleanup = $job.ForcedCleanup
-        cleanupConfirmed = $job.CleanupConfirmed; membershipChanged = $job.MembershipChanged; unestablished = $job.Unestablished; elapsedMs = $job.ElapsedMs
-        launcherConsoleAttached = $job.LauncherConsoleAttached }
-      stdoutFile = $stdout; stderrFile = $stderr; output = $text.Trim()
+    $caseRecord = [pscustomobject]@{
+      name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); command = ($quoted -join ' '); exitCode = $null
+      acceptedExit = @($case[3]); mustContain = @($case[4]); mustExist = $case[5]; ok = $false; error = $null; job = $null
+      stdoutFile = $stdout; stderrFile = $stderr; output = $null
     }
+    $results += $caseRecord
+    $record.cases = @($results)
+    $primary = $null; $saveFailure = $null
+    try {
+      Save-JobEvidence $json $record
+      # The child is created inside a fresh kill-on-close Job and gets exactly this environment.
+      $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::RunWithEnvironment($caseRecord.command, (Split-Path -Parent $exe), $env_, $stdout, $stderr, 30000)
+      $caseRecord.job = Job-Evidence $job
+      $caseRecord.exitCode = $job.ExitCode
+      Save-JobEvidence $json $record
+      $text = ''; foreach ($p in $stdout, $stderr) { if (Test-Path -LiteralPath $p) { $text += [IO.File]::ReadAllText($p) } }
+      $caseRecord.output = $text.Trim()
+      $caseRecord.ok = (Job-Ended $job) -and $job.SingleProcess -and ($case[3] -contains $job.ExitCode) -and (@($case[4] | Where-Object { $_ -ne '' -and -not $text.Contains($_) }).Count -eq 0) -and (-not $case[5] -or (Test-Path -LiteralPath $case[5] -PathType Leaf))
+      if (-not $caseRecord.ok) { throw ("staged-run case '$($case[0])' gave an unexpected result: " + $job.Describe()) }
+    }
+    catch { $primary = $_.Exception; $caseRecord.error = $primary.ToString() }
+    try { Save-JobEvidence $json $record }
+    catch { $saveFailure = $_.Exception }
+    if ($null -ne $primary -and $null -ne $saveFailure) { throw [AggregateException]::new('staged-run failure and partial evidence write failure', [Exception[]]@($primary, $saveFailure)) }
+    if ($null -ne $primary) { throw $primary }
+    if ($null -ne $saveFailure) { throw $saveFailure }
   }
-  $record = [ordered]@{
-    stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
-    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the raw Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode.'
-    cases = $results
-  }
-  $json = Join-Path $EvidenceDir 'refusal-runs.json'
-  ($record | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath ($json + '.tmp') -Encoding UTF8
-  Move-Item -LiteralPath ($json + '.tmp') -Destination $json
   foreach ($r in $results) { Write-Output (('{0,-4} exit={1} {2}' -f $(if ($r.ok) { 'ok' } else { 'RED' }), $r.exitCode, $r.name)) }
-  if ($failed) { Fail "$failed of $($results.Count) staged-run cases did not give their expected result; see $json" }
   Write-Output "PASS $($results.Count) staged-run cases; $json"
   exit 0
 }
