@@ -173,7 +173,11 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("overview: Found", snapshot.Overview.Output);
             Assert.Contains("final: true", snapshot.Overview.Output);
             Assert.Contains(" Failed, completeness Complete, policy Resolved", snapshot.Overview.Output);
+            Assert.Equal("WaitCondition", snapshot.FrameIntent);
+            Assert.Equal("ContinuationPermitted", snapshot.FrameClassification);
+            Assert.Equal("WaitExpired", snapshot.FrameResult);
             Assert.Equal(TimeSpan.FromSeconds(2).Ticks, snapshot.FrameTimeout);
+            Assert.True(snapshot.FrameElapsed.HasValue && snapshot.FrameElapsed.Value >= snapshot.FrameTimeout, snapshot.FrameWitnessDescription);
             Assert.False(string.IsNullOrEmpty(snapshot.FrameDomain));
             Assert.False(string.IsNullOrEmpty(snapshot.FrameWindow));
             Assert.NotNull(snapshot.FrameInput);

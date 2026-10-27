@@ -616,6 +616,8 @@ namespace Mega.Tests.ProductGoals
         internal PortableEvidenceReference Still, Video;
         internal string FrameDomain, FrameWindow, FrameInput, FrameWitnessDescription;
         internal long FrameStartedReceipt, FrameTimeout, FrameInteriorFrom, FrameInteriorTo, FrameReceipt;
+        internal long? FrameElapsed;
+        internal string FrameIntent, FrameClassification, FrameResult;
         internal List<CommandRun> FrameWindowPages = new List<CommandRun>();
         internal List<string> FrameWindowRows = new List<string>();
 
@@ -629,22 +631,31 @@ namespace Mega.Tests.ProductGoals
             FrameDomain = started[0];
             FrameStartedReceipt = long.Parse(started[3], CultureInfo.InvariantCulture);
             FrameTimeout = long.Parse(verification.Fact["meaning"]["timeout-ticks"].Value, CultureInfo.InvariantCulture);
+            FrameIntent = verification.Fact["meaning"]["intent"].Value;
+            FrameClassification = verification.Fact["classification"].Value;
+            FrameResult = verification.Fact["result"]["kind"].Value;
+            TimelineNode elapsed = verification.Fact["result"]["observations"]["elapsed-ticks"];
+            FrameElapsed = elapsed.IsNone ? (long?)null : long.Parse(elapsed.Value, CultureInfo.InvariantCulture);
             FrameInteriorFrom = checked(FrameStartedReceipt + FrameTimeout / 4);
             FrameInteriorTo = checked(FrameStartedReceipt + FrameTimeout * 3 / 4);
+            var candidates = new List<string>();
             foreach (string line in Lines)
             {
                 if (!line.StartsWith("index ", StringComparison.Ordinal)) continue;
                 Match use = Regex.Match(line, @" use VideoInput window (\S+)(?: |$)");
                 if (!use.Success || use.Groups[1].Value == "none") continue;
-                Match captured = Regex.Match(line, @" captured (\S+) (?:true|false) -?[0-9]+ (-?[0-9]+) (?:Observed|Absent|Unavailable) \S+ \S+ (?:Point|Interval) -?[0-9]+(?: |$)");
+                Match captured = Regex.Match(line, @" captured (\S+) (?:true|false) -?[0-9]+ (-?[0-9]+) (?:Observed|Absent|Unavailable) \S+ \S+ (Point|Interval) -?[0-9]+(?: |$)");
                 if (!captured.Success) throw new InvalidDataException("a public VideoInput has no exact captured fields: " + line);
                 long receipt = long.Parse(captured.Groups[2].Value, CultureInfo.InvariantCulture);
-                if (captured.Groups[1].Value != FrameDomain || receipt <= FrameInteriorFrom || receipt >= FrameInteriorTo) continue;
-                FrameWindow = use.Groups[1].Value; FrameInput = line; FrameReceipt = receipt;
-                break;
+                string reason = captured.Groups[1].Value != FrameDomain ? "different-domain" : captured.Groups[3].Value != "Point" ? "not-point" :
+                    receipt <= FrameInteriorFrom || receipt >= FrameInteriorTo ? "outside-strict-interior" : "inside";
+                candidates.Add(reason + " " + line);
+                if (reason == "inside" && FrameInput == null) { FrameWindow = use.Groups[1].Value; FrameInput = line; FrameReceipt = receipt; }
             }
             FrameWitnessDescription = "command " + verification.Sequence + " domain " + FrameDomain + " started-receipt " + FrameStartedReceipt.ToString(CultureInfo.InvariantCulture) +
                 " timeout-timespan-ticks " + FrameTimeout.ToString(CultureInfo.InvariantCulture) + " strict-interior " + FrameInteriorFrom.ToString(CultureInfo.InvariantCulture) + ".." + FrameInteriorTo.ToString(CultureInfo.InvariantCulture) +
+                " elapsed-timespan-ticks " + (FrameElapsed.HasValue ? FrameElapsed.Value.ToString(CultureInfo.InvariantCulture) : "none") +
+                Environment.NewLine + "candidates " + candidates.Count.ToString(CultureInfo.InvariantCulture) + Environment.NewLine + string.Join(Environment.NewLine, candidates) +
                 Environment.NewLine + "input " + (FrameInput ?? "none") + Environment.NewLine + "window " + (FrameWindow ?? "none");
         }
         private static string Value(string text, string prefix)
