@@ -122,6 +122,35 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         [Fact]
+        public void Foundation_KeepsTheKnownBoundaryProcess_InThePublishedTimeline()
+        {
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var known = new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                new ParticipantIdentity(7002, birth, "BrowserMember"), null, SealedSourceValues.Time(20),
+                SealedSourceValues.Time(7), null, OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 2);
+            var unknown = new LifecycleFact("loss:2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.Disconnected, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                null, SealedSourceValues.Time(21), null, null, OwnClosureScope.None, null, null, null, 3);
+            ReviewFoundation basis = SealedSourceValues.Foundation("retained-source-digest", null, ImmutableArray<IndexEntry>.Empty);
+            var timeline = ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Lifecycle, null, known),
+                new TimelineEntry(TimelineEntryKind.Lifecycle, null, unknown));
+            var foundation = new ReviewFoundation(basis.Content, basis.Spine, timeline, basis.Index, basis.Jobs,
+                basis.Triggers, basis.Gaps, basis.SourceManifestDigest);
+
+            ReviewFoundation found = ReviewBundleFormat.DecodeFoundation(ReviewBundleFormat.EncodeFoundation(foundation));
+
+            Assert.NotNull(found);
+            Assert.Equal("retained-source-digest", found.SourceManifestDigest);
+            Assert.Equal(7002, found.Timeline[0].Lifecycle.Participant.Pid);
+            Assert.Equal(birth.Ticks, found.Timeline[0].Lifecycle.Participant.StartTime.Ticks);
+            Assert.Equal(birth.Offset, found.Timeline[0].Lifecycle.Participant.StartTime.Offset);
+            Assert.Equal("BrowserMember", found.Timeline[0].Lifecycle.Participant.Role);
+            Assert.Null(found.Timeline[1].Lifecycle.Participant);
+            SameFoundation(foundation, found);
+        }
+
+        [Fact]
         public void Series_RoundTripsEveryFieldExactly()
         {
             ImmutableArray<MachineSample> samples = SealedSourceValues.Samples(5);

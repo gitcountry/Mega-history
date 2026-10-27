@@ -287,6 +287,37 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(SealFieldView.Of(SealSpecimen.SparseManifest()), SealFieldView.Of(sparse.Record.Seal));
         }
 
+        [Fact]
+        public void Fold_KeepsASealedBoundaryProcessAssociation_AndKeepsAnUnknownOneAbsent()
+        {
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var known = new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                new ParticipantIdentity(7002, birth, "BrowserMember"), null, InventorySpecimen.Time(20),
+                InventorySpecimen.Time(7), null, OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 2);
+            var unknown = new LifecycleFact("loss:2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.Disconnected, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                null, InventorySpecimen.Time(21), null, null, OwnClosureScope.None, null, null, null, 3);
+            SourceManifest empty = SealSpecimen.SparseManifest();
+            var execution = new SealedExecution(3, null, null, ImmutableArray<CommandFact>.Empty, ImmutableArray.Create(known, unknown));
+            var manifest = new SourceManifest("exec-1", "retained-manifest-digest", 1, ImmutableArray<ManifestEntry>.Empty,
+                ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, empty.Policy, null, Completeness.Complete,
+                ImmutableArray<EvidenceGap>.Empty, execution);
+
+            InventoryFold fold = FoldAll(Frames(Binding, new[] { Sections(seal: manifest) }));
+
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal("retained-manifest-digest", fold.Record.Seal.ManifestDigest);
+            LifecycleFact found = fold.Record.Seal.Execution.Events[0];
+            Assert.Equal(LifecycleFactKind.BoundaryObservation, found.Kind);
+            Assert.Equal(7002, found.Participant.Pid);
+            Assert.Equal(birth.Ticks, found.Participant.StartTime.Ticks);
+            Assert.Equal(birth.Offset, found.Participant.StartTime.Offset);
+            Assert.Equal("BrowserMember", found.Participant.Role);
+            Assert.Null(fold.Record.Seal.Execution.Events[1].Participant);
+            Assert.Equal(SealFieldView.Of(manifest), SealFieldView.Of(fold.Record.Seal));
+        }
+
         // [Constraint] the body length sits in the frame header just before the body.
         [Fact]
         public void Fold_RefusesCorruptWithoutThrowing_ForEveryProperPrefixOfABodyCarryingTheSeal()
