@@ -1,6 +1,7 @@
 // ◆ Composes the capture box and the real evidence inventory box (with the real byte qualifier) on one owned root for
 //   the capture-to-inventory Pair, offers real JPEG frames, reads the inventory's record, and cleans up after itself.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -19,13 +20,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   execution record's reads for both boxes (the frozen activation and terms), the authority (Valid, every write
     //   tail admitted) and the uncalled host readers (the series admits no tick). The root is this arrangement's own
     //   directory under the process TEMP. Start's lapsed cut establishes Closed resource admission and explicit
-    //   Degraded(series-closed), never healthy whole-source startup. Only actual qualifier retirement permits deletion.
-    //   Run preserves an
-    //   assertion failure beside cleanup failure; incomplete cleanup reports its standing and retained root.
+    //   Degraded(series-closed), never healthy whole-source startup. Run preserves primary/cleanup failures and
+    //   available case bytes; only a successful case with actual qualifier retirement deletes its own root.
     internal sealed class CaptureInventoryPair : IDisposable
     {
         private readonly EvidenceBytesOffer _qualifier;
         private readonly IQualificationRetirement _retirement;
+        private bool _retainRoot;
 
         internal CaptureInventoryPair(PolicyTerms terms) : this(terms, null)
         {
@@ -34,18 +35,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal CaptureInventoryPair(PolicyTerms terms, Func<IQualificationRetirement, IQualificationRetirement> arrangeRetirement)
         {
             RootPath = Path.Combine(Path.GetTempPath(), "mega-capture-pair-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(RootPath);
-            TemporaryRoot = Path.Combine(RootPath, "temporary");
-            Directory.CreateDirectory(TemporaryRoot);
-            Binding = new ExecutionBinding(new StorageRoot(RootPath), CaptureValues.ExecutionId, "activation-1");
-            Grant = new WriterGrant(Binding, "holder-1", CaptureValues.Epoch, "fence-1", GrantPurpose.Live);
-            var authority = new LiveWriterAuthority();
-            _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
-            _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
-            var record = new FrozenExecutionRecord(terms, Binding);
-            var options = new BrowserFramesAndResourceSamplesOptions(TemporaryRoot, TimeProvider.System);
-            Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory.Intake, Inventory.Jobs, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), record, authority, authority);
+            try
+            {
+                Directory.CreateDirectory(RootPath);
+                TemporaryRoot = Path.Combine(RootPath, "temporary");
+                Directory.CreateDirectory(TemporaryRoot);
+                Binding = new ExecutionBinding(new StorageRoot(RootPath), CaptureValues.ExecutionId, "activation-1");
+                Grant = new WriterGrant(Binding, "holder-1", CaptureValues.Epoch, "fence-1", GrantPurpose.Live);
+                var authority = new LiveWriterAuthority();
+                _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
+                _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
+                var record = new FrozenExecutionRecord(terms, Binding);
+                var options = new BrowserFramesAndResourceSamplesOptions(TemporaryRoot, TimeProvider.System);
+                Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory.Intake, Inventory.Jobs, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), record, authority, authority);
+            }
+            catch (Exception primary)
+            {
+                _retainRoot = true;
+                DisposeAfter(primary);
+                throw;
+            }
         }
 
         internal string RootPath { get; }
@@ -101,9 +111,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private void DisposeAfter(Exception primary)
         {
+            if (primary != null) _retainRoot = true;
             try { Dispose(); }
             catch (Exception cleanup)
             {
+                _retainRoot = true;
                 if (primary != null) throw new AggregateException("Pair assertion and qualification cleanup both failed", primary, cleanup);
                 throw;
             }
@@ -111,18 +123,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public void Dispose()
         {
-            QualificationRetirement retired;
+            var failures = new List<Exception>();
             try
             {
-                retired = _retirement.Retire(new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                if (Control != null && Control.StopCaptureSources(new StopCaptureSourcesRequest(Binding, null)).Status != CaptureStopStatus.Stopped)
+                    failures.Add(new InvalidOperationException("media Pair sources did not stop"));
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            IQualificationRetirement retirement = _retirement ?? (_qualifier == null ? null : _qualifier.Retirement);
+            QualificationRetirement retired = QualificationRetirement.Retired;
+            try
+            {
+                if (retirement != null) retired = retirement.Retire(new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
             }
             catch (Exception failure)
             {
-                throw new InvalidOperationException("qualification retirement threw; native duty unestablished; retained root: " + RootPath, failure);
+                failures.Add(new InvalidOperationException("qualification retirement threw; native duty unestablished; retained root: " + RootPath, failure));
             }
             if (retired != QualificationRetirement.Retired)
-                throw new InvalidOperationException("qualification retirement " + retired + "; native retirement is not established; retained root: " + RootPath);
-            if (Directory.Exists(RootPath)) Directory.Delete(RootPath, true);
+                failures.Add(new InvalidOperationException("qualification retirement " + retired + "; native retirement is not established; retained root: " + RootPath));
+            if (failures.Count == 1) throw failures[0];
+            if (failures.Count > 1) throw new AggregateException("media Pair cleanup incomplete; retained root: " + RootPath, failures);
+            if (_retainRoot) Console.WriteLine("retained media Pair evidence location: " + RootPath);
+            else if (Directory.Exists(RootPath)) Directory.Delete(RootPath, true);
         }
     }
 }

@@ -39,7 +39,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void StopCaptureSources_HoldsItsCutoffThroughRetirement_AndClampsALateAdmittedEnding()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-e", 6);
                 OpenLine(rig, failed);
@@ -60,7 +60,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(At(14).SourceTick, window.To.SourceTick);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] media twin without the early stop: the same late EndFailed is not clamped (its window ends at
@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_LatchesItsOwnCutoff_WhenNoEarlyStopPreceded()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-e", 6);
                 OpenLine(rig, failed);
@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 JobWindow window = Assert.Single(Assert.Single(rig.Inventory.JobsSnapshot()).Windows);
                 Assert.Equal(At(16).SourceTick, window.To.SourceTick);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick, At(15).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
-            }
+            });
         }
 
         // [Constraint] the frames of OpenLine, with the line's Start (12 s) and EndFailed (16 s) given as receipt-only
@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_DeliversTheFailedWindow_WhenItsBoundariesAreReceiptOnlyHostReadings()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-h", 11);
                 AssertMediaStartup(rig);
@@ -108,7 +108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(At(16).ReceiptTick, window.To.ReceiptTick);
                 Assert.Equal(Domain, window.To.ClockDomain);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick, At(15).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
-            }
+            });
         }
 
         // [Constraint] the same open line with the Start and the retirement's source cutoff (14 s) as receipt-only host
@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_WindowsTheOpenProtectionAtTheCutoff_WhenTheStartAndCutoffAreReceiptOnlyHostReadings()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 AssertMediaStartup(rig);
                 foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
@@ -141,7 +141,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.False(handed.SourceKnown);
                 Assert.Equal(Received(14).ReceiptTick, handed.ReceiptTick);
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] the unknown-domain control: the same failed line with receipt-only readings that carry no clock
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_RecordsAnUnestablishedWindow_WhenItsReceiptOnlyReadingsHaveNoClockDomain()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-j", 13);
                 AssertMediaStartup(rig);
@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("window-unestablished", gap.Stage);
                 Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
                 Assert.False(gap.To.SourceKnown);
-            }
+            });
         }
 
         // [Constraint] a verification line whose Start (12 s) and EndSucceeded (13.5 s) are receipt-only host readings
@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_SubmitsTheNearestEarlierStill_WhenAVerificationLinesBoundariesAreReceiptOnlyHostReadings()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference verified = Command("cmd-k", 14);
                 AssertMediaStartup(rig);
@@ -193,7 +193,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(At(13).SourceTick, still.Occurrence.Captured.SourceTick);
                 Assert.Empty(rig.Inventory.GapsSnapshot());
                 Assert.Empty(rig.Inventory.JobsSnapshot());
-            }
+            });
         }
 
         // [Constraint] the different-domain neighbour: a failed line whose receipt-only readings belong to another
@@ -202,7 +202,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_AttributesNoFrameOfAnotherDomain_WhenItsReceiptOnlyReadingsAreInAnotherClockDomain()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-l", 15);
                 AssertMediaStartup(rig);
@@ -216,7 +216,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 foreach (JobRequest job in rig.Inventory.JobsSnapshot())
                     foreach (JobWindow window in job.Windows) Assert.Empty(window.Frames);
                 Assert.Empty(rig.Inventory.CandidatesSnapshot());
-            }
+            });
         }
 
         // [Constraint] composition is inert: every unit's construction (buffer, submission, sampling loop, capture
@@ -265,7 +265,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenItsProtectionWasDisplacedAfterStart()
         {
-            using (var rig = new CaptureRig(DisplacementTerms()))
+            new CaptureRig(DisplacementTerms()).Run(rig =>
             {
                 CommandReference plain = Command("cmd-p", 8);
                 DisplaceAtArrival(rig, plain, Command("cmd-v", 9));
@@ -279,7 +279,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("displaced", gap.Stage);
                 Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
                 Assert.Empty(rig.Inventory.JobsSnapshot());
-            }
+            });
         }
 
         // [Constraint] retirement takes the displaced handle before deciding open protections: with no terminal only
@@ -288,7 +288,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_NeitherCountsNorDecidesADisplacedProtection_WhenNoTerminalIsEstablished()
         {
-            using (var rig = new CaptureRig(DisplacementTerms()))
+            new CaptureRig(DisplacementTerms()).Run(rig =>
             {
                 DisplaceAtArrival(rig, Command("cmd-p", 8), Command("cmd-v", 9));
 
@@ -298,7 +298,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, answer.WindowsUnresolved);
                 Assert.Empty(rig.Inventory.GapsSnapshot());
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] one protection window (MaxWindows 1) and the same Optional footage and Required still uses.
@@ -325,7 +325,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_CountsOnlyTheRequiredProtectionUnresolved_WhenItsStartDisplacedTheOnlyWindow()
         {
-            using (var rig = new CaptureRig(OneWindowTerms()))
+            new CaptureRig(OneWindowTerms()).Run(rig =>
             {
                 DisplaceAtProtect(rig, Command("cmd-p", 8), Command("cmd-v", 9));
 
@@ -338,7 +338,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(rig.Inventory.GapsSnapshot());
                 Assert.Empty(rig.Inventory.JobsSnapshot());
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] the plain line's failed ending records its footage use as CaptureMissing (stage displaced) and
@@ -347,7 +347,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenARequiredStartDisplacedItsOnlyWindow()
         {
-            using (var rig = new CaptureRig(OneWindowTerms()))
+            new CaptureRig(OneWindowTerms()).Run(rig =>
             {
                 CommandReference plain = Command("cmd-p", 8);
                 DisplaceAtProtect(rig, plain, Command("cmd-v", 9));
@@ -366,7 +366,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(0, retired.WindowsAbandoned);
                 Assert.Equal(1, retired.WindowsUnresolved);
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] owed stills share MaxOwedRecords (2 here) while FrameProducer's registration stays unknown: the
@@ -378,7 +378,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             var runStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
             var blockingStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
-            using (var rig = new CaptureRig(Terms(1000000, 2, runStill, blockingStill, Series)))
+            new CaptureRig(Terms(1000000, 2, runStill, blockingStill, Series)).Run(rig =>
             {
                 rig.Inventory.UncertainFrameRegistration = true;
                 rig.Start();
@@ -407,7 +407,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Null(dropped.Obligation.TriggerClass);
                 Assert.Equal(EvidenceRequirement.Optional, dropped.Requirement);
                 Assert.Equal("records 1", dropped.Diagnostics);
-            }
+            });
         }
 
         // [Constraint] a still the inventory definitively refuses is not retained: capture records its stable
@@ -415,7 +415,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefused_WhenTheStillIsRefused()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Stills = StillScript.Refuse;
                 CommandReference verified = Command("cmd-s", 5);
@@ -432,7 +432,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(EvidenceSourceKind.VerificationStills, gap.Obligation.Source);
                 Assert.Equal(RetireCaptureStatus.Retired, rig.Retire(null, null, 14).Status);
                 Assert.Empty(Assert.Single(rig.Inventory.RetirementsSnapshot(), r => r.Producer.Source == EvidenceSourceKind.BrowserFrames).FinalGaps);
-            }
+            });
         }
 
         // [Constraint] a window whose stored frames can no longer be read as stored (their bytes changed on disk)
@@ -441,7 +441,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_AbandonsTheWindowWithDegraded_WhenItsStoredFramesAreUnreadable()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-u", 12);
                 OpenLine(rig, failed);
@@ -458,7 +458,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 RetireCaptureAnswer answer = rig.Retire(null, null, 14);
                 Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
                 Assert.Equal(1, answer.WindowsAbandoned);
-            }
+            });
         }
 
         // [Constraint] a window whose job the inventory definitively refuses is abandoned with its CandidateRefused
@@ -466,7 +466,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_AbandonsTheWindowWithCandidateRefused_WhenItsJobIsRefused()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Jobs = JobScript.Refuse;
                 CommandReference failed = Command("cmd-r", 10);
@@ -482,7 +482,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RetireCaptureStatus.Retired, answer.Status);
                 Assert.Equal(1, answer.WindowsAbandoned);
                 Assert.Equal(0, answer.WindowsUnresolved);
-            }
+            });
         }
 
         // [Constraint] a StaleAuthority answer to the window's job is the authority exit: the boundary answers
@@ -491,7 +491,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_AnswersStaleAuthorityWithoutAFence_WhenTheWindowJobIsStale()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Jobs = JobScript.Stale;
                 CommandReference failed = Command("cmd-t", 11);
@@ -506,7 +506,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RetireCaptureStatus.StaleAuthority, answer.Status);
                 Assert.True(answer.CutoffLatched);
                 Assert.Empty(rig.Inventory.RetirementsSnapshot());
-            }
+            });
         }
 
         // [Constraint] a still whose first send threw stays owned by submission with its identity: retirement's last
@@ -515,7 +515,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_ConvergesOnTheOwedStill_WhenItsFirstSendThrew()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Stills = StillScript.ThrowOnce;
                 CommandReference verified = Command("cmd-s", 5);
@@ -532,7 +532,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(attempts[0].Occurrence.OccurrenceId, attempts[1].Occurrence.OccurrenceId);
                 Assert.Empty(Assert.Single(rig.Inventory.RetirementsSnapshot(), r => r.Producer.Source == EvidenceSourceKind.BrowserFrames).FinalGaps);
                 Assert.Empty(rig.Inventory.GapsSnapshot());
-            }
+            });
         }
 
         // [Constraint] frames sampled at 1, 3, 5, 8 and 13 s, then a line started at 12 s (protected from 2 s, its
@@ -552,7 +552,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_WindowsAnOpenProtectionUnderTheTerminalBasis_WhenATerminalIsEstablished()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 OpenLine(rig, Command("cmd-a", 1));
 
@@ -577,7 +577,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new[] { EvidenceSourceKind.BrowserFrames, EvidenceSourceKind.ResourceSeries }, rig.Inventory.RetirementsSnapshot().Select(r => r.Producer.Source).OrderBy(s => s.ToString()).ToArray());
                 Assert.Equal(At(14).SourceTick, Assert.Single(rig.Stream.RetireCutoffs).SourceTick);
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] after a definitive Refused no terminal is established: retirement still stops the sources,
@@ -586,7 +586,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_EndsAnOpenProtectionUnresolved_WhenNoTerminalIsEstablished()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 OpenLine(rig, Command("cmd-a", 1));
 
@@ -603,7 +603,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2, rig.Inventory.RetirementsSnapshot().Length);
                 Assert.Equal(At(14).SourceTick, Assert.Single(rig.Stream.RetireCutoffs).SourceTick);
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] a null Terminal is not success: the Succeeded twin releases the open protection under its
@@ -637,7 +637,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_KeepsAnOwedWindowUnresolved_WhenNoTerminalIsEstablished()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Jobs = JobScript.LoseReply;
                 CommandReference failed = Command("cmd-b", 2);
@@ -657,7 +657,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(jobs[0].JobId, jobs[1].JobId);
                 Assert.Empty(rig.Inventory.GapsSnapshot());
                 Assert.False(rig.TemporaryFilesRemain());
-            }
+            });
         }
 
         // [Constraint] a verification line that succeeds submits the one frame sampled at or nearest before its end as
@@ -666,7 +666,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordCommandBoundary_SubmitsTheNearestEarlierStillThenReleases_WhenAVerificationLineSucceeds()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 CommandReference verified = Command("cmd-s", 5);
                 AssertMediaStartup(rig);
@@ -684,7 +684,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("cmd-s", still.Use.Command.AdmissionId);
                 Assert.Null(still.Use.TriggerClass);
                 Assert.Empty(rig.Inventory.JobsSnapshot());
-            }
+            });
         }
 
         // [Constraint] a selected still whose delivery stays unknown is owned by submission, not dropped: Flush gives
@@ -694,7 +694,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_CarriesAnUnconfirmedStillAsAFinalGap_WhenNoTerminalIsEstablished()
         {
-            using (var rig = new CaptureRig())
+            new CaptureRig().Run(rig =>
             {
                 rig.Inventory.Stills = StillScript.LoseReply;
                 CommandReference verified = Command("cmd-s", 5);
@@ -717,7 +717,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(GapKind.DeliveryUnconfirmed, gap.Kind);
                 Assert.Equal(EvidenceSourceKind.VerificationStills, gap.Obligation.Source);
                 Assert.Equal(At(13).SourceTick, gap.From.SourceTick);
-            }
+            });
         }
 
         // [Constraint] while an admitted ending boundary is still inside its window delivery, retirement latches the
@@ -726,13 +726,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RetireCapture_AnswersOwedCaptureCallsWithoutAFence_WhileAnAdmittedBoundaryActs()
         {
-            using (var rig = new CaptureRig())
             using (var release = new ManualResetEventSlim(false))
+            new CaptureRig().Run(rig =>
             {
                 CommandReference failed = Command("cmd-c", 3);
                 OpenLine(rig, failed);
                 rig.Inventory.HoldJobs(release);
                 Task<BoundaryAnswer> acting = Task.Run(() => rig.Boundary(failed, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5));
+                rig.OwnBoundary(acting);
                 try
                 {
                     Assert.True(rig.Inventory.JobEntered.Wait(TimeSpan.FromSeconds(10)), "the boundary never reached its window delivery");
@@ -758,7 +759,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, second.WindowsTransferred);
                 Assert.Equal(0, second.WindowsUnresolved);
                 Assert.Equal(2, rig.Inventory.RetirementsSnapshot().Length);
-            }
+            });
         }
     }
 }
