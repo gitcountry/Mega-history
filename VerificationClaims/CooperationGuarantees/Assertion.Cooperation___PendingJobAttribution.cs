@@ -32,7 +32,10 @@ namespace Mega.Tests.CooperationGuarantees
                 JobSummary accepted = Assert.Single(c.DurableWitness.Jobs);
                 Assert.Equal(PendingJobAttributionCase.Reference(c.AcceptedAnswer.Job), PendingJobAttributionCase.Reference(accepted.Job));
                 Assert.Equal(PendingJobAttributionCase.Meaning(c.AcceptedRequest), PendingJobAttributionCase.Meaning(accepted));
-                Assert.NotEmpty(Assert.Single(accepted.Windows).Frames);
+                JobWindow acceptedWindow = Assert.Single(accepted.Windows);
+                Assert.NotEmpty(acceptedWindow.Frames);
+                Assert.Empty(acceptedWindow.Missing);
+                Assert.False(acceptedWindow.Clamped);
                 Assert.NotNull(c.LostRetirement.Terminal);
                 Assert.Equal(c.Terminal.Identity, c.LostRetirement.Terminal.Identity);
                 Assert.Equal(TriggerClass.ExecutionTimeout, c.LostRetirement.TerminalClass);
@@ -97,7 +100,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(completed.VerifiedOutput);
                 Assert.Equal(PayloadStatus.Bytes, c.VerifiedPayload.Status);
                 Assert.Equal(completed.VerifiedOutput.Length, c.VerifiedPayload.TotalLength);
+                Assert.Equal(completed.VerifiedOutput.Length, (long)c.VerifiedPayload.Bytes.Length);
                 Assert.Equal(completed.VerifiedOutput.Sha256, c.VerifiedPayload.Sha256);
+                Assert.Equal(completed.VerifiedOutput.Sha256, PendingJobAttributionCase.HashBytes(c.VerifiedPayload.Bytes));
                 Assert.NotEmpty(c.VerifiedPayload.Bytes);
                 Assert.Equal(SourceStatus.Opened, c.SealedSource.Status);
                 SealedJob sealedJob = Assert.Single(c.SealedSource.Manifest.Jobs);

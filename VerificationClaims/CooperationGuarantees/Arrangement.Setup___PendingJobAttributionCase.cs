@@ -115,13 +115,13 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     using (var marker = new FileStream(Path.Combine(candidate, "owner.txt"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
+                        Root = candidate;
                         byte[] identity = Encoding.UTF8.GetBytes(_identity);
                         marker.Write(identity, 0, identity.Length);
                     }
-                    Root = candidate;
                     break;
                 }
-                catch (IOException) { }
+                catch (IOException) { if (Root != null) throw; }
             }
             if (Root == null) throw new IOException("C23 could not allocate an independent owned root");
             Storage = new StorageRoot(Path.Combine(Root, "data"));
@@ -450,6 +450,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         internal PayloadAnswer ReadAfterCompletion(EvidenceReference item) { return _worker.Inventory.Read.ReadPayload(new PayloadRequest(Binding, item, 0, item.Length + 1, Cut(30)), CancellationToken.None); }
+        internal static string HashBytes(ImmutableArray<byte> bytes) { using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(bytes.ToArray())).Replace("-", "").ToLowerInvariant(); }
         private static void Try(List<Exception> failures, Action action) { try { action(); } catch (Exception failure) { failures.Add(failure); } }
         private void Note(string value) { lock (_journalGate) Stamp(value); }
         private long Stamp(string value) { _journal.Add((++_event).ToString(CultureInfo.InvariantCulture) + " thread=" + Thread.CurrentThread.ManagedThreadId + " " + value); return _event; }
