@@ -45,6 +45,7 @@ namespace Mega.Tests.CooperationGuarantees
         private long _acceptCourse;
         private RetireCaptureRequest _activeRequest;
         private Exception _injected;
+        private bool _replyDecisionTaken;
         private Participant _live, _worker;
         private string _identity, _settings, _temporary, _scratch, _videoExclusion, _dispatchExclusion;
         private ImmutableArray<byte> _jpeg;
@@ -188,7 +189,7 @@ namespace Mega.Tests.CooperationGuarantees
             ExecutionSnapshot history = AwaitTerminal();
             Terminal = history.Terminal;
             Require(Terminal != null && Terminal.Basis != null && Terminal.Basis.Kind == BasisKind.Lifecycle && Terminal.Basis.FactId == "deadline", "C23 terminal is not the actual C deadline");
-            EndAndRelease();
+            EndAndRelease(true);
             Require(LostReplies == 1 && AcceptedRequest != null && DurableWitness != null, "C23 never lost an actual durably witnessed retirement reply");
             Require(Retired != null && Retired.Status == RetireCaptureStatus.Retired, "C23 actual capture retirement was not established");
             RetireRun();
@@ -232,7 +233,9 @@ namespace Mega.Tests.CooperationGuarantees
             throw new InvalidOperationException("C23 C deadline terminal is not durable");
         }
 
-        private void EndAndRelease()
+        private void EndAndRelease() { EndAndRelease(false); }
+
+        private void EndAndRelease(bool observeProbe)
         {
             if (_released || _live == null || _live.RunControl == null || Binding == null) return;
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
@@ -240,6 +243,7 @@ namespace Mega.Tests.CooperationGuarantees
             do
             {
                 answer = _live.RunControl.End(new EndRequest(Binding, "c23-end", Cut(10)), CancellationToken.None);
+                if (observeProbe) ThrowProbe();
                 if (answer != null && answer.Status == EndStatus.TerminalReported && answer.Terminal != null) break;
                 Thread.Sleep(50);
             } while (DateTime.UtcNow < end);
@@ -249,6 +253,7 @@ namespace Mega.Tests.CooperationGuarantees
             do
             {
                 released = _live.RunControl.AwaitRelease(new AwaitReleaseRequest(Binding, Terminal.Identity, Cut(10)), CancellationToken.None);
+                if (observeProbe) ThrowProbe();
                 if (released != null && released.Status == ReleaseStatus.Released) { _released = true; Note("live.released"); return; }
                 Thread.Sleep(50);
             } while (DateTime.UtcNow < end);
@@ -383,6 +388,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
         internal bool EstablishLostReply(JobRequest request, JobAnswer answer)
         {
+            lock (_journalGate) if (_replyDecisionTaken) { Stamp("job.retry-forwarded; no repeated fault or reply loss"); return false; }
             if (answer == null || (answer.Status != AcceptStatus.Accepted && answer.Status != AcceptStatus.Existing) || answer.Job == null) { Note("job.actual-nonaccept " + (answer == null ? "null" : answer.Status.ToString())); return false; }
             EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
             EvidenceAnswer observed = fresh.Read.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, new EvidenceExpectation(0, ImmutableArray.Create(answer.Job), ImmutableArray<EvidenceReference>.Empty), request.Cut), CancellationToken.None);
@@ -394,18 +400,24 @@ namespace Mega.Tests.CooperationGuarantees
             lock (_journalGate)
             {
                 Require(_activeCourse == _acceptCourse && Thread.CurrentThread.ManagedThreadId == _retirementThread, "C23 durable witness escaped its actual retirement course");
-                Require(_lostReplies == 0, "C23 attempted a second lost reply");
+                _replyDecisionTaken = true;
                 AcceptedRequest = request;
                 AcceptedAnswer = answer;
                 DurableWitness = observed.Snapshot;
                 LostRetirement = _activeRequest;
-                _lostReplies++;
-                LostAt = Stamp("job.durable-and-reply-lost course=" + _activeCourse + " actual=" + answer.Status + " ref=" + Reference(answer.Job));
-                if (_failAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); throw _injected; }
+                Stamp("job.actual-durable-witness course=" + _activeCourse + " actual=" + answer.Status + " ref=" + Reference(answer.Job));
             }
             Save("accepted", Describe(observed.Snapshot));
+            lock (_journalGate)
+            {
+                if (_failAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); Stamp("setup.probe-after-durable-witness"); throw _injected; }
+                _lostReplies++;
+                LostAt = Stamp("job.reply-lost course=" + _activeCourse);
+            }
             return true;
         }
+
+        private void ThrowProbe() { Exception failure; lock (_journalGate) failure = _injected; if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw(); }
 
         private List<Exception> Cleanup()
         {
@@ -420,17 +432,18 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
                     VideoRetirement retired;
-                    do { retired = p.Video.Retirement.Retire(Cut(5), CancellationToken.None); if (retired.Status == VideoRetirementStatus.Retired) return; Thread.Sleep(50); } while (DateTime.UtcNow < end);
+                    do { retired = p.Video.Retirement.Retire(Cut(5), CancellationToken.None); if (retired.Status == VideoRetirementStatus.Retired) { Note("cleanup.video-retired holder=" + p.Holder); return; } Thread.Sleep(50); } while (DateTime.UtcNow < end);
                     throw new InvalidOperationException("C23 native video owner remains owed");
                 });
-                if (p.Qualifier != null) Try(failures, () => Require(p.Qualifier.Retirement.Retire(Cut(30), CancellationToken.None) == QualificationRetirement.Retired, "C23 qualifier remains owed"));
+                if (p.Qualifier != null) Try(failures, () => { Require(p.Qualifier.Retirement.Retire(Cut(30), CancellationToken.None) == QualificationRetirement.Retired, "C23 qualifier remains owed"); Note("cleanup.qualifier-retired holder=" + p.Holder); });
                 if (p.Browser != null && Binding != null) Try(failures, () =>
                 {
                     BrowserRetireAnswer retired = p.Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, new OwnedScope(Binding.ExecutionId, OwnedScopeKind.Execution), Cut(10)), CancellationToken.None);
                     Require(retired != null && retired.Status == BrowserRetireStatus.Retired && retired.PageUsesActing == 0 && retired.OutstandingOperations == 0 && retired.StillOwned.IsEmpty, "C23 browser owner remains owed");
+                    Note("cleanup.browser-retired holder=" + p.Holder);
                 });
-                if (p.Obligations != null) Try(failures, () => Require(p.Obligations.KickRetirement.Retire(Cut(10), CancellationToken.None).Status == KickRetireStatus.Retired, "C23 kick acquisition tail remains owed"));
-                if (p.Owned != null) Try(failures, () => Require(p.Owned.Retirement.Retire(Cut(10), CancellationToken.None) == AcquisitionRetirementStatus.Retired, "C23 owned-process acquisition tail remains owed"));
+                if (p.Obligations != null) Try(failures, () => { Require(p.Obligations.KickRetirement.Retire(Cut(10), CancellationToken.None).Status == KickRetireStatus.Retired, "C23 kick acquisition tail remains owed"); Note("cleanup.kick-retired holder=" + p.Holder); });
+                if (p.Owned != null) Try(failures, () => { Require(p.Owned.Retirement.Retire(Cut(10), CancellationToken.None) == AcquisitionRetirementStatus.Retired, "C23 owned-process acquisition tail remains owed"); Note("cleanup.processes-retired holder=" + p.Holder); });
             }
             Note("cleanup.count=" + failures.Count);
             return failures;
@@ -490,11 +503,9 @@ namespace Mega.Tests.CooperationGuarantees
         private static byte[] CreateJpeg()
         {
             using (var image = new Bitmap(Width, Height))
-            using (Graphics graphics = Graphics.FromImage(image))
             using (var bytes = new MemoryStream())
             {
-                graphics.Clear(Color.CornflowerBlue);
-                graphics.FillRectangle(Brushes.Gold, 20, 20, 100, 80);
+                using (Graphics graphics = Graphics.FromImage(image)) { graphics.Clear(Color.CornflowerBlue); graphics.FillRectangle(Brushes.Gold, 20, 20, 100, 80); }
                 image.Save(bytes, ImageFormat.Jpeg);
                 return bytes.ToArray();
             }

@@ -100,6 +100,16 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(completed.VerifiedOutput.Sha256, c.VerifiedPayload.Sha256);
                 Assert.NotEmpty(c.VerifiedPayload.Bytes);
                 Assert.Equal(SourceStatus.Opened, c.SealedSource.Status);
+                SealedJob sealedJob = Assert.Single(c.SealedSource.Manifest.Jobs);
+                Assert.Equal(PendingJobAttributionCase.Reference(completed.Job), PendingJobAttributionCase.Reference(sealedJob.Job));
+                Assert.Equal(PendingJobAttributionCase.Reference(completed.VerifiedOutput), PendingJobAttributionCase.Reference(sealedJob.VerifiedOutput));
+                Assert.Equal(JobDisposition.Completed, sealedJob.Disposition);
+                TriggerFact trigger = Assert.Single(c.SealedSource.Manifest.Triggers.Where(t => t.TriggerId == completed.Job.TriggerId));
+                Assert.Equal(TriggerClass.ExecutionTimeout, trigger.TriggerClass);
+                Assert.True(trigger.Terminal);
+                Assert.Equal(TriggerSourceKind.Lifecycle, trigger.Source.Kind);
+                Assert.Equal("deadline", trigger.Source.SourceId);
+                Assert.Equal(PendingJobAttributionCase.Reference(completed.Job), PendingJobAttributionCase.Reference(Assert.Single(trigger.Jobs)));
                 Assert.DoesNotContain(c.Completed.Gaps, g => g.Kind == GapKind.CandidateRefused || g.Kind == GapKind.ExpectedRecordMissing || g.Kind == GapKind.DeliveryUnconfirmed);
                 Assert.Equal(1, c.JobCalls);
 
