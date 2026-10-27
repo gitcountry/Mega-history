@@ -58,6 +58,64 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
+        public void WithRoots_KeepsAnotherInstanceHealthy_WhenOneBodyAndPublicationCleanupFail()
+        {
+            ShippingRuntimeCommand healthy = null;
+            ShippingRuntimeCommand failing = null;
+            FileStream held = null;
+            var primary = new InvalidOperationException("induced overlapping-case failure");
+            try
+            {
+                ShippingRuntimeCommand.WithRoots("healthy data", current =>
+                {
+                    healthy = current;
+                    string report = Path.Combine(healthy.Root, "healthy-report.txt");
+                    AggregateException failure = Assert.Throws<AggregateException>(() =>
+                        ShippingRuntimeCommand.WithRoots("failing data", other =>
+                        {
+                            failing = other;
+                            Assert.NotEqual(healthy.Root, failing.Root);
+                            Assert.NotEqual(healthy.PublicationRoot, failing.PublicationRoot);
+                            Assert.NotEqual(healthy.CompleteEnvironment()["TEMP"], failing.CompleteEnvironment()["TEMP"]);
+                            Assert.True(Directory.Exists(healthy.Root) && Directory.Exists(failing.Root));
+                            string file = Path.Combine(failing.PublicationRoot, "held.txt");
+                            File.WriteAllText(file, "failed instance evidence");
+                            held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                            CommandRun before = healthy.Run(healthy.CompleteEnvironment(), 30000,
+                                "--mega-final-wait", "--empty", "--timeout-seconds", "0", "--poll-ms", "50",
+                                "--report-file", report);
+                            Assert.True(before.Launch.NormalCompletion && before.Launch.SingleProcess &&
+                                before.Launch.ExitCode == 0, before.Describe());
+                            Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+                            throw primary;
+                        }));
+                    Assert.Contains(failure.Flatten().InnerExceptions, error => ReferenceEquals(error, primary));
+                    Assert.Contains(failure.Flatten().InnerExceptions, error => error is IOException);
+                    Assert.False(Directory.Exists(failing.Root));
+                    Assert.True(Directory.Exists(failing.PublicationRoot));
+                    Assert.Equal("failed instance evidence", File.ReadAllText(Path.Combine(failing.FailureEvidenceRoot,
+                        "publication-0", "held.txt")));
+                    Assert.True(Directory.Exists(healthy.Root));
+                    byte[] reportBeforeRead = File.ReadAllBytes(report);
+                    CommandRun after = healthy.Run(healthy.CompleteEnvironment(), 30000,
+                        "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                    Assert.True(after.Launch.NormalCompletion && after.Launch.SingleProcess &&
+                        after.Launch.ExitCode == 0, after.Describe());
+                    Assert.Contains("items: 0", after.Output);
+                    Assert.Equal(reportBeforeRead, File.ReadAllBytes(report));
+                });
+            }
+            finally
+            {
+                if (held != null) held.Dispose();
+                if (failing != null) failing.Dispose();
+            }
+            Assert.False(Directory.Exists(healthy.Root));
+            Assert.False(Directory.Exists(healthy.PublicationRoot));
+            Assert.False(Directory.Exists(failing.PublicationRoot));
+        }
+
+        [Fact]
         public void NewDirectory_RefusesOccupiedNames_WithoutAdoptingOrDeletingThem()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
