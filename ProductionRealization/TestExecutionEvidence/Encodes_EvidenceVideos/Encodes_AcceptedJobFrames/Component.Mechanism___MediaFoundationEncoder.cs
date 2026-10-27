@@ -1,6 +1,7 @@
 // ◆ Media Foundation H.264 sink writer and source reader, GDI+ decoding into a managed BGRA staging buffer then
 //   the native NV12 samples, and MPEG-4 timing read-back, on one owner thread: owns its call protocol, the scratch
-//   files, painting what FrameDisclosure decides and the mapping of frame reads to faults.
+//   files, painting what FrameDisclosure decides and the mapping of frame reads to faults; caller-thread scratch-root
+//   provision and scratch removal remain separate from the native owner thread.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -28,8 +29,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   operation is idempotent on the owner's state, so a later call for the same key (Key: the exact binding and
     //   JobRef for a session, the locator for DecodeBack) resumes: it waits for the acting call and then answers from
     //   the state that call left (the same live session, the stored finalization). A call for another key while one
-    //   acts or is queued, or while another key's session is live, is Busy. After Retire begins, every new call is
-    //   Busy.
+    //   acts or is queued, or while another key's session is live, is Busy. After Retire begins, every new native
+    //   encode/decode call is Busy. PrepareScratchRoot and RemoveScratch run on the caller and are not retirement-gated.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
     //   EncodeTimeline.Compare states); each sample shows the image or card and the bands FrameDisclosure decides,
@@ -123,17 +124,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] The root must be a full path; its parent is the directory part of its full form. A refused or
-        //   failed query or creation leaves the root as it was.
+        // [Constraint] The root must be a full path. Only an established not-found query permits the nonrecursive
+        //   CreateDirectoryW call; it cannot recreate an ancestor removed between that query and creation. A failed
+        //   query remains unknown. The following disk sample, never this void call, establishes volume readability.
         public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
             try
             {
                 string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
-                string parent = Path.GetDirectoryName(root);
-                if (string.IsNullOrEmpty(parent) || Directory.Exists(root) || !Directory.Exists(parent)) return;
-                Directory.CreateDirectory(root);
+                if (Absent(root) && Admitted(cut, cancellation)) Native.CreateDirectoryW(root, IntPtr.Zero);
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException || failure is System.Security.SecurityException)
             {
@@ -1214,6 +1214,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 if (hresult < 0) throw new COMException(call + " failed", hresult);
             }
+
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
 
             [DllImport("mfplat.dll", ExactSpelling = true)]
             internal static extern int MFStartup(int version, int flags);

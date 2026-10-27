@@ -536,6 +536,32 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, late.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
+        // [Constraint] Real files only. A file at the configured path is never replaced. A missing parent keeps the
+        //   first provision unfulfilled; once its deployment owner supplies the parent, the same encoder provides
+        //   the leaf on retry, including after native retirement. The operation promises no storage-health finding.
+        [Fact]
+        public void PrepareScratchRoot_KeepsAnExistingFile_AndProvidesTheLeafWhenItsParentLaterAppears_EvenAfterRetire()
+        {
+            string file = Path.Combine(_setup.Root, "not-a-directory");
+            File.WriteAllText(file, "kept");
+            var blocked = new MediaFoundationEncoder(file, _setup.Evidence, TimeProvider.System);
+            blocked.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal("kept", File.ReadAllText(file));
+            Assert.False(Directory.Exists(file));
+
+            string parent = Path.Combine(_setup.Root, "later-parent");
+            string leaf = Path.Combine(parent, "scratch");
+            var retry = new MediaFoundationEncoder(leaf, _setup.Evidence, TimeProvider.System);
+            retry.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.False(Directory.Exists(parent));
+            Assert.Equal(EncoderRetirementStatus.Retired, retry.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Directory.CreateDirectory(parent);
+            retry.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(Directory.Exists(leaf));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(leaf));
+            Assert.Equal(EncoderRetirementStatus.Retired, blocked.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
         private EvidenceReference Fault(EvidenceReference like, string itemId, PayloadAnswer answer)
         {
             _setup.Evidence.Fault(itemId, answer);
