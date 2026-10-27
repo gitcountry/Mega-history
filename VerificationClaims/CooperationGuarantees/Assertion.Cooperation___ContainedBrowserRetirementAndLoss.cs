@@ -73,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);
                 Assert.Contains(typed.Diagnostics, entry => entry.Kind == "console.log" && entry.Message == "mega-coop-typed");
-                EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.VerifyProperty, "#name", null, ImmutableArray.Create("alice"), null, TimeSpan.FromMilliseconds(100), participants.Cut(Budget), new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
+                EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.VerifyProperty, "#name", null, ImmutableArray.Create("alice"), null, TimeSpan.FromMilliseconds(100), participants.Cut(Budget), new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, read.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, read.Conclusion);
                 FrameOffer frame = sink.AwaitFrame(established.Session);
