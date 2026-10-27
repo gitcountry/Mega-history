@@ -6,6 +6,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 {
     internal sealed class PublicationRoot : IDisposable
     {
+        private bool _preserved;
         internal PublicationRoot()
         {
             Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ssc-" + Guid.NewGuid().ToString("N"));
@@ -13,6 +14,12 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         internal string Path { get; }
+
+        // [Constraint] A failed new case retains its complete owned root for the run's evidence binding.
+        internal void Preserve()
+        {
+            _preserved = true;
+        }
 
         internal string Namespace(string key)
         {
@@ -31,7 +38,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
         public void Dispose()
         {
-            if (Directory.Exists(Path)) Directory.Delete(Path, true);
+            if (!_preserved && Directory.Exists(Path)) Directory.Delete(Path, true);
         }
     }
 }

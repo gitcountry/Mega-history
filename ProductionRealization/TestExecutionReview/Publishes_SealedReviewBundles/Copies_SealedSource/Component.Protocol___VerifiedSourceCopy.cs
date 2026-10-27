@@ -103,7 +103,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (source.Status == SourceStatus.Cancelled) return Result(PublicationStatus.Cancelled);
             SourceManifest manifest = source.Manifest;
             if (source.Status != SourceStatus.Opened || manifest == null || manifest.Entries.IsDefault) return Result(PublicationStatus.Unavailable);
-            if (!string.Equals(manifest.ManifestDigest, request.ManifestDigest) || !string.Equals(manifest.ExecutionId, executionId)) return Result(PublicationStatus.Unavailable);
+            if (!string.Equals(manifest.ManifestDigest, request.ManifestDigest) || !SameExecution(manifest.ExecutionId, executionId)) return Result(PublicationStatus.Unavailable);
             byte[] foundation;
             try
             {
