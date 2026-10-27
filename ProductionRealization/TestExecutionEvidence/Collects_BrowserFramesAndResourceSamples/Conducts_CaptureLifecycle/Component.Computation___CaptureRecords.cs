@@ -1,5 +1,5 @@
-// ◆ The identities and gap records capture derives itself: trigger and window ids, one frame use's gap, and the four
-//   final frame-loss summaries.
+// ◆ The identities and gap records capture derives itself: trigger and window ids, one frame use's gap, the four
+//   final frame-loss summaries and the resource series' late-start gap.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -43,6 +43,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             string scope = use.TriggerClass.HasValue ? ClassName(use.TriggerClass.Value) : "run";
             string id = Id(Lower(executionId), "capture-use", source, command.AdmissionId, scope);
             return new EvidenceGap(id, use, use.Requirement, kind, stage, from, to, "");
+        }
+
+        // [Constraint] the resource series' late start: one Degraded gap of the per-run ResourceSeries obligation at
+        //   the frozen series requirement (`samples`, FrameUses.Samples), GapId = ValueDigest.Of([execution id,
+        //   "capture-series", "start-late"]), stage "series-start-late". The hole between activation and the
+        //   series' actual start is not timed by capture: neither the failed attempt's nor the successful attempt's
+        //   time is established here, so From and To are null (unestablished, never an observed interval) and the
+        //   diagnostics name the cause.
+        internal static EvidenceGap LateSeriesStartGap(string executionId, EvidenceRequirement samples)
+        {
+            var series = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, samples, null);
+            string id = Id(Lower(executionId), "capture-series", "start-late");
+            return new EvidenceGap(id, series, samples, GapKind.Degraded, "series-start-late", null, null, "series start failed before a later attempt started it; extent unestablished");
         }
 
         // [Constraint] at most four final Optional Degraded BrowserFrames gaps, one per fixed stage/group with an

@@ -1,11 +1,13 @@
-// ◆ Pair: capture's use of the evidence inventory it submits to, with the actual capture box and the actual inventory
-//   box (store on one owned root, real JPEG qualification): windows, stills, refusals and producer retirement.
+// ◆ Pair: actual capture submits frames, windows, stills and ticking resource samples to the actual inventory/store;
+//   media cases use real JPEG qualification, and all cases assert their durable evidence and producer retirement.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -15,15 +17,97 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     // [Constraint] what capture sends is judged by the inventory's own rules and read back from its own record; no
-    //   stand-in answers on this edge. Disclosed stand-ins are listed on CaptureInventoryPair; the real frame-stream
-    //   join, the real execution record and the real authority stay separate proofs.
+    //   stand-in answers on this edge. Media arrangements disclose their neighbours on CaptureInventoryPair; the
+    //   resource-series arrangement uses ResourceSeriesInventoryPair's real host/owned readers and one clock fault.
+    //   The real browser-stream, execution-record and authority joins remain separate proofs.
     public sealed class Maintains_EvidenceInventoryPairTest
     {
+        // [Constraint] the real sampler, submission and inventory cooperate after an induced first-start clock
+        //   failure. Actual host samples, including the first unavailable CPU interval, survive inventory read-back;
+        //   retirement retains the one late-start gap and joins the source under its original execution cut.
+        [Fact]
+        public void RetireCapture_PreservesActualTickingSamplesAndOneLateStartGap_WhenTheSeriesStartsOnItsRetry()
+        {
+            new ResourceSeriesInventoryPair().Run(pair =>
+            {
+                Assert.Equal(CaptureStatus.Degraded, pair.Start().Status);
+                Assert.Equal(1, pair.ClockFaults);
+                Assert.Empty(pair.ProducedSamples);
+                Assert.Equal(CaptureStatus.Started, pair.Start().Status);
+                Assert.True(pair.AwaitRecordedSamples(2), "two actual sampler ticks did not reach the inventory within the original execution cut");
+
+                Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
+                EvidenceSnapshot record = pair.ReadFresh();
+                var stored = pair.ReadFreshSeries(record.Series);
+                var produced = pair.ProducedSamples;
+                Assert.True(produced.Length >= 2);
+                Assert.Equal(produced.Length, stored.Length);
+                Assert.Equal(produced.Length, record.Series.Count);
+                Assert.Equal(Disposition.Unavailable, stored[0].CpuPercent.Disposition);
+                Assert.False(stored[0].Observed.SourceKnown);
+                Assert.All(stored[0].Own, own => Assert.Equal(Disposition.Unavailable, own.CpuPercentOfMachine.Disposition));
+                Assert.NotEmpty(stored[0].Own);
+                for (int i = 0; i < produced.Length; i++) AssertSamplePreserved(produced[i], stored[i]);
+
+                string expectedId = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-series", "start-late"));
+                EvidenceGap gap = Assert.Single(record.Gaps.Where(g => g.GapId == expectedId));
+                Assert.Equal(GapKind.Degraded, gap.Kind);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Obligation.Source);
+                Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
+                Assert.Equal("series-start-late", gap.Stage);
+                Assert.Null(gap.From);
+                Assert.Null(gap.To);
+                ProducerSummary producer = Assert.Single(record.Producers);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, producer.Producer.Source);
+                Assert.Equal(ProducerStanding.Retired, producer.Standing);
+                Assert.Empty(record.Jobs);
+                Assert.Empty(record.Items);
+                Assert.Equal(0, pair.FrameStarts);
+                Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
+                Assert.Single(pair.ReadFresh().Gaps.Where(g => g.GapId == expectedId));
+            });
+        }
+
+        private static void AssertSamplePreserved(MachineSample produced, MachineSample stored)
+        {
+            Assert.Equal(produced.CpuPercent, stored.CpuPercent);
+            Assert.Equal(produced.CpuBusyTime, stored.CpuBusyTime);
+            Assert.Equal(produced.CpuCapacityTime, stored.CpuCapacityTime);
+            Assert.Equal(produced.MemoryInUseBytes, stored.MemoryInUseBytes);
+            Assert.Equal(produced.MemoryAvailableBytes, stored.MemoryAvailableBytes);
+            Assert.Equal(produced.FreeDiskBytes, stored.FreeDiskBytes);
+            Assert.Equal(produced.Observed.ClockDomain, stored.Observed.ClockDomain);
+            Assert.Equal(produced.Observed.SourceKnown, stored.Observed.SourceKnown);
+            Assert.Equal(produced.Observed.SourceTick, stored.Observed.SourceTick);
+            Assert.Equal(produced.Observed.ReceiptTick, stored.Observed.ReceiptTick);
+            Assert.Equal(produced.Observed.UtcDisposition, stored.Observed.UtcDisposition);
+            Assert.Equal(produced.Observed.UtcBefore, stored.Observed.UtcBefore);
+            Assert.Equal(produced.Observed.UtcAfter, stored.Observed.UtcAfter);
+            Assert.Equal(produced.Observed.Shape, stored.Observed.Shape);
+            Assert.Equal(produced.Observed.Precision, stored.Observed.Precision);
+            Assert.Equal(produced.Own.Length, stored.Own.Length);
+            for (int i = 0; i < produced.Own.Length; i++)
+            {
+                OwnProcessSample before = produced.Own[i], after = stored.Own[i];
+                Assert.Equal(before.Process.Pid, after.Process.Pid);
+                Assert.Equal(before.Process.StartTime, after.Process.StartTime);
+                Assert.Equal(before.Process.Scope.ScopeId, after.Process.Scope.ScopeId);
+                Assert.Equal(before.Process.Scope.Kind, after.Process.Scope.Kind);
+                Assert.Equal(before.CpuPercentOfMachine, after.CpuPercentOfMachine);
+                Assert.Equal(before.ProcessorTime, after.ProcessorTime);
+                Assert.Equal(before.PrivateBytes, after.PrivateBytes);
+                Assert.Equal(before.IoReadBytes, after.IoReadBytes);
+                Assert.Equal(before.IoWriteBytes, after.IoWriteBytes);
+            }
+        }
+
         // [Constraint] frames sampled at 1, 3, 5 and 8 s, the line started at 12 s (protected from 2 s), then frames
         //   at 13 and 15 s.
         private static void OpenLine(CaptureInventoryPair pair, CommandReference command, bool verification)
         {
-            Assert.Equal(CaptureStatus.Started, pair.Start().Status);
+            CaptureAnswer startup = pair.Start();
+            Assert.Equal(CaptureStatus.Degraded, startup.Status);
+            Assert.Equal("series-closed", startup.DegradedStage);
             foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) pair.Offer(at);
             Assert.Equal(BoundaryStatus.Protected, pair.Boundary(command, BoundaryPhase.Start, null, 12, verification).Status);
             pair.Offer(13);

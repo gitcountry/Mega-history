@@ -1,8 +1,9 @@
 // ◆ Closed values for the capture lifecycle's unit cases: sample-point observations, commands, obligations and terms
-//   built from a chosen obligation list.
+//   built from a chosen obligation list, and one execution's binding, live grant and frozen activation.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -19,6 +20,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         internal static CommandReference Command(string admissionId, long sequence) { return new CommandReference(ExecutionId, admissionId, sequence); }
+
+        internal static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("root-life"), ExecutionId, "activation-1");
+        internal static readonly WriterGrant Grant = new WriterGrant(Binding, "holder-1", 3, "fence-1", GrantPurpose.Live);
+
+        // [Constraint] the frozen activation of Binding with these resolved terms, as the execution record answers it.
+        internal static ActivationSnapshot Activation(PolicyTerms terms)
+        {
+            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", terms, InvalidSettingsReason.None);
+            var settings = new LifecycleSettings(TimeSpan.FromMinutes(10), false, 3, false);
+            var deadline = new DeadlineCoordinates(0, "test-clock", TimeSpan.FromMinutes(10));
+            return new ActivationSnapshot(Binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), settings, policy, deadline, At(0), 1, "meaning-1", 3);
+        }
 
         internal static EvidenceObligation Obligation(EvidenceSourceKind source, EvidenceRequirement requirement, TriggerClass? triggerClass)
         {

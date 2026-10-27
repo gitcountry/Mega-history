@@ -11,7 +11,8 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
     // [Constraint] Owns: one capture's memory under one short gate: phase, the latched cutoff and admission, acting
-    //   boundaries, start steps, the held execution cut, the fixed facts, the Starts' publications in flight, open
+    //   boundaries, start steps (and a failed series start with its frozen late-start gap), the held execution cut,
+    //   the fixed facts, the Starts' publications in flight, open
     //   protections, unprotected commands, pending courses with their claims, and the ended-window counts. Every
     //   member is one atomic step; no collaborator or native call and no disposal happens under the gate.
     internal sealed class CaptureStanding
@@ -28,6 +29,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private bool _cutHeld;
         private MonotonicCut _executionCut;
         private CaptureFacts _facts;
+        private bool _seriesStartFailed;
+        private EvidenceGap _seriesLateGap;
+        private bool _seriesLateHanded;
         private readonly List<Publication> _publishing = new List<Publication>();
         private readonly List<FrameProtection> _open = new List<FrameProtection>();
         private readonly List<UnprotectedCommand> _unprotected = new List<UnprotectedCommand>();
@@ -93,6 +97,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (_latched || (_established & step) != 0 || (_starting & step) != 0) return false;
+                if (step == CaptureStartSteps.SeriesStarted && (_established & CaptureStartSteps.SeriesClosed) != 0) return false;
                 _starting |= step;
                 return true;
             }
@@ -125,6 +130,32 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         internal MonotonicCut ExecutionCut { get { lock (_gate) return _executionCut; } }
 
         internal void Reached(CaptureStartSteps step) { lock (_gate) _established |= step; }
+
+        // [Constraint] a resource-series Start attempt failed (threw) before the series step was established; the fact
+        //   stays for the capture's life (a later successful attempt never erases it).
+        internal void SeriesStartFailed()
+        {
+            lock (_gate)
+            {
+                if ((_established & CaptureStartSteps.SeriesStarted) == 0) _seriesStartFailed = true;
+            }
+        }
+
+        // [Constraint] the series' late-start gap still to hand to submission: null unless a Start attempt failed and
+        //   the series step is now established, and once handed. The first `formed` gap is frozen and every later
+        //   call answers that same gap (one GapId, one content).
+        internal EvidenceGap LateSeriesStart(EvidenceGap formed)
+        {
+            lock (_gate)
+            {
+                if (!_seriesStartFailed || (_established & CaptureStartSteps.SeriesStarted) == 0 || _seriesLateHanded) return null;
+                if (_seriesLateGap == null) _seriesLateGap = formed;
+                return _seriesLateGap;
+            }
+        }
+
+        // [Constraint] RecordGap returned for the late-start gap: submission owns it from here.
+        internal void LateSeriesStartHanded() { lock (_gate) _seriesLateHanded = true; }
 
         // [Constraint] fixes the capture's facts once; the first fixed facts are answered to every later caller.
         internal CaptureFacts Fix(CaptureFacts facts)
@@ -447,6 +478,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal int FinalGaps { get { lock (_gate) return _finalGaps; } }
         internal int TemporaryFilesDeferred { get { lock (_gate) return _deferred; } }
+
+        // [Constraint] startup publication and source cutoff use this same gate. A late admitted resource remains
+        //   owned for cleanup, but no call publishes Started after cutoff or retirement began.
+        internal bool TryPublishStarted()
+        {
+            lock (_gate)
+            {
+                if (_latched || (_phase != CapturePhase.Starting && _phase != CapturePhase.Started)) return false;
+                _phase = CapturePhase.Started;
+                _owed = CaptureOwedStage.None;
+                return true;
+            }
+        }
 
         internal void Move(CapturePhase next, CaptureOwedStage owed)
         {

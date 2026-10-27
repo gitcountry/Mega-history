@@ -19,10 +19,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
     // [Constraint] a recording model, not the inventory: what capture sent is observed here; the real Capture-to-
     //   inventory Pair stays owed.
-    internal sealed class RecordingInventory : IEvidenceIntake, IVideoJobs
+    internal sealed class RecordingInventory : IEvidenceIntake, IVideoJobs, IDisposable
     {
         private readonly object _gate = new object();
         private ManualResetEventSlim _holdJobs;
+        private int _actingJobs;
+        private bool _closed, _retired;
 
         internal JobScript Jobs { get; set; } = JobScript.Accept;
         internal StillScript Stills { get; set; } = StillScript.Accept;
@@ -93,22 +95,72 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             JobScript script;
             lock (_gate)
             {
+                if (_closed) throw new ObjectDisposedException(nameof(RecordingInventory));
+                _actingJobs++;
                 JobRequests.Add(request);
                 hold = _holdJobs;
                 script = Jobs;
             }
-            if (hold != null)
+            try
             {
-                JobEntered.Set();
-                if (!hold.Wait(TimeSpan.FromSeconds(30))) throw new TimeoutException("the held job call was never released");
+                if (hold != null)
+                {
+                    JobEntered.Set();
+                    if (!hold.Wait(TimeSpan.FromSeconds(30))) throw new TimeoutException("the held job call was never released");
+                }
+                switch (script)
+                {
+                    case JobScript.LoseReply: return new JobAnswer(AcceptStatus.Uncertain, null, EvidenceRefusal.None);
+                    case JobScript.Refuse: return new JobAnswer(AcceptStatus.Refused, null, EvidenceRefusal.OverBound);
+                    case JobScript.Stale: return new JobAnswer(AcceptStatus.StaleAuthority, null, EvidenceRefusal.None);
+                    default: return new JobAnswer(AcceptStatus.Accepted, new JobRef(request.Producer.ExecutionId, request.JobId, request.TriggerId, 1), EvidenceRefusal.None);
+                }
             }
-            switch (script)
+            finally
             {
-                case JobScript.LoseReply: return new JobAnswer(AcceptStatus.Uncertain, null, EvidenceRefusal.None);
-                case JobScript.Refuse: return new JobAnswer(AcceptStatus.Refused, null, EvidenceRefusal.OverBound);
-                case JobScript.Stale: return new JobAnswer(AcceptStatus.StaleAuthority, null, EvidenceRefusal.None);
-                default: return new JobAnswer(AcceptStatus.Accepted, new JobRef(request.Producer.ExecutionId, request.JobId, request.TriggerId, 1), EvidenceRefusal.None);
+                lock (_gate) { _actingJobs--; Monitor.PulseAll(_gate); }
             }
+        }
+
+        internal void ReleaseHeldJobs()
+        {
+            ManualResetEventSlim held;
+            lock (_gate)
+            {
+                held = _actingJobs > 0 ? _holdJobs : null;
+                _holdJobs = null;
+            }
+            if (held != null) held.Set();
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (_retired) return;
+                _closed = true;
+            }
+            Exception releaseFailure = null;
+            try { ReleaseHeldJobs(); }
+            catch (Exception failure) { releaseFailure = failure; }
+            DateTime limit = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            lock (_gate)
+            {
+                while (_actingJobs > 0)
+                {
+                    TimeSpan left = limit - DateTime.UtcNow;
+                    if (left <= TimeSpan.Zero)
+                    {
+                        var timeout = new TimeoutException("recording inventory calls did not end");
+                        if (releaseFailure != null) throw new AggregateException(releaseFailure, timeout);
+                        throw timeout;
+                    }
+                    Monitor.Wait(_gate, left);
+                }
+            }
+            JobEntered.Dispose();
+            lock (_gate) _retired = true;
+            if (releaseFailure != null) throw releaseFailure;
         }
 
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { throw new InvalidOperationException("capture records no work progress"); }
