@@ -1,5 +1,5 @@
-// ◆ Pair: capture's use of the evidence inventory it submits to, with the actual capture box and the actual inventory
-//   box (store on one owned root, real JPEG qualification): windows, stills, refusals and producer retirement.
+// ◆ Pair: actual capture submits frames, windows, stills and ticking resource samples to the actual inventory/store;
+//   media cases use real JPEG qualification, and all cases assert their durable evidence and producer retirement.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -17,8 +17,9 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     // [Constraint] what capture sends is judged by the inventory's own rules and read back from its own record; no
-    //   stand-in answers on this edge. Disclosed stand-ins are listed on CaptureInventoryPair; the real frame-stream
-    //   join, the real execution record and the real authority stay separate proofs.
+    //   stand-in answers on this edge. Media arrangements disclose their neighbours on CaptureInventoryPair; the
+    //   resource-series arrangement uses ResourceSeriesInventoryPair's real host/owned readers and one clock fault.
+    //   The real browser-stream, execution-record and authority joins remain separate proofs.
     public sealed class Maintains_EvidenceInventoryPairTest
     {
         // [Constraint] the real sampler, submission and inventory cooperate after an induced first-start clock

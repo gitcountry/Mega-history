@@ -3,6 +3,7 @@
 //   disclosed stand-ins; owned resources retire and the bounded evidence root is retained for review.
 using System;
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -148,12 +149,28 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void Dispose()
         {
             if (_disposed) return;
-            if (_control != null && Retire().Status != RetireCaptureStatus.Retired)
-                throw new InvalidOperationException("capture retirement unestablished; root retained: " + _root);
-            if (_owned != null && _owned.Retirement.Retire(Cut(), CancellationToken.None) != AcquisitionRetirementStatus.Retired)
-                throw new InvalidOperationException("owned-process acquisition retirement unestablished; root retained: " + _root);
-            if (_qualifier != null && _qualifier.Retirement.Retire(Cut(), CancellationToken.None) != QualificationRetirement.Retired)
-                throw new InvalidOperationException("qualification retirement unestablished; root retained: " + _root);
+            var failures = new List<Exception>();
+            try
+            {
+                if (_control != null && Retire().Status != RetireCaptureStatus.Retired)
+                    failures.Add(new InvalidOperationException("capture retirement unestablished"));
+            }
+            catch (Exception failure) { failures.Add(new InvalidOperationException("capture retirement threw", failure)); }
+            // [Constraint] this no-media arrangement never admits qualification or process acquisition. Their
+            //   independent retirements are safe even while a sampler read is owed; attempt both after any failure.
+            try
+            {
+                if (_owned != null && _owned.Retirement.Retire(Cut(), CancellationToken.None) != AcquisitionRetirementStatus.Retired)
+                    failures.Add(new InvalidOperationException("owned-process acquisition retirement unestablished"));
+            }
+            catch (Exception failure) { failures.Add(new InvalidOperationException("owned-process acquisition retirement threw", failure)); }
+            try
+            {
+                if (_qualifier != null && _qualifier.Retirement.Retire(Cut(), CancellationToken.None) != QualificationRetirement.Retired)
+                    failures.Add(new InvalidOperationException("qualification retirement unestablished"));
+            }
+            catch (Exception failure) { failures.Add(new InvalidOperationException("qualification retirement threw", failure)); }
+            if (failures.Count > 0) throw new AggregateException("resource-series Pair cleanup incomplete; root retained: " + _root, failures);
             Console.WriteLine("retained resource-series Pair proof with owned resources retired: " + _root);
             _disposed = true;
         }
