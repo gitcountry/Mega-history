@@ -121,7 +121,11 @@ namespace Mega.Tests.CooperationGuarantees
                     }
                     break;
                 }
-                catch (IOException) { if (Root != null) throw; }
+                catch (IOException failure)
+                {
+                    int native = failure.HResult & 65535;
+                    if (Root != null || (native != 80 && native != 183)) throw;
+                }
             }
             if (Root == null) throw new IOException("C23 could not allocate an independent owned root");
             Storage = new StorageRoot(Path.Combine(Root, "data"));
