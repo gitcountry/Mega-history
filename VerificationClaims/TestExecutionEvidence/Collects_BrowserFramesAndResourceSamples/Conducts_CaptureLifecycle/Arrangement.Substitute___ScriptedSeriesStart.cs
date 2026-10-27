@@ -45,6 +45,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public SeriesStartAnswer Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
         {
+            if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));
+            if (scope == null) throw new ArgumentNullException(nameof(scope));
             lock (_gate)
             {
                 _attempts.Add(executionCut);

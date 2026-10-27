@@ -106,7 +106,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 {
                     _started = true;
                     _starting = false;
-                    Monitor.PulseAll(_gate);
                 }
                 return SeriesStartAnswer.Started;
             }

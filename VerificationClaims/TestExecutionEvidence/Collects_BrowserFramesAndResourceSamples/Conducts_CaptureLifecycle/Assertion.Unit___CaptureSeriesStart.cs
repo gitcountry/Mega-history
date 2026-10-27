@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources;
@@ -31,9 +32,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new CaptureLifecycle(null, null, null, null, _submission, series, new JoinedFrameStream(), new FrozenActivation(Activation(SeriesOnly)), new ValidAuthority(), "sample-root", TimeProvider.System);
         }
 
-        private CaptureAnswer Start(CaptureLifecycle lifecycle)
+        private CaptureAnswer Start(CaptureLifecycle lifecycle, MonotonicCut? executionCut = null)
         {
-            return lifecycle.StartCapture(new StartCaptureRequest(Grant, null, _executionCut, Cut()), CancellationToken.None);
+            return lifecycle.StartCapture(new StartCaptureRequest(Grant, new OwnedScope("scope-life", OwnedScopeKind.Execution), executionCut ?? _executionCut, Cut()), CancellationToken.None);
         }
 
         private static RetireCaptureAnswer Retire(CaptureLifecycle lifecycle)
@@ -165,12 +166,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             var series = new ScriptedSeriesStart(1, SeriesStartAnswer.Closed);
             CaptureLifecycle lifecycle = Lifecycle(series);
+            var original = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.Zero);
 
-            Assert.Equal(CaptureStatus.Degraded, Start(lifecycle).Status);
-            CaptureAnswer closed = Start(lifecycle);
+            Assert.Equal(CaptureStatus.Degraded, Start(lifecycle, original).Status);
+            CaptureAnswer closed = Start(lifecycle, original);
             Assert.Equal(CaptureStatus.Degraded, closed.Status);
             Assert.Equal("series-closed", closed.DegradedStage);
-            Assert.Equal("series-closed", Start(lifecycle).DegradedStage);
+            Assert.Equal("series-closed", Start(lifecycle, original).DegradedStage);
             Retire(lifecycle);
             Assert.Equal(2, series.Attempts);
             Assert.Equal(0, series.Started);
