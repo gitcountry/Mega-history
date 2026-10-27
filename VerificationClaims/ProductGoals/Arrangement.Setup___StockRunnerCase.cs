@@ -51,6 +51,18 @@ namespace Mega.Tests.ProductGoals
     internal sealed class StockRunnerCase
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
+
+        // [Constraint] An additional plainly short publication root for this case's recovery is retained as diagnostic
+        //   evidence, just like the case root. Its exact path is recorded inside the case root; this method owns its
+        //   creation and retention. The compact name keeps the full GUID without copying a publication budget.
+        internal string NewRetainedPublicationRoot()
+        {
+            string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
+            string root = Path.Combine(Path.GetTempPath(), leaf);
+            File.WriteAllText(NewFile("retained-recovery-publication-root.txt"), root, new UTF8Encoding(false));
+            Directory.CreateDirectory(root);
+            return root;
+        }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
         private const int SlimRunBoundMs = 420000;
         private const int ReviewBoundMs = 60000;
