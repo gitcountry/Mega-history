@@ -17,7 +17,7 @@ namespace Mega.Tests.ProductGoals
     internal sealed class PortableReviewCase
     {
         private const int CommandBoundMs = 60000;
-        private static readonly bool AnimatedProducer = true;
+        private static readonly bool AnimatedProducer = false;
         private const long PageBytes = 23592960;
         private readonly string _root;
         private readonly string _stage;
