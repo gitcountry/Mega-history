@@ -5,9 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -56,7 +54,11 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             using (Process current = Process.GetCurrentProcess())
                 return Number(current.StartTime.ToUniversalTime().Ticks);
         }
-        public string FixtureHash() { return SlimClient.Hash(typeof(RunnerEnvironmentProbe).Assembly.Location); }
+        // [Constraint] This is the physical staged fixture file, not a measurement of loaded assembly memory.
+        public string FixtureFileHash()
+        {
+            return SlimClient.Hash(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SlimClient.FixtureFileName));
+        }
         public string TempPresent() { return _environment.TempPresent ? "present" : "absent"; }
         public string TmpPresent() { return _environment.TmpPresent ? "present" : "absent"; }
         public string TempValue()
@@ -76,6 +78,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
     //   route supplies outer containment. Partial Start without a usable child identity stays failed/unknown.
     internal sealed class SlimClient
     {
+        internal const string FixtureFileName = "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner.dll";
+        private const string FixtureAssemblyName = "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner";
+        private const string FixtureTypeName =
+            "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner.RunnerEnvironmentProbe";
         private const int DialogMs = 30000, ExitMs = 10000, JoinMs = 5000, MaximumFrame = 999999;
         private readonly Action<string> _output;
         private readonly object _reportGate = new object();
@@ -140,13 +146,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                     throw new InvalidDataException("stock pin mismatch: " + pair[0]);
                 CopyVerified(source, deployment);
             }
-            Assembly own = typeof(RunnerEnvironmentProbe).Assembly;
-            string sourceFixture = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, own.GetName().Name + ".dll");
-            if (!string.Equals(Hash(sourceFixture), Hash(own.Location), StringComparison.Ordinal))
-                throw new InvalidDataException("configured fixture output differs from executing provider bytes");
-            CopyClosure(sourceFixture, deployment, new HashSet<string>(StringComparer.Ordinal));
+            string sourceFolder = AppDomain.CurrentDomain.BaseDirectory;
+            CopyFixtureOutput(sourceFolder, deployment);
             _runner = Path.Combine(deployment, "Runner.exe");
-            _fixture = Path.Combine(deployment, Path.GetFileName(sourceFixture));
+            _fixture = Path.Combine(deployment, FixtureFileName);
             _fixtureHash = Hash(_fixture);
             ParentBefore = EnvironmentSnapshot.Capture();
             if (requested)
@@ -226,16 +229,17 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             Trace("handshake " + banner);
             if (!string.Equals(banner.ToString().TrimEnd('\r'), "Slim -- V0.5", StringComparison.Ordinal))
                 throw new InvalidDataException("unexpected stock Slim handshake");
-            string made = Exchange(input, output, "make", "environment", typeof(RunnerEnvironmentProbe).FullName);
+            string made = Exchange(input, output, "make", "environment", FixtureTypeName);
             if (!string.Equals(made, "OK", StringComparison.Ordinal))
                 throw new InvalidDataException("fixture make failed");
             string childPid = Call(input, output, "ProcessId"), childBirth = Call(input, output, "CreatedUtcTicks");
-            string fixtureHash = Call(input, output, "FixtureHash");
+            string fixtureHash = Call(input, output, "FixtureFileHash");
             using (Process current = Process.GetCurrentProcess())
                 if (pid == current.Id) throw new InvalidDataException("the child identity equals the test host");
             if (childPid != Number(pid) || childBirth != Number(birth) || fixtureHash != _fixtureHash)
-                throw new InvalidDataException("child identity/fixture did not match the owned stock process");
-            Trace("child-identity-confirmed " + childPid + " " + childBirth + " " + fixtureHash);
+                throw new InvalidDataException("child identity/staged fixture file did not match");
+            Trace("child-identity-confirmed " + childPid + " " + childBirth);
+            Trace("child-fixture-file-hash " + fixtureHash);
             var observed = new EnvironmentSnapshot
             {
                 TempPresent = Present(Call(input, output, "TempPresent")),
@@ -424,35 +428,64 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return result;
         }
 
-        private void CopyClosure(string source, string deployment, HashSet<string> seen)
+        // [Constraint] Stage the WHOLE resolved SDK output set declared by this build's existing manifest.
+        //   Independent compiler/provenance and CLR-reference checks remain proof duties outside this fixture.
+        private void CopyFixtureOutput(string sourceFolder, string deployment)
         {
-            AssemblyName identity = AssemblyName.GetAssemblyName(source);
-            if (!seen.Add(identity.FullName)) return;
-            if (identity.Name.StartsWith("Mega.", StringComparison.Ordinal) &&
-                identity.Name != typeof(RunnerEnvironmentProbe).Assembly.GetName().Name)
-                throw new InvalidDataException("provider fixture closure cannot import another Mega assembly");
-            CopyVerified(source, deployment);
-            Assembly metadata = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(source));
-            foreach (AssemblyName reference in metadata.GetReferencedAssemblies())
+            var ownOutput = new DirectoryInfo(sourceFolder);
+            if (ownOutput.Name != "Observes_FitSharpRunner.Tests" || ownOutput.Parent == null ||
+                ownOutput.Parent.Name != "bin" || ownOutput.Parent.Parent == null)
+                throw new InvalidDataException("fixture is not in its configured SDK output directory");
+            string sourceFixture = Path.Combine(ownOutput.FullName, FixtureFileName);
+            string manifest = Path.Combine(ownOutput.Parent.Parent.FullName, "manifest", FixtureAssemblyName + ".txt");
+            var expected = new HashSet<string>(StringComparer.Ordinal) { FixtureFileName, FixtureFileName + ".config" };
+            int assemblyLines = 0, outputLines = 0, packageLines = 0;
+            foreach (string line in File.ReadAllLines(manifest))
             {
-                string local = Path.Combine(Path.GetDirectoryName(source), reference.Name + ".dll");
-                if (File.Exists(local))
+                if (line.StartsWith("assembly=", StringComparison.Ordinal))
                 {
-                    if (AssemblyName.GetAssemblyName(local).FullName != reference.FullName)
-                        throw new InvalidDataException("fixture dependency identity mismatch: " + reference.FullName);
-                    CopyClosure(local, deployment, seen);
+                    assemblyLines++;
+                    if (line.Substring(9) != FixtureAssemblyName)
+                        throw new InvalidDataException("manifest assembly is not this provider fixture");
                 }
-                else
+                else if (line.StartsWith("output=", StringComparison.Ordinal))
                 {
-                    Assembly framework = Assembly.ReflectionOnlyLoad(reference.FullName);
-                    string runtime = Path.GetFullPath(RuntimeEnvironment.GetRuntimeDirectory());
-                    if (!framework.GlobalAssemblyCache &&
-                        !Path.GetFullPath(framework.Location).StartsWith(runtime, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("fixture dependency is absent: " + reference.FullName);
-                    Trace("framework " + reference.FullName + " " + framework.Location + " " +
-                        Hash(framework.Location));
+                    outputLines++;
+                    if (!string.Equals(Path.GetFullPath(line.Substring(7)), sourceFixture,
+                        StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("manifest output is not this configured fixture");
+                }
+                else if (line.StartsWith("projectreference=", StringComparison.Ordinal))
+                    throw new InvalidDataException("provider fixture cannot carry a project dependency");
+                else if (line.StartsWith("packagecopy=", StringComparison.Ordinal))
+                {
+                    string[] fields = line.Substring(12).Split('|');
+                    if (fields.Length != 7 || fields[4] != "runtime" || fields[6] != "" ||
+                        string.IsNullOrEmpty(fields[5]) || fields[5] != Path.GetFileName(fields[5]) ||
+                        fields[5].IndexOf('/') >= 0 || fields[5].IndexOf('\\') >= 0 ||
+                        fields[5].StartsWith("Mega.", StringComparison.OrdinalIgnoreCase) || !expected.Add(fields[5]))
+                        throw new InvalidDataException("manifest runtime destination is nested, duplicate or foreign");
+                    packageLines++;
                 }
             }
+            if (assemblyLines != 1 || outputLines != 1 || packageLines == 0)
+                throw new InvalidDataException("fixture manifest lacks its unique output and resolved runtime closure");
+            if (Directory.GetDirectories(ownOutput.FullName).Length != 0)
+                throw new InvalidDataException("a nested fixture output cannot be silently dropped");
+            string[] files = Directory.GetFiles(ownOutput.FullName);
+            if (files.Length != expected.Count)
+                throw new InvalidDataException("fixture output membership differs from its generated resolved set");
+            var distinct = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in files)
+            {
+                string name = Path.GetFileName(file);
+                if (!expected.Contains(name) || !distinct.Add(name))
+                    throw new InvalidDataException("fixture output has an unexpected or case-duplicate file");
+                if (File.Exists(Path.Combine(deployment, name)))
+                    throw new InvalidDataException("fixture output collides with a stock Runner file");
+                CopyVerified(file, deployment);
+            }
+            Trace("fixture-manifest " + manifest + " " + Hash(manifest) + " files=" + Number(files.Length));
         }
         private void CopyVerified(string source, string deployment)
         {
