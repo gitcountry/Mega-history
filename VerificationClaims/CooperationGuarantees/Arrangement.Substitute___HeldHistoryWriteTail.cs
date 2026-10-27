@@ -13,7 +13,7 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _continue = new ManualResetEventSlim(false);
         private readonly object _gate = new object();
-        private readonly bool _prematureDispose = true;
+        private readonly bool _prematureDispose = false;
         private WriterGrant _expected;
         private int _armed;
         private bool _readyWasPublished, _returned, _ended;
