@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -897,7 +898,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void RealEncoder_SettingsAdmittedUpperFps_RequiresObservedInitialRefusalForIrrecoverable_OrKeepsStartupPending()
         {
-            using (var scratch = new EncoderScratchSetup())
+            var scratch = new EncoderScratchSetup();
+            Exception primary = null, cleanup = null;
+            try
             {
                 _output.WriteLine("retained upper-profile evidence root: " + scratch.Root);
                 var video = new VideoSpecification(320, 200, int.MaxValue, 300000, 50000000, 64, 64000000, 4);
@@ -971,6 +974,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 using (var sha = SHA256.Create())
                     Assert.Equal(EncoderScratchSetup.Hex(sha.ComputeHash(File.ReadAllBytes(healthy.ScratchLocator))), decoded.Binding.Sha256);
             }
+            catch (Exception failure) { primary = failure; }
+            finally
+            {
+                try { scratch.Dispose(); }
+                catch (Exception failure) { cleanup = failure; }
+            }
+            if (primary != null && cleanup != null) throw new AggregateException("upper-profile assertion and encoder retirement failed", primary, cleanup);
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup != null) ExceptionDispatchInfo.Capture(cleanup).Throw();
         }
 
         // [Constraint] A scratch root under a missing parent cannot be provided: nothing is created (neither the root
