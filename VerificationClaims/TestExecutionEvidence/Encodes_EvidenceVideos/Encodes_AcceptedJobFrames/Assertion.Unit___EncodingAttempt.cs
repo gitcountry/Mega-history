@@ -14,11 +14,14 @@ using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrame
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     public sealed class EncodingAttemptUnitTest
     {
+        private readonly ITestOutputHelper _output;
+        public EncodingAttemptUnitTest(ITestOutputHelper output) { _output = output; }
         private static readonly CancellationToken None = CancellationToken.None;
 
         // [Constraint] The healthy course across two calls. The first call only primes its sample (no decision, commit
@@ -683,8 +686,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             parts.Attempt.ProcessVideo(parts.Request(job), None);
-            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1), new DecodedSample(2, 1));
-            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 10000000);
+            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1));
+            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 2, new ContentBinding(10, new string('a', 64)), samples, 10000000);
             parts.Encoder.OnBegin = () => parts.Machine.ClockAbsent = true;
             Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
             Assert.Single(parts.Jobs.Requests());
@@ -845,6 +848,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(request, None).Pending);
 
                 VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                _output.WriteLine("accepted video-fps=" + int.MaxValue + " typed status=" + done.Status + " pending=" + done.Pending + "; progress=" + string.Join(",", parts.Jobs.Requests().Select(p => p.Kind)) + "; native startup stage/HRESULT not exposed by current port");
                 ProgressRequest handed = parts.Jobs.Requests().Last();
                 Assert.Equal(VideoProcessingStatus.Completed, done.Status);
                 Assert.Equal(ProgressKind.Completed, handed.Kind);
