@@ -31,6 +31,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal Queue<EncodeStatus> FinalizeAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<EncodeStatus> AbandonAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<CleanupOutcome> RemoveAnswers { get; } = new Queue<CleanupOutcome>();
+        // [Constraint] One omitted answer, with the exact returned session when requested; no real native fault.
+        internal bool NullBeginWithSession { get; set; }
+        internal bool NullBeginWithoutSession { get; set; }
+        internal bool NullSlice { get; set; }
+        internal bool NullFinalize { get; set; }
+        internal bool NullAbandon { get; set; }
+        // [Constraint] A scripted cleanup tail blocks even an already observed conclusive ending.
+        internal int AbandonWaits { get; set; }
         internal int IntervalsPerSlice { get; set; } = 1;
         internal string Failure { get; set; } = "scripted failure";
         internal DecodeBackOutcome Decoded { get; set; }
@@ -93,6 +101,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Log("Begin:" + job.Job.ExecutionId + "/" + job.Job.JobId);
             lock (_gate) _begun.Add(job);
             if (OnBegin != null) OnBegin();
+            if (NullBeginWithSession || NullBeginWithoutSession)
+            {
+                session = NullBeginWithSession ? new Session(this, job) : null;
+                NullBeginWithSession = NullBeginWithoutSession = false;
+                lock (_gate) _returnedBegins.Add(null);
+                return null;
+            }
             EncodeOutcome answer = BeginOutcomes.Count > 0 ? BeginOutcomes.Dequeue()
                 : new EncodeOutcome(BeginAnswers.Count > 0 ? BeginAnswers.Dequeue() : EncodeStatus.Started, job.ScratchLocator, null, null, null);
             session = answer.Status == EncodeStatus.Started ? new Session(this, job) : null;
@@ -158,6 +173,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             public EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 _owner.Log("EncodeFor");
+                if (_owner.NullSlice) { _owner.NullSlice = false; return null; }
                 Exception fault = _owner.SliceFault;
                 if (fault != null)
                 {
@@ -175,11 +191,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             public EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation)
             {
                 _owner.Log("Finalize");
+                if (_owner.NullFinalize) { _owner.NullFinalize = false; return null; }
                 if (_ended != null) return _ended;
                 EncodeStatus eventual = _written == _total ? EncodeStatus.Finalized : EncodeStatus.Failed;
                 EncodeStatus answer = _owner.FinalizeAnswers.Count > 0 ? _owner.FinalizeAnswers.Dequeue() : eventual;
                 if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(eventual, Locator, eventual == EncodeStatus.Failed ? _owner.Failure : null, null, null);
                 if (answer == EncodeStatus.Unfinished || answer == EncodeStatus.Expired || answer == EncodeStatus.Busy) return new EncodeOutcome(answer, Locator, null, null, null);
+                if (answer == EncodeStatus.Unavailable) return new EncodeOutcome(answer, Locator, _owner.Failure, null, null);
                 _ended = new EncodeOutcome(answer, Locator, answer == EncodeStatus.Failed ? _owner.Failure : null, null, null);
                 return _ended;
             }
@@ -188,6 +206,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             {
                 _owner.Log("Abandon");
                 if (_owner.OnAbandon != null) _owner.OnAbandon();
+                if (_owner.NullAbandon) { _owner.NullAbandon = false; return null; }
+                if (_owner.AbandonWaits > 0)
+                {
+                    _owner.AbandonWaits--;
+                    return new EncodeOutcome(EncodeStatus.Unfinished, Locator, _owner.Failure, null, null);
+                }
                 if (_ended != null) return _ended;
                 EncodeStatus answer = _owner.AbandonAnswers.Count > 0 ? _owner.AbandonAnswers.Dequeue() : EncodeStatus.Abandoned;
                 if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(EncodeStatus.Abandoned, Locator, null, null, null);

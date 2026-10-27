@@ -502,6 +502,69 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, open.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
+        // [Constraint] The SOF header and reference are known; the opaque GDI decode failure does not establish an
+        //   immutable input contradiction. This actual malformed-entropy challenge is not a memory-exhaustion proof.
+        [Fact]
+        public void OpaqueImageDecodeFailure_IsUnavailable_ThenCleanAbandonAllowsHealthyDifferentJob()
+        {
+            byte[] bytes = { 0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0xC8, 0x01, 0x40,
+                0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xD9 };
+            _setup.Evidence.Store("opaque", bytes);
+            EvidenceReference item = EncoderScratchSetup.Reference("opaque", bytes);
+            EncodeJob job = _setup.Job("opaque", EncoderScratchSetup.Window("w", 0, 5000000,
+                EncoderScratchSetup.Frame(item, 0, false)));
+            IEncodeSession session;
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
+            Assert.Equal(EncodeStatus.Unavailable, session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(EncodeStatus.Unavailable, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            EncodeOutcome joined = session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(EncodeStatus.Abandoned, joined.Status);
+            Assert.NotNull(joined.Failure);
+            Assert.Null(joined.NativeCall);
+            Assert.Null(joined.NativeHResult);
+            Assert.True(File.Exists(job.ScratchLocator));
+            EncodeJob healthy = _setup.Job("after-opaque", EncoderScratchSetup.Window("gap", 0, 5000000));
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(healthy).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(healthy.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(1, decoded.DecodedFrames);
+            Assert.NotNull(decoded.Binding);
+        }
+
+        // [Constraint] The physically present top-level box exceeds only the existing materialization budget; its
+        //   interior is not claimed verified. The other file positively contradicts its declared box length.
+        [Fact]
+        public void Decode_MetadataMaterializationLimit_IsUnavailableWithBinding_WhileTruncatedBoxIsUndecodable()
+        {
+            string limited = _setup.Locator("metadata-limit");
+            Directory.CreateDirectory(Path.GetDirectoryName(limited));
+            int length = (1 << 20) + 73;
+            using (var stream = new FileStream(limited, FileMode.CreateNew, FileAccess.Write))
+            {
+                byte[] header = { (byte)(length >> 24), (byte)(length >> 16), (byte)(length >> 8), (byte)length,
+                    (byte)'m', (byte)'o', (byte)'o', (byte)'v' };
+                stream.Write(header, 0, header.Length);
+                stream.SetLength(length);
+            }
+            DecodeBackOutcome unavailable = _setup.Encoder.DecodeBack(limited, 0, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Unavailable, unavailable.Status);
+            Assert.Equal(length, unavailable.Binding.Length);
+            using (var stream = File.OpenRead(limited))
+            using (var sha = SHA256.Create())
+                Assert.Equal(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant(), unavailable.Binding.Sha256);
+            Assert.Null(unavailable.NativeCall);
+            Assert.Null(unavailable.NativeHResult);
+            string truncated = _setup.Locator("metadata-truncated");
+            File.WriteAllBytes(truncated, new byte[] { 0, 0, 0, 64, (byte)'m', (byte)'o', (byte)'o', (byte)'v' });
+            DecodeBackOutcome contradiction = _setup.Encoder.DecodeBack(truncated, 0, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Undecodable, contradiction.Status);
+            Assert.Equal(8, contradiction.Binding.Length);
+            EncodeJob healthy = _setup.Job("after-metadata-limit", EncoderScratchSetup.Window("gap", 0, 5000000));
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(healthy).Status);
+            Assert.Equal(DecodeBackStatus.Decoded, _setup.Encoder.DecodeBack(healthy.ScratchLocator, 1,
+                EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
         [Fact]
         public void HeldNativeCall_CallerCutLapses_IsUnfinished_OthersAreBusy_ThenTheSameJobResumesTheSession()
         {

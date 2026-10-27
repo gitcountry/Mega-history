@@ -186,7 +186,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Empty(TimelineText.Commands(targetRows.Output));
         }
 
-        // [Constraint] The real entry throws ArgumentException for every nonpassing row. Stock Slim wraps that in
+        // [Constraint] The real entry throws ArgumentException unless the typed row status is Passed or Neutral. Stock Slim wraps that in
         //   its exception answer. Require both layers and preserve the exact message, including trailing spaces.
         private static string ArgumentMessage(string answer)
         {

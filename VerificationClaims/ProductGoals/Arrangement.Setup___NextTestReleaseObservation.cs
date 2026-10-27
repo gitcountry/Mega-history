@@ -1,4 +1,4 @@
-// ◆ Captures this stock next-test case's real shipping reads and exact owned-worker exit facts in its GUI observer;
+// ◆ Captures this stock next-test case's shipping reads, exact worker exits and untargeted own-Job observations;
 //   observation failures are retained for the final assertion while scripted fixture cleanup continues.
 using System;
 using System.Collections;
@@ -16,8 +16,10 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] One inert instance per Slim run. Only explicit next-release actions acquire anything. All command
     //   Jobs share the original remaining step budget; recorded mismatches never short-circuit End/Dispose. No
     //   product effect, policy change, principal substitute or worker-stop endpoint is supplied here.
-    // [Constraint] Before/during checkpoints read public durable evidence only. The first exhaustive worker census
-    //   and identity pins are in the fixed tail after the stock runner exit; every unknown remaining member fails.
+    // [Constraint] Before/during checkpoints read public durable evidence only. The first worker census is after
+    //   the stock runner exit. Required fixture/browser origins must close; unclassified contained roles receive no
+    //   target authority. Uncertain observations and malformed/foreign runtime vectors fail. Final whole-Job closure
+    //   is the separate existing child drain and outer normal-completion observation, never an inferred member exit.
     internal sealed class NextTestReleaseObservation : IDisposable
     {
         private readonly Func<int> _remaining;
@@ -25,6 +27,7 @@ namespace Mega.Tests.ProductGoals
         private readonly int _runnerPid;
         private readonly string _runnerImage;
         private readonly List<NextWorkerPin> _workers = new List<NextWorkerPin>();
+        private readonly List<ContainedObservation> _unclassified = new List<ContainedObservation>();
         private LocatedExecution _predecessor, _successor;
         private NextInput _input;
         private string _runtimeImage, _dataRoot;
@@ -254,9 +257,10 @@ namespace Mega.Tests.ProductGoals
             _dataRoot = root;
         }
 
-        // [Constraint] Membership comes only from this child's actual Job. Pins are retained from the observation
-        //   through intervention and exit, so a reused numeric PID cannot replace an observed process identity.
-        private List<Exception> PinWorkers(bool originsClosed)
+        // [Constraint] Membership comes only from this child's actual Job. Only complete matching worker vectors
+        //   acquire an intervention pin, retained through its exit. Other contained roles are read-only observations,
+        //   not targets or an assertion of individual exit; final Job closure is observed separately.
+        private List<Exception> PinWorkers(bool requireProductOriginClosure)
         {
             var failures = new List<Exception>();
             int self;
@@ -279,34 +283,49 @@ namespace Mega.Tests.ProductGoals
                         Validate(retained);
                         continue;
                     }
-                    IntPtr handle = SlimSteps.OpenProcess(QueryLimited | Synchronize | Terminate, false, pid);
+                    IntPtr handle = SlimSteps.OpenProcess(QueryLimited | Synchronize, false, pid);
                     if (handle == IntPtr.Zero) throw new InvalidOperationException("an own Job member could not be pinned: " + Number(pid));
                     try
                     {
                         long birth = SlimSteps.CreatedTicks(handle);
                         string image = SlimSteps.Image(handle);
                         string command = SlimSteps.CommandLine(handle);
-                        if (birth <= 0 || image == null || command == null) throw new InvalidOperationException("an own Job member identity is unknown: " + Number(pid));
+                        if (birth <= 0 || string.IsNullOrEmpty(image) || string.IsNullOrEmpty(command)) throw new InvalidOperationException("an own Job member identity is unknown: " + Number(pid));
+                        string[] arguments = Arguments(command);
+                        uint state = SlimSteps.WaitForSingleObject(handle, 0);
+                        if (state != 0 && state != WaitTimeout) throw new InvalidOperationException("an own Job member liveness is unknown: " + Number(pid));
+                        if (SlimSteps.CreatedTicks(handle) != birth || !SlimSteps.Members().Contains(pid))
+                            throw new InvalidOperationException("an observed member's identity/current own Job membership changed: " + Number(pid));
                         if (pid == _runnerPid && SameImage(image, _runnerImage)) continue;
                         if (SameImage(image, PinnedBrowserImage.Image))
                         {
-                            if (originsClosed) throw new OriginsActing("a case browser is still live: " + Number(pid));
+                            if (requireProductOriginClosure && state == WaitTimeout) throw new OriginsActing("a case browser is still live: " + Number(pid));
                             continue;
                         }
-                        if (!SameImage(image, _runtimeImage)) throw new InvalidOperationException("an unexpected own Job member remains: " + Number(pid) + " " + image);
-                        string[] arguments = Arguments(command);
+                        if (!SameImage(image, _runtimeImage))
+                        {
+                            _unclassified.Add(new ContainedObservation { Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments, State = state == 0 ? "exited-at-observation" : "live-at-observation" });
+                            _report("next-contained-observed " + Number(pid) + " " + Number(birth) + " " + ChildText.Encode(image) + " " + ChildText.Encode(command));
+                            continue;
+                        }
                         if (arguments.Length != 5 || !SameImage(arguments[0], _runtimeImage)) throw new InvalidOperationException("a runtime member has an unrecognized closed vector: " + Number(pid));
                         if (arguments[1] != "--mega-shared-worker")
                         {
                             if (!arguments[1].StartsWith("Mega.Fixture.", StringComparison.Ordinal)) throw new InvalidOperationException("an own runtime member is neither the exact worker nor a fixture host");
-                            if (originsClosed) throw new OriginsActing("a fixture origin is still live: " + Number(pid));
+                            if (requireProductOriginClosure && state == WaitTimeout) throw new OriginsActing("a fixture origin is still live: " + Number(pid));
                             continue;
                         }
                         if (!ExpectedVector(arguments)) throw new InvalidOperationException("an own worker does not name the exact observed A/C binding");
-                        var worker = new NextWorkerPin { Handle = handle, Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments };
-                        Validate(worker);
-                        _workers.Add(worker);
-                        handle = IntPtr.Zero;
+                        IntPtr target = SlimSteps.OpenProcess(QueryLimited | Synchronize | Terminate, false, pid);
+                        if (target == IntPtr.Zero) throw new InvalidOperationException("the exact worker intervention handle could not be acquired: " + Number(pid));
+                        try
+                        {
+                            var worker = new NextWorkerPin { Handle = target, Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments };
+                            Validate(worker);
+                            _workers.Add(worker);
+                            target = IntPtr.Zero;
+                        }
+                        finally { if (target != IntPtr.Zero) SlimSteps.CloseHandle(target); }
                         _report("next-worker-observed " + Number(pid) + " " + Number(birth) + " " + ChildText.Encode(command));
                     }
                     finally { if (handle != IntPtr.Zero) SlimSteps.CloseHandle(handle); }
@@ -343,7 +362,7 @@ namespace Mega.Tests.ProductGoals
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
             var failures = new List<Exception>();
             if (prerequisiteFailure != null) failures.Add(new InvalidOperationException(prerequisiteFailure));
-            bool originsClosed = false;
+            bool requiredOriginsClosed = false;
             try { _report("next-worker-census"); }
             catch (Exception failure) { failures.Add(failure); }
             try
@@ -353,7 +372,7 @@ namespace Mega.Tests.ProductGoals
                 while (true)
                 {
                     List<Exception> census = PinWorkers(true);
-                    if (census.Count == 0) { originsClosed = prerequisiteFailure == null; break; }
+                    if (census.Count == 0) { requiredOriginsClosed = prerequisiteFailure == null; break; }
                     if (census.Any(failure => !(failure is OriginsActing))) { failures.AddRange(census); break; }
                     int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
                     if (left <= 0)
@@ -366,8 +385,8 @@ namespace Mega.Tests.ProductGoals
             }
             catch (Exception failure) { failures.Add(failure); }
             // [Constraint] One failed identity/intervention/exit observation never skips another safely validated
-            //   owned worker. A late safe discovery is still ended, but it disproves the closed-origin premise and
-            //   remains a failed apparatus result. Unknown/foreign members are never terminated.
+            //   owned worker. A late safe discovery is still ended, but it disproves the required-product-origin
+            //   premise and remains failed. Unclassified contained observations never enter the worker collection.
             while (true)
             {
                 foreach (NextWorkerPin worker in _workers.Where(candidate => !candidate.Attempted).ToArray())
@@ -377,9 +396,9 @@ namespace Mega.Tests.ProductGoals
                     catch (Exception failure) { failures.Add(new InvalidOperationException("owned worker " + Number(worker.Pid) + "/" + Number(worker.Birth) + " exit unestablished", failure)); }
                 }
                 List<Exception> census = PinWorkers(true);
-                if (census.Count > 0) { originsClosed = false; failures.AddRange(census); }
+                if (census.Count > 0) { requiredOriginsClosed = false; failures.AddRange(census); }
                 if (!_workers.Any(worker => !worker.Attempted)) break;
-                originsClosed = false;
+                requiredOriginsClosed = false;
                 failures.Add(new InvalidOperationException("an additional safely owned worker appeared after the closed-origin census; its exit is attempted separately"));
                 if (_remaining() <= 0)
                 {
@@ -393,13 +412,13 @@ namespace Mega.Tests.ProductGoals
                     break;
                 }
             }
-            fields.Add("origins-closed", originsClosed ? "true" : "false");
+            fields.Add("required-product-origins-closed", requiredOriginsClosed ? "true" : "false");
             fields.Add("tail-prerequisites-established", prerequisiteFailure == null ? "true" : "false");
             fields.Add("intervention-scope", failures.Count == 0 ? "scripted-after-runner-exit" : "failed-case-cleanup");
             if (failures.Count > 0) fields.Add("fault", new AggregateException("next-test worker closure failed; all safely known workers were independently attempted", failures).ToString());
             fields.Add("worker-count", Number(_workers.Count));
             fields.Add("stimulated-count", Number(_workers.Count(worker => worker.Terminated)));
-            fields.Add("all-exited", _workers.All(worker => worker.Exited) ? "true" : "false");
+            fields.Add("known-workers-exited", _workers.All(worker => worker.Exited) ? "true" : "false");
             for (int i = 0; i < _workers.Count; i++)
             {
                 NextWorkerPin worker = _workers[i];
@@ -411,6 +430,23 @@ namespace Mega.Tests.ProductGoals
                 fields.Add(key + "exited", worker.Exited ? "true" : "false");
                 fields.Add(key + "stimulated", worker.Terminated ? "true" : "false");
                 if (worker.Exited) fields.Add(key + "exit", Number(worker.ExitCode));
+            }
+            fields.Add("unclassified-observation-count", Number(_unclassified.Count));
+            for (int i = 0; i < _unclassified.Count; i++)
+            {
+                ContainedObservation observation = _unclassified[i];
+                string key = "unclassified-" + Number(i) + "-";
+                fields.Add(key + "role", "unclassified");
+                fields.Add(key + "pid", Number(observation.Pid));
+                fields.Add(key + "birth", Number(observation.Birth));
+                fields.Add(key + "image", observation.Image);
+                fields.Add(key + "command", observation.Command);
+                fields.Add(key + "state", observation.State);
+                fields.Add(key + "membership", "observed-current-own-job");
+                fields.Add(key + "targeted", "false");
+                fields.Add(key + "argv-count", Number(observation.Arguments.Length));
+                for (int argument = 0; argument < observation.Arguments.Length; argument++)
+                    fields.Add(key + "argv-" + Number(argument), observation.Arguments[argument]);
             }
             Write(path, fields);
             _report("next-workers " + ChildText.Encode(path));
@@ -455,6 +491,13 @@ namespace Mega.Tests.ProductGoals
         }
 
         private sealed class OriginsActing : Exception { internal OriginsActing(string message) : base(message) { } }
+        private sealed class ContainedObservation
+        {
+            internal int Pid;
+            internal long Birth;
+            internal string Image, Command, State;
+            internal string[] Arguments;
+        }
         private const uint QueryLimited = 0x1000, Synchronize = 0x100000, Terminate = 1, WaitTimeout = 258, ExpectedExit = 9;
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CommandLineToArgvW(string command, out int count);
         [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
