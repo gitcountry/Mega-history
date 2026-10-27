@@ -383,6 +383,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate) return Same(_job, job) ? _candidateBinding : null;
         }
 
+        // [Constraint] The first actual binding is identity evidence even while decode is unfinished; later
+        //   observations cannot replace it. Hand/Reclaim carry it through the existing settlement custody.
+        internal void ObserveCandidate(JobRef job, ContentBinding binding)
+        {
+            lock (_gate)
+                if (Same(_job, job) && _candidateBinding == null) _candidateBinding = binding;
+        }
+
         private static bool Same(JobRef held, JobRef asked)
         {
             if (held == null || asked == null) return false;

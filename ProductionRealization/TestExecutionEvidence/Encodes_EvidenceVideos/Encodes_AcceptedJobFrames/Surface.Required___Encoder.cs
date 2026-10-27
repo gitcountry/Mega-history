@@ -63,6 +63,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
 
+    // [Constraint] Failed is an established frozen-representation contradiction; Unavailable is a current operation
+    //   inability, never permanence or clean release. Finalized/Abandoned/Failed END outcomes require joined cleanup;
+    //   a failed slice still requires Abandon. Unfinished/unknown cleanup retains the actual owner.
     internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }
 
     internal sealed class EncodeSlice
@@ -79,7 +82,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal EncodeStatus Status { get; }
         internal string ScratchLocator { get; }
         internal string Failure { get; }
-        // [Constraint] When present, paired actual Native.Check startup observation only; managed/unknown failures
+        // [Constraint] When present, paired actual Native.Check operation observation only; managed/unknown failures
         //   leave both absent. Process-local diagnosis, not permanent failure or public/durable inventory data.
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
@@ -104,11 +107,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   EncodeTimeline.Compare with its scope, rechecked by this unit's real-sink case on each test run.
     internal sealed class DecodeBackOutcome
     {
-        internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; }
+        internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz, string nativeCall = null, int? nativeHResult = null) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; NativeCall = nativeCall; NativeHResult = nativeHResult; }
         internal DecodeBackStatus Status { get; }
         internal int DecodedFrames { get; }
         internal ContentBinding Binding { get; }
         internal ImmutableArray<DecodedSample> Samples { get; }
         internal long TimescaleHz { get; }
+        // [Constraint] Paired actual Native.Check observation only; neither a synthetic stream flag nor managed
+        //   operation failure supplies a native call/HRESULT, and none of these facts declares permanence.
+        internal string NativeCall { get; }
+        internal int? NativeHResult { get; }
     }
 }

@@ -222,11 +222,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EncodeJob encode = _slot.HeldEncode(job);
             if (encode == null) return Done(job, Busy());
             if (_slot.LastAnswer(job) == EncodeStatus.Finalized) return Decode(request, encode, cancellation, _slot.HeldCandidate(job));
+            IEncodeSession session = _slot.HeldSession(job);
+            if (session != null && _slot.AbandonReason(job) != PendingReason.None)
+                return Abandon(request, encode, session, _slot.AbandonReason(job), cancellation);
             AdmissionTerms admission;
             CaptureTerms capture;
             VideoProcessingStatus? unread = Terms(request, cancellation, out admission, out capture);
             if (unread.HasValue) return Keep(job, Plain(unread.Value));
-            IEncodeSession session = _slot.HeldSession(job);
             if (session == null) return Begin(request, encode, admission, cancellation);
             return Slices(request, encode, session, admission, cancellation);
         }
@@ -236,6 +238,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             JobRef job = request.Job;
             IEncodeSession session;
             EncodeOutcome outcome = _encoder.Begin(encode, request.Cut, cancellation, out session);
+            if (session != null) _slot.Hold(job, _slot.HeldExclusion(job), encode, session);
+            if (outcome == null)
+                return session == null ? Keep(job, Plain(VideoProcessingStatus.Unavailable))
+                    : Abandon(request, encode, session, PendingReason.ResourcesUnknown, cancellation);
             EncodeStatus begun = outcome.Status;
             _slot.Note(job, begun);
             switch (begun)
@@ -265,11 +271,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             while (true)
             {
                 EncodeSlice slice = session.EncodeFor(Slice, cut, cancellation);
-                EncodeStatus status = slice == null ? EncodeStatus.Failed : slice.Status;
+                EncodeStatus status = slice == null ? EncodeStatus.Unavailable : slice.Status;
                 _slot.Note(job, status);
                 if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
                 if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
                 if (status == EncodeStatus.Failed) return Abandon(request, encode, session, PendingReason.None, cancellation);
+                if (status == EncodeStatus.Unavailable) return Abandon(request, encode, session, PendingReason.ResourcesUnknown, cancellation);
                 if (status == EncodeStatus.Busy) return Keep(job, Busy());
                 if (status != EncodeStatus.Started) return Keep(job, Plain(Lapsed(cut, cancellation)));
                 if (slice.AllFramesWritten) return Finish(request, encode, session, cancellation);
@@ -295,8 +302,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             JobRef job = request.Job;
             _slot.Abandoning(job, reason);
             EncodeOutcome outcome = session.Abandon(request.Cut, cancellation);
-            EncodeStatus status = outcome == null ? EncodeStatus.Failed : outcome.Status;
+            EncodeStatus status = outcome == null ? EncodeStatus.Unavailable : outcome.Status;
             _slot.Note(job, status);
+            if (status == EncodeStatus.Unavailable)
+            {
+                if (reason == PendingReason.None) _slot.Abandoning(job, PendingReason.ResourcesUnknown);
+                return Keep(job, Plain(VideoProcessingStatus.Unavailable));
+            }
             if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(reason), null, _slot.HeldOpening(job), cancellation));
             if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode failed" : outcome.Failure, cancellation);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
@@ -309,8 +321,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             JobRef job = request.Job;
             EncodeOutcome outcome = session.Finalize(request.Cut, cancellation);
-            EncodeStatus status = outcome == null ? EncodeStatus.Failed : outcome.Status;
+            EncodeStatus status = outcome == null ? EncodeStatus.Unavailable : outcome.Status;
             _slot.Note(job, status);
+            if (status == EncodeStatus.Unavailable) return Abandon(request, encode, session, PendingReason.ResourcesUnknown, cancellation);
             if (status == EncodeStatus.Finalized) return Decode(request, encode, cancellation);
             if (status == EncodeStatus.Failed) return Failed(request, encode, outcome == null || string.IsNullOrEmpty(outcome.Failure) ? "the encode could not be finalized" : outcome.Failure, cancellation);
             if (status == EncodeStatus.Abandoned) return Done(job, Defer(request, Reason(_slot.AbandonReason(job)), null, _slot.HeldOpening(job), cancellation));
@@ -335,6 +348,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (timeline.IsDefault) return Owed(job, new OwedSettlement(encode, SettlementPhase.Unverified, expectedBinding, null, null), Plain(VideoProcessingStatus.Uncertain));
             DecodeBackOutcome decoded = _encoder.DecodeBack(encode.ScratchLocator, timeline.Length, request.Cut, cancellation);
             DecodeBackStatus status = decoded == null ? DecodeBackStatus.Unavailable : decoded.Status;
+            _slot.ObserveCandidate(job, decoded == null ? null : decoded.Binding);
+            expectedBinding = expectedBinding ?? _slot.HeldCandidate(job);
             if (status == DecodeBackStatus.Unfinished) return Keep(job, Plain(Lapsed(request.Cut, cancellation)));
             if (expectedBinding != null &&
                 ((decoded != null && decoded.Binding != null && (expectedBinding.Length != decoded.Binding.Length || !string.Equals(expectedBinding.Sha256, decoded.Binding.Sha256, StringComparison.Ordinal))) ||
