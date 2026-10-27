@@ -85,7 +85,12 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal void ReleaseHeldOffer()
         {
-            lock (_gate) { _releaseHeld = true; Monitor.PulseAll(_gate); }
+            lock (_gate)
+            {
+                if (_releaseHeld) return;
+                _releaseHeld = true;
+                if (_offerHeld) Monitor.PulseAll(_gate);
+            }
         }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
@@ -149,6 +154,7 @@ namespace Mega.Tests.CooperationGuarantees
                             _offerHeld = true;
                             Monitor.PulseAll(_gate);
                             while (!_releaseHeld && !_stop) Monitor.Wait(_gate);
+                            _offerHeld = false;
                             _holdSequence = 0;
                         }
                     }
