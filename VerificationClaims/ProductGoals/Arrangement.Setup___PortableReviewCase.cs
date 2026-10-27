@@ -17,6 +17,7 @@ namespace Mega.Tests.ProductGoals
     internal sealed class PortableReviewCase
     {
         private const int CommandBoundMs = 60000;
+        private static readonly bool AnimatedProducer = true;
         private const long PageBytes = 23592960;
         private readonly string _root;
         private readonly string _stage;
@@ -153,7 +154,8 @@ namespace Mega.Tests.ProductGoals
             _policyHash = Hash(_producer.SettingsFile);
             File.WriteAllText(Path.Combine(_root, "policy-before.sha256"), _policyHash, new UTF8Encoding(false));
             string page = _producer.NewFile("portable-producer.html");
-            File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>Portable producer</title><h1>Retained shipping artifacts</h1><div style='width:500px;height:350px;background:#336699'></div><div id=hidden style='display:none'>hidden</div>", new UTF8Encoding(false));
+            string changes = AnimatedProducer ? "<script>let n=0;setInterval(()=>{n++;document.getElementById('scene').style.background=n%2?'#993366':'#336699';document.getElementById('counter').textContent=String(n)},250)</script>" : "";
+            File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>Portable producer</title><h1>Retained shipping artifacts</h1><div id=scene style='width:500px;height:350px;background:#336699'><span id=counter>0</span></div><div id=hidden style='display:none'>hidden</div>" + changes, new UTF8Encoding(false));
             var rows = new[]
             {
                 new[] { "SetOperationTimeout", "\t60000" },
@@ -230,26 +232,13 @@ namespace Mega.Tests.ProductGoals
             CommandRun overview = Review(environment, "overview");
             RequirePublished(overview, "overview");
             var pages = new List<CommandRun>();
-            var lines = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            string after = null;
-            do
-            {
-                WithinReadWatchdog(watchdog);
-                var args = Binding("rows");
-                args.AddRange(new[] { "--max-items", "7" });
-                if (after != null) args.AddRange(new[] { "--after", after });
-                CommandRun page = Command(environment, args.ToArray());
-                pages.Add(page);
-                RequirePublished(page, "rows");
-                foreach (string line in Lines(page.Output))
-                    if (line.StartsWith("timeline ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
-                        line.StartsWith("job ", StringComparison.Ordinal) || line.StartsWith("trigger ", StringComparison.Ordinal) || line.StartsWith("gap ", StringComparison.Ordinal)) lines.Add(line);
-                after = Lines(page.Output).Where(line => line.StartsWith("continuation: --after ", StringComparison.Ordinal)).Select(line => line.Substring("continuation: --after ".Length)).SingleOrDefault();
-                if (after != null && !seen.Add(after)) throw new InvalidDataException("a rows continuation repeated: " + page.Describe());
-            } while (after != null);
+            List<string> lines = Rows(environment, watchdog, pages, null);
             string pin = Lines(overview.Output).Where(line => line.StartsWith("series: --series-count ", StringComparison.Ordinal)).Select(line => line.Substring("series: ".Length)).SingleOrDefault();
             var snapshot = new PortableReviewSnapshot(overview, pages, lines, pin);
+            snapshot.ObserveFrameWitness();
+            File.WriteAllText(Path.Combine(_root, "frame-witness-" + _files.ToString(CultureInfo.InvariantCulture) + ".txt"), snapshot.FrameWitnessDescription, new UTF8Encoding(false));
+            if (snapshot.FrameWindow != null)
+                snapshot.FrameWindowRows = Rows(environment, watchdog, snapshot.FrameWindowPages, snapshot.FrameWindow);
             if (pin != null)
             {
                 long from = 0;
@@ -277,6 +266,30 @@ namespace Mega.Tests.ProductGoals
             }
             WithinReadWatchdog(watchdog);
             return snapshot;
+        }
+
+        private List<string> Rows(IDictionary<string, string> environment, Stopwatch watchdog, List<CommandRun> pages, string window)
+        {
+            var lines = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string after = null;
+            do
+            {
+                WithinReadWatchdog(watchdog);
+                var args = Binding("rows");
+                args.AddRange(new[] { "--max-items", "7" });
+                if (window != null) args.AddRange(new[] { "--window", window });
+                if (after != null) args.AddRange(new[] { "--after", after });
+                CommandRun page = Command(environment, args.ToArray());
+                pages.Add(page);
+                RequirePublished(page, "rows");
+                foreach (string line in Lines(page.Output))
+                    if (line.StartsWith("timeline ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
+                        line.StartsWith("job ", StringComparison.Ordinal) || line.StartsWith("trigger ", StringComparison.Ordinal) || line.StartsWith("gap ", StringComparison.Ordinal)) lines.Add(line);
+                after = Lines(page.Output).Where(line => line.StartsWith("continuation: --after ", StringComparison.Ordinal)).Select(line => line.Substring("continuation: --after ".Length)).SingleOrDefault();
+                if (after != null && !seen.Add(after)) throw new InvalidDataException("a rows continuation repeated: " + page.Describe());
+            } while (after != null);
+            return lines;
         }
 
         // [Constraint] A test-owned whole-read watchdog, separate from every product read cut. It is checked only
@@ -601,6 +614,39 @@ namespace Mega.Tests.ProductGoals
         internal long SeriesCount;
         internal List<string> Samples = new List<string>();
         internal PortableEvidenceReference Still, Video;
+        internal string FrameDomain, FrameWindow, FrameInput, FrameWitnessDescription;
+        internal long FrameStartedReceipt, FrameTimeout, FrameInteriorFrom, FrameInteriorTo, FrameReceipt;
+        internal List<CommandRun> FrameWindowPages = new List<CommandRun>();
+        internal List<string> FrameWindowRows = new List<string>();
+
+        // [Constraint] Public command/time and index fields only. Persisted coordinates use ObservedDuration's
+        //   TimeSpan units, not the native stopwatch frequency. The middle half of the configured two-second course
+        //   is strictly inside its clamped failure window; an observation after that cap is not a witness.
+        internal void ObserveFrameWitness()
+        {
+            TimelineCommand verification = Commands.Single(command => command.Sequence == 6);
+            string[] started = verification.Fact["started"].TimeFields;
+            FrameDomain = started[0];
+            FrameStartedReceipt = long.Parse(started[3], CultureInfo.InvariantCulture);
+            FrameTimeout = long.Parse(verification.Fact["meaning"]["timeout-ticks"].Value, CultureInfo.InvariantCulture);
+            FrameInteriorFrom = checked(FrameStartedReceipt + FrameTimeout / 4);
+            FrameInteriorTo = checked(FrameStartedReceipt + FrameTimeout * 3 / 4);
+            foreach (string line in Lines)
+            {
+                if (!line.StartsWith("index ", StringComparison.Ordinal)) continue;
+                Match use = Regex.Match(line, @" use VideoInput window (\S+)(?: |$)");
+                if (!use.Success || use.Groups[1].Value == "none") continue;
+                Match captured = Regex.Match(line, @" captured (\S+) (?:true|false) -?[0-9]+ (-?[0-9]+) (?:Observed|Absent|Unavailable) \S+ \S+ (?:Point|Interval) -?[0-9]+(?: |$)");
+                if (!captured.Success) throw new InvalidDataException("a public VideoInput has no exact captured fields: " + line);
+                long receipt = long.Parse(captured.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (captured.Groups[1].Value != FrameDomain || receipt <= FrameInteriorFrom || receipt >= FrameInteriorTo) continue;
+                FrameWindow = use.Groups[1].Value; FrameInput = line; FrameReceipt = receipt;
+                break;
+            }
+            FrameWitnessDescription = "command " + verification.Sequence + " domain " + FrameDomain + " started-receipt " + FrameStartedReceipt.ToString(CultureInfo.InvariantCulture) +
+                " timeout-timespan-ticks " + FrameTimeout.ToString(CultureInfo.InvariantCulture) + " strict-interior " + FrameInteriorFrom.ToString(CultureInfo.InvariantCulture) + ".." + FrameInteriorTo.ToString(CultureInfo.InvariantCulture) +
+                Environment.NewLine + "input " + (FrameInput ?? "none") + Environment.NewLine + "window " + (FrameWindow ?? "none");
+        }
         private static string Value(string text, string prefix)
         {
             return text.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).Select(line => line.Substring(prefix.Length)).SingleOrDefault();

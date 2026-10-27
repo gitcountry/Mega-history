@@ -173,6 +173,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("overview: Found", snapshot.Overview.Output);
             Assert.Contains("final: true", snapshot.Overview.Output);
             Assert.Contains(" Failed, completeness Complete, policy Resolved", snapshot.Overview.Output);
+            Assert.Equal(TimeSpan.FromSeconds(2).Ticks, snapshot.FrameTimeout);
+            Assert.False(string.IsNullOrEmpty(snapshot.FrameDomain));
+            Assert.False(string.IsNullOrEmpty(snapshot.FrameWindow));
+            Assert.NotNull(snapshot.FrameInput);
+            Assert.True(snapshot.FrameReceipt > snapshot.FrameInteriorFrom && snapshot.FrameReceipt < snapshot.FrameInteriorTo, snapshot.FrameWitnessDescription);
+            Assert.Contains(snapshot.FrameInput, snapshot.FrameWindowRows);
+            Assert.NotEmpty(snapshot.FrameWindowPages);
+            Assert.All(snapshot.FrameWindowPages, page => { AssertPortableCommand(page, 0); Assert.Contains("rows: Found", page.Output); Assert.Contains("final: true", page.Output); });
             Assert.Matches("^[0-9a-f]{64}$", snapshot.ManifestDigest ?? "");
             Assert.Matches("^[0-9a-f]{64}$", snapshot.FoundationDigest ?? "");
             Assert.True(snapshot.SeriesCount > 0);
@@ -182,6 +190,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(snapshot.SeriesCount, (long)snapshot.Samples.Count);
             Assert.NotNull(snapshot.Still);
             Assert.NotNull(snapshot.Video);
+            string completedJob = snapshot.Lines.Single(line => line.StartsWith("job ", StringComparison.Ordinal) && line.Contains(" ContinuedFailure Completed output " + snapshot.Video.Flags));
+            Assert.Contains(completedJob, snapshot.FrameWindowRows);
             Assert.True(snapshot.Still.Length > 0 && snapshot.Video.Length > 0);
             Assert.Contains(snapshot.Still.IndexLine, snapshot.Lines);
             Assert.Contains(" payload Present review-copy true", snapshot.Still.IndexLine);
