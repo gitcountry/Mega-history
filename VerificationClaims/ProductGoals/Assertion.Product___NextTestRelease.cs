@@ -170,9 +170,10 @@ namespace Mega.Tests.ProductGoals
         //   immediate-latch claim stays owned by source and the controlled Unit cases.
         // [Constraint] Healthy progress is required, not dropped. While the hold still blocks S1, the subject's host
         //   is certainly alive, so a distinct successor must be refused PredecessorUnsettled: that is
-        //   ILiveHandoff.ReadSettlement reaching NeverActivated and answering Owed(OriginalHostNotExited). After the
-        //   subject's exact original host exits and a second definitive absence is read, NeverActivated settles, so a
-        //   second distinct successor must actually activate on the SAME runner, run real rows and release. No
+        //   ILiveHandoff.ReadSettlement reaching NeverActivated and answering Owed(OriginalHostMayStillWrite). After
+        //   the subject's exact original host is established unable to write further (Exited or NotPresent) and a
+        //   second definitive absence is read, NeverActivated settles, so a second distinct successor must actually
+        //   activate on the SAME runner, run real rows and release. No
         //   lost-reply marker is involved: the subject's own activation began on an open gate, so HoldAfterLostActivation
         //   is never reached, and a decoded PredecessorUnsettled records nothing either.
         [global::Xunit.Fact]
@@ -262,7 +263,7 @@ namespace Mega.Tests.ProductGoals
                     NextTestChannelLossCase.ActivationInvocation, NextTestChannelLossCase.ActivationTest,
                     NextTestChannelLossCase.ShortestExecutionSeconds),
                 // [Constraint] Asked while the hold still blocks S1, so the subject's host is certainly alive and
-                //   the refusal can only be Owed(OriginalHostNotExited) relayed as PredecessorUnsettled.
+                //   the refusal can only be Owed(OriginalHostMayStillWrite) relayed as PredecessorUnsettled.
                 NextTestChannelLossCase.Make("B1"),
                 NextTestChannelLossCase.Begin("B1", NextTestChannelLossCase.ActivationRefusedAttempt,
                     NextTestChannelLossCase.ActivationRefusedInvocation, NextTestChannelLossCase.ActivationRefusedTest),
