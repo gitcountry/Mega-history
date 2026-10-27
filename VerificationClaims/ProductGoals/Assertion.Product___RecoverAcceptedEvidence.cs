@@ -145,6 +145,7 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] The inner ordinary command must end before its parent ends, hence before RecoveryWatch begins
         //   listing. The generic Job still counts it. This actual missed-child challenge makes incomplete process
         //   observation explicit, while the old absence-of-Chrome-in-observed-arguments condition remains true.
+        //   Both command images are explicit; the child's echo establishes its body ran without relying on PATH.
         [Fact]
         public void RecoveryWatch_MissedShortLivedChildCannotProveNoReplay_EvenWhenObservedArgumentsNameNoBrowser()
         {
@@ -152,8 +153,10 @@ namespace Mega.Tests.ProductGoals
             {
                 string image = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "System32", "cmd.exe");
                 WatchedRecovery watched = RecoveryWatchLaunch.RunImage(command.Root, command.CompleteEnvironment(), RefusalBoundMs,
-                    image, "/d", "/c", "cmd.exe /d /c exit 0");
+                    image, "/d", "/c", image, "/d", "/c", "echo", "mega-recovery-missed-child");
+                Console.Error.WriteLine("missed-child calibration: " + watched.Describe());
                 Assert.True(watched.Launch.NormalCompletion && watched.Launch.ExitCode == RecoveryWatch.Settled && watched.RecoveryExitCode == 0, watched.Describe());
+                Assert.Contains("mega-recovery-missed-child", watched.Output);
                 Assert.DoesNotContain(watched.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
                 Assert.True(watched.Launch.TotalProcesses > watched.Members.Length + 2, watched.Describe());
                 Assert.False(CompleteProcessObservation(watched), watched.Describe());
