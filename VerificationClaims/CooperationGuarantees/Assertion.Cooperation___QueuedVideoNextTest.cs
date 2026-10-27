@@ -186,7 +186,13 @@ namespace Mega.Tests.CooperationGuarantees
                 holding.Arm();
                 dispatching = new Thread(() =>
                 {
-                    try { dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), CancellationToken.None); }
+                    try
+                    {
+                        // [Constraint] A local test watchdog, as in the queued case; the worker's operation budgets
+                        //   remain unchanged. A broken setup/control must return before this thread's owned join.
+                        using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                            dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
+                    }
                     catch (Exception failure) { dispatchFailure = failure; }
                 }) { Name = "Mega cooperation shared worker", IsBackground = true };
                 dispatching.Start();

@@ -13,9 +13,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.CooperationGuarantees
 {
     // [Constraint] Construction acquires nothing. Prepare creates only what a deployment provides, the data root and
-    //   the publication root (the publication store never creates its root), and writes the deployed settings file,
+    //   the publication root and deployed .frames root (required by shipping StartupPaths), and writes settings,
     //   whose resolution must be Resolved before any host is composed (an unresolved policy is a setup failure, never a
-    //   degraded run). Every other child of the data root (frames, video scratch, the exclusion directories, browser
+    //   degraded run). Every other child of the data root (video scratch, the exclusion directories, browser
     //   profiles) is left for its owner to create, as on a fresh production root. The exclusion scope is this case's
     //   own name, so a concurrent encoder elsewhere on the machine cannot contend with it, and the CPU thresholds are
     //   100 so that load alone does not defer the encode: neither is a pause or a product hook, only the frozen
@@ -55,7 +55,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal void Prepare()
         {
-            foreach (string directory in new[] { DataRoot, PublicationRoot }) Directory.CreateDirectory(directory);
+            foreach (string directory in new[] { DataRoot, Frames, PublicationRoot }) Directory.CreateDirectory(directory);
+            if (Directory.Exists(VideoScratch)) throw new InvalidOperationException("video scratch must be absent before the first encode");
             File.WriteAllBytes(Settings, SettingsBytes());
             PolicyResolutionResult policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Settings, TimeProvider.System)).ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
             if (policy.Status != PolicyResolutionStatus.Resolved) throw new InvalidOperationException("the deployed evidence settings did not resolve: " + policy.Status);
