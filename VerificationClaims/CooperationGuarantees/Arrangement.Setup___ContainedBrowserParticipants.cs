@@ -139,7 +139,7 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 answer = Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, Scope, Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);
             }
-            while (answer.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < deadline);
+            while (answer != null && answer.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < deadline);
             return answer;
         }
 
@@ -184,7 +184,7 @@ namespace Mega.Tests.CooperationGuarantees
                 if (retired == null || retired.Status != BrowserRetireStatus.Retired ||
                     retired.StillOwned.IsDefault || !retired.StillOwned.IsEmpty || retired.PageUsesActing != 0 ||
                     retired.OutstandingOperations != 0)
-                    throw new InvalidOperationException("browser retirement was not established");
+                    throw new InvalidOperationException(BrowserCleanupFacts(retired));
                 BrowserRetired = true;
             });
             if (!FramesRetired) CleanupAttempt(failures, "frame retirement", () =>
@@ -203,17 +203,18 @@ namespace Mega.Tests.CooperationGuarantees
                     retired = Browser.Frames.RetireFrames(_frameRetirement);
                     if (retired != null && retired.Status == FrameRetireStatus.Retired) break;
                     if (retired == null || retired.Status != FrameRetireStatus.Owed)
-                        throw new InvalidOperationException("frame retirement returned an unknown answer");
+                        throw new InvalidOperationException(FrameCleanupFacts(retired));
                     Thread.Sleep(50);
                 } while (DateTime.UtcNow < deadline);
                 if (retired == null || retired.Status != FrameRetireStatus.Retired)
-                    throw new InvalidOperationException("frame retirement remains owed");
+                    throw new InvalidOperationException(FrameCleanupFacts(retired));
                 FramesRetired = true;
             });
             if (!AcquisitionsRetired) CleanupAttempt(failures, "acquisition retirement", () =>
             {
-                if (Owned.Retirement.Retire(Cut(Budget), CancellationToken.None) != AcquisitionRetirementStatus.Retired)
-                    throw new InvalidOperationException("owned-process acquisition retirement remains owed");
+                AcquisitionRetirementStatus retired = Owned.Retirement.Retire(Cut(Budget), CancellationToken.None);
+                if (retired != AcquisitionRetirementStatus.Retired)
+                    throw new InvalidOperationException("owned-process acquisition retirement answered " + retired);
                 AcquisitionsRetired = true;
             });
             lock (_gate)
@@ -238,6 +239,33 @@ namespace Mega.Tests.CooperationGuarantees
         {
             try { cleanup(); }
             catch (Exception failure) { failures.Add(new InvalidOperationException(stage, failure)); }
+        }
+
+        private static string BrowserCleanupFacts(BrowserRetireAnswer answer)
+        {
+            if (answer == null) return "browser retirement answer is unestablished";
+            var facts = new StringBuilder("browser retirement answered ").Append(answer.Status)
+                .Append("; pageUsesActing=").Append(answer.PageUsesActing)
+                .Append("; outstandingOperations=").Append(answer.OutstandingOperations).Append("; stillOwned=");
+            if (answer.StillOwned.IsDefault) facts.Append("unestablished");
+            else
+            {
+                facts.Append(answer.StillOwned.Length).Append('[');
+                foreach (ProcessRef member in answer.StillOwned)
+                {
+                    if (member == null) facts.Append("unestablished;");
+                    else facts.Append(member.Pid).Append('@').Append(member.StartTime.ToString("O")).Append(';');
+                }
+                facts.Append(']');
+            }
+            return facts.ToString();
+        }
+
+        private static string FrameCleanupFacts(FrameRetireAnswer answer)
+        {
+            return answer == null ? "frame retirement answer is unestablished" :
+                "frame retirement answered " + answer.Status + "; owedStage=" + answer.Owed +
+                "; delivered=" + answer.Delivered + "; discarded=" + answer.Discarded;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);

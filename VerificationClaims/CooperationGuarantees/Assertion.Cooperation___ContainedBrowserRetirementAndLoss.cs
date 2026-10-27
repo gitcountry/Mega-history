@@ -1,7 +1,6 @@
-// ◆ Cooperation: a browser contained by B1 is retired wholly and its losses are reported once each, across the three
-//   real contributing owners (BrowserSessions, Controls_OwnedProcesses, Observes_HostMachine). One real pinned Chrome
-//   per case, launched by B1 into the scope's OwnedJob, with real exit observation. Native-slot runs only.
-//   Every case preserves its primary failure beside independently attempted owner retirement and pin cleanup.
+// ◆ A contained browser retires wholly and reports each loss once across BrowserSessions, Controls_OwnedProcesses
+//   and Observes_HostMachine, with real pinned Chrome in B1's OwnedJob and actual exit observation. Native-slot only.
+//   Cases preserve primary failures beside independently attempted owner retirement and held-pin cleanup.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
