@@ -92,8 +92,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
     //   answer, and Release once the session answered (never on Unfinished, which leaves the slot holding the same job
     //   for resumption: that call answers Expired, or Cancelled when only its token ended). Carry
-    //   ProcessVideoRequest.Job unchanged through slot, EncodeJob and EncoderRetirement: equality includes ExecutionId,
-    //   never the local job name alone.
+    //   ProcessVideoRequest.Job unchanged through slot, EncodeJob and EncoderRetirement. Logical equality folds only
+    //   execution spelling; scratch naming uses the matched stored summary's original JobRef, never a caller alias.
     internal sealed class EncodingAttempt : IVideoProcessing, IVideoRetirement
     {
         private static readonly TimeSpan Slice = TimeSpan.FromSeconds(1);
@@ -124,7 +124,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Job == null || request.Grant == null || request.Grant.Binding == null || request.Job.ExecutionId == null || request.Job.JobId == null) return Plain(VideoProcessingStatus.Refused);
-            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId)) return Plain(VideoProcessingStatus.Refused);
+            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId, StringComparison.OrdinalIgnoreCase)) return Plain(VideoProcessingStatus.Refused);
             VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
             if (ended.HasValue) return Plain(ended.Value);
             OwedSettlement owed;
@@ -177,7 +177,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, null, cut), cancellation);
             if (read == null || read.Status != EvidenceReadStatus.Found || read.Snapshot == null) return Done(job, Plain(read == null ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status)));
             JobSummary summary = Find(read.Snapshot.Jobs, job);
-            string locator = AttemptNames.ScratchLocator(_scratchRoot, job);
+            string locator = summary == null ? null : AttemptNames.ScratchLocator(_scratchRoot, summary.Job);
             if (summary == null || summary.Specification == null || locator == null) return Done(job, Plain(VideoProcessingStatus.Unavailable));
             if (summary.Disposition == JobDisposition.Completed || summary.Disposition == JobDisposition.Irrecoverable) return Done(job, Terminal(summary, read.Snapshot, cut, cancellation));
             MachineSample previous = _slot.Previous();
@@ -630,7 +630,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private static bool Same(JobRef first, JobRef second)
         {
             if (first == null || second == null) return false;
-            return string.Equals(first.ExecutionId, second.ExecutionId) && string.Equals(first.JobId, second.JobId) && string.Equals(first.TriggerId, second.TriggerId) && first.AcceptedRevision == second.AcceptedRevision;
+            return string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(first.JobId, second.JobId) && string.Equals(first.TriggerId, second.TriggerId) && first.AcceptedRevision == second.AcceptedRevision;
         }
 
         // [Constraint] Ends the call and the attempt: the exclusion is released only after the slot let go of the job,

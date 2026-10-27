@@ -820,7 +820,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
-            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("EXEC-A"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(null, None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-b"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, parts.Cut(TimeSpan.Zero)), None).Status);

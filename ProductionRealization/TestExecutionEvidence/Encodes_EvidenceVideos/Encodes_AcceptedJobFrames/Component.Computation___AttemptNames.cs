@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     internal static class AttemptNames
     {
         // [Constraint] the job's one scratch file: "<scratch root>\<ValueDigest of (encoder-scratch, ExecutionId,
-        //   JobId)>.mp4", so every later attempt for the same execution and job reconstructs the same locator, and no
-        //   id text can leave the scratch root (the file name is lowercase hex). Null for a missing root or ids.
+        //   JobId)>.mp4", using the matched owner's stored JobRef spelling on every later attempt. No id text can
+        //   leave the scratch root (the file name is lowercase hex). Null for a missing root or ids.
         internal static string ScratchLocator(string scratchRoot, JobRef job)
         {
             if (string.IsNullOrEmpty(scratchRoot) || job == null || job.ExecutionId == null || job.JobId == null) return null;

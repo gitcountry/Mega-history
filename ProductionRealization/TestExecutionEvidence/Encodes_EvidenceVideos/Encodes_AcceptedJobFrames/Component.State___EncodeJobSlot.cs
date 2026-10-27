@@ -22,8 +22,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   A job is always in exactly one place (free, held by the slot, or owed in custody) and the one question "may
     //   this call act on the job" (Enter) reads all three under that one lock, so a hand-off between them (Hand,
     //   Reclaim) is never seen half done.
-    // [Constraint] every key is the exact JobRef from ProcessVideoRequest.Job (execution, job, trigger and accepted
-    //   revision, compared ordinally); a late result for A/job1 cannot satisfy B/job1. No global identity registry or
+    // [Constraint] Every key keeps the JobRef from ProcessVideoRequest.Job: only execution is ordinal case-insensitive;
+    //   job, trigger and accepted revision remain exact. A late result for A/job1 cannot satisfy B/job1. No registry or
     //   comparison by local JobId alone.
     internal sealed class EncodeJobSlot
     {
@@ -386,7 +386,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private static bool Same(JobRef held, JobRef asked)
         {
             if (held == null || asked == null) return false;
-            return string.Equals(held.ExecutionId, asked.ExecutionId) && string.Equals(held.JobId, asked.JobId) && string.Equals(held.TriggerId, asked.TriggerId) && held.AcceptedRevision == asked.AcceptedRevision;
+            return string.Equals(held.ExecutionId, asked.ExecutionId, System.StringComparison.OrdinalIgnoreCase) && string.Equals(held.JobId, asked.JobId) && string.Equals(held.TriggerId, asked.TriggerId) && held.AcceptedRevision == asked.AcceptedRevision;
         }
     }
 }

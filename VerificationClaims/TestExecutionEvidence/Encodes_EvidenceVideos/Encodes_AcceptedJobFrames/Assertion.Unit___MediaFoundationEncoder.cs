@@ -235,9 +235,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(DecodeBackStatus.Undecodable, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        // [Constraint] Ownership stays with the exact job: a retried Begin of the same binding and job recovers the
-        //   idle retained session (no Retire needed), another job is Busy while it is live, and once it is abandoned or
-        //   finalized the next job progresses.
+        // [Constraint] Execution spelling aliases in either key component recover the same idle native session.
+        //   Every other key component varies alone with locator/profile/windows fixed and remains Busy. The
+        //   recovered session itself encodes/finalizes/decodes; abandonment of a fresh session and next-job
+        //   progression remain independently required.
         [Fact]
         public void Begin_RetriedForTheSameJob_RecoversTheIdleSession_AnotherJobWaits_ThenProgressesAfterItEnds()
         {
@@ -247,10 +248,52 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out first));
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
             Assert.Same(first, retried);
+            var aliasBinding = new ExecutionBinding(owner.Binding.Root, owner.Binding.ExecutionId.ToUpperInvariant(), owner.Binding.ActivationId);
+            var aliasJob = new JobRef(owner.Job.ExecutionId.ToUpperInvariant(), owner.Job.JobId, owner.Job.TriggerId, owner.Job.AcceptedRevision);
+            var aliases = new[]
+            {
+                new EncodeJob(aliasBinding, owner.Job, owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(owner.Binding, aliasJob, owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(aliasBinding, aliasJob, owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+            };
+            foreach (EncodeJob alias in aliases)
+            {
+                Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(alias, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
+                Assert.Same(first, retried);
+            }
+            var neighbors = new[]
+            {
+                new EncodeJob(new ExecutionBinding(new StorageRoot(owner.Binding.Root.Identity.ToUpperInvariant()), owner.Binding.ExecutionId, owner.Binding.ActivationId), owner.Job, owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(new ExecutionBinding(owner.Binding.Root, owner.Binding.ExecutionId, owner.Binding.ActivationId.ToUpperInvariant()), owner.Job, owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(owner.Binding, new JobRef(owner.Job.ExecutionId, owner.Job.JobId.ToUpperInvariant(), owner.Job.TriggerId, owner.Job.AcceptedRevision), owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(owner.Binding, new JobRef(owner.Job.ExecutionId, owner.Job.JobId, owner.Job.TriggerId.ToUpperInvariant(), owner.Job.AcceptedRevision), owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+                new EncodeJob(owner.Binding, new JobRef(owner.Job.ExecutionId, owner.Job.JobId, owner.Job.TriggerId, owner.Job.AcceptedRevision + 1), owner.Windows, owner.Specification, owner.Capture, owner.ScratchLocator),
+            };
+            foreach (EncodeJob neighbor in neighbors)
+            {
+                Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(neighbor, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other));
+                Assert.Null(other);
+            }
             Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(next, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other));
             Assert.Null(other);
+            EncodeSlice encoded = retried.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(EncodeStatus.Started, encoded.Status);
+            Assert.True(encoded.AllFramesWritten);
+            Assert.Equal(EncodeStatus.Finalized, retried.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(owner.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(1, decoded.DecodedFrames);
+            DecodedSample gap = Assert.Single(decoded.Samples);
+            Assert.Equal(0, gap.Presentation);
+            Assert.Equal(decoded.TimescaleHz, gap.Duration * 2);
+            AssertBinding(owner.ScratchLocator, decoded.Binding);
+            string retained = Path.Combine(_setup.Root, "alias-recovered.mp4");
+            File.Copy(owner.ScratchLocator, retained);
+            AssertBinding(retained, decoded.Binding);
+            _output.WriteLine("same alias-recovered session retained at " + retained + "; frames " + decoded.DecodedFrames + "; length " + decoded.Binding.Length + "; sha256 " + decoded.Binding.Sha256);
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
             Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
-            Assert.Equal(EncodeStatus.Abandoned, first.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(next).Status);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(owner).Status);
         }

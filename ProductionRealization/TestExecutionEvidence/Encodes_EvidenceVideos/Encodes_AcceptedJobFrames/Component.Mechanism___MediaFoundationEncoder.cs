@@ -409,14 +409,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height * 4 <= int.MaxValue && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
         }
 
-        // [Constraint] A session's key is the exact binding (root identity, execution, activation) and the exact JobRef
-        //   (execution, job, trigger, accepted revision): equal job ids under another binding or attempt are another
-        //   key. Each field is length-prefixed, so no field text can make two keys equal.
+        // [Constraint] A session key folds ASCII case only in the two execution identity fields. Root, activation,
+        //   job, trigger and accepted revision remain exact. Every field keeps its own length and null framing;
+        //   neither the serialized key nor a stored locator is case-folded.
         private static string Key(EncodeJob job)
         {
             ExecutionBinding binding = job.Binding;
             JobRef reference = job.Job;
-            return Length("job") + Length(binding.Root.Identity) + Length(binding.ExecutionId) + Length(binding.ActivationId) + Length(reference.ExecutionId) + Length(reference.JobId) + Length(reference.TriggerId) + Length(reference.AcceptedRevision.ToString(CultureInfo.InvariantCulture));
+            return Length("job") + Length(binding.Root.Identity) + Length(ExecutionKey(binding.ExecutionId)) + Length(binding.ActivationId) + Length(ExecutionKey(reference.ExecutionId)) + Length(reference.JobId) + Length(reference.TriggerId) + Length(reference.AcceptedRevision.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static string ExecutionKey(string identity)
+        {
+            if (identity == null) return null;
+            char[] text = identity.ToCharArray();
+            for (int i = 0; i < text.Length; i++)
+                if (text[i] >= 'a' && text[i] <= 'z') text[i] = (char)(text[i] - ('a' - 'A'));
+            return new string(text);
         }
 
         private static string Length(string field)
