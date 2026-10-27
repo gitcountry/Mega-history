@@ -27,8 +27,11 @@ namespace Mega.Tests.ProductGoals
     //   and no Mega contract or shared source package forms around it.
     // [Constraint] Proof limits: the record is read as the pinned pretty-printed UTF-8 JSON line form, because this
     //   framework profile references no JSON reader and no dependency may be added; the record's structural validity
-    //   is GIGA's own validator's separate receipt. A course transcript without its completed end is inconclusive,
-    //   not a Mega failure, because GIGA's 200 s Job is the outer owner of Mega's own Job.
+    //   is GIGA's own validator's separate receipt.
+    // [Constraint] A transcript with no end line at all is inconclusive, not a Mega failure, because GIGA's 200 s Job
+    //   is the outer owner of the case's own Job and can end it before it records anything. A transcript whose end
+    //   line records an inner fault is a real failure of this course and is reported as one, never as outer
+    //   containment. Neither an unknown nor a fault is ever a pass, and the success criterion is unchanged.
     // [Constraint] Role boundary: GigaWalkingCourse's zero exit and the launcher's own green certify driver and
     //   envelope completion only. This Fact is the sole decisive Mega verdict, and it re-derives every expected value
     //   from GigaWalkingTruth and the retained primary evidence; it never reads that exit as an outcome.
@@ -37,6 +40,19 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] The shipping fixture's retirement answer for a released execution. It is an expected value, so
         //   it lives with this oracle and not with the arrangement that recorded the answer.
         private const string Void = "/__VOID__/";
+
+        // [Constraint] The reviewed transcription's fixed cardinality, held here as literals so it is anchored
+        //   independently of whatever the executed Script object happens to hold: 39 authored rows, of which the
+        //   arrangement rows are exactly those whose command is one of ArrangementCommands, leaving the business rows
+        //   that transcribe the pinned wiki one for one.
+        // [Constraint] What these counts do and do not catch: they catch a removed or added row and a drift in the
+        //   arrangement command family. They cannot catch a same-count semantic weakening of a row, they are not a
+        //   second transcription, and they manufacture no independent business truth. The actual wiki-to-transcription
+        //   semantic comparison remains the independent source review's gate, not this Fact's.
+        private const int AuthoredRows = 39;
+        private const int ArrangementRows = 11;
+        private const int BusinessRows = 28;
+        private static readonly string[] ArrangementCommands = { "SetOperationTimeout", "WaitCondition", "EndSession" };
 
         [Fact]
         public void GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState()
@@ -47,14 +63,22 @@ namespace Mega.Tests.ProductGoals
 
             CourseTranscript course = CourseTranscript.Read(RequiredDirectory("MEGA_TEST_GIGA_COURSE_ROOT"));
             Assert.Equal(GigaWalkingCourse.Schema, course.Token("course-schema"));
-            Assert.True(course.End == "complete",
-                "the course recorded no completed end, so it is inconclusive rather than a Mega failure: end=" + (course.End ?? "none"));
+            string end = course.End;
+            Assert.True(end != null,
+                "INCONCLUSIVE, not a Mega failure and not a pass: the course recorded no end at all, so it was ended "
+                + "from outside before it could record one. GIGA's Job is the outer owner of the case's own Job.");
+            Assert.True(end == "complete",
+                "the course recorded its own inner fault, which is a real failure of this course and not outer "
+                + "containment: " + end);
             string runIdentity = course.Text("run-identity");
             string references = course.Text("references");
             string applicationUri = course.Text("application-uri");
             Assert.Equal(GigaWalkingCourse.ApplicationQuery(runIdentity), new Uri(applicationUri).Query);
             CourseScript script = GigaWalkingCourse.Script(applicationUri, runIdentity);
             Assert.Equal(GigaWalkingCourse.References(runIdentity), references);
+            Assert.Equal(AuthoredRows, script.Rows.Count);
+            Assert.Equal(ArrangementRows, script.Rows.Count(row => ArrangementCommands.Contains(row[0])));
+            Assert.Equal(BusinessRows, script.Rows.Count(row => !ArrangementCommands.Contains(row[0])));
             Assert.Equal(script.Rows.Count, course.Count("rows"));
             Assert.Equal(script.Calls, course.Count("calls"));
 
@@ -99,11 +123,19 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(script.Rows[at], meaning["fields"].Items.Select(field => field.Value).ToArray());
             }
 
-            Assert.Contains("overview: Found", course.OverviewText);
-            Assert.Contains("final: true", course.OverviewText);
-            Assert.Contains("spine: execution " + execution[0] + ", references " + references + ", terminal ", course.OverviewText);
-            Assert.Contains(" Succeeded, completeness ", course.OverviewText);
-            Assert.Contains(", policy Resolved", course.OverviewText);
+            // [Constraint] ReviewText.Overview writes one "overview: <status>" line, one "final: <true|false>" line
+            //   and, when it holds an overview, exactly one spine line
+            //   "spine: execution <id>, references run <r>, test <t>, attempt <a>, terminal <identity> <outcome>,
+            //   completeness <completeness>, policy <kind>". Its live-summary line carries its own ", terminal … ,
+            //   completeness …" too, so every spine fact is asserted on that one spine line rather than anywhere in
+            //   the text. The terminal identity and the completeness value are the record's own and are not expected
+            //   here; the outcome and the policy are.
+            Assert.Equal("overview: Found", OnlyLine(course.OverviewText, "overview: "));
+            Assert.Equal("final: true", OnlyLine(course.OverviewText, "final: "));
+            string spine = OnlyLine(course.OverviewText, "spine: ");
+            Assert.StartsWith("spine: execution " + execution[0] + ", references " + references + ", terminal ", spine);
+            Assert.Contains(" Succeeded, completeness ", spine);
+            Assert.EndsWith(", policy Resolved", spine);
 
             string record = RequiredFile("MEGA_TEST_GIGA_ORACLE_RECORD");
             string receipt = Required("MEGA_TEST_GIGA_ORACLE_RECORD_SHA256");
@@ -129,6 +161,17 @@ namespace Mega.Tests.ProductGoals
             List<string> finalState = Block(sealedRecord, "finalGigaState");
             foreach (KeyValuePair<string, string> fact in GigaWalkingTruth.FinalState())
                 Assert.Contains("    \"" + fact.Key + "\": " + fact.Value + ",", finalState);
+        }
+
+        // [Constraint] The one line of a shipping review view that begins with this prefix, as ReviewText writes its
+        //   CRLF-separated lines. Exactly one must; none and several both fail, so a fact is never read off a
+        //   neighbouring line that happens to share a fragment.
+        private static string OnlyLine(string view, string prefix)
+        {
+            string[] matched = view.Split(new[] { "\r\n" }, StringSplitOptions.None)
+                .Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+            Assert.True(matched.Length == 1, "the review view holds " + matched.Length + " lines beginning \"" + prefix + "\"");
+            return matched[0];
         }
 
         // [Constraint] One top-level object's own member lines, between its opening line and its own two-space close;
