@@ -696,8 +696,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   before its buffer exists; its bytes are read through ReadPayload with the job's binding and checked against
         //   the reference's length and SHA-256; its JPEG header dimensions are checked against the frozen FrameWidth
         //   and FrameHeight before GDI+ decodes it. Definitive input faults (Retired, Missing, Refused, an
-        //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed header or
-        //   one over a frozen bound) end the session Failed with a bounded reason; a storage Unavailable, Expired or
+        //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed header
+        //   or one over a frozen bound) end the session Failed with a bounded reason; storage Unavailable, Expired or
         //   Cancelled read ends only the slice, with no progress and the session still open, so it can never become
         //   verified output.
         private sealed class SinkWriterSession : IEncodeSession
