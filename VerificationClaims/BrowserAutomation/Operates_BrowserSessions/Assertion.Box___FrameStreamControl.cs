@@ -1,24 +1,82 @@
-// ◆ Owed Box cases for FrameStreamControl: each Fact fails as owed until implemented; nameof subjects are compile-bound
-//   intent, not coverage.
+// ◆ Public Box before-binding retirement: a pending start cannot reopen or adopt the closed stream; a fresh healthy
+//   delivery starts and joins. Browser provider/callback/frame and post-binding interleavings remain separate.
+using System;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Owed intent (no Fact added here): RetireFrames requested by capture's early stop before
-    //   RetireBrowser latches the first cutoff and delivers no later frame; after RetireBrowser ended the provider,
-    //   RetireFrames reaches Retired from that actual end, not a failure. RetireFrames returns at once while a provider
-    //   callback or a sink call is held, answering Owed(Callbacks) or Owed(Delivery); when the held callback ends, the
-    //   stream itself closes the queue and requests the delivery stop, and a later call answers Retired with the
-    //   final summaries, with no frame after the cutoff delivered. RetireFrames arriving before StartFrames has bound
-    //   the stream answers Retired, and a later StartFrames never opens it: that source stays never opened. Twin:
-    //   RetireFrames after a healthy stream.
+    // [Constraint] This Fact covers before-Bind closure and a fresh, empty delivery lifetime. Still owed: capture's
+    //   early stop before RetireBrowser/provider end, held provider reservations/callbacks or sink calls, actual
+    //   frame/cutoff membership, and post-Bind pending start. No native browser or visual result is claimed here.
     public sealed class FrameStreamControlBoxTest
     {
-        [global::Xunit.Fact]
+        [Fact]
         public void RetireFrames_SupersedesPendingStart_WhenStartPending()
         {
-            _ = nameof(global::Mega.BrowserAutomation.Operates_BrowserSessions.IFrameStreamControl.RetireFrames);
-            _ = nameof(global::Mega.BrowserAutomation.Operates_BrowserSessions.IFrameStreamControl.StartFrames);
-            throw new global::System.NotImplementedException("owed: U02 Box obligation with real Chrome; a deterministic held start at Box scope has no seam and stays owed");
+            BeforeBinding("open cut", false, false, FrameControlStatus.Refused, BrowserRefusal.SessionClosed);
+            BeforeBinding("elapsed and withdrawn", true, true, FrameControlStatus.Expired, BrowserRefusal.None);
+            BeforeBinding("withdrawn open cut", false, true, FrameControlStatus.Cancelled, BrowserRefusal.None);
+            PendingFrameStartCase.Run("healthy fresh stream", owned =>
+            {
+                AssertStarted(owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
+                AssertRefused(BrowserRefusal.ActiveSessionExists, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
+                Assert.Throws<ArgumentException>(() => owned.Frames.RetireFrames(owned.ForeignRetirement));
+                AssertRefused(BrowserRefusal.ActiveSessionExists, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
+                AssertRetired(owned.RetireToEnd());
+                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
+                owned.RequireNoNeighboursOrImages();
+            });
+        }
+
+        private static void BeforeBinding(string course, bool lapse, bool withdraw, FrameControlStatus expected, BrowserRefusal refusal)
+        {
+            PendingFrameStartCase.Run(course, owned =>
+            {
+                owned.StartHeld();
+                AssertRetired(owned.RetireWhileHeld());
+                AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
+                owned.RequireHeld();
+                if (lapse) owned.Clock.Advance(PendingFrameStartCase.CallBudget);
+                if (withdraw) owned.Withdraw();
+                Assert.Equal(withdraw, owned.Withdrawn);
+                Assert.Equal(owned.StartRequest.Cut.EntryTimestamp + (lapse ? PendingFrameStartCase.CallBudget.Ticks : 0), owned.Clock.Stamp);
+                FrameControlAnswer late = owned.ReleaseAndJoinStart();
+                Assert.Equal(expected, late.Status);
+                Assert.Equal(refusal, late.Refusal);
+                // [Constraint] a late, incorrectly adopted binding can still return Refused because delivery stopped.
+                //   The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
+                AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
+                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
+                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));
+                if (!lapse)
+                    AssertRefused(BrowserRefusal.SessionClosed, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
+                owned.RequireNoNeighboursOrImages();
+            });
+        }
+
+        private static void AssertStarted(FrameControlAnswer answer)
+        {
+            Assert.Equal(FrameControlStatus.Started, answer.Status);
+            Assert.Equal(BrowserRefusal.None, answer.Refusal);
+        }
+
+        private static void AssertRefused(BrowserRefusal refusal, FrameControlAnswer answer)
+        {
+            Assert.Equal(FrameControlStatus.Refused, answer.Status);
+            Assert.Equal(refusal, answer.Refusal);
+        }
+
+        private static void AssertRetired(FrameRetireAnswer answer)
+        {
+            Assert.NotNull(answer);
+            Assert.Equal(FrameRetireStatus.Retired, answer.Status);
+            Assert.Equal(FrameOwedStage.None, answer.Owed);
+            Assert.Equal(0, answer.Delivered);
+            Assert.Equal(0, answer.Discarded);
+            Assert.False(answer.Losses.IsDefault);
+            Assert.Empty(answer.Losses);
         }
     }
 }
