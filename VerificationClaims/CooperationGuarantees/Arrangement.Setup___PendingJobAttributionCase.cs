@@ -1,0 +1,526 @@
+// ◆ C23 owns one fresh capture/acceptance/retirement/handoff journey and every resource it composes.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+
+namespace Mega.Tests.CooperationGuarantees
+{
+    // [Constraint] Real public C/capture/inventory/authority/history/handoff/dispatch/encoder/qualifier/publication.
+    //   The line owner supplies only Start, frames are generated here, and Closed kick admits no child. The actual
+    //   C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
+    internal sealed class PendingJobAttributionCase
+    {
+        private const int Width = 320, Height = 240;
+        private const bool FailAfterDurableWitness = false;
+        private readonly object _journalGate = new object();
+        private readonly List<string> _journal = new List<string>();
+        private readonly List<Participant> _participants = new List<Participant>();
+        private readonly List<PayloadAnswer> _pendingPayloads = new List<PayloadAnswer>();
+        private long _event, _course, _activeCourse;
+        private int _retirementThread, _jobCalls, _candidateCalls, _lostReplies;
+        private long _acceptCourse;
+        private RetireCaptureRequest _activeRequest;
+        private Exception _injected;
+        private Participant _live, _worker;
+        private string _identity, _settings, _temporary, _scratch, _videoExclusion, _dispatchExclusion;
+        private ImmutableArray<byte> _jpeg;
+        private PendingCaptureObservation _captureView;
+        private PendingClosedKick _closedKick;
+        private PendingScriptStop _stop;
+        private bool _released, _diagnosticAttempted, _diagnosticEnded;
+        private WriterGrant _diagnosticGrant;
+        private string _diagnosticHolder;
+
+        internal string Root { get; private set; }
+        internal string PublicationRoot { get; private set; }
+        internal StorageRoot Storage { get; private set; }
+        internal ExecutionBinding Binding { get; private set; }
+        internal WriterGrant LiveGrant { get; private set; }
+        internal PendingJobFrameSource Frames { get; private set; }
+        internal JobRequest AcceptedRequest { get; private set; }
+        internal JobAnswer AcceptedAnswer { get; private set; }
+        internal EvidenceSnapshot DurableWitness { get; private set; }
+        internal EvidenceSnapshot Pending { get; private set; }
+        internal EvidenceSnapshot Completed { get; private set; }
+        internal RetireCaptureRequest LostRetirement { get; private set; }
+        internal RetireCaptureAnswer Retired { get; private set; }
+        internal RetireProducerRequest FrameFence { get; private set; }
+        internal RetireProducerRequest ResourceFence { get; private set; }
+        internal long LostAt { get; private set; }
+        internal long FrameFencedAt { get; private set; }
+        internal long ResourceFencedAt { get; private set; }
+        internal long RetiredAt { get; private set; }
+        internal TerminalSnapshot Terminal { get; private set; }
+        internal SealAnswer PendingSeal { get; private set; }
+        internal DispatchSummary Dispatch { get; private set; }
+        internal SourceAnswer SealedSource { get; private set; }
+        internal PayloadAnswer VerifiedPayload { get; private set; }
+        internal TenureAnswer OriginalTenure { get; private set; }
+        internal ImmutableArray<byte> GeneratedJpeg { get { return _jpeg; } }
+        internal PayloadAnswer[] PendingPayloads { get { return _pendingPayloads.ToArray(); } }
+        internal int JobCalls { get { lock (_journalGate) return _jobCalls; } }
+        internal int CandidateCalls { get { lock (_journalGate) return _candidateCalls; } }
+        internal int LostReplies { get { lock (_journalGate) return _lostReplies; } }
+        internal int ClosedKicks { get { return _closedKick == null ? 0 : _closedKick.Calls; } }
+
+        // [Constraint] Setup-before-body failures use the same owner cleanup. Every original failure is retained;
+        //   cleanups are independent, and retained diagnostic bytes are never called leaked live work.
+        internal void Run(Action<PendingJobAttributionCase> body)
+        {
+            Exception primary = null;
+            try { Prepare(); body(this); }
+            catch (Exception failure) { primary = failure; }
+            List<Exception> cleanup = Cleanup();
+            try { Save("final", "primary=" + (primary == null ? "none" : primary.ToString()) + "\ncleanup-count=" + cleanup.Count); }
+            catch (Exception failure) { cleanup.Add(failure); }
+            if (primary != null && cleanup.Count != 0) { cleanup.Insert(0, primary); throw new AggregateException("C23 primary and independent cleanup failures; retained " + Root, cleanup); }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup.Count != 0) throw new AggregateException("C23 cleanup remains owed; retained " + Root, cleanup);
+        }
+
+        private void Prepare()
+        {
+            _identity = Guid.NewGuid().ToString("N");
+            for (int attempt = 0; attempt != 16; attempt++)
+            {
+                string candidate = Path.Combine(Path.GetTempPath(), "c23-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                if (Directory.Exists(candidate) || File.Exists(candidate)) continue;
+                Directory.CreateDirectory(candidate);
+                try
+                {
+                    using (var marker = new FileStream(Path.Combine(candidate, "owner.txt"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] identity = Encoding.UTF8.GetBytes(_identity);
+                        marker.Write(identity, 0, identity.Length);
+                    }
+                    Root = candidate;
+                    break;
+                }
+                catch (IOException) { }
+            }
+            if (Root == null) throw new IOException("C23 could not allocate an independent owned root");
+            Storage = new StorageRoot(Path.Combine(Root, "data"));
+            PublicationRoot = Path.Combine(Root, "pub");
+            if (PublicationRoot.Length > PublicationRootBudget.MaxLength) throw new InvalidOperationException("C23 publication root exceeds the public writer budget");
+            _temporary = Path.Combine(Root, "frames");
+            _scratch = Path.Combine(Root, "scratch");
+            _videoExclusion = Path.Combine(Root, "video-exclusion");
+            _dispatchExclusion = Path.Combine(Root, "dispatch-exclusion");
+            _settings = Path.Combine(Root, "settings.txt");
+            foreach (string path in new[] { Storage.Identity, PublicationRoot, _temporary }) Directory.CreateDirectory(path);
+            _jpeg = ImmutableArray.Create(CreateJpeg());
+            File.WriteAllBytes(Path.Combine(Root, "generated.jpg"), _jpeg.ToArray());
+            File.WriteAllLines(_settings, Settings(), new UTF8Encoding(false));
+            _live = Compose("c23-live-" + _identity, true);
+            PolicyResolutionResult policy = _live.Policy.ResolvePolicy(new PolicyResolutionRequest(EvidenceSettingsSchema.Current, Cut(30)), CancellationToken.None);
+            Require(policy != null && policy.Status == PolicyResolutionStatus.Resolved, "C23 settings were not resolved");
+            Save("policy", policy.Digest);
+        }
+
+        private Participant Compose(string holder, bool live)
+        {
+            var p = new Participant { Holder = holder };
+            _participants.Add(p);
+            TimeProvider time = TimeProvider.System;
+            p.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, time));
+            p.Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time), p.Writer.WriteTail);
+            p.Host = HostMachineBox.Create(new HostMachineOptions(time, HostMachineBox.CreateClockContextSource().Acquire()));
+            p.Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(time, null));
+            p.Qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(_scratch, time));
+            p.Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time), p.Record.Read, p.Writer.WriteTail, p.Qualifier.Qualification);
+            p.Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time), p.Inventory.Read, p.Writer.WriteTail);
+            p.Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_scratch, _videoExclusion, time), p.Inventory.Jobs, p.Inventory.Read, p.Record.Read, p.Host, p.Owned.Read);
+            var captureOptions = new BrowserFramesAndResourceSamplesOptions(_temporary, time);
+            p.Obligations = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), _dispatchExclusion, time), p.Record, p.Writer, p.Inventory, p.Video.Processing, p.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, p.Writer.WriteTail), p.Owned.Control, p.Owned.Independent, p.Host);
+            if (live)
+            {
+                p.Policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(_settings, time));
+                Frames = new PendingJobFrameSource(_jpeg, Width, Height);
+                p.Capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, new PendingInventoryObservation(p.Inventory.Intake, this), new PendingJobReplyLoss(p.Inventory.Jobs, this), Frames, p.Host, p.Owned.Read, p.Record.Invocations, p.Writer.Read, p.Writer.WriteTail);
+                _captureView = new PendingCaptureObservation(p.Capture, this);
+                p.Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(Path.Combine(Root, "unused-browser.exe"), Path.Combine(Root, "profiles"), Width, Height), time), p.Owned.Control, p.Host, p.Record.Effects);
+                _closedKick = new PendingClosedKick();
+                _stop = new PendingScriptStop();
+                var liveObligations = new ExecutionObligationsOffer(p.Obligations.Handoff, p.Obligations.Recovery, _closedKick, p.Obligations.KickRetirement, p.Obligations.Dispatch);
+                p.RunControl = LiveExecutionBox.Create(new LiveExecutionOptions(holder, time), p.Record, p.Writer.Authority, p.Policy, p.Browser, _captureView, liveObligations, p.Owned.Control, p.Host);
+            }
+            return p;
+        }
+
+        internal void ReachRetirementReplyLoss()
+        {
+            OwnedMembers members = _live.Owned.Read.ReadMembers(new OwnedScope("c23-runner", OwnedScopeKind.Execution));
+            Require(members != null && members.Self != null, "C23 runner identity is unobserved");
+            string invocation = "c23-" + _identity;
+            Binding = _live.Record.Activation.BindInvocation(invocation);
+            RunActivationAnswer activated = _live.RunControl.Activate(new RunActivationRequest(invocation, new ExternalReferences("c23-run", "reply-loss", _identity), true, TimeSpan.FromSeconds(24), false, 4, members.Self, new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), Cut(30)), _stop, CancellationToken.None);
+            Require(activated != null && activated.Status == RunActivationStatus.Activated && SameBinding(Binding, activated.Binding), "C23 live activation failed");
+            Require(LiveGrant != null, "C23 did not observe actual capture startup grant");
+            PumpUntil(() => Frames.Offered >= 44, TimeSpan.FromSeconds(18));
+            Require(!Frames.Stopping && JobCalls == 0, "C23 reached deadline/intake before the open protection");
+            BoundaryAnswer opened = _captureView.RecordCommandBoundary(new BoundaryRequest(LiveGrant, new CommandReference(Binding.ExecutionId, "c23-open-command", 1), BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(60), Clock(), Cut(30)), CancellationToken.None);
+            Require(opened != null && opened.Status == BoundaryStatus.Protected, "C23 command protection did not open");
+            PumpUntil(() => Frames.Stopping, TimeSpan.FromSeconds(30));
+            ExecutionSnapshot history = AwaitTerminal();
+            Terminal = history.Terminal;
+            Require(Terminal != null && Terminal.Basis != null && Terminal.Basis.Kind == BasisKind.Lifecycle && Terminal.Basis.FactId == "deadline", "C23 terminal is not the actual C deadline");
+            EndAndRelease();
+            Require(LostReplies == 1 && AcceptedRequest != null && DurableWitness != null, "C23 never lost an actual durably witnessed retirement reply");
+            Require(Retired != null && Retired.Status == RetireCaptureStatus.Retired, "C23 actual capture retirement was not established");
+            RetireRun();
+            Pending = Read(_live.Inventory.Read);
+            Save("pending", Describe(Pending));
+            foreach (JobFrame frame in Pending.Jobs.SelectMany(job => job.Windows).SelectMany(window => window.Frames))
+            {
+                PayloadAnswer payload = _live.Inventory.Read.ReadPayload(new PayloadRequest(Binding, frame.Item, 0, frame.Item.Length + 1, Cut(30)), CancellationToken.None);
+                _pendingPayloads.Add(payload);
+                if (payload != null && payload.Status == PayloadStatus.Bytes) File.WriteAllBytes(Path.Combine(Root, "pending-" + frame.Item.ItemId + ".jpg"), payload.Bytes.ToArray());
+            }
+            OriginalTenure = _live.Writer.Read.ReadTenure(new ReadTenureRequest(Binding, LiveGrant.Epoch, Cut(30)), CancellationToken.None);
+        }
+
+        private void PumpUntil(Func<bool> reached, TimeSpan bound)
+        {
+            DateTime end = DateTime.UtcNow + bound;
+            while (!reached() && DateTime.UtcNow < end)
+            {
+                Exception failure;
+                lock (_journalGate) failure = _injected;
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                if (!Frames.Stopping) Frames.Offer(Clock());
+                Thread.Sleep(250);
+            }
+            Require(reached(), "C23 frame/deadline prerequisite did not occur within its observation bound");
+        }
+
+        private ExecutionSnapshot AwaitTerminal()
+        {
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            do
+            {
+                Exception failure;
+                lock (_journalGate) failure = _injected;
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                ReadExecutionResult read = _live.Record.Read.ReadExecution(new ReadExecutionRequest(Binding, 0, "", Cut(5)), CancellationToken.None);
+                if (read != null && read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Terminal != null) return read.Snapshot;
+                Thread.Sleep(50);
+            } while (DateTime.UtcNow < end);
+            throw new InvalidOperationException("C23 C deadline terminal is not durable");
+        }
+
+        private void EndAndRelease()
+        {
+            if (_released || _live == null || _live.RunControl == null || Binding == null) return;
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+            EndAnswer answer;
+            do
+            {
+                answer = _live.RunControl.End(new EndRequest(Binding, "c23-end", Cut(10)), CancellationToken.None);
+                if (answer != null && answer.Status == EndStatus.TerminalReported && answer.Terminal != null) break;
+                Thread.Sleep(50);
+            } while (DateTime.UtcNow < end);
+            Require(answer != null && answer.Status == EndStatus.TerminalReported && answer.Terminal != null, "C23 ending remains owed");
+            Terminal = answer.Terminal;
+            ReleaseAnswer released;
+            do
+            {
+                released = _live.RunControl.AwaitRelease(new AwaitReleaseRequest(Binding, Terminal.Identity, Cut(10)), CancellationToken.None);
+                if (released != null && released.Status == ReleaseStatus.Released) { _released = true; Note("live.released"); return; }
+                Thread.Sleep(50);
+            } while (DateTime.UtcNow < end);
+            throw new InvalidOperationException("C23 release remains owed");
+        }
+
+        private void RetireRun()
+        {
+            if (_live == null || _live.RunControl == null || _live.RunRetired) return;
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            do
+            {
+                RunRetireAnswer retired = _live.RunControl.Retire(new RunRetireRequest(Cut(5)), CancellationToken.None);
+                if (retired != null && retired.Status == RunRetireStatus.Retired) { _live.RunRetired = true; Note("live.retired"); return; }
+                Thread.Sleep(50);
+            } while (DateTime.UtcNow < end);
+            throw new InvalidOperationException("C23 live control still owns ending/deadline work");
+        }
+
+        internal RetireCaptureAnswer DuplicateCaptureRetirement()
+        {
+            Require(_live.RunRetired && LostRetirement != null, "C23 duplicate retirement would overlap a live owner");
+            return _captureView.RetireCapture(LostRetirement, CancellationToken.None);
+        }
+
+        internal void ObservePendingSeal()
+        {
+            _diagnosticHolder = "c23-seal-" + _identity;
+            _diagnosticAttempted = true;
+            AcquireResult acquired = _live.Writer.Authority.Acquire(new AcquireRequest(Binding, _diagnosticHolder, GrantPurpose.Recovery, Cut(30)), CancellationToken.None);
+            if (acquired != null && (acquired.Status == AcquireStatus.Acquired || acquired.Status == AcquireStatus.Existing)) _diagnosticGrant = acquired.Grant;
+            Require(_diagnosticGrant != null, "C23 pending-seal diagnostic did not acquire actual Recovery authority");
+            Exception primary = null;
+            try { PendingSeal = _live.Inventory.Finalization.SealEvidenceSource(new SealRequest(_diagnosticGrant, Cut(30)), CancellationToken.None); Save("pending-seal", PendingSeal == null ? "null" : PendingSeal.Status + " " + string.Join(",", PendingSeal.NotReady)); }
+            catch (Exception failure) { primary = failure; }
+            Exception cleanup = null;
+            try { ReleaseDiagnostic(); } catch (Exception failure) { cleanup = failure; }
+            if (primary != null && cleanup != null) throw new AggregateException("C23 seal diagnostic and authority cleanup", primary, cleanup);
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup != null) throw cleanup;
+        }
+
+        private void ReleaseDiagnostic()
+        {
+            if (!_diagnosticAttempted || _diagnosticEnded) return;
+            if (_diagnosticGrant == null)
+            {
+                AcquireResult reconciled = _live.Writer.Authority.Acquire(new AcquireRequest(Binding, _diagnosticHolder, GrantPurpose.Recovery, Cut(30)), CancellationToken.None);
+                if (reconciled != null && (reconciled.Status == AcquireStatus.Acquired || reconciled.Status == AcquireStatus.Existing)) _diagnosticGrant = reconciled.Grant;
+                Require(_diagnosticGrant != null, "C23 attempted diagnostic acquisition could not be reconciled");
+            }
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            do
+            {
+                ReleaseResult released = _live.Writer.Authority.Release(new ReleaseRequest(_diagnosticGrant, Cut(5)), CancellationToken.None);
+                if (released != null && released.Status == AuthorityReleaseStatus.Released)
+                {
+                    TenureAnswer tenure = _live.Writer.Read.ReadTenure(new ReadTenureRequest(Binding, _diagnosticGrant.Epoch, Cut(5)), CancellationToken.None);
+                    Require(tenure != null && tenure.Standing == TenureStanding.Ended, "C23 diagnostic release lacks ended-tenure proof");
+                    _diagnosticEnded = true;
+                    Note("diagnostic.released epoch=" + _diagnosticGrant.Epoch);
+                    return;
+                }
+                Thread.Sleep(50);
+            } while (DateTime.UtcNow < end);
+            throw new InvalidOperationException("C23 diagnostic authority remains owed");
+        }
+
+        internal void CompleteSameJob()
+        {
+            Require(_released && _diagnosticEnded, "C23 dispatch would overlap an owned grant");
+            _worker = Compose("c23-worker-" + _identity, false);
+            using (var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                Dispatch = _worker.Obligations.Dispatch.RunDispatch(new RunDispatchRequest(Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), Binding), cancellation.Token);
+            Completed = Read(_worker.Inventory.Read);
+            Save("completed", Describe(Completed));
+            if (!string.IsNullOrEmpty(Completed.SealedManifestDigest)) SealedSource = _worker.Inventory.Read.OpenSource(new OpenSourceRequest(Binding, Completed.SealedManifestDigest, Cut(30)), CancellationToken.None);
+            JobSummary job = Completed.Jobs.Length == 1 ? Completed.Jobs[0] : null;
+            if (job != null && job.VerifiedOutput != null)
+            {
+                VerifiedPayload = _worker.Inventory.Read.ReadPayload(new PayloadRequest(Binding, job.VerifiedOutput, 0, job.VerifiedOutput.Length + 1, Cut(30)), CancellationToken.None);
+                if (VerifiedPayload != null && VerifiedPayload.Status == PayloadStatus.Bytes) File.WriteAllBytes(Path.Combine(Root, "verified.mp4"), VerifiedPayload.Bytes.ToArray());
+            }
+        }
+
+        internal void NoteCaptureStart(StartCaptureRequest request) { lock (_journalGate) { LiveGrant = request.Grant; Stamp("capture.start"); } }
+        internal long EnterRetirement(RetireCaptureRequest request)
+        {
+            lock (_journalGate)
+            {
+                Require(_activeCourse == 0, "C23 observed overlapping capture retirement calls");
+                _activeCourse = ++_course;
+                _activeRequest = request;
+                _retirementThread = Thread.CurrentThread.ManagedThreadId;
+                Stamp("retire.enter course=" + _activeCourse + " jobs-before=" + _jobCalls + " terminal=" + (request.Terminal == null ? "none" : request.Terminal.Identity) + " class=" + request.TerminalClass);
+                return _activeCourse;
+            }
+        }
+        internal void LeaveRetirement(long course, RetireCaptureAnswer answer, Exception failure)
+        {
+            lock (_journalGate)
+            {
+                Require(course == _activeCourse && Thread.CurrentThread.ManagedThreadId == _retirementThread, "C23 retirement journal lost its actual course");
+                long at = Stamp("retire.leave course=" + course + " answer=" + (answer == null ? "null" : answer.Status + " transferred=" + answer.WindowsTransferred + " abandoned=" + answer.WindowsAbandoned + " unresolved=" + answer.WindowsUnresolved) + " failure=" + failure);
+                if (answer != null && answer.Status == RetireCaptureStatus.Retired) { Retired = answer; RetiredAt = at; }
+                _activeCourse = 0;
+                _activeRequest = null;
+                _retirementThread = 0;
+            }
+        }
+        internal void NoteCandidate() { lock (_journalGate) { _candidateCalls++; Stamp("candidate.call"); } }
+        internal void BeforeProducerFence(RetireProducerRequest request) { lock (_journalGate) Stamp("fence.enter source=" + request.Producer.Source + " gaps=" + request.FinalGaps.Length); }
+        internal void AfterProducerFence(RetireProducerRequest request, ProducerAnswer answer)
+        {
+            lock (_journalGate)
+            {
+                long at = Stamp("fence.leave source=" + request.Producer.Source + " status=" + (answer == null ? "null" : answer.Status.ToString()));
+                if (answer == null || (answer.Status != ProducerStatus.Retired && answer.Status != ProducerStatus.Existing)) return;
+                if (request.Producer.Source == EvidenceSourceKind.BrowserFrames) { FrameFence = request; FrameFencedAt = at; }
+                if (request.Producer.Source == EvidenceSourceKind.ResourceSeries) { ResourceFence = request; ResourceFencedAt = at; }
+            }
+        }
+        internal void BeforeJobAcceptance(JobRequest request)
+        {
+            lock (_journalGate)
+            {
+                Require(_activeCourse != 0 && Thread.CurrentThread.ManagedThreadId == _retirementThread, "C23 intake was not inside its actual retirement call");
+                _jobCalls++;
+                _acceptCourse = _activeCourse;
+                Stamp("job.enter course=" + _activeCourse + " job=" + request.JobId);
+            }
+        }
+        internal bool EstablishLostReply(JobRequest request, JobAnswer answer)
+        {
+            if (answer == null || (answer.Status != AcceptStatus.Accepted && answer.Status != AcceptStatus.Existing) || answer.Job == null) { Note("job.actual-nonaccept " + (answer == null ? "null" : answer.Status.ToString())); return false; }
+            EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
+            EvidenceAnswer observed = fresh.Read.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, new EvidenceExpectation(0, ImmutableArray.Create(answer.Job), ImmutableArray<EvidenceReference>.Empty), request.Cut), CancellationToken.None);
+            if (observed == null || observed.Status != EvidenceReadStatus.Found || observed.Snapshot == null || observed.Snapshot.Jobs.Length != 1 || Meaning(request) != Meaning(observed.Snapshot.Jobs[0]) || Reference(answer.Job) != Reference(observed.Snapshot.Jobs[0].Job))
+            {
+                Note("job.durable-witness-unestablished; actual answer forwarded");
+                return false;
+            }
+            lock (_journalGate)
+            {
+                Require(_activeCourse == _acceptCourse && Thread.CurrentThread.ManagedThreadId == _retirementThread, "C23 durable witness escaped its actual retirement course");
+                Require(_lostReplies == 0, "C23 attempted a second lost reply");
+                AcceptedRequest = request;
+                AcceptedAnswer = answer;
+                DurableWitness = observed.Snapshot;
+                LostRetirement = _activeRequest;
+                _lostReplies++;
+                LostAt = Stamp("job.durable-and-reply-lost course=" + _activeCourse + " actual=" + answer.Status + " ref=" + Reference(answer.Job));
+                if (FailAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); throw _injected; }
+            }
+            Save("accepted", Describe(observed.Snapshot));
+            return true;
+        }
+
+        private List<Exception> Cleanup()
+        {
+            var failures = new List<Exception>();
+            Try(failures, EndAndRelease);
+            Try(failures, RetireRun);
+            Try(failures, ReleaseDiagnostic);
+            if (Frames != null) Try(failures, () => { FrameRetireAnswer retired = Frames.RetireFrames(new RetireFramesRequest(Binding, null)); Require(retired.Status == FrameRetireStatus.Retired, "C23 frame sink is still acting"); });
+            foreach (Participant p in _participants.AsEnumerable().Reverse())
+            {
+                if (p.Video != null) Try(failures, () =>
+                {
+                    DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+                    VideoRetirement retired;
+                    do { retired = p.Video.Retirement.Retire(Cut(5), CancellationToken.None); if (retired.Status == VideoRetirementStatus.Retired) return; Thread.Sleep(50); } while (DateTime.UtcNow < end);
+                    throw new InvalidOperationException("C23 native video owner remains owed");
+                });
+                if (p.Qualifier != null) Try(failures, () => Require(p.Qualifier.Retirement.Retire(Cut(30), CancellationToken.None) == QualificationRetirement.Retired, "C23 qualifier remains owed"));
+                if (p.Browser != null && Binding != null) Try(failures, () =>
+                {
+                    BrowserRetireAnswer retired = p.Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, new OwnedScope(Binding.ExecutionId, OwnedScopeKind.Execution), Cut(10)), CancellationToken.None);
+                    Require(retired != null && retired.Status == BrowserRetireStatus.Retired && retired.PageUsesActing == 0 && retired.OutstandingOperations == 0 && retired.StillOwned.IsEmpty, "C23 browser owner remains owed");
+                });
+                if (p.Obligations != null) Try(failures, () => Require(p.Obligations.KickRetirement.Retire(Cut(10), CancellationToken.None).Status == KickRetireStatus.Retired, "C23 kick acquisition tail remains owed"));
+                if (p.Owned != null) Try(failures, () => Require(p.Owned.Retirement.Retire(Cut(10), CancellationToken.None) == AcquisitionRetirementStatus.Retired, "C23 owned-process acquisition tail remains owed"));
+            }
+            Note("cleanup.count=" + failures.Count);
+            return failures;
+        }
+
+        internal PayloadAnswer ReadAfterCompletion(EvidenceReference item) { return _worker.Inventory.Read.ReadPayload(new PayloadRequest(Binding, item, 0, item.Length + 1, Cut(30)), CancellationToken.None); }
+        private static void Try(List<Exception> failures, Action action) { try { action(); } catch (Exception failure) { failures.Add(failure); } }
+        private void Note(string value) { lock (_journalGate) Stamp(value); }
+        private long Stamp(string value) { _journal.Add((++_event).ToString(CultureInfo.InvariantCulture) + " thread=" + Thread.CurrentThread.ManagedThreadId + " " + value); return _event; }
+        private void Save(string name, string text)
+        {
+            if (Root == null) return;
+            lock (_journalGate)
+            {
+                File.WriteAllText(Path.Combine(Root, name + ".txt"), text ?? "null", new UTF8Encoding(false));
+                File.WriteAllLines(Path.Combine(Root, "journal.txt"), _journal, new UTF8Encoding(false));
+            }
+        }
+        private ObservationTime Clock() { ClockReading read = _live.Host.ReadClock(); Require(read != null && read.Observed != null, "C23 host clock is unavailable"); return read.Observed; }
+        internal static MonotonicCut Cut(int seconds) { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
+        private EvidenceSnapshot Read(IEvidenceRead source) { EvidenceAnswer read = source.ReadEvidence(new ReadEvidenceRequest(Binding, null, Cut(30)), CancellationToken.None); Require(read != null && read.Status == EvidenceReadStatus.Found && read.Snapshot != null, "C23 inventory read unavailable"); return read.Snapshot; }
+        private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+        private static bool SameBinding(ExecutionBinding a, ExecutionBinding b) { return a != null && b != null && a.Root.Identity == b.Root.Identity && a.ExecutionId == b.ExecutionId && a.ActivationId == b.ActivationId; }
+        internal static string Reference(JobRef job) { return job == null ? "null" : job.ExecutionId + "/" + job.JobId + "/" + job.TriggerId + "/" + job.AcceptedRevision; }
+        internal static string Reference(EvidenceReference item) { return item == null ? "null" : item.ExecutionId + "/" + item.ItemId + "/" + item.InventoryRevision + "/" + item.Generation + "/" + item.Length + "/" + item.Sha256; }
+        internal static string Meaning(JobRequest job) { return Meaning(job.Producer, job.JobId, job.TriggerId, job.TriggerClass, job.Windows, job.Specification); }
+        internal static string Meaning(JobSummary job) { return Meaning(job.Producer, job.Job.JobId, job.Job.TriggerId, job.TriggerClass, job.Windows, job.Specification); }
+        private static string Meaning(ProducerRef producer, string jobId, string triggerId, TriggerClass triggerClass, ImmutableArray<JobWindow> windows, VideoSpecification spec)
+        {
+            var text = new StringBuilder();
+            text.Append(producer.ExecutionId).Append('|').Append(producer.ProducerId).Append('|').Append(producer.Source).Append('|').Append(producer.Generation).Append('|').Append(jobId).Append('|').Append(triggerId).Append('|').Append(triggerClass);
+            text.Append(" spec=").Append(spec.Width).Append(',').Append(spec.Height).Append(',').Append(spec.FramesPerSecond).Append(',').Append(spec.TargetBitsPerSecond).Append(',').Append(spec.MaxVideoBytes).Append(',').Append(spec.QueueFrames).Append(',').Append(spec.QueueBytes).Append(',').Append(spec.MaxVideoJobs);
+            foreach (JobWindow window in windows)
+            {
+                text.Append(" window=").Append(window.WindowId).Append('|').Append(Time(window.From)).Append('|').Append(Time(window.To)).Append('|').Append(window.Clamped);
+                foreach (JobFrame frame in window.Frames)
+                {
+                    SourceOccurrence occurrence = frame.Occurrence;
+                    text.Append(" frame=").Append(Reference(frame.Item)).Append('|').Append(occurrence.OccurrenceId).Append('|').Append(occurrence.Held).Append('|').Append(Time(occurrence.Captured)).Append('|').Append(occurrence.Binding.Length).Append('|').Append(occurrence.Binding.Sha256);
+                    text.Append(" session=").Append(occurrence.Session == null ? "none" : occurrence.Session.SessionId + "/" + occurrence.Session.Occurrence);
+                }
+                foreach (EvidenceGap gap in window.Missing) text.Append(" missing=").Append(gap.GapId).Append('|').Append(gap.Kind).Append('|').Append(gap.Requirement).Append('|').Append(Time(gap.From)).Append('|').Append(Time(gap.To));
+            }
+            return text.ToString();
+        }
+        private static string Time(ObservationTime time) { return time == null ? "null" : time.SourceKnown + "/" + time.SourceTick + "/" + time.ReceiptTick + "/" + time.ClockDomain + "/" + time.UtcDisposition + "/" + time.UtcBefore.ToString("o") + "/" + time.UtcAfter.ToString("o") + "/" + time.Shape + "/" + time.Precision.Ticks; }
+        private static string Describe(EvidenceSnapshot snapshot)
+        {
+            var text = new StringBuilder("revision=" + snapshot.Revision + " stage=" + snapshot.Stage + " manifest=" + snapshot.SealedManifestDigest + " completeness=" + snapshot.Completeness + "\n");
+            foreach (JobSummary job in snapshot.Jobs) text.AppendLine("job=" + Reference(job.Job) + " disposition=" + job.Disposition + " pending=" + job.Pending + " output=" + Reference(job.VerifiedOutput) + " " + Meaning(job));
+            foreach (ProducerSummary producer in snapshot.Producers) text.AppendLine("producer=" + producer.Producer.Source + "/" + producer.Producer.Generation + " standing=" + producer.Standing + " retired-by=" + producer.RetiredBy);
+            foreach (EvidenceGap gap in snapshot.Gaps) text.AppendLine("gap=" + gap.GapId + " kind=" + gap.Kind + " stage=" + gap.Stage);
+            if (snapshot.Handoff != null) { text.AppendLine("handoff=" + snapshot.Handoff.TerminalIdentity + " epoch=" + snapshot.Handoff.BoundEpoch + " frozen-jobs=" + snapshot.Handoff.FrozenJobCount); foreach (OwedWork work in snapshot.Handoff.Work) text.AppendLine("work=" + work.Kind + " job=" + Reference(work.Job) + " pins=" + string.Join(",", work.Pins.Select(Reference))); }
+            foreach (CleanupDuty duty in snapshot.OpenCleanup) text.AppendLine("cleanup=" + duty.DutyId + " kind=" + duty.Kind + " job=" + Reference(duty.Job) + " done=" + duty.Done + " locator=" + duty.Locator);
+            return text.ToString();
+        }
+        private static byte[] CreateJpeg()
+        {
+            using (var image = new Bitmap(Width, Height))
+            using (Graphics graphics = Graphics.FromImage(image))
+            using (var bytes = new MemoryStream())
+            {
+                graphics.Clear(Color.CornflowerBlue);
+                graphics.FillRectangle(Brushes.Gold, 20, 20, 100, 80);
+                image.Save(bytes, ImageFormat.Jpeg);
+                return bytes.ToArray();
+            }
+        }
+        private string[] Settings()
+        {
+            return new[] { "MEGA-EVIDENCE-SETTINGS-V1", "schema=" + EvidenceSettingsSchema.Current, "frame-cadence-ms=250", "frame-width=320", "frame-height=240", "jpeg-quality=60", "max-jpeg-bytes=196608", "lead-in-ms=10000", "active-protection-maximum-ms=90000", "max-frames-per-window=400", "max-windows=4", "max-execution-frames=400", "evidence-byte-bound=268435456", "required-reserve-bytes=0", "sample-cadence-ms=1000", "max-owed-records=64", "video-width=320", "video-height=240", "video-fps=4", "video-target-bits-per-second=400000", "max-video-bytes=33554432", "video-queue-frames=8", "video-queue-bytes=4194304", "max-video-jobs=4", "admission-start-below-cpu-percent=99", "admission-pause-at-cpu-percent=100", "admission-exclusion-scope=c23-" + _identity, "admission-worker-idle-bound-ms=1500", "obligation=FailureVideo,Required,ExecutionTimeout", "end" };
+        }
+
+        private sealed class Participant
+        {
+            internal string Holder;
+            internal SingleExecutionWriterOffer Writer;
+            internal ExecutionRecordOffer Record;
+            internal IHostObservation Host;
+            internal OwnedProcessesOffer Owned;
+            internal EvidenceBytesOffer Qualifier;
+            internal EvidenceInventoryOffer Inventory;
+            internal SealedReviewBundlesOffer Publication;
+            internal EvidenceVideosOffer Video;
+            internal ExecutionObligationsOffer Obligations;
+            internal IPolicyResolutionRead Policy;
+            internal ICaptureControl Capture;
+            internal BrowserSessionsOffer Browser;
+            internal IRunControl RunControl;
+            internal bool RunRetired;
+        }
+    }
+}
