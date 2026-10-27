@@ -518,6 +518,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void PrepareScratchRoot_CreatesOnlyTheRootItself_WhenItsParentExists_NeverAMissingAncestor_NothingAfterTheCut()
         {
+            _setup.RetainEvidence();
+            _output.WriteLine("retained leaf evidence: " + _setup.Root);
             string root = Path.Combine(_setup.Root, "scratch");
             Assert.False(Directory.Exists(root));
             _setup.Encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
@@ -546,6 +548,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void PrepareScratchRoot_KeepsAnExistingFile_AndProvidesTheLeafWhenItsParentLaterAppears_EvenAfterRetire()
         {
+            _setup.RetainEvidence();
+            _output.WriteLine("retained retry evidence: " + _setup.Root);
             string file = Path.Combine(_setup.Root, "not-a-directory");
             File.WriteAllText(file, "kept");
             var blocked = new MediaFoundationEncoder(file, _setup.Evidence, TimeProvider.System);

@@ -928,6 +928,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             using (var scratch = new EncoderScratchSetup())
             {
+                scratch.RetainEvidence();
+                _output.WriteLine("retained unreadable-root evidence: " + scratch.Root);
                 string parent = Path.Combine(scratch.Root, "missing-data-root");
                 string root = Path.Combine(parent, ".video-scratch");
                 var encoder = new MediaFoundationEncoder(root, scratch.Evidence, TimeProvider.System);
