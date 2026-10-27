@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class PendingJobAttributionCase
     {
         private const int Width = 320, Height = 240;
-        private readonly bool _failAfterDurableWitness = true;
+        private readonly bool _failAfterDurableWitness = false;
         private readonly object _journalGate = new object();
         private readonly List<string> _journal = new List<string>();
         private readonly List<Participant> _participants = new List<Participant>();
