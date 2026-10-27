@@ -20,6 +20,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _throwOnFrames;
 
         private Hold _holdNext;
+        private Hold _observedHold;
+        private FrameEvent _heldEvent;
+        private int _heldEntryIndex = -1;
+        private int _heldCompletionIndex = -1;
 
         // [Constraint] when set, the first Enqueue enters this hold and returns only when it is released.
         internal Hold HoldFirst { get; set; }
@@ -28,6 +32,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal void HoldNext(Hold hold)
         {
             lock (_gate) _holdNext = hold;
+        }
+
+        // [Constraint] the actual Enqueue that consumed this exact hold; a different hold has no observation.
+        internal FrameEvent HeldEvent(Hold expected)
+        {
+            lock (_gate) return ReferenceEquals(_observedHold, expected) ? _heldEvent : null;
+        }
+
+        internal int HeldEnqueueIndex(Hold expected)
+        {
+            lock (_gate) return ReferenceEquals(_observedHold, expected) ? _heldEntryIndex : -1;
+        }
+
+        internal int HeldCompletionIndex(Hold expected)
+        {
+            lock (_gate) return ReferenceEquals(_observedHold, expected) ? _heldCompletionIndex : -1;
         }
 
         internal int Begins { get { lock (_gate) return _begins; } }
@@ -94,20 +114,34 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             if (frame.Kind == FrameEventKind.Frame && ThrowOnFrames) throw new InvalidOperationException("scripted ingress failure");
             Hold hold;
+            int entryIndex;
             lock (_gate)
             {
                 if (_ends > 0) _lateEnqueues++;
                 _events.Add(frame);
                 _order.Add("enqueue");
+                entryIndex = _order.Count - 1;
                 hold = _events.Count == 1 ? HoldFirst : null;
                 if (hold == null && _holdNext != null)
                 {
                     hold = _holdNext;
                     _holdNext = null;
                 }
+                if (hold != null)
+                {
+                    _observedHold = hold;
+                    _heldEvent = frame;
+                    _heldEntryIndex = entryIndex;
+                    _heldCompletionIndex = -1;
+                }
             }
             if (hold != null) hold.Enter(CancellationToken.None, false);
-            lock (_gate) _order.Add("enqueued");
+            lock (_gate)
+            {
+                _order.Add("enqueued");
+                if (hold != null && ReferenceEquals(_observedHold, hold) && _heldEntryIndex == entryIndex)
+                    _heldCompletionIndex = _order.Count - 1;
+            }
             return IngressAnswer.Accepted;
         }
 

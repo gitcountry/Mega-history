@@ -1,6 +1,7 @@
 // ◆ Real-child Unit cases for the ChromeProvider Mechanism on the pinned Chrome 149 image under test-owned Job
 //   containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
 using System;
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -171,13 +172,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        private static IProviderPage Opened(ChromeProvider provider, JobLaunchedChrome launcher)
+        private static IProviderPage Opened(ChromeProvider provider, JobLaunchedChrome launcher, BrowserLaunchTerms launch = null)
         {
             Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
             IProviderPage page;
             ImmutableArray<ProcessRef> members;
             string code;
-            Assert.Equal(ProviderStatus.Done, provider.Open(Terms(), Scope, Cut(Budget), CancellationToken.None, out page, out members, out code));
+            Assert.Equal(ProviderStatus.Done, provider.Open(launch ?? Terms(), Scope, Cut(Budget), CancellationToken.None, out page, out members, out code));
             Assert.NotNull(page);
             Assert.Same(launcher.Root, Assert.Single(members));
             return page;
@@ -222,13 +223,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static void RetiredWithNothingLeft(ChromeProvider provider, JobLaunchedChrome launcher, MonotonicCut cut)
         {
-            ProviderCloseOutcome retired = provider.Retire(cut, CancellationToken.None);
-            Assert.Equal(ProviderStatus.Done, retired.Status);
-            Assert.Equal(0, retired.CallbacksStillRunning);
-            Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
-            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
-            while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-            Assert.Equal(0, launcher.ActiveProcesses());
+            var failures = new List<Exception>();
+            try
+            {
+                if (provider != null)
+                {
+                    ProviderCloseOutcome retired = provider.Retire(cut, CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    Assert.Equal(0, retired.CallbacksStillRunning);
+                }
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+                while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+                Assert.Equal(0, launcher.ActiveProcesses());
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("provider retirement and owned Job cleanup failed", failures);
         }
 
         private static void Eventually(Func<bool> condition, string what)
@@ -301,34 +320,72 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         // [Constraint] discriminates disposal-as-join: while a screencast callback is held inside ingress the
         //   provider's Retire cannot answer Done; once it returns, Retire joins and the reservation ends after it.
         //   The early Retire returns at its own cut while the callback is still held (N1): the hold ends by this
-        //   case's release, never by its watchdog, so the callback's enqueue completes.
+        //   case's release, never by its watchdog. Actual animated-page progress precedes arming; the held Frame's
+        //   own completion, rather than a warmup frame, must precede the reservation's end.
         [Fact]
         public void ChromeProvider_RetireStaysUnfinished_WhileAScreencastCallbackIsHeld_ThenJoinsIt()
         {
-            using (var launcher = new JobLaunchedChrome())
+            var launcher = new JobLaunchedChrome();
+            var held = new Hold();
+            var ingress = new RecordingIngress();
+            ChromeProvider provider = null;
+            BrowserLaunchTerms launch = null;
+            var failures = new List<Exception>();
+            try
             {
-                var held = new Hold();
-                var ingress = new RecordingIngress { HoldFirst = held };
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderStatus.Done, page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200)), Session, Cut(Budget), CancellationToken.None).Status);
-                var navigation = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None));
-                held.AwaitEntered(() => ingress.Describe() + "; navigation returned=" + navigation.Finished + "; control lost=" + provider.ReadDisconnect().Disconnected + "; page closed=" + page.ReadPageClosed().Closed + "; root exited=" + launcher.RootExited);
+                provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
+                launch = Terms();
+                IProviderPage page = Opened(provider, launcher, launch);
+                ProviderOperationOutcome navigation = page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, navigation.Status);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                AssertFrameForSession(ingress.AwaitFrame());
+                ingress.HoldNext(held);
+                held.AwaitEntered(() => ingress.Describe() + "; navigation status=" + navigation.Status + "; control lost=" + provider.ReadDisconnect().Disconnected + "; page closed=" + page.ReadPageClosed().Closed + "; root exited=" + launcher.RootExited);
+                AssertFrameForSession(ingress.HeldEvent(held));
+                int entered = ingress.HeldEnqueueIndex(held);
+                Assert.True(entered >= 0, "the held frame has no enqueue order");
+                Assert.Equal(-1, ingress.HeldCompletionIndex(held));
                 ProviderCloseOutcome early = provider.Retire(Cut(TimeSpan.FromSeconds(3)), CancellationToken.None);
                 Assert.NotEqual(ProviderStatus.Done, early.Status);
                 Assert.True(early.CallbacksStillRunning > 0);
+                Assert.Equal(-1, ingress.HeldCompletionIndex(held));
                 held.Release();
                 ProviderCloseOutcome joined = provider.Retire(Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, joined.Status);
                 Assert.Equal(0, joined.CallbacksStillRunning);
                 string[] order = ingress.Order();
-                Assert.Contains("enqueued", order);
-                Assert.True(Array.IndexOf(order, "enqueued") < Array.IndexOf(order, "end"));
+                int completed = ingress.HeldCompletionIndex(held);
+                Assert.True(completed > entered && completed < order.Length, "the held frame did not complete after its enqueue");
+                Assert.Equal("enqueued", order[completed]);
+                Assert.True(completed < Array.IndexOf(order, "end"), "the held frame completed after the reservation ended");
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
-                navigation.Result();
-                RetiredWithNothingLeft(provider, launcher);
             }
+            catch (Exception failure) { failures.Add(failure); }
+            finally
+            {
+                try { held.Release(); }
+                catch (Exception failure) { failures.Add(failure); }
+                try { RetiredWithNothingLeft(provider, launcher); }
+                catch (Exception failure) { failures.Add(failure); }
+                try { launcher.Dispose(); }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count > 0)
+                throw new AggregateException("held callback case at " + (launch == null ? "profile not created" : launch.ProfileRoot), failures);
+        }
+
+        // [Constraint] actual frame identity/available bytes only; this is not a JPEG qualification.
+        private static void AssertFrameForSession(FrameEvent frame)
+        {
+            Assert.NotNull(frame);
+            Assert.Equal(FrameEventKind.Frame, frame.Kind);
+            Assert.False(frame.Jpeg.IsDefaultOrEmpty);
+            Assert.Same(Session, frame.Session);
+            Assert.Equal("exec-1", frame.ExecutionId);
+            Assert.InRange(frame.Width, 1, Bounds.MaxWidth);
+            Assert.InRange(frame.Height, 1, Bounds.MaxHeight);
         }
 
         // [Constraint] discriminates the silent drop: a real screencast frame whose callback cannot read the clock is
