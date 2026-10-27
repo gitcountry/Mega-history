@@ -36,6 +36,51 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Dispose();
         }
 
+        // [Constraint] The same admitted upper-rate profile as the earlier Pending observation. This records the
+        //   actual typed producer cause without deciding permanence. A clean failed opening then admits a healthy
+        //   different job; no consumed observation may block it or be copied onto its result.
+        [Fact]
+        public void Begin_UpperAdmittedRate_ReportsItsActualNativeCause_AndCleanFailureAllowsHealthyWork()
+        {
+            EncodeJob upper = _setup.Job("upper-native-cause", EncoderScratchSetup.ProductVideo(int.MaxValue), EncoderScratchSetup.Window("upper", 0, 5000000));
+            IEncodeSession session;
+            EncodeOutcome result = _setup.Encoder.Begin(upper, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
+            _output.WriteLine("upper-rate Begin: " + result.Status + "; native call " + (result.NativeCall ?? "absent") + "; HRESULT " + (result.NativeHResult.HasValue ? "0x" + result.NativeHResult.Value.ToString("x8") : "absent"));
+            Assert.Equal(EncodeStatus.StartupFailed, result.Status);
+            Assert.Null(session);
+            Assert.False(string.IsNullOrEmpty(result.NativeCall), "the actual native startup cause was not carried");
+            Assert.True(result.NativeHResult.HasValue && result.NativeHResult.Value < 0, "no actual failing HRESULT was carried");
+            EncodeJob healthy = _setup.Job("after-upper", EncoderScratchSetup.Window("healthy", 0, 5000000));
+            EncodeOutcome started = _setup.Encoder.Begin(healthy, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
+            Assert.Equal(EncodeStatus.Started, started.Status);
+            Assert.Null(started.NativeCall);
+            Assert.Null(started.NativeHResult);
+            Assert.True(session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None).AllFramesWritten);
+            Assert.Equal(EncodeStatus.Finalized, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(healthy.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(1, decoded.DecodedFrames);
+            AssertBinding(healthy.ScratchLocator, decoded.Binding);
+        }
+
+        // [Constraint] A real file occupies the scratch directory's leaf, so managed directory provision fails.
+        //   Its clean failure has no Native.Check observation. After removing that owned obstacle, work progresses.
+        [Fact]
+        public void Begin_ManagedDirectoryFailure_HasNoInventedNativeFact_ThenHealthyWorkProgresses()
+        {
+            string obstacle = Path.Combine(_setup.Root, "scratch");
+            File.WriteAllText(obstacle, "case-owned directory obstacle");
+            EncodeJob job = _setup.Job("managed-startup", EncoderScratchSetup.Window("managed", 0, 5000000));
+            IEncodeSession session;
+            EncodeOutcome result = _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
+            Assert.Equal(EncodeStatus.StartupFailed, result.Status);
+            Assert.Null(session);
+            Assert.Null(result.NativeCall);
+            Assert.Null(result.NativeHResult);
+            File.Delete(obstacle);
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+        }
+
         // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
         //   sink. Series A (0.025 s to 1.23 s) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30 fps;
         //   the discriminating product-profile series (4 fps 960x600) from SinkObservationsTestData: Tiny (1.5 and 2.5
@@ -224,7 +269,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(finished).Status);
             EncodeJob live = _setup.Job("live", EncoderScratchSetup.Window("a", 0, 5000000));
             IEncodeSession session;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(live, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(live, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(DecodeBackStatus.Unavailable, _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             DecodeBackOutcome bounded = _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue - 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
@@ -245,8 +290,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob owner = _setup.Job("owner", EncoderScratchSetup.Window("a", 0, 5000000));
             EncodeJob next = _setup.Job("next", EncoderScratchSetup.Window("a", 0, 5000000));
             IEncodeSession first, retried, other;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out first));
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out first).Status);
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried).Status);
             Assert.Same(first, retried);
             var aliasBinding = new ExecutionBinding(owner.Binding.Root, owner.Binding.ExecutionId.ToUpperInvariant(), owner.Binding.ActivationId);
             var aliasJob = new JobRef(owner.Job.ExecutionId.ToUpperInvariant(), owner.Job.JobId, owner.Job.TriggerId, owner.Job.AcceptedRevision);
@@ -258,7 +303,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             };
             foreach (EncodeJob alias in aliases)
             {
-                Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(alias, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
+                Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(alias, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried).Status);
                 Assert.Same(first, retried);
             }
             var neighbors = new[]
@@ -271,10 +316,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             };
             foreach (EncodeJob neighbor in neighbors)
             {
-                Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(neighbor, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other));
+                Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(neighbor, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other).Status);
                 Assert.Null(other);
             }
-            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(next, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other));
+            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(next, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other).Status);
             Assert.Null(other);
             EncodeSlice encoded = retried.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(EncodeStatus.Started, encoded.Status);
@@ -291,7 +336,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             File.Copy(owner.ScratchLocator, retained);
             AssertBinding(retained, decoded.Binding);
             _output.WriteLine("same alias-recovered session retained at " + retained + "; frames " + decoded.DecodedFrames + "; length " + decoded.Binding.Length + "; sha256 " + decoded.Binding.Sha256);
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried).Status);
             Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(next).Status);
@@ -311,7 +356,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 EvidenceReference white = _setup.Image("white", 320, 200, Color.White);
                 EncodeJob job = _setup.Job("late", EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(white, 0, false)));
                 IEncodeSession session;
-                Assert.Equal(EncodeStatus.Started, encoder.Begin(job, new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None, out session));
+                Assert.Equal(EncodeStatus.Started, encoder.Begin(job, new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None, out session).Status);
                 int reads = _setup.Evidence.Requests().Length;
                 _setup.Evidence.OnRead = () => clock.Advance(TimeSpan.FromHours(1));
                 EncodeSlice late = session.EncodeFor(TimeSpan.FromSeconds(5), new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(clock.GetTimestamp(), Generous), CancellationToken.None);
@@ -370,7 +415,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             EncodeJob job = _setup.Job("bound-" + name, EncoderScratchSetup.Video(), capture, EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(item, 0, false)));
             IEncodeSession session;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             EncodeSlice slice = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.True(slice.Status == EncodeStatus.Started || slice.Status == EncodeStatus.Failed, name + " answered " + slice.Status);
             return session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
@@ -400,7 +445,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             foreach (EncodeJob job in refused)
             {
                 IEncodeSession session;
-                Assert.Equal(EncodeStatus.Failed, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+                Assert.Equal(EncodeStatus.Failed, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
                 Assert.Null(session);
             }
             Assert.Empty(_setup.Evidence.Requests());
@@ -432,7 +477,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             {
                 EncodeJob job = _setup.Job("fault-" + fault.Item1, EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(fault.Item2, 0, false)));
                 IEncodeSession session;
-                Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+                Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
                 EncodeSlice slice = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
                 Assert.True(slice.Status == EncodeStatus.Failed, fault.Item1 + " answered " + slice.Status);
                 Assert.Equal(0, slice.FramesWritten);
@@ -445,7 +490,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Evidence.Fault("good", new PayloadAnswer(PayloadStatus.Unavailable, default(ImmutableArray<byte>), 0, null, RetainedDataUnavailableReason.Storage));
             EncodeJob transient = _setup.Job("transient", EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(good, 0, false)));
             IEncodeSession open;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(transient, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out open));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(transient, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out open).Status);
             EncodeSlice stalled = open.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(EncodeStatus.Started, stalled.Status);
             Assert.Equal(0, stalled.FramesWritten);
@@ -464,7 +509,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EvidenceReference other = _setup.Image("other", 320, 200, Color.Purple);
             EncodeJob job = _setup.Job("acting", EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(held, 0, false), EncoderScratchSetup.Frame(other, 2500000, false)));
             IEncodeSession session;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             _setup.Evidence.Hold("held");
             EncodeSlice unfinished = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None);
             Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
@@ -472,9 +517,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
             IEncodeSession none;
             EncodeJob otherJob = _setup.Job("waiting", EncoderScratchSetup.Window("w", 0, 5000000));
-            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(otherJob, EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
+            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(otherJob, EncoderScratchSetup.Cut(Short), CancellationToken.None, out none).Status);
             var otherAttempt = new ExecutionBinding(_setup.Binding.Root, _setup.Binding.ExecutionId, "activation-2");
-            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.Capture, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
+            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.Capture, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none).Status);
             Assert.Null(none);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(_setup.Locator("waiting"), 1, EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
             Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
@@ -485,7 +530,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Started, resumed.Status);
             Assert.True(resumed.FramesWritten >= 1);
             IEncodeSession again;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out again));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out again).Status);
             Assert.Same(session, again);
             while (!session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None).AllFramesWritten) { }
             Assert.Equal(EncodeStatus.Finalized, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
@@ -501,7 +546,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EvidenceReference held = _setup.Image("held", 320, 200, Color.Orange);
             EncodeJob job = _setup.Job("retiring", EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(held, 0, false)));
             IEncodeSession session;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             _setup.Evidence.Hold("held");
             Assert.Equal(EncodeStatus.Unfinished, session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
             Assert.True(_setup.Evidence.WaitHolding(TimeSpan.FromSeconds(10)));
@@ -509,7 +554,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Owed, owed.Status);
             Assert.Same(job.Job, owed.Acting);
             IEncodeSession none;
-            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(_setup.Job("late", EncoderScratchSetup.Window("w", 0, 5000000)), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
+            Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(_setup.Job("late", EncoderScratchSetup.Window("w", 0, 5000000)), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none).Status);
 
             _setup.Evidence.Release();
             Assert.Equal(EncoderRetirementStatus.Retired, _setup.Encoder.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
@@ -523,7 +568,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var unused = new MediaFoundationEncoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, TimeProvider.System);
             Assert.Equal(EncoderRetirementStatus.Retired, unused.Retire(EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
             IEncodeSession none;
-            Assert.Equal(EncodeStatus.Busy, unused.Begin(_setup.Job("after", EncoderScratchSetup.Window("w", 0, 5000000)), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
+            Assert.Equal(EncodeStatus.Busy, unused.Begin(_setup.Job("after", EncoderScratchSetup.Window("w", 0, 5000000)), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none).Status);
             Assert.False(File.Exists(_setup.Locator("after")));
         }
 
@@ -532,13 +577,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             EncodeJob job = _setup.Job("abandoned", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
             IEncodeSession session;
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.Equal(EncodeStatus.Failed, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Failed, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
 
             EncodeJob second = _setup.Job("abandoned-2", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
-            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(second, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(second, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             Assert.Equal(EncodeStatus.Abandoned, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.True(File.Exists(second.ScratchLocator));
             string sibling = _setup.Locator("sibling");
