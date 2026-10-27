@@ -28,6 +28,8 @@ $ManifestName = 'stage-manifest.json'
 $TransferName = 'TRANSFER.md'
 $ScriptName = 'Stage-ShippingFolders.ps1'
 $MaxStageRootLength = 40
+$HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
+Import-Module -Name $HashModuleManifest -ErrorAction Stop
 
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Fail([string]$Text) { Write-Output ('FAIL ' + $Text); exit 1 }
@@ -87,7 +89,11 @@ function Get-HostEvidence([string]$Chrome) {
   if ($mi.present) { $mi['fileVersion'] = (Get-Item -LiteralPath $mf).VersionInfo.FileVersion; $mi['sha256'] = (Get-Sha $mf) }
   $os = Get-CimInstance Win32_OperatingSystem
   $release = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release
-  return [ordered]@{ machine = $env:COMPUTERNAME; os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $c; mediaFoundation = $mi }
+  $hashCommandModule = (Get-Command Get-FileHash -ErrorAction Stop).Module.Path
+  $tool = [ordered]@{ powerShell = $PSVersionTable.PSVersion.ToString(); home = $PSHOME
+    hashModuleManifest = $HashModuleManifest; hashModuleManifestSha256 = (Get-Sha $HashModuleManifest)
+    hashCommandModule = $hashCommandModule; hashCommandModuleSha256 = (Get-Sha $hashCommandModule) }
+  return [ordered]@{ machine = $env:COMPUTERNAME; os = $os.Caption; osVersion = $os.Version; osArchitecture = $os.OSArchitecture; dotNetFrameworkRelease = $release; chrome = $c; mediaFoundation = $mi; tool = $tool }
 }
 
 # Decides whether an Invoke-Acceptance receipt may be recorded as encoder evidence FOR THIS STAGE. It must (1) be a PASS receipt whose
