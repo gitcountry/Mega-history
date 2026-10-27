@@ -145,8 +145,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] Protocol: mark retiring (a later ProcessVideo answers Busy and the job stays Pending), then ask
         //   the encoder it received: Retired gives Retired, Owed gives Owed with the acting job, Expired gives Expired.
-        //   The EncodeJobSlot keeps the acting job's session and scratch duty; the physical tail stays on
-        //   MediaFoundationEncoder's own thread, which this call joins under its own cut; nothing here waits beyond it.
+        //   The EncodeJobSlot keeps the acting job's session and scratch duty. The received encoder owns the native
+        //   call/context tail and this waits for its release under the cut; it does not certify physical thread exit.
         public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             _slot.Retire();

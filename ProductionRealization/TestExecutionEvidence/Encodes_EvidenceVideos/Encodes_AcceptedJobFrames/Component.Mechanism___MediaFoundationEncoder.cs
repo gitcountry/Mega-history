@@ -20,7 +20,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Owner thread protocol (IEncoder's native owner thread): every Media Foundation call of this
-    //   instance runs on its one dedicated MTA thread, started by the first admitted call; MFStartup there before the
+    //   instance runs on one dedicated MTA thread, started while preparing the first native call; MFStartup precedes
     //   first native object, MFShutdown there at retirement. One call acts at a time. A caller waits on its own cut,
     //   elapsed first: if the cut or token ended before submission nothing is submitted (Expired); if it lapses while
     //   the call acts, or the call's reply comes after it, the caller gets Unfinished and the call is never cancelled
@@ -47,6 +47,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private Thread _thread;
         private Work _queued;
         private Work _acting;
+        private Work _teardown;
         private SinkWriterSession _live;
         private bool _retiring;
         private bool _tornDown;
@@ -99,7 +100,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
         //   call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
-        //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when the
+        //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
+        //   the
         //   file stays or its absence cannot be established (a denied or failed query never counts as absent).
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -172,13 +174,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None) return RetireAnswer(cut, cancellation);
             lock (_gate)
             {
-                while (_acting != null || _queued != null)
+                while (_teardown == null && (_acting != null || _queued != null))
                 {
                     if (!WaitTurn(cut, cancellation)) return RetireAnswer(cut, cancellation);
                 }
-                teardown = new Work("retire", null, null, TearDown);
-                _queued = teardown;
-                Monitor.PulseAll(_gate);
+                if (_teardown == null)
+                {
+                    if (!Admitted(cut, cancellation)) return RetireAnswer(cut, cancellation);
+                    _teardown = new Work("retire", null, null, TearDown);
+                    _queued = _teardown;
+                    Monitor.PulseAll(_gate);
+                }
+                teardown = _teardown;
                 while (!teardown.Done)
                 {
                     if (!WaitTurn(cut, cancellation)) return RetireAnswer(cut, cancellation);
@@ -187,9 +194,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return RetireAnswer(cut, cancellation);
         }
 
-        // [Constraint] Retired only once the teardown ran on the owner thread; otherwise the acting call's job (or none
-        //   when only the teardown itself still acts) is Owed, and a cut that had already ended before anything acted
-        //   is Expired.
+        // [Constraint] Retired requires successful native-context teardown. One submitted teardown stays owned even
+        //   after an adverse result: its Work keeps the actual failure and later Retire calls never replay it. The
+        //   acting job (or none for teardown) is Owed; a cut ended before submission is Expired.
         private EncoderRetirement RetireAnswer(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
@@ -197,6 +204,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_tornDown) return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
                 if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (_live == null ? null : _live.Job.Job));
                 if (_live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _live.Job.Job);
+                if (_teardown != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, null);
             }
             return new EncoderRetirement(cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.Expired ? EncoderRetirementStatus.Expired : EncoderRetirementStatus.Owed, null);
         }
@@ -209,7 +217,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 live = _live;
             }
             if (live != null) live.Release();
-            if (_started) Native.MFShutdown();
+            if (_started)
+            {
+                int shutdown = Native.MFShutdown();
+                if (shutdown != 0) throw new COMException("MFShutdown did not establish platform teardown", shutdown);
+            }
             lock (_gate)
             {
                 _live = null;
@@ -257,8 +269,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 if (!Admitted(cut, cancellation)) return null;
                 var work = new Work(key, job, path, body);
-                _queued = work;
                 EnsureThread();
+                if (!Admitted(cut, cancellation)) return null;
+                _queued = work;
                 Monitor.PulseAll(_gate);
                 // [Constraint] A body that finished by the time the lapse is seen is returned (its caller answers it
                 //   Unfinished through After, keeping its facts), never dropped for a bare refusal.
@@ -289,12 +302,28 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
+        // [Constraint] Called under the gate, before publishing work. The sole starter configures a local candidate;
+        //   failure before Start cannot leave a reservation. A failed Start drops only a positively unstarted thread;
+        //   ambiguous ownership is retained and closes admission. No IsAlive snapshot proves absence or completion.
         private void EnsureThread()
         {
             if (_thread != null) return;
-            _thread = new Thread(OwnerLoop) { IsBackground = true, Name = "mega-media-foundation-encoder" };
-            _thread.SetApartmentState(ApartmentState.MTA);
-            _thread.Start();
+            var candidate = new Thread(OwnerLoop) { IsBackground = true, Name = "mega-media-foundation-encoder" };
+            candidate.SetApartmentState(ApartmentState.MTA);
+            try { candidate.Start(); }
+            catch
+            {
+                bool unstarted;
+                try { unstarted = (candidate.ThreadState & ThreadState.Unstarted) != 0; }
+                catch { unstarted = false; }
+                if (!unstarted)
+                {
+                    _thread = candidate;
+                    _retiring = true;
+                }
+                throw;
+            }
+            _thread = candidate;
         }
 
         private void OwnerLoop()
