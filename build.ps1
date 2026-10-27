@@ -150,32 +150,22 @@ if($selectedProject){
 foreach ($s in $authored + $testSources) { if ([int]$count[$s] -ne 1) { $fail.Add("source compiled $([int]$count[$s]) times: $s") } }
 foreach ($s in $specimens) { if ([int]$count[$s] -ne 0) { $fail.Add("test-data specimen compiled: $s") } }
 
-# Reference closure: every reference the compiler actually received is a .NET Framework reference assembly, one of the five package
-# files Mega.Skeleton.targets names (at their exact cache paths), or the fresh output or generated reference assembly of a compilation
-# in this build whose PE identity is that producer's assembly name. Anything else (a copied, stale or hand-placed image, whatever its
-# file or assembly name) fails. The assembly graph below comes from these bindings, never from file names.
+# Reference closure: the framework, shared hash-pinned baseline, declared resolved package assets, or this build's
+# exact fresh producers. Package provenance checks the selected restore context and the normal runtime copies.
+# The assembly graph still comes from the fresh producer bindings, never from file names.
+. (Join-Path $root 'BuildVerification\Build-Provenance.ps1')
 $frameworkDir = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\'
-$nuget = Join-Path $env:USERPROFILE '.nuget\packages'
-$packages = @('microsoft.bcl.timeprovider\9.0.20\lib\net462\Microsoft.Bcl.TimeProvider.dll', 'microsoft.bcl.asyncinterfaces\9.0.20\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll', 'system.collections.immutable\1.5.0\lib\portable-net45+win8+wp8+wpa81\System.Collections.Immutable.dll', 'xunit.extensibility.core\2.9.2\lib\net452\xunit.core.dll', 'xunit.abstractions\2.0.3\lib\net35\xunit.abstractions.dll') | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $nuget $_)) }
 $producerOf = @{}
 foreach ($e in $entries.Values) { foreach ($p in @($e.Output) + @($e.RefOutput)) { if ($p) { $producerOf[[IO.Path]::GetFullPath($p).ToLowerInvariant()] = $e } } }
 $bindings = @{}
 foreach ($e in $entries.Values) {
   $bound = New-Object System.Collections.Generic.List[string]
-  # Rehearsal 87 (P2): a test project may also bind the compile assets its own fresh restore resolved (project.assets.json of this
-  # build), and nothing else from the package folder. Production admission is unchanged.
-  $restored = @()
-  $assets = Join-Path $obj ([IO.Path]::GetFileNameWithoutExtension($e.Project) + '\project.assets.json')
-  if ($e.Project.StartsWith($vcFull, 'OrdinalIgnoreCase') -and (Test-Path $assets) -and (Get-Item $assets).LastWriteTimeUtc -ge $started) {
-    $doc = Get-Content $assets -Raw | ConvertFrom-Json
-    foreach ($t in $doc.targets.PSObject.Properties) { foreach ($lib in $t.Value.PSObject.Properties) {
-      $libPath = $doc.libraries.($lib.Name).path
-      if ($lib.Value.compile) { foreach ($c in $lib.Value.compile.PSObject.Properties) { if ($c.Name -notlike '*/_._') { $restored += [IO.Path]::GetFullPath((Join-Path (Join-Path $nuget $libPath) $c.Name)) } } }
-    } }
-  }
+  $packageContext=$null
+  try { $packageContext=Get-MegaPackageContext (Join-Path $out ('manifest/'+$e.Assembly+'.txt')) $started }
+  catch { $fail.Add("$($e.Assembly): package provenance: $($_.Exception.Message)") }
   foreach ($r in $e.References) {
     $full = [IO.Path]::GetFullPath($r)
-    if ($full.StartsWith($frameworkDir, 'OrdinalIgnoreCase') -or $packages -contains $full -or $restored -contains $full) { continue }
+    if ($full.StartsWith($frameworkDir, 'OrdinalIgnoreCase') -or ($null -ne $packageContext -and $packageContext.Compile.ContainsKey($full))) { continue }
     $identity = try { [Reflection.AssemblyName]::GetAssemblyName($full).Name } catch { '(unreadable)' }
     $producer = $producerOf[$full.ToLowerInvariant()]
     if (-not $producer) { $fail.Add("$($e.Assembly): reference not produced by this build nor an admitted framework or package file: $full (PE identity $identity)"); continue }
@@ -187,8 +177,8 @@ foreach ($e in $entries.Values) {
 }
 
 # Outputs (SDK route, round 97): each project writes its own bin and obj folder, and no two compilations share an output file. A file
-# in a test project's folder that carries a producer's output file name is a copy of what that test runs: it must be byte-identical to
-# the producer's fresh output. The longest generated path stays inside the Windows MAX_PATH budget (no long-path OS policy is assumed).
+# in any project's folder that carries another producer's output file name is a copy of what that project runs or passes on: it must be
+# byte-identical to the producer's fresh output. The longest generated path stays inside the Windows MAX_PATH budget (no long-path OS policy is assumed).
 $outputOwner = @{}
 foreach ($e in $entries.Values) {
   $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($e.Output)).ToLowerInvariant()
@@ -198,8 +188,7 @@ $producerFile = @{}
 foreach ($e in $entries.Values) { $producerFile[[IO.Path]::GetFileName($e.Output).ToLowerInvariant()] = $e }
 $copiesChecked = 0
 foreach ($e in $entries.Values) {
-  if (-not $e.Project.StartsWith($vcFull, 'OrdinalIgnoreCase')) { continue }
-  foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($e.Output)) -File -Filter '*.dll')) {
+  foreach ($f in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($e.Output)) -File)) {
     $producer = $producerFile[$f.Name.ToLowerInvariant()]
     if (-not $producer -or [IO.Path]::GetFullPath($producer.Output) -eq $f.FullName) { continue }
     $copiesChecked++
@@ -315,6 +304,6 @@ Write-Output ("BUILD SCOPE: {0} {1}" -f $summary.Scope,$summary.SelectedProject)
 foreach ($i in $inventory) { Write-Output ("OK   {0} [{1}] ({2} files, {3} references)" -f $i.Assembly, $i.Role, @($i.Sources).Count, @($i.References).Count) }
 Write-Output ("{0} projects, {1} assemblies ({2}); {3} authored and {4} test sources each compiled once, {5} test-data specimen(s) never; {6} assembly edges; {7} box edges (production only)" -f $summary.Projects, $summary.Assemblies, ($roles -join ', '), $summary.AuthoredSources, $testSources.Count, $specimens.Count, $summary.AssemblyEdges, $summary.BoxEdges)
 Write-Output ("facts: {0} test methods, link facts {1}; {2} unit construction edges, {3} received foreign-box Contracts over {4} designed box edges; {5} PairTest(s) validated; {6} owed bodies ({7}); nothing executed" -f $testMethods.Count, ($strengths -join ', '), $edgeArray.Count, $received.Count, $designed.Count, $pairArray.Count, $owed.Count, ($owedByKind -join ', '))
-Write-Output ("route: SDK {0}; one output folder per project; {1} test-folder copies identical to their producers; longest generated path {2} characters" -f $resolved, $copiesChecked, $longestPath.Length)
+Write-Output ("route: SDK {0}; one output folder per project; {1} output-folder copies identical to their producers; longest generated path {2} characters" -f $resolved, $copiesChecked, $longestPath.Length)
 if ($fail.Count) { foreach ($f in $fail) { Write-Output "FAIL $f" }; exit 1 }
 Write-Output 'PASS clean build, guard supplied to and not skipped in every compilation with all its rules, membership exact, graphs acyclic'

@@ -16,8 +16,11 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Samples_MachineAndOwnProcessResources\Samples_MachineAndOwnProcessResources.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Submits_CapturedEvidence\Submits_CapturedEvidence.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

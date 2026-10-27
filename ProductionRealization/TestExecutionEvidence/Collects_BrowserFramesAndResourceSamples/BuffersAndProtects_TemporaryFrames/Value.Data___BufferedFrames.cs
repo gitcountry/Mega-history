@@ -46,9 +46,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     }
 
     // [Constraint] The handle of one protection; its standing is ProtectedFrameBuffer's state, not this value's.
+    //   Constructing a value registers nothing and confers no authority: the buffer finds its own protection only as
+    //   the very object it issued (ReferenceEquals), so an equal Identity, Command, From and Cap is not that
+    //   protection and is answered as one this buffer never issued.
     public sealed class FrameProtection
     {
-        internal FrameProtection(long identity, CommandReference command, ObservationTime from, TimeSpan cap) { Identity = identity; Command = command; From = from; Cap = cap; }
+        public FrameProtection(long identity, CommandReference command, ObservationTime from, TimeSpan cap) { Identity = identity; Command = command; From = from; Cap = cap; }
         public long Identity { get; }
         public CommandReference Command { get; }
         public ObservationTime From { get; }
@@ -68,9 +71,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         public bool Clamped { get; }
     }
 
-    // [Constraint] OverBound: the frozen window or byte bound would be exceeded, so nothing is protected and the window
-    //   becomes a gap.
-    public enum ProtectionStatus { Open, Windowed, OverBound, AlreadyEnded }
+    // [Constraint] OverBound: a frozen capacity or priority bound refused it, so nothing is protected and the window
+    //   becomes a gap. AlreadyEnded: a protection this buffer issued that has ended. Refused: not admitted, claiming
+    //   neither a bound nor an ending: before Begin, after Finish, malformed or foreign input, an unsupported
+    //   requirement, or a protection this buffer never issued; it is no capacity gap.
+    public enum ProtectionStatus { Open, Windowed, OverBound, AlreadyEnded, Refused }
 
     public sealed class ProtectionAnswer
     {

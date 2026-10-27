@@ -1,4 +1,5 @@
-// ◆ Process standings and bounded machine samples.
+// ◆ Process standings, bounded machine samples and one clock reading: its raw timestamp beside its persisted
+//   observation, and no reading at all when no raw read was established.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -74,7 +75,7 @@ namespace Mega.TestExecution.Observes_HostMachine
         { CpuPercent = cpuPercent; CpuBusyTime = cpuBusyTime; CpuCapacityTime = cpuCapacityTime; MemoryInUseBytes = memoryInUseBytes; MemoryAvailableBytes = memoryAvailableBytes; FreeDiskBytes = freeDiskBytes; Own = own; Observed = observed; }
         // [Constraint] the busy share of all logical processors over the CPU interval, which runs from the request's
         //   Previous sample to this one: ΔCpuBusyTime / ΔCpuCapacityTime x 100. Unavailable with no Previous, another
-        //   boot domain, an Unavailable input, a counter that went backwards or no capacity elapsed. Every consumer
+        //   clock domain, an Unavailable input, a counter that went backwards or no capacity elapsed. Every consumer
         //   (the series, encoding admission) reads this same interval.
         public Measured<double> CpuPercent { get; }
         // [Constraint] cumulative processor time summed over all logical processors since boot: busy (kernel plus user
@@ -108,15 +109,22 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public sealed class ClockReading
     {
-        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string bootDomain)
-        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; BootDomain = bootDomain; }
-        public Disposition UtcDisposition { get; }
-        public DateTimeOffset Utc { get; }
-        // [Constraint] persisted monotonic units (ObservedDuration), converted once from the process TimeProvider's
-        //   timestamp.
-        public long MonotonicTick { get; }
-        // [Constraint] this boot of this machine ("windows-qpc-boot-" and the boot time); empty when unresolved, and
-        //   then no duration is derived from the tick.
-        public string BootDomain { get; }
+        public ClockReading(long timestamp, ObservationTime observed) { Timestamp = timestamp; Observed = observed; }
+        // [Constraint] the raw timestamp of this reading, from the process's one TimeProvider: the input of
+        //   TimeProvider.GetElapsedTime against a MonotonicCut's EntryTimestamp, so one reading both decides
+        //   elapsed-first and is persisted (Observed). Process-local: never serialized, never derived back from
+        //   Observed's ticks, and meaningless to another process. Always the actual timestamp of an established read:
+        //   without one there is no ClockReading (ReadClock answers null), never one with a made-up timestamp.
+        public long Timestamp { get; }
+        // [Constraint] the persisted observation of this same reading, a finding: ReceiptTick is Timestamp converted
+        //   once to persisted units, Precision never finer than one unit or one timestamp period, no source time, and
+        //   UTC the read's before/after bracket, Unavailable when a backward or discontinuous step is detected inside
+        //   the read. ClockDomain is the producing clock context: "mega-clock-" and the namespace the process entry
+        //   acquired for its one TimeProvider (HostMachineOptions); every tick stamped with that TimeProvider in this
+        //   process run is in this domain, and only those: an independently started process has another. A reading
+        //   whose received domain is unestablished (null or empty) keeps it exactly so: no domain is substituted and
+        //   no other reading taken, Timestamp, ReceiptTick and the UTC bracket stay this reading's, and no consumer
+        //   compares that domain as established.
+        public ObservationTime Observed { get; }
     }
 }

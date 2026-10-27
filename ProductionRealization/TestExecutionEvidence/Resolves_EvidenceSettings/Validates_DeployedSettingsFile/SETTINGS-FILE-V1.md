@@ -1,0 +1,91 @@
+# Evidence settings file, version 1
+
+Operators change evidence settings by deploying one reviewed file at the configured location and undo a change by restoring an earlier file. Each run freezes the exact terms and the SHA-256 of the exact bytes it read; a later deployment never changes an earlier run. The implementation's authority is `Component.Computation___PolicyTermsGrammar.cs` beside this file; this page explains it for the people who write the file.
+
+## Layout
+
+- **Encoding:** UTF-8. One byte-order mark is accepted at the very start; malformed UTF-8 is refused, never repaired.
+- **Lines:** each line ends with LF or CRLF. A carriage return anywhere else is refused, and so is an empty line. The final `end` line may have its newline or not.
+- **First line:** exactly `MEGA-EVIDENCE-SETTINGS-V1`. A file that starts with the retired `MEGA-EVIDENCE-POLICY-V1` is refused as an old format and is not converted.
+- **Settings:** one `key=value` per line, no spaces around `=`. Every key below appears exactly once, in any order. Only `sample-cadence-ms` may be left out; it then means 1000 (one sample a second). Unknown, repeated or missing keys are refused.
+- **Obligations:** zero or more `obligation=Source,Requirement,ClassOrRun` lines. They may stand anywhere after the first line and before `end`, among the settings lines too, and are kept in the order written.
+- **Last line:** `end`. Nothing may follow it.
+- **Size:** at most 64 KiB. A larger file cannot be read and resolves as unavailable.
+
+## Values
+
+Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` keys are whole milliseconds. A number too large for its field is refused, never wrapped or clamped.
+
+| Key | Meaning | Allowed |
+|---|---|---|
+| `schema` | the typed terms version | text; must equal what the running Mega requires (`mega-evidence-terms/v1`), else the file is incompatible |
+| `frame-cadence-ms` | browser frame sampling interval | at least 1 |
+| `frame-width`, `frame-height` | JPEG frame size in pixels | at least 1 |
+| `jpeg-quality` | JPEG encoder quality | 1 to 100 |
+| `max-jpeg-bytes` | largest single JPEG frame | at least 1 |
+| `lead-in-ms` | video lead-in before an operation | exactly 10000 |
+| `active-protection-maximum-ms` | protected active part of an operation, after the lead-in | at least 90000 |
+| `max-frames-per-window`, `max-windows`, `max-execution-frames` | frame and window counts | at least 1 |
+| `evidence-byte-bound` | evidence bytes for one execution | at least 1 |
+| `required-reserve-bytes` | bytes kept for required evidence | at least 0 (0: no reserve) |
+| `sample-cadence-ms` | resource sample interval (optional, 1000 when absent) | at least 1 |
+| `max-owed-records` | still, gap and sample records held at once | at least 1 |
+| `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
+| `max-video-bytes`, `video-queue-frames`, `video-queue-bytes`, `max-video-jobs` | video bounds | at least 1 |
+| `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission | 0 to 100, start at most pause |
+| `admission-exclusion-scope` | encoder exclusion scope | text |
+| `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
+
+Text values are nonempty and contain no control characters.
+
+## Obligations
+
+- **Source:** `BrowserDiagnostics`, `LifecycleObservations`, `ResourceSeries`, `VerificationStills` or `FailureVideo`. `BrowserFrames` is refused: raw full-run frames are not supported.
+- **Requirement:** `Required` or `Optional`.
+- **ClassOrRun:** `run` for the whole run, or a trigger class: `ContinuedFailure`, `BlockingFailure`, `ContinuationThreshold`, `ExecutionTimeout`, `InterruptionOrBoundaryLoss`, `EvidenceDegradation`.
+- `ResourceSeries` must be `Required,run`; every run records the series anyway.
+- `FailureVideo` is chosen per trigger class, each class with its own requirement: `FailureVideo` with `run` is refused, and so is `FailureVideo` for `EvidenceDegradation`. A class that asks only for diagnostics or lifecycle evidence gets no footage.
+- `run` is meaningful for `BrowserDiagnostics`, `LifecycleObservations`, `VerificationStills` and `ResourceSeries`.
+- Two lines for the same source and the same class (or both `run`) are refused, whatever their requirements.
+
+## Example
+
+This complete file is checked by the unit tests: it must resolve.
+
+```text
+MEGA-EVIDENCE-SETTINGS-V1
+schema=mega-evidence-terms/v1
+frame-cadence-ms=250
+frame-width=960
+frame-height=600
+jpeg-quality=55
+max-jpeg-bytes=196608
+lead-in-ms=10000
+active-protection-maximum-ms=90000
+max-frames-per-window=404
+max-windows=8
+max-execution-frames=4096
+evidence-byte-bound=805306368
+required-reserve-bytes=2097152
+max-owed-records=256
+video-width=960
+video-height=600
+video-fps=4
+video-target-bits-per-second=700000
+max-video-bytes=100663296
+video-queue-frames=60
+video-queue-bytes=11796480
+max-video-jobs=4
+admission-start-below-cpu-percent=60
+admission-pause-at-cpu-percent=85
+admission-exclusion-scope=machine
+admission-worker-idle-bound-ms=30000
+obligation=ResourceSeries,Required,run
+obligation=BrowserDiagnostics,Required,run
+obligation=LifecycleObservations,Required,run
+obligation=VerificationStills,Optional,run
+obligation=FailureVideo,Required,BlockingFailure
+end
+```
+
+The numbers are an example profile, not product constants; set the values your deployment needs within the rules above.

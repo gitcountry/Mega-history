@@ -47,8 +47,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class LifecycleFact
     {
-        public LifecycleFact(string identity, LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation, ObservedEffect effect, TerminalDeliveryStanding delivery, string participantId, ParticipantIdentity participant, CommandReference command, ObservationTime observed, ObservationTime source, ObservationTime ownClosureBegan, OwnClosureScope closureScope, ObservedSession closureTarget, LiveAuthorityEnd authorityEnd, long revision)
-        { Identity = identity; Kind = kind; Boundary = boundary; Observation = observation; Effect = effect; Delivery = delivery; ParticipantId = participantId; Participant = participant; Command = command; Observed = observed; Source = source; OwnClosureBegan = ownClosureBegan; ClosureScope = closureScope; ClosureTarget = closureTarget; AuthorityEnd = authorityEnd; Revision = revision; }
+        public LifecycleFact(string identity, LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation, ObservedEffect effect, TerminalDeliveryStanding delivery, string participantId, ParticipantIdentity participant, CommandReference command, ObservationTime observed, ObservationTime source, ObservationTime ownClosureBegan, OwnClosureScope closureScope, ObservedSession closureTarget, ObservedSession session, LiveAuthorityEnd authorityEnd, long revision)
+        { Identity = identity; Kind = kind; Boundary = boundary; Observation = observation; Effect = effect; Delivery = delivery; ParticipantId = participantId; Participant = participant; Command = command; Observed = observed; Source = source; OwnClosureBegan = ownClosureBegan; ClosureScope = closureScope; ClosureTarget = closureTarget; Session = session; AuthorityEnd = authorityEnd; Revision = revision; }
         // [Constraint] for BoundaryObservation, the source event time when the observer established it (a process's own
         //   exit time), otherwise Unavailable; never the receipt time. A found-exited recovery records Source
         //   Unavailable.
@@ -61,6 +61,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         // [Constraint] non-null exactly for Session; the record's neutral session id and occurrence, never a browser
         //   type.
         public ObservedSession ClosureTarget { get; }
+        // [Constraint] the exact session whose member or control connection a BoundaryObservation concerns (the
+        //   browser box's loss session, mapped by id and occurrence): an observed identity, so it alone can tell the
+        //   stop of an ended session from the loss of a current one. Null when the observation named none, and for
+        //   every other kind. ClosureScope, ClosureTarget and OwnClosureBegan are context only and never stand in
+        //   for it.
+        // [Constraint] stored under history format version 2 (after the closure target in the lifecycle-fact frame); a
+        //   fact read from a version 1 frame has Session null, meaning unknown. Two facts under one Identity are equal
+        //   only if their Session is equal (both null, or the same id and occurrence).
+        public ObservedSession Session { get; }
         public string Identity { get; }
         public LifecycleFactKind Kind { get; }
         public BoundaryKind Boundary { get; }
@@ -68,8 +77,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ObservedEffect Effect { get; }
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }
-        // [Constraint] the exact process a Participant fact names; null for every other kind.
+        // [Constraint] the exact process a Participant fact names, or the established process association supplied
+        //   by a BoundaryObservation's source. A boundary association grants no ownership or cleanup authority.
+        //   Null when that source established no process, and for every other kind.
         public ParticipantIdentity Participant { get; }
+        // [Constraint] for a BoundaryObservation, the command whose operation's completion this loss made unknown, as
+        //   its owning box attributed it (the box's operation answer names the loss that ended its provider call, and
+        //   the producer copies the line's own CommandReference); ER resolves the whole committed reference:
+        //   ExecutionId by the ASCII-case rule, AdmissionId and Sequence exactly. Null when no operation's completion
+        //   was made unknown by this loss; never inferred from session,
+        //   time order or the active command. A reference that resolves to no committed command is treated as absent.
+        //   The meaning for every other kind is unchanged. It is stored, measured and compared as before.
         public CommandReference Command { get; }
         // [Constraint] when the fact was observed or, for LiveAuthorityEnded, first established by the recovery; never
         //   the unknown moment the authority was actually lost.
@@ -98,11 +116,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class TerminalSnapshot
     {
-        public TerminalSnapshot(string identity, TerminalOutcome outcome, long commandCut, long revision, ObservationTime observed, TerminalBasis basis)
-        { Identity = identity; Outcome = outcome; CommandCut = commandCut; Revision = revision; Observed = observed; Basis = basis; }
+        public TerminalSnapshot(string identity, TerminalOutcome outcome, long admittedThroughSequence, long revision, ObservationTime observed, TerminalBasis basis)
+        { Identity = identity; Outcome = outcome; AdmittedThroughSequence = admittedThroughSequence; Revision = revision; Observed = observed; Basis = basis; }
         public string Identity { get; }
         public TerminalOutcome Outcome { get; }
-        public long CommandCut { get; }
+        // [Constraint] the maximum command sequence admitted when this terminal was first elected: inclusive, zero
+        //   when none, frozen with the terminal. It is not the last completed command, an elapsed-time bound or
+        //   permission to issue an effect. Election is based on the committed command high water; later completions
+        //   do not move it, and no admission follows the terminal.
+        public long AdmittedThroughSequence { get; }
         public long Revision { get; }
         public ObservationTime Observed { get; }
         public TerminalBasis Basis { get; }

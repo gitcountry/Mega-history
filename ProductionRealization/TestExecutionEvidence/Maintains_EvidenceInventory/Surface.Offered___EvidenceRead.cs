@@ -14,7 +14,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   checked against the expected series when one is named; an expected series that cannot be read is
         //   Unavailable, never empty. Store unreadability maps to Storage, confirmed expected absence to
         //   ExpectedDataMissing and count/digest mismatch to DigestMismatch. Live absence is Missing; Expired/Cancelled
-        //   remain their own answer, never definitive absence.
+        //   remain their own answer, never definitive absence. A null request, an invalid binding, a negative
+        //   FromIndex, a MaxItems below 1, a malformed Expected or a head positively of another binding is Refused.
         SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation);
 
         // [Constraint] OpenSource [REQ-009]: Open the sealed manifest pinned by its digest.

@@ -10,13 +10,20 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] the shared worker's launch arguments (the kicked binding is appended) and the bound of one launch
-    //   attempt, stamped once when the attempt is admitted. The image is the process owner's configured independent
-    //   image, never chosen here.
+    // [Constraint] the shared worker's startup vector and the bound of one launch attempt, stamped once when the
+    //   attempt is admitted. The image is the process owner's configured independent image, never chosen here.
+    // [Constraint] Vector: the shared-worker process receives exactly four arguments after its executable name, in
+    //   order: SharedWorkerMode, then the kicked binding's Root.Identity, ExecutionId and ActivationId, each unchanged
+    //   as its own argument (native quoting is the process owner's); nothing follows them. The kick produces exactly
+    //   this vector and the shared-worker Entry accepts only it: a missing, extra or empty field, an unknown mode,
+    //   untransportable data (NUL) or a root that differs from the Entry's configured root is refused visibly
+    //   (diagnostic, exit code 2) before any dispatch, census or reconciliation; there is no census-only fallback, and
+    //   the accepted work stays pending for a later activation or explicit recovery.
     public sealed class WorkerLaunchTerms
     {
-        public WorkerLaunchTerms(ImmutableArray<string> arguments, TimeSpan launchBudget) { Arguments = arguments; LaunchBudget = launchBudget; }
-        public ImmutableArray<string> Arguments { get; }
+        public const string SharedWorkerMode = "--mega-shared-worker";
+
+        public WorkerLaunchTerms(TimeSpan launchBudget) { LaunchBudget = launchBudget; }
         public TimeSpan LaunchBudget { get; }
     }
 
@@ -24,9 +31,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         public LiveHandoffRequest(WriterGrant grant, bool temporaryFramesRemoved, MonotonicCut cut) { Grant = grant; TemporaryFramesRemoved = temporaryFramesRemoved; Cut = cut; }
         public WriterGrant Grant { get; }
-        // [Constraint] true only when RetireCapture answered Retired with no deferred temporary file and no temporary
-        //   operation still acting (its Finish removed the directory); passed to BindHandoff, which otherwise records a
-        //   TemporaryFrames duty.
+        // [Constraint] true only when RetireCapture's RetireCaptureAnswer has Status Retired, TemporaryFilesDeferred 0
+        //   and TemporaryOperationsActing 0 (its temporary buffer finished with nothing deferred or still acting);
+        //   passed to BindHandoff, which otherwise records a TemporaryFrames duty.
         public bool TemporaryFramesRemoved { get; }
         public MonotonicCut Cut { get; }
     }
@@ -44,10 +51,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class SettlementRequest
     {
-        public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; OriginalHost = originalHost; Cut = cut; }
-        // [Constraint] the predecessor's binding; when its activation reads definitively Absent the NeverActivated
-        //   basis applies, otherwise its records are expected and one that cannot be found is Unavailable.
+        public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, bool activationAcknowledged, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; ActivationAcknowledged = activationAcknowledged; OriginalHost = originalHost; Cut = cut; }
+        // [Constraint] the predecessor's binding. Its activation is expected when ActivationAcknowledged is true or a
+        //   terminal was reported; an expected activation whose record cannot be found is Unavailable, never
+        //   NeverActivated. With neither expectation, the activation counts as never frozen only when a history read
+        //   made after the exact OriginalHost was observed exited finds it definitively Absent (the NeverActivated
+        //   basis). An inventory an unpinned read positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
+        // [Constraint] a past acknowledgement of this exact predecessor's activation: true only when the fixture
+        //   received that predecessor's successful ScriptActivateStatus.Activated, including a correctly translated
+        //   successful retry (the runtime answered Activated or Existing). False means unknown, never that it did not
+        //   activate. It does not replace any settlement fact: an acknowledged execution whose record is present
+        //   settles through its own facts.
+        public bool ActivationAcknowledged { get; }
         // [Constraint] the exact runtime host the fixture launched for the predecessor (StartRuntimeAnswer.Host); null
         //   when unknown.
         public ProcessRef OriginalHost { get; }
@@ -59,8 +75,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum SettlementStatus { Settled, Owed, Unavailable, Expired, Cancelled }
     // [Constraint] Discharged: the activated execution's live obligation is durably discharged. NeverActivated: no
-    //   activation was frozen and none can be: the activation reads definitively Absent and the exact original host was
-    //   observed exited.
+    //   activation was frozen and none can be: no activation was expected (none acknowledged, no terminal reported),
+    //   the exact original host was observed exited and a later read finds the activation definitively Absent.
     public enum SettlementBasis { None, Discharged, NeverActivated }
     public enum SettlementBlocker { TerminalNotDurable, TerminalMismatch, WritersNotRetired, CleanupNotObserved, HandoffNotBound, BindingTenureActive, OriginalHostNotExited }
 
@@ -117,13 +133,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class RunDispatchRequest
     {
-        // [Constraint] Kicked is the execution named by the kick that launched this worker (from its launch arguments),
-        //   reconciled once before the census; null for a census-only run.
-        public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; Kicked = kicked; }
+        // [Constraint] Kicked is the execution named by the kick that launched this worker (decoded from the
+        //   WorkerLaunchTerms vector), reconciled once before the census; null only for a directly composed census-only
+        //   run, never a fallback for a malformed vector.
+        public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, TimeSpan reconciliationBudget, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; ReconciliationBudget = reconciliationBudget; Kicked = kicked; }
         public StorageRoot Root { get; }
         public ExecutionBinding Kicked { get; }
+        // [Constraint] how long a clean worker waits before its final census; zero or more (a negative bound is
+        //   refused).
         public TimeSpan IdleBound { get; }
+        // [Constraint] one slice of polling for Run while holding Waiter; positive and finite (zero, negative or
+        //   unbounded is refused, so the Waiter course can never retake without a wait).
         public TimeSpan WaiterBound { get; }
+        // [Constraint] the required positive finite budget of one reconciliation attempt, from the shared-worker
+        //   Entry's typed deployment configuration (no default). One cut is stamped from it at each attempt's start and
+        //   passed unchanged through that whole attempt; a later attempt gets its own. An attempt that ends Expired,
+        //   Cancelled or Unfinished fails, completes, gaps or drops nothing: its work stays owed.
+        public TimeSpan ReconciliationBudget { get; }
     }
 
     public enum DispatchExit { Idle, WaiterAlreadyPresent, WaiterBoundElapsed, Cancelled, Unavailable }
@@ -133,6 +159,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public DispatchSummary(DispatchExit exit, int reconciled, int stillPending) { Exit = exit; Reconciled = reconciled; StillPending = stillPending; }
         public DispatchExit Exit { get; }
         public int Reconciled { get; }
+        // [Constraint] bindings for which ownership or work remains: the latest answer still kept the worker, a
+        //   retained route (ReleaseOwed) is still known in this process (also from an earlier call), or the attempt
+        //   threw. Never Settled and never Cleanup Observed; cleanup owed alone is not counted (the next census
+        //   selects it).
         public int StillPending { get; }
     }
 }

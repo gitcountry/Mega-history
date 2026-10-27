@@ -52,7 +52,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   local-sample convention: membership, nearest-before still, cutoff and lost-slot extent use the SAME
         //   represented ReceiptTick point for both fresh and held samples. Original image SourceTick/knownness/UTC is
         //   provenance only, never a reason to exclude a valid held sample. A normalized sample point retains
-        //   domain/precision and cannot reuse the image's source UTC.
+        //   domain/precision and cannot reuse the image's source UTC. Its domain is the producing clock
+        //   context it was stamped in, never retagged by intake, storage or a reading worker.
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime Captured { get; }
         // [Constraint] the occurrence is a held frame (FrameOfferKind.HeldFrame: the browser gave no new image at this
         //   cadence slot), never a freshly observed screenshot; compared on an exact retry and kept through the record,

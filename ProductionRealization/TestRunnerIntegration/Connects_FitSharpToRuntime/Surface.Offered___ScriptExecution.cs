@@ -12,11 +12,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         // [Constraint] ActivateScript [REQ-001, REQ-024, REQ-017]: Activate Mega before setup or test activity through
         //   the authenticated channel, naming this runner's unreleased predecessor while the runner gate is closed, so
-        //   the runtime answers PredecessorUnsettled instead of starting this test.
+        //   the runtime answers PredecessorUnsettled instead of starting this test. If an earlier Activate's reply was
+        //   lost or unknown while an older predecessor was held, so that a newer invocation may have started that no
+        //   answer named, the fixture itself answers PredecessorUnsettled to every other invocation without sending an
+        //   Activate, and the runner process stays blocked until a later Activate for that same invocation id has an
+        //   answer that names its binding; there is no other recovery within the runner.
         ScriptActivateAnswer Activate(ScriptActivateRequest request, CancellationToken cancellation);
 
         // [Constraint] ExecuteRow [REQ-024, REQ-041, REQ-022]: Translate one FitSharp row at the compatibility boundary
-        //   and answer FitSharp from the runtime's line answer; no PFBN reuse.
+        //   and preserve the runtime's distinct result in ScriptRowAnswer.Status, not only diagnostic text; no PFBN reuse.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 
         // [Constraint] EndScript [REQ-017, REQ-034]: Report the terminal, then confirm release; only Released opens the

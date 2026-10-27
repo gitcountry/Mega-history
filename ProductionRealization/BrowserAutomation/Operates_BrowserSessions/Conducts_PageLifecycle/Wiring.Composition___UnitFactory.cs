@@ -15,7 +15,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         // [Constraint] the page lifecycle with its own Chrome provider Adapter, offered as sessions and effects.
         public static void Create(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IEffectAuthorization effectAuthorization, BrowserLaunchTerms launch, TimeProvider time, out IBrowserSessions sessions, out IBrowserEffects effects)
         {
-            PageLifecycle pages = new PageLifecycle(processes, observation, ingress, subscription, new ChromeProvider(processes, time), effectAuthorization, new OutstandingOperations(time), launch, time);
+            PageLifecycle pages = new PageLifecycle(processes, observation, subscription, new ChromeProvider(processes, observation, ingress, time), effectAuthorization, new OutstandingOperations(time), launch, time);
             sessions = pages;
             effects = pages;
         }

@@ -1,15 +1,18 @@
-// ◆ Owed setup arrangement for Serves_ReviewReads: nothing is built yet; nameof subjects are compile-bound intent, not
-//   coverage.
+// ◆ Composes the Serves_ReviewReads box through its public factory over the given record reads and clock.
+using System;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    // [Constraint] each call composes a new box; the readiness rules inside are the box's own, never a substitute.
     internal static class ServesReviewReadsSetup
     {
-        internal static void Compose()
+        internal static ReviewReadsOffer Compose(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, TimeProvider time)
         {
-            _ = nameof(global::Mega.TestExecutionReview.Serves_ReviewReads.ReviewReadsBox);
-            throw new global::System.NotImplementedException("owed");
+            return ReviewReadsBox.Create(invocations, history, evidence, publication, time);
         }
     }
 }

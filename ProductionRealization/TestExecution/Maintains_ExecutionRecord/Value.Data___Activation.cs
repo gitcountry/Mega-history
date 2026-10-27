@@ -37,13 +37,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class DeadlineCoordinates
     {
-        public DeadlineCoordinates(long armedMonotonicTick, string bootDomain, TimeSpan duration) { ArmedMonotonicTick = armedMonotonicTick; BootDomain = bootDomain; Duration = duration; }
+        public DeadlineCoordinates(long armedMonotonicTick, string clockDomain, TimeSpan duration) { ArmedMonotonicTick = armedMonotonicTick; ClockDomain = clockDomain; Duration = duration; }
         // [Constraint] history of the one deadline: the live cut's entry timestamp in persisted monotonic units of
-        //   BootDomain (ObservedDuration), and its duration. The live bound is only that process-local cut; these
-        //   coordinates never arm or restamp a deadline, and no later writer runs one. BootDomain is empty when the
-        //   host could not resolve it, and then no duration is derived from the tick.
+        //   ClockDomain, the producing clock context of the TimeProvider that stamped the cut (ObservedDuration), and
+        //   its duration. The live bound is only that process-local cut; these coordinates never arm or restamp a
+        //   deadline, and no later writer runs one. An empty ClockDomain gives no duration from the tick. The stored
+        //   domain text is kept as written; nothing is retagged on read.
         public long ArmedMonotonicTick { get; }
-        public string BootDomain { get; }
+        public string ClockDomain { get; }
         public TimeSpan Duration { get; }
     }
 

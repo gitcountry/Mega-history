@@ -21,15 +21,46 @@ namespace Mega.SharedPrimitives.Calculates_MonotonicCuts
         public long EntryTimestamp { get; }
         public TimeSpan Bound { get; }
 
-        public bool Lapsed(TimeSpan elapsed) { throw new NotImplementedException(); }
-        public TimeSpan Remaining(TimeSpan elapsed) { throw new NotImplementedException(); }
+        // [Constraint] Precondition: for Lapsed, Remaining and End, elapsed is the time since EntryTimestamp read from
+        //   the cut's own TimeProvider; this is not checkable here.
+        // [Constraint] a negative reading counts as zero. Lapsed from exactly Bound onward, so a non-positive Bound is
+        //   lapsed at once.
+        public bool Lapsed(TimeSpan elapsed)
+        {
+            TimeSpan counted = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+            return counted >= Bound;
+        }
+
+        // [Constraint] Bound minus elapsed: for a positive Bound from zero up to Bound, zero exactly when Lapsed; zero
+        //   for a non-positive Bound.
+        public TimeSpan Remaining(TimeSpan elapsed)
+        {
+            TimeSpan counted = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+            if (counted >= Bound) return TimeSpan.Zero;
+            return Bound - counted;
+        }
 
         // [Constraint] elapsed time is read first: a lapsed cut is Expired even when the caller also cancelled.
-        public CutEnd End(TimeSpan elapsed, bool callerCancelled) { throw new NotImplementedException(); }
+        public CutEnd End(TimeSpan elapsed, bool callerCancelled)
+        {
+            if (Lapsed(elapsed)) return CutEnd.Expired;
+            return callerCancelled ? CutEnd.Withdrawn : CutEnd.None;
+        }
+
         // [Constraint] a finite positive wake interval for a timer that serves this cut: want rounded up to the
         //   platform timer resolution and capped at the platform maximum; it never changes the cut, and every decision
         //   after a wake rechecks elapsed time first and rearms after an early wake. It creates no timer and reads no
         //   clock. Resolution and maximum are those of System.Threading.Timer: whole milliseconds, at most 4294967294.
-        public static TimeSpan ArmInterval(TimeSpan want) { throw new NotImplementedException(); }
+        //   A zero or negative want arms the smallest interval, one millisecond.
+        public static TimeSpan ArmInterval(TimeSpan want)
+        {
+            const long MaximumMilliseconds = 4294967294L;
+            long ticks = want.Ticks;
+            if (ticks <= 0) return new TimeSpan(TimeSpan.TicksPerMillisecond);
+            long milliseconds = ticks / TimeSpan.TicksPerMillisecond;
+            if (ticks % TimeSpan.TicksPerMillisecond != 0) milliseconds++;
+            if (milliseconds > MaximumMilliseconds) milliseconds = MaximumMilliseconds;
+            return new TimeSpan(milliseconds * TimeSpan.TicksPerMillisecond);
+        }
     }
 }

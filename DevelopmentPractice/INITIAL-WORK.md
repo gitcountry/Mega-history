@@ -47,10 +47,10 @@ All four packages author against frozen contracts; joined acceptance follows pre
   - `AuthorityStoreOplockUnitTest`: the native tail under an oplock stall (G5; 4 owed Facts).
   - Proposed new `Assertion.Unit___AuthorityStoreEpoch.cs`: real epoch/fence persistence under interrupted or torn writes, a competing writer and restart. It is kept apart so the exclusion cases can be accepted without it.
 - **Box partitions** (assembly `Mega.Tests.TestExecution.Enforces_SingleExecutionWriter`, through the public box factory, G8): ExecutionAuthority, AuthorityRead and ExecutionWriteTail.
-- **Arrangements to author first** (all are owed shells now):
-  - AuthorityRootSetup: a unique root under the run output, with a refused deletion reported;
-  - AuthorityStoreChildSetup: a compiled child entry (I3) inside the Controls_TestProcesses owned Job;
-  - FileOpenOplockSetup.
+- **Arrangements** (authored in the A1 freezes):
+  - OwnedAuthorityRoot: a unique root under the run output, with a refused deletion reported;
+  - AuthorityStoreChild: a compiled child entry (I3) inside the Controls_TestProcesses owned Job;
+  - FileOpenOplock, now the neutral Controls_FileOplocks TestFacility shared with the M1 Pair.
 - **Prerequisite:** MonotonicCut's owed methods (SharedPrimitives, below).
 - **First join:** M1 with D.
 

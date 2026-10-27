@@ -20,6 +20,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //   disconnect. If source UTC cannot be related with valid uncertainty (a clock discontinuity included), leave
         //   it Unavailable. A failed field read does not erase other established observations.
         ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] one reading of the producing clock, or null only when no raw reading was established. A
+        //   returned RawClock always carries that read's actual Timestamp, whatever its domain or UTC bracket; an
+        //   unestablished domain is null or empty, never filled.
         RawClock ReadClock();
     }
 }

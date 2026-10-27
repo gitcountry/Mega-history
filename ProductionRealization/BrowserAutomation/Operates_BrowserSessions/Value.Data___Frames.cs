@@ -89,10 +89,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   buffer/index/SourceOccurrence. This is a real Mega-local sampled occurrence, never a generic rule inferring
         //   external event time from receipt. A later sample of an old image remains a distinct Held occurrence, not a
         //   claim that a fresh image was produced.
+        // [Constraint] ClockDomain is the host's producing clock context (the ClockDomain of
+        //   IHostObservation.ReadClock().Observed, read at the session's first stamp, never at construction); a stored,
+        //   copied or worker-read frame keeps it, so two frames of one source stay comparable in any reader.
         public ObservationTime Source { get; }
     }
 
-    public enum SinkAnswer { Accepted, OverBound, Closed }
+    public enum SinkAnswer { Accepted, OverBound, Closed, Unavailable }
     public enum FrameControlStatus { Started, Degraded, Refused, Expired, Cancelled }
 
     public sealed class FrameControlAnswer
@@ -102,15 +105,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRefusal Refusal { get; }
     }
 
+    // [Constraint] no cut: retirement is a nonblocking request whose progress the stream owns, so nothing the caller
+    //   holds can skip or bound it.
     public sealed class RetireFramesRequest
     {
-        public RetireFramesRequest(ExecutionBinding binding, ObservationTime captureCutoff, MonotonicCut cut) { Binding = binding; CaptureCutoff = captureCutoff; Cut = cut; }
+        public RetireFramesRequest(ExecutionBinding binding, ObservationTime captureCutoff) { Binding = binding; CaptureCutoff = captureCutoff; }
         public ObservationTime CaptureCutoff { get; }
         public ExecutionBinding Binding { get; }
-        public MonotonicCut Cut { get; }
     }
 
-    public enum FrameRetireStatus { Retired, Owed, Expired, Cancelled }
+    public enum FrameRetireStatus { Retired, Owed }
     public enum FrameOwedStage { None, Callbacks, Delivery }
 
     public sealed class FrameRetireAnswer

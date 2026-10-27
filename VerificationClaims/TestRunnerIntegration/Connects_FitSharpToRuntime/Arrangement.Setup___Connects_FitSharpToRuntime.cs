@@ -1,15 +1,208 @@
-// ◆ Owed setup arrangement for Connects_FitSharpToRuntime: nothing is built yet; nameof subjects are compile-bound
-//   intent, not coverage.
+// ◆ Box arrangement for Connects_FitSharpToRuntime: one in-process pairing of the box's fixture side and its declared
+//   server composition over a fresh real named pipe, with this test process as both the runner and the host identity.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Xunit;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Composes this box through its public factory (owed).
-    internal static class ConnectsFitSharpToRuntimeSetup
+    // [Constraint] One case owns every pairing it creates before Start can allocate native work. All pairings are
+    //   retired after the assertion body, even when it throws; cleanup errors are combined with its primary failure.
+    internal sealed class ChannelPairings
     {
-        internal static void Compose()
+        private readonly List<ChannelPairing> _owned = new List<ChannelPairing>();
+
+        internal ChannelPairing Create(RunnerScope runner)
         {
-            _ = nameof(global::Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.FitSharpToRuntimeBox);
-            throw new global::System.NotImplementedException("owed");
+            var pairing = new ChannelPairing(runner);
+            _owned.Add(pairing);
+            return pairing;
         }
+
+        internal static void With(Action<ChannelPairings> body)
+        {
+            var pairings = new ChannelPairings();
+            Exception primary = null;
+            try { body(pairings); }
+            catch (Exception error) { primary = error; }
+            var errors = new List<Exception>();
+            for (int index = pairings._owned.Count - 1; index >= 0; --index)
+            {
+                try { pairings._owned[index].Cleanup(errors); }
+                catch (Exception error) { errors.Add(error); }
+            }
+            if (errors.Count != 0)
+            {
+                if (primary != null) errors.Insert(0, primary);
+                throw new AggregateException("Channel pairing cleanup did not complete", errors);
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+        }
+    }
+
+    // [Constraint] The live host's own entry is not composed here: its server side is the box's declared server
+    //   composition (FitSharpToRuntimeBox.CreateServer) serving in this process, and the fixture's launch is the box's
+    //   real PrivateHostLaunch over an owned-process substitute that publishes this process as the "launched" host.
+    //   So the peer identity both pipe ends check is this process's exact PID and creation time, read the way the
+    //   transport reads a peer. Every pairing uses a fresh endpoint and a fresh 128-bit credential.
+    internal sealed class ChannelPairing
+    {
+        internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);
+        internal const int MaxFrameBytes = 65536;
+        internal readonly ProcessRef Self;
+        internal readonly LaunchBootstrap Bootstrap;
+        internal readonly ScriptedRunControl Run = new ScriptedRunControl();
+        internal readonly OwnProcessHost Processes;
+        internal readonly IScriptServer Server;
+        internal readonly IScriptExecution Fixture;
+        private Thread _serving;
+        private ServeAnswer _served;
+        private Exception _serveFailure;
+        private readonly CancellationTokenSource _startCancellation = new CancellationTokenSource();
+        private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
+        private bool _servingStarted;
+        internal bool CleanupComplete { get; private set; }
+
+        internal ChannelPairing(RunnerScope runner)
+        {
+            Self = SelfIdentity();
+            Processes = new OwnProcessHost(Self);
+            string credential = Credential();
+            Bootstrap = new LaunchBootstrap("mega-d2-" + Guid.NewGuid().ToString("N"), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
+            Server = FitSharpToRuntimeBox.CreateServer(new ServerOptions(Bootstrap.Endpoint, MaxFrameBytes, Budget, TimeProvider.System), Run, new ScriptedObservation());
+            Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
+        }
+
+        // [Constraint] Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects the
+        //   fixture and waits for serving to answer.
+        internal StartRuntimeAnswer Start()
+        {
+            _serving = new Thread(() =>
+            {
+                try
+                {
+                    _ready.Set();
+                    _served = Server.StartServing(new ServeRequest(Self, Bootstrap.AuthenticationDigest), _startCancellation.Token);
+                }
+                catch (Exception error) { _serveFailure = error; }
+            });
+            _serving.IsBackground = true;
+            _serving.Start();
+            _servingStarted = true;
+            Assert.True(_ready.Wait(Budget));
+            StartRuntimeAnswer started = Fixture.StartOwnedRuntime(new StartRuntimeRequest("script-d2", Budget, Bootstrap), CancellationToken.None);
+            Assert.True(_serving.Join(Budget));
+            if (_serveFailure != null) ExceptionDispatchInfo.Capture(_serveFailure).Throw();
+            Assert.Equal(ServeAnswer.Serving, _served);
+            return started;
+        }
+
+        // [Constraint] Cleanup disconnects the fixture before asking the healthy-peer-preserving server to retire.
+        //   A pending Start is cancelled and its exact thread joined; a timeout/error is recorded, never called clean.
+        //   Each pairing has one cleanup budget, shared by all these steps, separate from the product operation cut.
+        internal void Cleanup(List<Exception> errors)
+        {
+            var bound = System.Diagnostics.Stopwatch.StartNew();
+            int before = errors.Count;
+            bool servingJoined = !_servingStarted;
+            bool fixtureRetired = false;
+            bool serverRetired = false;
+            try { _startCancellation.Cancel(); }
+            catch (Exception error) { errors.Add(error); }
+            try
+            {
+                TimeSpan remaining = Remaining(bound);
+                using (var watchdog = new CancellationTokenSource(remaining))
+                    fixtureRetired = Fixture.Retire(new ScriptRetireRequest(remaining), watchdog.Token) == ScriptRetireAnswer.Retired;
+                if (!fixtureRetired) errors.Add(new InvalidOperationException("Fixture channel retirement remains owed"));
+            }
+            catch (Exception error) { errors.Add(error); }
+            try
+            {
+                if (_servingStarted) servingJoined = _serving.Join(Remaining(bound));
+                if (!servingJoined) errors.Add(new InvalidOperationException("StartServing thread did not end"));
+                if (_serveFailure != null) errors.Add(_serveFailure);
+            }
+            catch (Exception error) { errors.Add(error); }
+            try
+            {
+                serverRetired = RetireServer(Remaining(bound)) == ServeRetireAnswer.Retired;
+                if (!serverRetired) errors.Add(new InvalidOperationException("Server connection retirement remains owed"));
+            }
+            catch (Exception error) { errors.Add(error); }
+            if (servingJoined)
+            {
+                _ready.Dispose();
+                _startCancellation.Dispose();
+            }
+            if (serverRetired) Run.BoundaryReported.Dispose();
+            CleanupComplete = fixtureRetired && serverRetired && servingJoined && errors.Count == before;
+        }
+
+        private static TimeSpan Remaining(System.Diagnostics.Stopwatch bound)
+        {
+            TimeSpan remaining = Budget - bound.Elapsed;
+            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+        }
+
+        // [Constraint] the server's retirement after the fixture closed its channel. The server reports the peer's end
+        //   before it closes its admission, so a Retire between the two answers Owed; as the server's Retire clause
+        //   says, Owed is asked again with a new budget. Each ask is a new operation whose request budget and watchdog
+        //   are the case budget's remainder, and asking stops at the first Retired or when the case budget has passed,
+        //   returning the last answer.
+        internal ServeRetireAnswer RetireServer()
+        {
+            return RetireServer(Budget);
+        }
+
+        private ServeRetireAnswer RetireServer(TimeSpan budget)
+        {
+            var bound = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                ServeRetireAnswer answer;
+                TimeSpan remaining = budget - bound.Elapsed;
+                if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+                using (var watchdog = new CancellationTokenSource(remaining))
+                {
+                    answer = Server.Retire(new ServeRetireRequest(remaining), watchdog.Token);
+                }
+                if (answer == ServeRetireAnswer.Retired || bound.Elapsed >= budget) return answer;
+                Thread.Sleep(10);
+            }
+        }
+
+        private static string Credential()
+        {
+            byte[] random = new byte[16];
+            using (var source = RandomNumberGenerator.Create()) source.GetBytes(random);
+            return Convert.ToBase64String(random);
+        }
+
+        // [Constraint] this process's PID and creation time as UTC ticks, read through GetProcessTimes as the
+        //   transport reads a peer.
+        private static ProcessRef SelfIdentity()
+        {
+            long created, exited, kernel, user;
+            Assert.True(GetProcessTimes(GetCurrentProcess(), out created, out exited, out kernel, out user));
+            return new ProcessRef(GetCurrentProcessId(), new DateTimeOffset(DateTime.FromFileTimeUtc(created).Ticks, TimeSpan.Zero), null);
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll")]
+        private static extern int GetCurrentProcessId();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     }
 }

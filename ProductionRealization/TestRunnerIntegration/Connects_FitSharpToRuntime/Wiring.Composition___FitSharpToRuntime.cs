@@ -53,6 +53,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
             return Serves_FitSharpFixture.UnitFactory.CreateFixture(
                 Carries_AuthenticatedRequests.UnitFactory.CreateClient(options.MaxFrameBytes, time),
                 Launches_PrivateRuntimeHost.UnitFactory.Create(processes, read, options.HostImage, time),
+                Carries_AuthenticatedRequests.UnitFactory.CreateCodec(options.MaxFrameBytes),
                 runner.Gate, time);
         }
 

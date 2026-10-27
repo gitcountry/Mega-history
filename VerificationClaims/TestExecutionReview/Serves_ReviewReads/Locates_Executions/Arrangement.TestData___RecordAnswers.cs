@@ -1,0 +1,109 @@
+// ◆ Closed, contract-valid answers of the history, inventory and publication owners for one listed binding, each
+//   with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+
+namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
+{
+    internal sealed class OwnerAnswers
+    {
+        internal OwnerAnswers(ReadExecutionResult history, EvidenceAnswer evidence, PublicationAnswer publication, Readiness derived) { History = history; Evidence = evidence; Publication = publication; Derived = derived; }
+        internal ReadExecutionResult History { get; }
+        internal EvidenceAnswer Evidence { get; }
+        internal PublicationAnswer Publication { get; }
+        internal Readiness Derived { get; }
+    }
+
+    internal static class RecordAnswers
+    {
+        internal static readonly StorageRoot Root = new StorageRoot("root-loc");
+
+        private static readonly DateTimeOffset Utc = new DateTimeOffset(2026, 10, 26, 8, 15, 0, TimeSpan.Zero);
+
+        internal static ExecutionBinding Binding(string executionId, string activationId)
+        {
+            return new ExecutionBinding(Root, executionId, activationId);
+        }
+
+        private static ObservationTime At(long tick)
+        {
+            return new ObservationTime("clock-locate", true, tick, tick + 2, Disposition.Observed, Utc, Utc.AddSeconds(1), TimeShape.Point, TimeSpan.FromTicks(10));
+        }
+
+        private static string Hex(char digit)
+        {
+            return new string(digit, 64);
+        }
+
+        private static ActivationSnapshot Activation(ExecutionBinding binding)
+        {
+            return new ActivationSnapshot(binding, "invocation-" + binding.ExecutionId, new ExternalReferences("run-4", "test-" + binding.ExecutionId, null),
+                new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), null,
+                new DeadlineCoordinates(700, "clock-locate", TimeSpan.FromMinutes(20)), At(50), 2, Hex('7'), 3);
+        }
+
+        private static ReadExecutionResult HistoryRunning(ExecutionBinding binding)
+        {
+            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 9, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null), ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
+        private static ReadExecutionResult HistoryTerminal(ExecutionBinding binding)
+        {
+            var terminal = new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 5, 33, At(800), new TerminalBasis(BasisKind.Lifecycle, "life-6"));
+            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 33, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, terminal, new CommandRecordingClosure(32, At(790))), ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
+        private static ReadExecutionResult HistoryRead(ReadExecutionStatus status)
+        {
+            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);
+        }
+
+        private static EvidenceAnswer EvidenceRead(EvidenceReadStatus status)
+        {
+            return new EvidenceAnswer(status, null, EvidenceRefusal.None);
+        }
+
+        private static Readiness OfKind(ReadinessKind kind, PublicationFailure failure)
+        {
+            return new Readiness(kind, ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, failure, ReadinessUnavailable.None, "");
+        }
+
+        private static Readiness Unavailable(ReadinessUnavailable reason, string what)
+        {
+            return new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, null, reason, what);
+        }
+
+        private static PublicationAnswer PublicationRead(PublicationReadStatus status)
+        {
+            return new PublicationAnswer(status, null, null);
+        }
+
+        internal static OwnerAnswers Running(ExecutionBinding binding)
+        {
+            return new OwnerAnswers(HistoryRunning(binding), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.Running, null));
+        }
+
+        internal static OwnerAnswers ActivationAbsent(ExecutionBinding binding)
+        {
+            return new OwnerAnswers(HistoryRead(ReadExecutionStatus.Absent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
+        }
+
+        // [Constraint] every owner read failed, as after the cut lapsed: the readiness is Unavailable(ReadFailed).
+        internal static OwnerAnswers Unreadable(ExecutionBinding binding)
+        {
+            return new OwnerAnswers(HistoryRead(ReadExecutionStatus.Expired), EvidenceRead(EvidenceReadStatus.Expired), PublicationRead(PublicationReadStatus.Expired), Unavailable(ReadinessUnavailable.ReadFailed, "history read Expired"));
+        }
+
+        internal static OwnerAnswers Published(ExecutionBinding binding)
+        {
+            var published = new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, Hex('2'), Hex('3'), ImmutableArray.Create(new PublishedFile("foundation.json", 2048, Hex('4'))));
+            return new OwnerAnswers(HistoryTerminal(binding), EvidenceRead(EvidenceReadStatus.Absent), new PublicationAnswer(PublicationReadStatus.Found, published, null), OfKind(ReadinessKind.Published, null));
+        }
+    }
+}

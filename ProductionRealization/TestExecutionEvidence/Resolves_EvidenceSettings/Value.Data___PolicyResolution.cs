@@ -6,11 +6,21 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
 {
+    // [Constraint] the typed-terms schema identities. A deployed file whose validated terms name another schema than
+    //   the request's RequiredSchema is Incompatible. The file's first line names the text representation; this names
+    //   the typed terms version. Each id keeps its meaning: changed terms get a new id.
+    public sealed class EvidenceSettingsSchema
+    {
+        private EvidenceSettingsSchema() { }
+        public const string Current = "mega-evidence-terms/v1";
+    }
+
     public sealed class PolicyResolutionRequest
     {
-        public PolicyResolutionRequest(string requiredSchema, ImmutableArray<string> runtimeCapabilities, MonotonicCut cut) { RequiredSchema = requiredSchema; RuntimeCapabilities = runtimeCapabilities; Cut = cut; }
+        public PolicyResolutionRequest(string requiredSchema, MonotonicCut cut) { RequiredSchema = requiredSchema; Cut = cut; }
+        // [Constraint] the schema the caller can apply, normally EvidenceSettingsSchema.Current; null or empty is a
+        //   caller defect, refused before any read.
         public string RequiredSchema { get; }
-        public ImmutableArray<string> RuntimeCapabilities { get; }
         public MonotonicCut Cut { get; }
     }
 

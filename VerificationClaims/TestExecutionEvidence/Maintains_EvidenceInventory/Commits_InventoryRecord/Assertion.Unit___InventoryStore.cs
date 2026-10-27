@@ -1,8 +1,1350 @@
-// ◆ Intent only: owed unit cases for InventoryStore; no Fact exists yet.
+// ◆ Real-file unit cases for InventoryStore on an owned root: commits published by the head, restart reads, absence,
+//   unpublished and damaged bytes, admission, payload writes, adoption, deletion, listing, unreferenced removal and
+//   reads, lapses at each check, stalls and independence.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    internal sealed class InventoryStoreUnitTest
+    // [Constraint] the inventory folder's file names (log, head, head.tmp, payloads\<generation>[.tmp]) are this unit's
+    //   private layout, named only here to place damage, leftovers and stalls; they change with the store. The write
+    //   tail is scripted (the real authority join is the box Pair). Only a controlled clock moves a cut; fixture
+    //   watchdogs bound real waits. The lapse tables name the store's elapsed checks in their order: a check removed,
+    //   added or moved changes which native effect a lapse leaves, and the table then fails.
+    public sealed class InventoryStoreUnitTest : IDisposable
     {
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
+        private readonly OwnedInventoryRoot _root = new OwnedInventoryRoot();
+        private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
+        private readonly ScriptedWriteTail _tail = new ScriptedWriteTail();
+
+        public void Dispose() { _root.Dispose(); }
+
+        private InventoryStore NewStore(TimeProvider time = null) { return new InventoryStore(_root.Root, _tail, time ?? _clock); }
+        private MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
+        private static MonotonicCut ZeroCut() { return new MonotonicCut(0, TimeSpan.FromSeconds(30)); }
+        private ExecutionBinding Binding(string id = "exec-1") { return InventorySpecimen.Binding(_root.Path, id); }
+        private static WriterGrant Grant(ExecutionBinding binding) { return new WriterGrant(binding, "holder-1", 3, "fence-3", GrantPurpose.Live); }
+        private string Folder(ExecutionBinding b) { return Path.Combine(_root.Path, b.ExecutionId, "inventory"); }
+        private string LogPath(ExecutionBinding b) { return Path.Combine(Folder(b), "log"); }
+        private string HeadPath(ExecutionBinding b) { return Path.Combine(Folder(b), "head"); }
+        private string TempHeadPath(ExecutionBinding b) { return Path.Combine(Folder(b), "head.tmp"); }
+        private string PayloadPath(ExecutionBinding b, string generation) { return Path.Combine(Folder(b), "payloads", generation); }
+
+        private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
+
+        private static byte[] FrameAfter(ExecutionBinding binding, InventoryHead head, int index)
+        {
+            return InventoryFormat.EncodeFrame(binding, head.Revision + 1, InventorySpecimen.Sequence()[index], head.TailDigest);
+        }
+
+        private InventoryHead CommitAll(InventoryStore store, ExecutionBinding binding, int count)
+        {
+            InventoryHead head = Genesis;
+            for (int i = 0; i < count; i++)
+            {
+                InventoryCommit commit = store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, i), Cut(), CancellationToken.None);
+                Assert.Equal(InventoryCommitStatus.Committed, commit.Status);
+                head = commit.Head;
+            }
+            return head;
+        }
+
+        private InventoryFold ReadAll(InventoryStore store, ExecutionBinding binding)
+        {
+            InventoryHeadRead read = store.ReadHead(binding, Cut(), CancellationToken.None);
+            Assert.Equal(InventoryHeadStatus.Found, read.Status);
+            InventoryRecord record = null;
+            InventoryHead at = Genesis;
+            while (at.EndOffset < read.Head.EndOffset)
+            {
+                InventoryRegion page = store.ReadRegion(binding, read.Head, at.EndOffset, 1, Cut(), CancellationToken.None);
+                Assert.Equal(InventoryRegionStatus.Found, page.Status);
+                InventoryHead next = new InventoryHead(at.Revision + 1, page.NextOffset, InventoryFormat.FrameDigest(page.Content));
+                InventoryFold fold = InventoryFormat.Fold(record, at, page.Content, next, binding);
+                if (fold.Status != InventoryFrameStatus.Valid) return fold;
+                record = fold.Record;
+                at = next;
+            }
+            Assert.True(InventoryFormat.SameHead(at, read.Head));
+            return new InventoryFold(InventoryFrameStatus.Valid, record, at);
+        }
+
+        private static long Length(string path) { return File.Exists(path) ? new FileInfo(path).Length : -1; }
+
+        [Fact]
+        public void Commit_ThenAFreshStoreReadsFrameByFrame_FoldsEveryFieldUnchanged_AndGivesEveryTailBack()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 3);
+
+            InventoryFold fold = ReadAll(NewStore(), binding);
+
+            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(InventoryFieldView.Of(InventorySpecimen.Expected(binding)), InventoryFieldView.Of(fold.Record));
+            Assert.Equal(head.EndOffset, Length(LogPath(binding)));
+            Assert.False(File.Exists(TempHeadPath(binding)));
+            Assert.Equal(3, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadRegion_ReturnsWholeFramesWithinTheByteBudget_AndAtLeastOneFrame()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 3);
+            InventoryStore store = NewStore();
+
+            InventoryRegion one = store.ReadRegion(binding, head, 0, 1, Cut(), CancellationToken.None);
+            InventoryRegion all = store.ReadRegion(binding, head, 0, head.EndOffset, Cut(), CancellationToken.None);
+            InventoryRegion short1 = store.ReadRegion(binding, head, 0, head.EndOffset - 1, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryRegionStatus.Found, one.Status);
+            Assert.Equal(one.Content.Length, one.NextOffset);
+            Assert.True(one.NextOffset < head.EndOffset);
+            Assert.Equal(head.EndOffset, all.NextOffset);
+            Assert.True(short1.NextOffset < head.EndOffset);
+        }
+
+        [Fact]
+        public void ReadHead_AnswersAbsentForAnUncreatedExecution_UnavailableForAMissingRoot_AndForeignForAnotherRoot()
+        {
+            InventoryStore store = NewStore();
+            var missing = new InventoryStore(new StorageRoot(Path.Combine(_root.Path, "no-such-root")), _tail, _clock);
+            var missingBinding = new ExecutionBinding(new StorageRoot(Path.Combine(_root.Path, "no-such-root")), "exec-1", "act-1");
+
+            Assert.Equal(InventoryHeadStatus.Absent, store.ReadHead(Binding(), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Unavailable, missing.ReadHead(missingBinding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Foreign, store.ReadHead(missingBinding, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Absent, store.ReadHead(InventorySpecimen.Binding(_root.Path, "Exec-Upper"), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Foreign, store.ReadHead(InventorySpecimen.Binding(_root.Path, "exec 1"), Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_AnswersConflict_AndChangesNothing_WhenExpectedIsNotThePublishedHead()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            byte[] published = File.ReadAllBytes(HeadPath(binding));
+
+            Assert.Equal(InventoryCommitStatus.Conflict, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+            Assert.Equal(published, File.ReadAllBytes(HeadPath(binding)));
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAFrameNotChainedToExpectedOrAGrantOfAnotherExecution()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            byte[] unchained = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Sequence()[0], new string('a', 64));
+            byte[] skipped = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Sequence()[0], InventoryFormat.GenesisDigest);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, unchained, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, skipped, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(Binding("exec-2")), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Folder(binding)));
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_AndWritePayload_AnswerStaleOrClosed_WithoutAnyNativeEffect_WhenAdmissionRefuses()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+
+            _tail.Answer = BeginTailStatus.Stale;
+            Assert.Equal(InventoryCommitStatus.Stale, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Stale, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            _tail.Answer = BeginTailStatus.Closed;
+            Assert.Equal(InventoryCommitStatus.Closed, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Closed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+            Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
+            Assert.Equal(4, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadRegion_IgnoresUnpublishedBytes_AndOnlyTheNextAdmittedCommitTruncatesThem()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            using (var log = new FileStream(LogPath(binding), FileMode.Append)) log.Write(new byte[] { 9, 9, 9, 9, 9 }, 0, 5);
+
+            InventoryRegion region = store.ReadRegion(binding, head, 0, 1 << 20, Cut(), CancellationToken.None);
+            Assert.Equal(head.EndOffset, region.NextOffset);
+            Assert.Equal(head.EndOffset + 5, Length(LogPath(binding)));
+            InventoryCommit next = store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.Committed, next.Status);
+            Assert.Equal(next.Head.EndOffset, Length(LogPath(binding)));
+            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+        }
+
+        [Fact]
+        public void ALogShorterThanThePublishedEnd_IsCorruptToReadersAndCommits_AndIsNeverExtended()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            using (var log = new FileStream(LogPath(binding), FileMode.Open)) log.SetLength(head.EndOffset - 1);
+            byte[] damaged = File.ReadAllBytes(LogPath(binding));
+
+            Assert.Equal(InventoryRegionStatus.Corrupt, store.ReadRegion(binding, head, 0, 1 << 20, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.Corrupt, store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(damaged, File.ReadAllBytes(LogPath(binding)));
+        }
+
+        [Fact]
+        public void ReadRegion_NeverReturnsAByteBeyondThePublishedEnd_WhenACommittedHeaderClaimsUnpublishedBytes()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            int bodyLengthAt = InventoryFormat.FrameHeaderLength - 4;
+            int claimed = BitConverter.ToInt32(log, bodyLengthAt) + 5;
+            byte[] patched = BitConverter.GetBytes(claimed);
+            Array.Copy(patched, 0, log, bodyLengthAt, 4);
+            byte[] withTail = new byte[log.Length + 5];
+            Array.Copy(log, withTail, log.Length);
+            File.WriteAllBytes(LogPath(binding), withTail);
+
+            InventoryRegion region = store.ReadRegion(binding, head, 0, 1 << 20, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryRegionStatus.Corrupt, region.Status);
+            Assert.Null(region.Content);
+        }
+
+        [Fact]
+        public void DamageInsideTheCommittedRegion_IsReturnedAsIs_SoTheFoldRefusesIt_AndIsNeverRepaired()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            log[InventoryFormat.FrameHeaderLength + 3] ^= 0x01;
+            File.WriteAllBytes(LogPath(binding), log);
+
+            InventoryRegion region = store.ReadRegion(binding, head, 0, 1 << 20, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryRegionStatus.Found, region.Status);
+            Assert.Equal(InventoryFrameStatus.Corrupt, InventoryFormat.Fold(null, Genesis, region.Content, head, binding).Status);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+        }
+
+        [Fact]
+        public void AHeadMissingBesideALog_IsCorruptAndKept_WhileAHeadTemporaryAloneLeavesTheExecutionAbsent()
+        {
+            ExecutionBinding damaged = Binding("exec-damaged");
+            InventoryStore store = NewStore();
+            CommitAll(store, damaged, 1);
+            File.Delete(HeadPath(damaged));
+            ExecutionBinding crashed = Binding("exec-crashed");
+            Directory.CreateDirectory(Folder(crashed));
+            File.WriteAllBytes(TempHeadPath(crashed), InventoryFormat.EncodeHead(crashed, Genesis));
+
+            Assert.Equal(InventoryHeadStatus.Corrupt, store.ReadHead(damaged, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.Corrupt, store.Commit(Grant(damaged), damaged, Genesis, FrameAfter(damaged, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.True(File.Exists(LogPath(damaged)));
+            Assert.Equal(InventoryHeadStatus.Absent, store.ReadHead(crashed, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(crashed), crashed, Genesis, FrameAfter(crashed, Genesis, 0), Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void AHeadTemporaryOfALaterRevisionWithoutAHead_IsCorrupt_EvidenceOfLostHistory()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            File.Delete(LogPath(binding));
+            File.Move(HeadPath(binding), TempHeadPath(binding));
+
+            Assert.Equal(InventoryHeadStatus.Corrupt, store.ReadHead(binding, Cut(), CancellationToken.None).Status);
+            Assert.True(File.Exists(TempHeadPath(binding)));
+            Assert.Equal(1, head.Revision);
+        }
+
+        [Fact]
+        public void WritePayload_PublishesExactlyTheBytes_ThenReadPayloadReturnsBoundedRanges()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            ImmutableArray<byte> bytes = ImmutableArray.Create<byte>(1, 2, 3, 4, 5, 6, 7);
+
+            StoreOutcome written = store.WritePayload(Grant(binding), binding, "item-1-r1", bytes, Cut(), CancellationToken.None);
+            StoredPayload whole = store.ReadPayload(binding, "item-1-r1", 0, 100, Cut(), CancellationToken.None);
+            StoredPayload middle = store.ReadPayload(binding, "item-1-r1", 2, 3, Cut(), CancellationToken.None);
+            StoredPayload past = store.ReadPayload(binding, "item-1-r1", 7, 3, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, written.Status);
+            Assert.Equal("item-1-r1", written.WriteIdentity);
+            Assert.False(written.CleanupOwed);
+            Assert.False(File.Exists(PayloadPath(binding, "item-1-r1") + ".tmp"));
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7 }, whole.Bytes);
+            Assert.Equal(7, whole.TotalLength);
+            Assert.Equal(new byte[] { 3, 4, 5 }, middle.Bytes);
+            Assert.Equal(7, middle.TotalLength);
+            Assert.Empty(past.Bytes);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadPayload_AnswersAbsentBeneathTheRoot_UnavailableWithoutIt_AndRefusesANonCanonicalName()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            var missingBinding = new ExecutionBinding(new StorageRoot(Path.Combine(_root.Path, "no-such-root")), "exec-1", "act-1");
+            var missing = new InventoryStore(missingBinding.Root, _tail, _clock);
+            store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredPayloadStatus.Absent, store.ReadPayload(binding, "item-2-r2", 0, 10, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredPayloadStatus.Absent, store.ReadPayload(Binding("exec-none"), "item-1-r1", 0, 10, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredPayloadStatus.Unavailable, missing.ReadPayload(missingBinding, "item-1-r1", 0, 10, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredPayloadStatus.Unavailable, store.ReadPayload(binding, "..\\item-1-r1", 0, 10, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, store.WritePayload(Grant(binding), binding, "Item-1-R1", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredPayloadStatus.Read, store.ReadPayload(binding, "item-1-r1", 0, 10, Cut(), CancellationToken.None).Status);
+        }
+
+        // [Constraint] the steady commit's elapsed checks in order: entry; under the tail; the head read's own check;
+        //   after the head read; before the log open; before truncating unpublished bytes (only when there are some);
+        //   before the frame write; before the flush; after the log flush; before the temporary head open; before its
+        //   write; before its flush; before the rename. Each table row is the lapse after k readings: the log length
+        //   and the temporary head length (-1: none) it leaves.
+        [Fact]
+        public void Commit_LeavesExactlyTheNativeEffectsBeforeTheLapsedCheck_AndTheOldHeadPublished_AtEveryCheck()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            byte[] frame = FrameAfter(binding, head, 1);
+            long headLength = InventoryFormat.EncodeHead(binding, new InventoryHead(2, head.EndOffset + frame.Length, InventoryFormat.FrameDigest(frame))).Length;
+            var expected = new Dictionary<int, long[]>
+            {
+                { 0, new[] { head.EndOffset, -1L } }, { 1, new[] { head.EndOffset, -1L } }, { 2, new[] { head.EndOffset, -1L } },
+                { 3, new[] { head.EndOffset, -1L } }, { 4, new[] { head.EndOffset, -1L } }, { 5, new[] { head.EndOffset, -1L } },
+                { 6, new[] { head.EndOffset + frame.Length, -1L } }, { 7, new[] { head.EndOffset + frame.Length, -1L } },
+                { 8, new[] { head.EndOffset + frame.Length, -1L } }, { 9, new[] { head.EndOffset + frame.Length, 0L } },
+                { 10, new[] { head.EndOffset + frame.Length, headLength } }, { 11, new[] { head.EndOffset + frame.Length, headLength } },
+            };
+            byte[] published = File.ReadAllBytes(HeadPath(binding));
+            foreach (KeyValuePair<int, long[]> step in expected)
+            {
+                using (var log = new FileStream(LogPath(binding), FileMode.Open)) log.SetLength(head.EndOffset);
+                if (File.Exists(TempHeadPath(binding))) File.Delete(TempHeadPath(binding));
+                int begun = _tail.Begun;
+
+                InventoryCommit lapsed = NewStore(new LapsingClock(step.Key)).Commit(Grant(binding), binding, head, frame, ZeroCut(), CancellationToken.None);
+
+                Assert.True(InventoryCommitStatus.NotPublished == lapsed.Status, "k=" + step.Key + " answered " + lapsed.Status);
+                Assert.True(step.Value[0] == Length(LogPath(binding)), "k=" + step.Key + " log " + Length(LogPath(binding)));
+                Assert.True(step.Value[1] == Length(TempHeadPath(binding)), "k=" + step.Key + " temporary " + Length(TempHeadPath(binding)));
+                Assert.Equal(published, File.ReadAllBytes(HeadPath(binding)));
+                Assert.Equal(step.Key == 0 ? begun : begun + 1, _tail.Begun);
+                Assert.Equal(0, _tail.Held);
+            }
+            long unpublished = Length(LogPath(binding));
+            InventoryCommit beforeTruncation = NewStore(new LapsingClock(5)).Commit(Grant(binding), binding, head, frame, ZeroCut(), CancellationToken.None);
+            Assert.Equal(InventoryCommitStatus.NotPublished, beforeTruncation.Status);
+            Assert.Equal(unpublished, Length(LogPath(binding)));
+            InventoryCommit full = NewStore(new LapsingClock(13)).Commit(Grant(binding), binding, head, frame, ZeroCut(), CancellationToken.None);
+            Assert.Equal(InventoryCommitStatus.Committed, full.Status);
+            Assert.Equal(full.Head.EndOffset, Length(LogPath(binding)));
+            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(NewStore(), binding).Status);
+        }
+
+        // [Constraint] the first commit's elapsed checks in order: entry; under the tail; the head read's own check,
+        //   its log probe's, its temporary probe's and its root probe's; after the head read; then head(0)'s temporary
+        //   open, write, flush and rename; then the log open, frame write, flush and after the flush; then the new
+        //   head's temporary open, write, flush and rename.
+        [Fact]
+        public void TheFirstCommit_LeavesExactlyTheNativeEffectsBeforeTheLapsedCheck_AtEveryCheck()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] frame = FrameAfter(binding, Genesis, 0);
+            long genesisLength = InventoryFormat.EncodeHead(binding, Genesis).Length;
+            long headLength = InventoryFormat.EncodeHead(binding, new InventoryHead(1, frame.Length, InventoryFormat.FrameDigest(frame))).Length;
+            for (int k = 0; k < 19; k++)
+            {
+                string execution = Path.Combine(_root.Path, binding.ExecutionId);
+                if (Directory.Exists(execution)) Directory.Delete(execution, true);
+
+                InventoryCommit lapsed = NewStore(new LapsingClock(k)).Commit(Grant(binding), binding, Genesis, frame, ZeroCut(), CancellationToken.None);
+
+                bool folder = k >= 7;
+                long temporary = k < 8 ? -1 : k == 8 ? 0 : k <= 10 ? genesisLength : k <= 15 ? -1 : k == 16 ? 0 : headLength;
+                long head = k <= 10 ? -1 : genesisLength;
+                long log = k <= 11 ? -1 : k == 12 ? 0 : frame.Length;
+                Assert.True(InventoryCommitStatus.NotPublished == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.True(folder == Directory.Exists(Folder(binding)), "k=" + k + " folder");
+                Assert.True(temporary == Length(TempHeadPath(binding)), "k=" + k + " temporary " + Length(TempHeadPath(binding)));
+                Assert.True(head == Length(HeadPath(binding)), "k=" + k + " head " + Length(HeadPath(binding)));
+                Assert.True(log == Length(LogPath(binding)), "k=" + k + " log " + Length(LogPath(binding)));
+                Assert.Equal(head < 0 ? InventoryHeadStatus.Absent : InventoryHeadStatus.Found, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Status);
+            }
+            Assert.Equal(InventoryCommitStatus.Committed, NewStore(new LapsingClock(19)).Commit(Grant(binding), binding, Genesis, frame, ZeroCut(), CancellationToken.None).Status);
+        }
+
+        // [Constraint] the payload write's elapsed checks in order: entry; before the root probe; before the payload
+        //   folder; before the temporary open; before its write; before its flush; before the rename.
+        [Fact]
+        public void WritePayload_RemovesItsTemporaryAndPublishesNothing_WhenTheCutLapsesAtAnyCheckBeforeTheRename()
+        {
+            ExecutionBinding binding = Binding();
+            ImmutableArray<byte> bytes = ImmutableArray.Create<byte>(4, 5, 6);
+            string target = PayloadPath(binding, "item-1-r1");
+            for (int k = 0; k < 7; k++)
+            {
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).WritePayload(Grant(binding), binding, "item-1-r1", bytes, ZeroCut(), CancellationToken.None);
+
+                Assert.True(StoreOutcomeStatus.NotPublished == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.False(lapsed.CleanupOwed);
+                Assert.True((k >= 3) == Directory.Exists(Path.GetDirectoryName(target)), "k=" + k + " folder");
+                Assert.False(File.Exists(target));
+                Assert.False(File.Exists(target + ".tmp"));
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(7)).WritePayload(Grant(binding), binding, "item-1-r1", bytes, ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(new byte[] { 4, 5, 6 }, File.ReadAllBytes(target));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AFailedHeadRename_IsNotPublishedWhenTheReReadShowsThePriorHead_AndUnestablishedWhenTheCutForbidsTheReRead()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            byte[] frame = FrameAfter(binding, head, 1);
+            File.SetAttributes(HeadPath(binding), FileAttributes.ReadOnly);
+            try
+            {
+                InventoryCommit reRead = NewStore().Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None);
+                using (var log = new FileStream(LogPath(binding), FileMode.Open)) log.SetLength(head.EndOffset);
+                InventoryCommit lapsed = NewStore(new LapsingClock(12)).Commit(Grant(binding), binding, head, frame, ZeroCut(), CancellationToken.None);
+
+                Assert.Equal(InventoryCommitStatus.NotPublished, reRead.Status);
+                Assert.Equal(InventoryCommitStatus.EndedUnestablished, lapsed.Status);
+                Assert.True(InventoryFormat.SameHead(head, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head));
+            }
+            finally
+            {
+                File.SetAttributes(HeadPath(binding), FileAttributes.Normal);
+            }
+            Assert.Equal(InventoryCommitStatus.Committed, NewStore().Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AFailedPayloadRename_IsCommittedOnlyWhenTheNameAlreadyHoldsExactlyTheBytes_AndRemovesItsTemporary()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            string target = PayloadPath(binding, "item-1-r1");
+            store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2, 3), Cut(), CancellationToken.None);
+            File.SetAttributes(target, FileAttributes.ReadOnly);
+            try
+            {
+                StoreOutcome same = store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2, 3), Cut(), CancellationToken.None);
+                StoreOutcome other = store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2, 4), Cut(), CancellationToken.None);
+
+                Assert.Equal(StoreOutcomeStatus.Committed, same.Status);
+                Assert.Equal(StoreOutcomeStatus.Unavailable, other.Status);
+                Assert.False(other.CleanupOwed);
+                Assert.False(File.Exists(target + ".tmp"));
+                Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(target));
+            }
+            finally
+            {
+                File.SetAttributes(target, FileAttributes.Normal);
+            }
+        }
+
+        [Fact]
+        public void TheReads_AnswerExpiredAtEveryCheck_IncludingAfterTheirLastNativeRead_AndFoundOnlyWhenNoneLapsed()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore writer = NewStore();
+            InventoryHead head = CommitAll(writer, binding, 3);
+            writer.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None);
+
+            for (int k = 0; k < 3; k++) Assert.Equal(InventoryHeadStatus.Expired, NewStore(new LapsingClock(k)).ReadHead(binding, ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryHeadStatus.Found, NewStore(new LapsingClock(3)).ReadHead(binding, ZeroCut(), CancellationToken.None).Status);
+            for (int k = 0; k < 8; k++) Assert.Equal(InventoryRegionStatus.Expired, NewStore(new LapsingClock(k)).ReadRegion(binding, head, 0, 1 << 20, ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryRegionStatus.Found, NewStore(new LapsingClock(8)).ReadRegion(binding, head, 0, 1 << 20, ZeroCut(), CancellationToken.None).Status);
+            for (int k = 0; k < 3; k++) Assert.Equal(StoredPayloadStatus.Expired, NewStore(new LapsingClock(k)).ReadPayload(binding, "item-1-r1", 0, 10, ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(StoredPayloadStatus.Read, NewStore(new LapsingClock(3)).ReadPayload(binding, "item-1-r1", 0, 10, ZeroCut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void AWithdrawnCall_SubmitsNothing_AndALapseWinsOverAWithdrawal()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+
+                Assert.Equal(InventoryCommitStatus.NotPublished, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), withdrawn.Token).Status);
+                Assert.Equal(InventoryHeadStatus.Unavailable, store.ReadHead(binding, Cut(), withdrawn.Token).Status);
+                Assert.Equal(InventoryHeadStatus.Expired, NewStore(new LapsingClock(0)).ReadHead(binding, ZeroCut(), withdrawn.Token).Status);
+                Assert.Equal(0, _tail.Begun);
+                Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
+            }
+        }
+
+        [Fact]
+        public void Commit_HoldsTheTailThroughAStalledHeadRead_ThenPublishesNothingAfterTheLapse()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            InventoryStore store = NewStore();
+            MonotonicCut cut = Cut(5);
+            Task<InventoryCommit> commit = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(binding));
+            try
+            {
+                commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the commit's head read never reached the file");
+                Assert.Equal(1, _tail.Held);
+                _clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.False(commit.IsCompleted);
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, commit); }
+            Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
+            Assert.Equal(0, _tail.Held);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+            Assert.True(InventoryFormat.SameHead(head, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Head));
+        }
+
+        [Fact]
+        public void Commit_WritesNoFrame_WhenTheCutLapsesDuringAStalledLogOpen()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            byte[] log = File.ReadAllBytes(LogPath(binding));
+            InventoryStore store = NewStore();
+            MonotonicCut cut = Cut(5);
+            Task<InventoryCommit> commit = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(LogPath(binding));
+            try
+            {
+                commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the commit's log open never reached the file");
+                _clock.Advance(TimeSpan.FromSeconds(10));
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, commit); }
+            Assert.Equal(InventoryCommitStatus.NotPublished, commit.Result.Status);
+            Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadHead_ReturnsOnlyAfterItsStalledOpenReturns_AnsweringExpired_WhileAnotherExecutionCommits()
+        {
+            ExecutionBinding stalled = Binding("exec-stalled");
+            ExecutionBinding other = Binding("exec-other");
+            CommitAll(NewStore(), stalled, 1);
+            InventoryStore store = NewStore();
+            MonotonicCut cut = Cut(5);
+            Task<InventoryHeadRead> read = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(stalled));
+            try
+            {
+                read = Task.Factory.StartNew(() => store.ReadHead(stalled, cut, CancellationToken.None), TaskCreationOptions.LongRunning);
+                Assert.True(oplock.WaitBreak(Watchdog), "the head read never reached the file");
+                InventoryHead progressed = CommitAll(store, other, 2);
+                Assert.Equal(2, progressed.Revision);
+                _clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.False(read.IsCompleted);
+            }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, read); }
+            Assert.Equal(InventoryHeadStatus.Expired, read.Result.Status);
+            Assert.Equal(InventoryHeadStatus.Found, store.ReadHead(stalled, Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAFrameEncodedForAnotherBinding_AndCommitsTheSameDeltaEncodedForItsOwn()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            ExecutionBinding other = InventorySpecimen.Binding(_root.Path, binding.ExecutionId, "act-other");
+            byte[] foreign = InventoryFormat.EncodeFrame(other, 1, InventorySpecimen.Sequence()[0], InventoryFormat.GenesisDigest);
+
+            InventoryCommit refused = store.Commit(Grant(binding), binding, Genesis, foreign, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, refused.Status);
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Folder(binding)));
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothingAndCreatesNothing_ForAnExpectedHeadThatIsNotAValidHead()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            byte[] frame = FrameAfter(binding, Genesis, 0);
+            string tail = InventoryFormat.FrameDigest(frame);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(0, 5, InventoryFormat.GenesisDigest), frame, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(0, 0, tail), frame, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(1, 0, tail), frame, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, null, frame, Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, Genesis, frame, Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAnInvalidExpectedHead_EvenWithAFrameChainedToIt()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            string tail = InventoryFormat.FrameDigest(FrameAfter(binding, Genesis, 0));
+            byte[] afterOddGenesis = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Sequence()[0], tail);
+            byte[] afterEmptyLater = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Sequence()[0], tail);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(0, 0, tail), afterOddGenesis, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, new InventoryHead(1, 0, tail), afterEmptyLater, Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Path.Combine(_root.Path, binding.ExecutionId)));
+        }
+
+        [Fact]
+        public void Commit_SubmitsNothing_ForAFrameWhoseBindingDiffersOnlyInRootOrExecution()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            ExecutionBinding otherRoot = InventorySpecimen.Binding(_root.Path + "-x", binding.ExecutionId, binding.ActivationId);
+            ExecutionBinding otherExecution = InventorySpecimen.Binding(_root.Path, "exec-2", binding.ActivationId);
+
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, FrameAfter(otherRoot, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, FrameAfter(otherExecution, Genesis, 0), Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Begun);
+        }
+
+        // [Constraint] a hand-built intact frame (header of 56 bytes, the body, the digest) whose body is empty, names
+        //   no binding, or claims a text far longer than its bytes.
+        [Fact]
+        public void Commit_SubmitsNothingWithoutThrowing_ForAFrameWhoseBindingBodyIsMalformed()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            foreach (byte[] body in new[] { new byte[0], new byte[] { 0 }, new byte[] { 1, 1, 1, 255, 255, 255, 127 } })
+            {
+                byte[] content;
+                using (var stream = new MemoryStream())
+                using (var writer = new BinaryWriter(stream))
+                {
+                    writer.Write(0x4D52464E49564E45L);
+                    writer.Write(InventoryFormat.Version);
+                    writer.Write(1L);
+                    writer.Write(new byte[32]);
+                    writer.Write(body.Length);
+                    writer.Write(body);
+                    writer.Flush();
+                    content = stream.ToArray();
+                }
+                byte[] hash;
+                using (var sha = new System.Security.Cryptography.SHA256Managed()) { hash = sha.ComputeHash(content); }
+                byte[] frame = new byte[content.Length + 32];
+                Array.Copy(content, frame, content.Length);
+                Array.Copy(hash, 0, frame, content.Length, 32);
+
+                Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, frame, Cut(), CancellationToken.None).Status);
+            }
+            Assert.Equal(0, _tail.Begun);
+            Assert.False(Directory.Exists(Folder(binding)));
+        }
+
+        [Fact]
+        public void Commit_RefusesForeignOrIncompatibleForAPublishedHeadOfAnotherBindingOrVersion_AndChangesNothing()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] published = File.ReadAllBytes(HeadPath(binding));
+            byte[] frame = FrameAfter(binding, head, 1);
+            File.WriteAllBytes(HeadPath(binding), InventoryFormat.EncodeHead(InventorySpecimen.Binding(_root.Path, binding.ExecutionId, "act-other"), head));
+            InventoryCommitStatus foreign = store.Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None).Status;
+            byte[] other = (byte[])published.Clone();
+            other[8] = (byte)(InventoryFormat.Version + 1);
+            byte[] hash;
+            using (var sha = new System.Security.Cryptography.SHA256Managed()) { hash = sha.ComputeHash(other, 0, other.Length - 32); }
+            Array.Copy(hash, 0, other, other.Length - 32, 32);
+            File.WriteAllBytes(HeadPath(binding), other);
+            long log = Length(LogPath(binding));
+            InventoryCommitStatus incompatible = store.Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None).Status;
+            File.WriteAllBytes(HeadPath(binding), published);
+
+            Assert.Equal(InventoryCommitStatus.Foreign, foreign);
+            Assert.Equal(InventoryCommitStatus.Incompatible, incompatible);
+            Assert.Equal(log, Length(LogPath(binding)));
+            Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void WritePayload_AnswersUnavailableAndCreatesNothing_BeneathARootThatIsNotThere()
+        {
+            var missingBinding = new ExecutionBinding(new StorageRoot(Path.Combine(_root.Path, "no-such-root")), "exec-1", "act-1");
+            var missing = new InventoryStore(missingBinding.Root, _tail, _clock);
+
+            StoreOutcome written = missing.WritePayload(Grant(missingBinding), missingBinding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Unavailable, written.Status);
+            Assert.False(Directory.Exists(missingBinding.Root.Identity));
+            Assert.Equal(0, _tail.Held);
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(Binding()), Binding(), "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Commit_TruncatesAnUnpublishedResidueLongerThanItsFrame_SoTheLogEndsAtTheNewPublishedEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] small = InventoryFormat.EncodeFrame(binding, 2, InventorySpecimen.Delta(samples: 1, series: InventorySpecimen.Step(1)), head.TailDigest);
+            byte[] residue = FrameAfter(binding, head, 1);
+            Assert.True(residue.Length > small.Length);
+            using (var log = new FileStream(LogPath(binding), FileMode.Append))
+            {
+                log.Write(residue, 0, residue.Length);
+                log.Write(residue, 0, residue.Length);
+            }
+
+            InventoryCommit next = store.Commit(Grant(binding), binding, head, small, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.Committed, next.Status);
+            Assert.Equal(next.Head.EndOffset, Length(LogPath(binding)));
+            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+        }
+
+        [Fact]
+        public void Commit_OverAnUnpublishedResidueOfExactlyItsFrame_EndsTheLogAtTheNewPublishedEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] frame = FrameAfter(binding, head, 1);
+            using (var log = new FileStream(LogPath(binding), FileMode.Append)) log.Write(frame, 0, frame.Length);
+
+            InventoryCommit next = store.Commit(Grant(binding), binding, head, frame, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.Committed, next.Status);
+            Assert.Equal(next.Head.EndOffset, Length(LogPath(binding)));
+        }
+
+        [Fact]
+        public void AFailedPayloadRenameAfterTheLapse_IsUnestablished_AndOwesItsTemporary()
+        {
+            ExecutionBinding binding = Binding();
+            string target = PayloadPath(binding, "item-1-r1");
+            NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2, 3), Cut(), CancellationToken.None);
+            File.SetAttributes(target, FileAttributes.ReadOnly);
+            try
+            {
+                StoreOutcome lapsed = NewStore(new LapsingClock(7)).WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(9, 9, 9), ZeroCut(), CancellationToken.None);
+
+                Assert.Equal(StoreOutcomeStatus.EndedUnestablished, lapsed.Status);
+                Assert.True(lapsed.CleanupOwed);
+                Assert.Equal("item-1-r1", lapsed.WriteIdentity);
+                Assert.True(File.Exists(target + ".tmp"));
+                Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(target));
+            }
+            finally
+            {
+                File.SetAttributes(target, FileAttributes.Normal);
+            }
+        }
+
+        [Fact]
+        public void AHeldArrangement_ReportsIncompleteCleanupBesideTheInjectedFailure_WhenItsActivityOutlivesTheBound()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 1);
+            InventoryStore store = NewStore();
+            var injected = new InvalidOperationException("injected assertion failure");
+            Task<InventoryCommit> commit = null;
+            Exception thrown = null;
+            bool stillHeldAfterTheBound = false;
+
+            FileOpenOplock logHold = FileOpenOplock.Open(LogPath(binding));
+            Exception outer = null;
+            try
+            {
+                try
+                {
+                    Exception primary = null;
+                    FileOpenOplock headHold = FileOpenOplock.Open(HeadPath(binding));
+                    try
+                    {
+                        commit = Task.Factory.StartNew(() => store.Commit(Grant(binding), binding, head, FrameAfter(binding, head, 1), Cut(60), CancellationToken.None), TaskCreationOptions.LongRunning);
+                        Assert.True(headHold.WaitBreak(Watchdog), "the commit's head read never reached the file");
+                        throw injected;
+                    }
+                    catch (Exception e) { primary = e; throw; }
+                    finally { HeldRelease.End(headHold, TimeSpan.FromMilliseconds(300), primary, commit); }
+                }
+                catch (Exception e) { thrown = e; }
+                Assert.True(logHold.WaitBreak(Watchdog), "the released commit never reached the log");
+                stillHeldAfterTheBound = !commit.IsCompleted;
+            }
+            catch (Exception e) { outer = e; throw; }
+            finally { HeldRelease.End(logHold, Watchdog, outer, commit); }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            Assert.Same(injected, reported.InnerExceptions[0]);
+            Assert.Contains(reported.InnerExceptions, e => e.Message.StartsWith("cleanup incomplete", StringComparison.Ordinal));
+            Assert.True(stillHeldAfterTheBound);
+            Assert.Equal(InventoryCommitStatus.Committed, commit.Result.Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AHeldArrangement_ReportsAFaultOfItsStartedActivity_EvenWhenTheCaseItselfDidNotFail()
+        {
+            ExecutionBinding binding = Binding();
+            CommitAll(NewStore(), binding, 1);
+            InventoryStore store = NewStore();
+            var fault = new InvalidOperationException("injected activity fault");
+            Task<InventoryHeadRead> read = null;
+            Exception thrown = null;
+
+            try
+            {
+                Exception primary = null;
+                FileOpenOplock oplock = FileOpenOplock.Open(HeadPath(binding));
+                try
+                {
+                    read = Task.Factory.StartNew<InventoryHeadRead>(() =>
+                    {
+                        store.ReadHead(binding, Cut(60), CancellationToken.None);
+                        throw fault;
+                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    Assert.True(oplock.WaitBreak(Watchdog), "the head read never reached the file");
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { HeldRelease.End(oplock, Watchdog, primary, read); }
+            }
+            catch (Exception e) { thrown = e; }
+
+            var reported = Assert.IsType<AggregateException>(thrown);
+            var observed = Assert.IsType<AggregateException>(Assert.Single(reported.InnerExceptions));
+            Assert.Same(fault, Assert.Single(observed.InnerExceptions));
+            Assert.True(read.IsFaulted);
+        }
+
+        [Fact]
+        public void ReadHead_FindsTheSameHead_UnderAnAsciiCaseAliasOfTheExecutionId_ButNotUnderAnotherExecution()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryHead head = CommitAll(NewStore(), binding, 2);
+            ExecutionBinding alias = InventorySpecimen.Binding(_root.Path, "EXEC-1");
+
+            InventoryHeadRead read = NewStore().ReadHead(alias, Cut(), CancellationToken.None);
+            InventoryHeadRead other = NewStore().ReadHead(Binding("exec-2"), Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryHeadStatus.Found, read.Status);
+            Assert.True(InventoryFormat.SameHead(head, read.Head));
+            Assert.Equal(InventoryHeadStatus.Absent, other.Status);
+        }
+        private string SeriesPath(ExecutionBinding b) { return Path.Combine(Folder(b), "series"); }
+
+        // [Constraint] the series record of batch `batch` pinned at `revision`, chained to `previous` (genesis for
+        //   null).
+        private static byte[] SeriesRecordOf(ExecutionBinding binding, long revision, long batch, long first, int count, string previous)
+        {
+            byte[] body = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), batch, SeriesSpecimen.Batch(first + 1, count));
+            return InventoryFormat.EncodeSeriesRecord(revision, batch, first, count, previous ?? InventoryFormat.SeriesGenesis(binding), body);
+        }
+
+        [Fact]
+        public void AppendSeries_WritesPastTheAcceptedEnd_DroppingOnlyUnacceptedBytes_AndReadSeriesStopsAtThePinnedEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] first = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 2, null);
+            byte[] residue = new byte[8192];
+            for (int i = 0; i < residue.Length; i++) residue[i] = 9;
+
+            Assert.Equal(InventoryCommitStatus.Committed, store.AppendSeries(Grant(binding), binding, head, 0, first, Cut(), CancellationToken.None));
+            using (var series = new FileStream(SeriesPath(binding), FileMode.Append)) series.Write(residue, 0, residue.Length);
+            StoredSeries pinned = store.ReadSeries(binding, first.Length, 0, 1 << 20, Cut(), CancellationToken.None);
+            byte[] again = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 3, null);
+            Assert.Equal(InventoryCommitStatus.Committed, store.AppendSeries(Grant(binding), binding, head, 0, again, Cut(), CancellationToken.None));
+
+            Assert.Equal(StoredSeriesStatus.Found, pinned.Status);
+            Assert.Equal(first, pinned.Content);
+            Assert.Equal(first.Length, pinned.NextOffset);
+            Assert.Equal(again, File.ReadAllBytes(SeriesPath(binding)));
+        }
+
+        [Fact]
+        public void ReadSeries_ReturnsWholeRecordsWithinTheByteBudget_AtLeastOne_AndNoBytePastTheEnd()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            byte[] first = SeriesRecordOf(binding, 2, 0, 0, 1, null);
+            byte[] second = SeriesRecordOf(binding, 3, 1, 1, 1, InventoryFormat.SeriesRecordDigest(first));
+            Directory.CreateDirectory(Folder(binding));
+            using (var series = new FileStream(SeriesPath(binding), FileMode.Create)) { series.Write(first, 0, first.Length); series.Write(second, 0, second.Length); series.Write(first, 0, 5); }
+            long end = first.Length + second.Length;
+
+            StoredSeries one = store.ReadSeries(binding, end, 0, 1, Cut(), CancellationToken.None);
+            StoredSeries rest = store.ReadSeries(binding, end, one.NextOffset, end, Cut(), CancellationToken.None);
+            StoredSeries both = store.ReadSeries(binding, end, 0, end, Cut(), CancellationToken.None);
+            StoredSeries pastEnd = store.ReadSeries(binding, end + 5, 0, end + 5, Cut(), CancellationToken.None);
+
+            Assert.Equal(first, one.Content);
+            Assert.Equal(second, rest.Content);
+            Assert.Equal(end, both.NextOffset);
+            Assert.Equal(StoredSeriesStatus.Corrupt, pastEnd.Status);
+        }
+
+        [Fact]
+        public void AppendSeries_ChangesNothing_ForAnotherPublishedHead_AShortSeries_OrAStaleClosedOrInadmissibleCall()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            byte[] record = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 1, null);
+
+            InventoryCommitStatus conflict = store.AppendSeries(Grant(binding), binding, new InventoryHead(1, head.EndOffset, head.TailDigest), 0, SeriesRecordOf(binding, 2, 0, 0, 1, null), Cut(), CancellationToken.None);
+            InventoryCommitStatus missingSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
+            InventoryCommitStatus wrongRevision = store.AppendSeries(Grant(binding), binding, head, 0, SeriesRecordOf(binding, head.Revision, 0, 0, 1, null), Cut(), CancellationToken.None);
+            InventoryCommitStatus genesis = store.AppendSeries(Grant(binding), binding, Genesis, 0, SeriesRecordOf(binding, 1, 0, 0, 1, null), Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Stale;
+            InventoryCommitStatus stale = store.AppendSeries(Grant(binding), binding, head, 0, record, Cut(), CancellationToken.None);
+
+            _tail.Answer = BeginTailStatus.Admitted;
+            bool absentAfterRefusals = !File.Exists(SeriesPath(binding));
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            InventoryCommitStatus shortSeries = store.AppendSeries(Grant(binding), binding, head, 10, record, Cut(), CancellationToken.None);
+
+            Assert.Equal(InventoryCommitStatus.Conflict, conflict);
+            Assert.True(absentAfterRefusals);
+            Assert.Equal(InventoryCommitStatus.Corrupt, missingSeries);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, wrongRevision);
+            Assert.Equal(InventoryCommitStatus.NotSubmitted, genesis);
+            Assert.Equal(InventoryCommitStatus.Stale, stale);
+            Assert.Equal(InventoryCommitStatus.Corrupt, shortSeries);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(SeriesPath(binding)));
+        }
+
+        [Fact]
+        public void ReadSeries_IsAbsentOnlyBeneathAnExistingRoot_AndAShorterSeriesIsCorrupt_NeverRepaired()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            CommitAll(store, binding, 1);
+            StoredSeries absent = store.ReadSeries(binding, 10, 0, 10, Cut(), CancellationToken.None);
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            StoredSeries shorter = store.ReadSeries(binding, 10, 0, 10, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredSeriesStatus.Absent, absent.Status);
+            Assert.Equal(StoredSeriesStatus.Corrupt, shorter.Status);
+            Assert.Equal(3, new FileInfo(SeriesPath(binding)).Length);
+        }
+
+        private string Scratch(byte[] bytes)
+        {
+            string folder = Path.Combine(_root.Path, "scratch");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "out-" + Guid.NewGuid().ToString("N") + ".mp4");
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+
+        private static Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding Bound(byte[] bytes)
+        {
+            return new Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding(bytes.Length, InventoryFormat.Sha256Hex(bytes));
+        }
+
+        private static readonly byte[] Video = { 0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 1, 2, 3, 4 };
+
+        [Fact]
+        public void AdoptScratch_PublishesAnExactCopyUnderTheGeneration_AndLeavesTheScratchUnchanged()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome adopted = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            StoredPayload read = NewStore().ReadPayload(binding, "item-2-r5", 0, 1000, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, adopted.Status);
+            Assert.Equal("item-2-r5", adopted.WriteIdentity);
+            Assert.False(adopted.CleanupOwed);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+            Assert.Equal(Video, read.Bytes);
+            Assert.False(File.Exists(target + ".tmp"));
+            Assert.Equal(Video, File.ReadAllBytes(scratch));
+            Assert.Equal(1, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void AdoptScratch_IsBindingMismatchAndPublishesNothing_WhenTheScratchIsNotTheQualifiedBytes()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] changed = (byte[])Video.Clone();
+            changed[15] = 9;
+            string sameLength = Scratch(changed);
+            string longer = Scratch(new byte[Video.Length + 1]);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome digest = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome length = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, digest.Status);
+            Assert.False(digest.CleanupOwed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, length.Status);
+            Assert.False(File.Exists(target));
+            Assert.False(File.Exists(target + ".tmp"));
+            Assert.Equal(changed, File.ReadAllBytes(sameLength));
+        }
+
+        [Fact]
+        public void AdoptScratch_IsUnavailableAndPublishesNothing_ForAMissingScratch_OrOneAWriterStillHolds()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+
+            StoreOutcome missing = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", Path.Combine(_root.Path, "scratch", "absent.mp4"), Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome held;
+            using (new FileStream(scratch, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+            {
+                held = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            }
+            StoreOutcome released = NewStore().AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Unavailable, missing.Status);
+            Assert.Equal(StoreOutcomeStatus.Unavailable, held.Status);
+            Assert.False(held.CleanupOwed);
+            Assert.Equal(StoreOutcomeStatus.Committed, released.Status);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+        }
+
+        // [Constraint] the adoption's elapsed checks in order: entry; before the root probe; before the payload folder;
+        //   before the scratch open; before the temporary open; before each slice read (two for these bytes); before
+        //   the flush; before each read-back slice (two); before the rename.
+        [Fact]
+        public void AdoptScratch_RemovesItsTemporaryAndPublishesNothing_WhenTheCutLapsesAtAnyCheckBeforeTheRename()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            string target = PayloadPath(binding, "item-2-r5");
+            for (int k = 0; k < 11; k++)
+            {
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), ZeroCut(), CancellationToken.None);
+
+                Assert.True(StoreOutcomeStatus.NotPublished == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.False(lapsed.CleanupOwed);
+                Assert.False(File.Exists(target));
+                Assert.False(File.Exists(target + ".tmp"));
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(11)).AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(Video, File.ReadAllBytes(target));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        // [Constraint] a mismatch is classified at its actual end: the length mismatch after the fourth check (entry,
+        //   root probe, payload folder, scratch open), the digest mismatch after the tenth (the read-back's second).
+        [Fact]
+        public void AdoptScratch_AnswersAMismatchFoundAfterTheCutLapsed_NotPublished_AndBindingMismatchJustBefore()
+        {
+            ExecutionBinding binding = Binding();
+            byte[] changed = (byte[])Video.Clone();
+            changed[15] = 9;
+            string sameLength = Scratch(changed);
+            string longer = Scratch(new byte[Video.Length + 1]);
+
+            StoreOutcomeStatus lengthLapsed = NewStore(new LapsingClock(4)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus lengthInTime = NewStore(new LapsingClock(5)).AdoptScratch(Grant(binding), binding, "item-2-r5", longer, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestLapsed = NewStore(new LapsingClock(10)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+            StoreOutcomeStatus digestInTime = NewStore(new LapsingClock(11)).AdoptScratch(Grant(binding), binding, "item-2-r5", sameLength, Bound(Video), ZeroCut(), CancellationToken.None).Status;
+
+            Assert.Equal(StoreOutcomeStatus.NotPublished, lengthLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, lengthInTime);
+            Assert.Equal(StoreOutcomeStatus.NotPublished, digestLapsed);
+            Assert.Equal(StoreOutcomeStatus.BindingMismatch, digestInTime);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5")));
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5") + ".tmp"));
+        }
+
+        [Fact]
+        public void AdoptScratchAndDeletePayload_ChangeNothing_WhenAdmissionRefusesOrTheRequestIsInadmissible()
+        {
+            ExecutionBinding binding = Binding();
+            string scratch = Scratch(Video);
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            int begun = _tail.Begun;
+
+            StoreOutcome relative = store.AdoptScratch(Grant(binding), binding, "item-2-r5", "scratch\\out.mp4", Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome badDigest = store.AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, new Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding(Video.Length, "ABC"), Cut(), CancellationToken.None);
+            StoreOutcome badName = store.DeletePayload(Grant(binding), binding, "..\\head", Cut(), CancellationToken.None);
+            int afterInadmissible = _tail.Begun;
+            _tail.Answer = BeginTailStatus.Stale;
+            StoreOutcome staleAdopt = store.AdoptScratch(Grant(binding), binding, "item-2-r5", scratch, Bound(Video), Cut(), CancellationToken.None);
+            StoreOutcome staleDelete = store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Closed;
+            StoreOutcome closedDelete = store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, relative.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badDigest.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badName.Status);
+            Assert.Equal(begun, afterInadmissible);
+            Assert.Equal(StoreOutcomeStatus.Stale, staleAdopt.Status);
+            Assert.Equal(StoreOutcomeStatus.Stale, staleDelete.Status);
+            Assert.Equal(StoreOutcomeStatus.Closed, closedDelete.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r5")));
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void DeletePayload_IsCommittedOnlyAfterTheReReadFindsNoName_AndAnAbsentPayloadIsAlreadyAbsent()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+            StoreOutcome deleted = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            StoreOutcome again = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            StoreOutcome neverWritten = NewStore().DeletePayload(Grant(binding), Binding("exec-2"), "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, deleted.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, again.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, neverWritten.Status);
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, NewStore().DeletePayload(Grant(Binding("exec-2")), Binding("exec-2"), "item-1-r1", Cut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void DeletePayload_IsUnestablishedAndKeepsTheBytes_WhileAReaderHoldsThePayloadWithoutDeleteSharing()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            string target = PayloadPath(binding, "item-1-r1");
+
+            StoreOutcome held;
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                held = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            }
+            bool keptWhileHeld = File.Exists(target);
+            StoreOutcome released = NewStore().DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.EndedUnestablished, held.Status);
+            Assert.True(keptWhileHeld);
+            Assert.Equal(StoreOutcomeStatus.Committed, released.Status);
+            Assert.False(File.Exists(target));
+        }
+
+        [Fact]
+        public void DeletePayload_IsUnavailableAndDeletesNothing_BeneathARootThatIsNotThere()
+        {
+            string missingRoot = Path.Combine(_root.Path, "gone");
+            var binding = InventorySpecimen.Binding(missingRoot, "exec-1");
+            var store = new InventoryStore(new StorageRoot(missingRoot), _tail, _clock);
+
+            Assert.Equal(StoreOutcomeStatus.Unavailable, store.DeletePayload(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None).Status);
+            Assert.False(Directory.Exists(missingRoot));
+        }
+
+        // [Constraint] the deletion's elapsed checks in order: entry; before the root probe; before the first presence
+        //   observation; before the delete; after the delete, before the absence re-read.
+        [Fact]
+        public void DeletePayload_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
+        {
+            ExecutionBinding binding = Binding();
+            string target = PayloadPath(binding, "item-1-r1");
+            for (int k = 0; k < 5; k++)
+            {
+                if (!File.Exists(target)) Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).DeletePayload(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None);
+
+                StoreOutcomeStatus expected = k < 4 ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.EndedUnestablished;
+                Assert.True(expected == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.True((k < 4) == File.Exists(target), "k=" + k + " payload");
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(5)).DeletePayload(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ListWrites_ListsThisExecutionsPayloadsAndTemporaries_InOrdinalOrder_AndNothingElse()
+        {
+            ExecutionBinding binding = Binding();
+            ExecutionBinding other = Binding("exec-2");
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-2-r4", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-10-r9", ImmutableArray.Create<byte>(2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(other), other, "item-7-r1", ImmutableArray.Create<byte>(3), Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(PayloadPath(binding, "item-3-r5.tmp"), new byte[] { 4 });
+            File.WriteAllBytes(PayloadPath(binding, "Not Ours.bin"), new byte[] { 5 });
+            Directory.CreateDirectory(PayloadPath(binding, "nested"));
+            File.WriteAllBytes(Path.Combine(Folder(binding), "stray"), new byte[] { 6 });
+            int begun = _tail.Begun;
+
+            StoredWrites listed = NewStore().ListWrites(binding, Cut(), CancellationToken.None);
+            StoredWrites otherListed = NewStore().ListWrites(other, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredPayloadStatus.Read, listed.Status);
+            Assert.Equal(new[] { "item-10-r9", "item-2-r4", "item-3-r5.tmp" }, listed.WriteIdentities);
+            Assert.Equal(new[] { "item-7-r1" }, otherListed.WriteIdentities);
+            Assert.Equal(begun, _tail.Begun);
+        }
+
+        [Fact]
+        public void ListWrites_IsAbsentAndEmptyOnlyBeneathAnExistingRoot_AndUnavailableWithoutItOrForAnotherRoot()
+        {
+            ExecutionBinding binding = Binding();
+            string missingRoot = Path.Combine(_root.Path, "gone");
+            var gone = new InventoryStore(new StorageRoot(missingRoot), _tail, _clock);
+
+            StoredWrites never = NewStore().ListWrites(binding, Cut(), CancellationToken.None);
+            StoredWrites rootless = gone.ListWrites(InventorySpecimen.Binding(missingRoot, "exec-1"), Cut(), CancellationToken.None);
+            StoredWrites foreign = NewStore().ListWrites(InventorySpecimen.Binding(missingRoot, "exec-1"), Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredPayloadStatus.Absent, never.Status);
+            Assert.Empty(never.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, rootless.Status);
+            Assert.Empty(rootless.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, foreign.Status);
+            Assert.False(Directory.Exists(missingRoot));
+        }
+
+        // [Constraint] the listing's elapsed checks in order: entry; after the root probe, before the listing; at the
+        //   end. A lapse at any of them is Expired with no names; a withdrawal is Unavailable.
+        [Fact]
+        public void ListWrites_AnswersExpiredWithNoNames_AtEveryCheck_AndUnavailableForAWithdrawal()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1), Cut(), CancellationToken.None).Status);
+            for (int k = 0; k < 3; k++)
+            {
+                StoredWrites lapsed = NewStore(new LapsingClock(k)).ListWrites(binding, ZeroCut(), CancellationToken.None);
+                Assert.True(lapsed.Status == StoredPayloadStatus.Expired, "k=" + k + " answered " + lapsed.Status);
+                Assert.Empty(lapsed.WriteIdentities);
+            }
+            StoredWrites whole = NewStore(new LapsingClock(3)).ListWrites(binding, ZeroCut(), CancellationToken.None);
+            StoredWrites withdrawn;
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                withdrawn = NewStore().ListWrites(binding, Cut(), cancelled.Token);
+            }
+
+            Assert.Equal(StoredPayloadStatus.Read, whole.Status);
+            Assert.Equal(new[] { "item-1-r1" }, whole.WriteIdentities);
+            Assert.Equal(StoredPayloadStatus.Unavailable, withdrawn.Status);
+        }
+
+        [Fact]
+        public void RemoveUnreferenced_IsCommittedOnlyAfterTheReReadFindsNoName_AndTouchesNoOtherFile()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, "item-2-r2", ImmutableArray.Create<byte>(3), Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(PayloadPath(binding, "item-3-r3.tmp"), new byte[] { 4 });
+
+            StoreOutcome removed = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-2-r2", Cut(), CancellationToken.None);
+            StoreOutcome temporary = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-3-r3.tmp", Cut(), CancellationToken.None);
+            StoreOutcome again = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-2-r2", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.Committed, removed.Status);
+            Assert.Equal("item-2-r2", removed.WriteIdentity);
+            Assert.Equal(StoreOutcomeStatus.Committed, temporary.Status);
+            Assert.Equal(StoreOutcomeStatus.AlreadyAbsent, again.Status);
+            Assert.False(File.Exists(PayloadPath(binding, "item-2-r2")));
+            Assert.False(File.Exists(PayloadPath(binding, "item-3-r3.tmp")));
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(PayloadPath(binding, "item-1-r1")));
+            Assert.Equal(new[] { "item-1-r1" }, NewStore().ListWrites(binding, Cut(), CancellationToken.None).WriteIdentities);
+            Assert.Equal(5, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void RemoveUnreferenced_KeepsTheBytes_WhileAReaderHoldsThem_WhenAdmissionRefuses_OrForAnInadmissibleName()
+        {
+            ExecutionBinding binding = Binding();
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            string target = PayloadPath(binding, "item-1-r1");
+
+            StoreOutcome held;
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                held = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            }
+            int begun = _tail.Begun;
+            StoreOutcome badName = NewStore().RemoveUnreferenced(Grant(binding), binding, "..\\head", Cut(), CancellationToken.None);
+            StoreOutcome otherGrant = NewStore().RemoveUnreferenced(Grant(Binding("exec-2")), binding, "item-1-r1", Cut(), CancellationToken.None);
+            int afterInadmissible = _tail.Begun;
+            _tail.Answer = BeginTailStatus.Stale;
+            StoreOutcome stale = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+            _tail.Answer = BeginTailStatus.Closed;
+            StoreOutcome closed = NewStore().RemoveUnreferenced(Grant(binding), binding, "item-1-r1", Cut(), CancellationToken.None);
+
+            Assert.Equal(StoreOutcomeStatus.EndedUnestablished, held.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, badName.Status);
+            Assert.Equal(StoreOutcomeStatus.NotSubmitted, otherGrant.Status);
+            Assert.Equal(begun, afterInadmissible);
+            Assert.Equal(StoreOutcomeStatus.Stale, stale.Status);
+            Assert.Equal(StoreOutcomeStatus.Closed, closed.Status);
+            Assert.Equal(new byte[] { 1, 2 }, File.ReadAllBytes(target));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        // [Constraint] the removal's elapsed checks, those of DeletePayload in order: entry; before the root probe;
+        //   before the first presence observation; before the delete; after the delete, before the absence re-read.
+        [Fact]
+        public void RemoveUnreferenced_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
+        {
+            ExecutionBinding binding = Binding();
+            string target = PayloadPath(binding, "item-1-r1");
+            for (int k = 0; k < 5; k++)
+            {
+                if (!File.Exists(target)) Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+
+                StoreOutcome lapsed = NewStore(new LapsingClock(k)).RemoveUnreferenced(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None);
+
+                StoreOutcomeStatus expected = k < 4 ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.EndedUnestablished;
+                Assert.True(expected == lapsed.Status, "k=" + k + " answered " + lapsed.Status);
+                Assert.True((k < 4) == File.Exists(target), "k=" + k + " payload");
+            }
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore().WritePayload(Grant(binding), binding, "item-1-r1", ImmutableArray.Create<byte>(1, 2), Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoreOutcomeStatus.Committed, NewStore(new LapsingClock(5)).RemoveUnreferenced(Grant(binding), binding, "item-1-r1", ZeroCut(), CancellationToken.None).Status);
+            Assert.Equal(0, _tail.Held);
+        }
     }
 }
