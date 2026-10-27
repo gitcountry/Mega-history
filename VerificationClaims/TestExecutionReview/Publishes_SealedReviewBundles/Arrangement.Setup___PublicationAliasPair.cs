@@ -48,6 +48,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 if (Directory.Exists(setup.CaseRoot)) throw new IOException("The case root already exists: " + setup.CaseRoot);
                 Directory.CreateDirectory(setup.CaseRoot);
                 setup._ownsRoot = true;
+                Directory.CreateDirectory(setup.Root.Identity);
                 setup.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(setup.Root, TimeProvider.System));
                 body(setup);
             }
