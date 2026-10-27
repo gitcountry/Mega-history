@@ -22,9 +22,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     //   every review bundle and failure record of any legal execution id. It is the current declared conservative
     //   path profile, which assumes no long-path policy (a file path of at most 259 characters, a directory path of at
     //   most 247), not a universal Windows limit; the publication store's private layout honours it. A producing
-    //   mode's startup is to refuse a longer root as a configuration fault, and read-only review does not apply it.
-    //   Until startup does, a longer root reaches the store, which refuses the write (nothing recorded) and the
-    //   publication answers Unavailable.
+    //   mode's startup must refuse a longer root as a configuration fault; read-only modes do not apply it. Above
+    //   this budget, individual writes may still fit: the store refuses a write only when its calculated staged paths
+    //   exceed the private file or directory profile, and that refusal makes publication Unavailable.
     public sealed class PublicationRootBudget
     {
         private PublicationRootBudget() { }
