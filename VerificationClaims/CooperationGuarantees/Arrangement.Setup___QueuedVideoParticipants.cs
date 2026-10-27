@@ -19,7 +19,8 @@ namespace Mega.Tests.CooperationGuarantees
     //   profiles) is left for its owner to create, as on a fresh production root. The exclusion's hashed scope file
     //   lives in this case's own VideoExclusion directory, isolating the constant textual scope. CPU thresholds use
     //   the allowed maximum100 to reduce incidental contention; real host admission remains authoritative, including
-    //   deferral or pause at an observed100 percent. The root lives under this process's TEMP with short names, never under
+    //   deferral or pause at an observed100 percent. The root lives under this process's TEMP with short names,
+    //   never under
     //   the isolated test output: a staged publication bundle's absolute path is the publication root plus about 180
     //   characters, and a path past the platform limit is answered Unavailable with no reason. The root is removed only
     //   after every host reported its retirement established.
@@ -114,7 +115,8 @@ namespace Mega.Tests.CooperationGuarantees
         //   seconds of command); the video is 160x120 at 4 frames per second. The footage owed is a required failure
         //   video for a blocking failure, so a failed command is the one whose window becomes an accepted job; with
         //   timeoutFootage a required failure video for an execution timeout is owed as well, so a command still
-        //   running at the deadline is windowed too. Admission thresholds are100 percent (observed100 may defer/pause); the worker
+        //   running at the deadline is windowed too. Admission thresholds are100 percent (observed100 may defer/pause);
+        //   the worker
         //   lingers 1.5 s once idle.
         private byte[] SettingsBytes()
         {
