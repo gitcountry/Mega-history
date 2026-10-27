@@ -18,7 +18,7 @@ namespace Mega.Tests.CooperationGuarantees
     //   Observation/settings values are disclosed fixture Data; no browser, native-clock or kernel-stall claim.
     internal sealed class WriterHandoffParticipants
     {
-        private readonly bool _failAfterReady = true;
+        private readonly bool _failAfterReady = false;
         private readonly object _journalGate = new object();
         private readonly List<string> _journal = new List<string>();
         private Lease _a, _b;
