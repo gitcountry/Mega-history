@@ -833,7 +833,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         _primaryNativeFailure = failure as NativeCallFailure;
                         bool rejected = initialInputRejected && _primaryNativeFailure != null;
                         string reason = rejected ? "the configured encoder rejected the job's frozen representation" : failure.Message;
-                        _primaryOpening = new EncodeOutcome(rejected ? EncodeStatus.Failed : EncodeStatus.StartupFailed, Path,
+                        _primaryOpening = new EncodeOutcome(EncodeStatus.Failed, Path,
                             reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason,
                             _primaryNativeFailure == null ? null : _primaryNativeFailure.Call,
                             _primaryNativeFailure == null ? (int?)null : _primaryNativeFailure.ErrorCode);
