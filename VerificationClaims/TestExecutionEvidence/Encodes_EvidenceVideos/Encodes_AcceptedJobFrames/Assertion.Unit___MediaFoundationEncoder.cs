@@ -518,7 +518,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void PrepareScratchRoot_CreatesOnlyTheRootItself_WhenItsParentExists_NeverAMissingAncestor_NothingAfterTheCut()
         {
-            _setup.RetainEvidence();
             _output.WriteLine("retained leaf evidence: " + _setup.Root);
             string root = Path.Combine(_setup.Root, "scratch");
             Assert.False(Directory.Exists(root));
@@ -548,7 +547,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void PrepareScratchRoot_KeepsAnExistingFile_AndProvidesTheLeafWhenItsParentLaterAppears_EvenAfterRetire()
         {
-            _setup.RetainEvidence();
             _output.WriteLine("retained retry evidence: " + _setup.Root);
             string file = Path.Combine(_setup.Root, "not-a-directory");
             File.WriteAllText(file, "kept");
@@ -594,7 +592,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Sink_AtDefaultLowerBoundNonDivisorAndHeldOutRates_RechecksExactTiming_WithoutChangingTheProfile()
         {
-            _setup.RetainEvidence();
             _output.WriteLine("retained profile evidence: " + _setup.Root);
             long[] durations = new long[48];
             for (int i = 0; i < durations.Length; i++) durations[i] = 2500000 + ((i * 104729L + 20261027) % 330001);

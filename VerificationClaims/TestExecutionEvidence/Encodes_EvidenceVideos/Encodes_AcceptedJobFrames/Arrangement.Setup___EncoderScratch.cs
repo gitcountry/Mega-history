@@ -1,5 +1,5 @@
 // ◆ Real-effects arrangement for MediaFoundationEncoder: an owned scratch root, the actual encoder over a scripted
-//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired and removed at the end.
+//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired, with files retained.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,20 +20,14 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
-    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired before deleting the
-    //   root, so no native call is left acting on a deleted file; a failed retirement is reported, never hidden.
+    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired. Every root is printed
+    //   before creation and retained, including unexpected assertion failures; failed retirement is reported.
     internal sealed class EncoderScratchSetup : IDisposable
     {
         internal const string Domain = "mega-clock-encoder";
         internal const string Execution = "exec-encoder";
         private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
         private readonly List<byte[]> _frames = new List<byte[]>();
-        private bool _retainEvidence;
-
-        // [Constraint] Profile probes retain this one setup's root after native retirement, including failed output;
-        //   the Fact prints the exact path. This does not change any native cleanup or retirement requirement.
-        internal void RetainEvidence() { _retainEvidence = true; }
-
         // [Constraint] Rooted-relative challenge paths resolve inside this setup under the present current drive.
         //   Both CWD and TEMP must be on that drive; no process-global current directory is changed.
         internal string DriveRelativeLeaf(string leaf)
@@ -49,6 +43,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EncoderScratchSetup()
         {
             Root = Path.Combine(Path.GetTempPath(), "mega-encoder-scratch-" + Guid.NewGuid().ToString("N"));
+            Console.Error.WriteLine("retained encoder evidence root: " + Root);
             Directory.CreateDirectory(Root);
             Binding = new ExecutionBinding(new StorageRoot(Path.Combine(Root, "storage")), Execution, "activation-1");
             Evidence = new ScriptedEvidenceRead(Binding);
@@ -211,7 +206,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Evidence.Release();
             EncoderRetirement retired = Encoder.Retire(Cut(RetireBound), CancellationToken.None);
             if (retired.Status != EncoderRetirementStatus.Retired) throw new InvalidOperationException("the encoder did not retire: " + retired.Status);
-            if (!_retainEvidence) Directory.Delete(Root, true);
         }
     }
 }
