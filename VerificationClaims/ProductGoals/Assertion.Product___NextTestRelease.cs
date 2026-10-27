@@ -40,6 +40,10 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> before = Checkpoint(live.BeforePath, "before");
             Dictionary<string, string> during = Checkpoint(live.DuringPath, "during");
             Dictionary<string, string> after = Checkpoint(live.AfterPath, "after");
+            Assert.Equal("CpuBusy", before["pending-reason"]);
+            Assert.Equal("true", before["selected-at-bracket-normal"]);
+            Assert.Equal("0", before["selected-at-bracket-exit"]);
+            Assert.Contains(before["job"], before["selected-at-bracket"]);
             Assert.Equal("Mega " + before["execution"], run.Answers[1]);
             Assert.Equal(before["execution"], run.Answers[9]);
             Assert.Equal("Mega " + during["successor"], run.Answers[14]);
@@ -95,6 +99,7 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain("pending HandoffNotBound", fields["overview"]);
             Assert.Contains(fields["job"], fields["selected"]);
             Assert.Contains(" Pending output none", fields["job"]);
+            Assert.False(string.IsNullOrEmpty(fields["pending-reason"]));
             Assert.Contains("use VideoInput window " + fields["input-window"], fields["selected"]);
             Assert.Contains("evidence: Bytes", fields["evidence"]);
             long length = long.Parse(fields["input-length"], CultureInfo.InvariantCulture);

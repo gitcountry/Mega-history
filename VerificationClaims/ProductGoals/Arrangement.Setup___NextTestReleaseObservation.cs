@@ -77,6 +77,20 @@ namespace Mega.Tests.ProductGoals
                     .FirstOrDefault(line => line.StartsWith("job " + a.ExecutionId + "/", StringComparison.Ordinal) && line.Contains(" Pending output none"));
                 if (job == null) throw new InvalidDataException("no Pending job pinned the selected public VideoInput/window");
                 fields.Add("job", job);
+                if (phase == "before")
+                {
+                    WaitForCpuBusy(fields, root, path, a, job);
+                    CommandRun atBracket = Command(root, path, "--mega-review", "rows", "--execution", a.ExecutionId, a.ActivationId, "--max-items", "4368", "--window", input.Window);
+                    Capture(fields, "selected-at-bracket", atBracket);
+                    if (!atBracket.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Contains(job, StringComparer.Ordinal))
+                        throw new InvalidDataException("the same job was not Pending after its observed admission decision");
+                }
+                else
+                {
+                    string reason = PendingReason(fields["overview"], job);
+                    if (reason == null) throw new InvalidDataException("readiness did not name the same public Pending job");
+                    fields.Add("pending-reason", reason);
+                }
                 string payload = path + ".input.jpg";
                 var arguments = new List<string> { "--mega-review", "evidence", "--execution", a.ExecutionId, a.ActivationId };
                 arguments.AddRange(input.Tokens);
@@ -102,8 +116,13 @@ namespace Mega.Tests.ProductGoals
 
         private CommandRun Command(string root, string prefix, params string[] arguments)
         {
+            return CommandWithin(root, prefix, 60000, arguments);
+        }
+
+        private CommandRun CommandWithin(string root, string prefix, int bound, params string[] arguments)
+        {
             int remaining = _remaining();
-            if (remaining <= 0) throw new TimeoutException("the original Slim steps budget ended before a public read");
+            if (remaining <= 0 || bound <= 0) throw new TimeoutException("the original observation budget ended before a public read");
             int sequence = ++_commands;
             string output = prefix + ".read-" + Number(sequence) + ".out";
             string error = prefix + ".read-" + Number(sequence) + ".err";
@@ -111,8 +130,47 @@ namespace Mega.Tests.ProductGoals
             foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) environment.Add((string)entry.Key, (string)entry.Value);
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line.ToString(), root, environment, output, error, Math.Min(60000, remaining));
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line.ToString(), root, environment, output, error, Math.Min(bound, remaining));
+            _report("next-read " + ChildText.Encode(line.ToString()) + " " + ChildText.Encode(output) + " " + ChildText.Encode(launch.Describe()));
             return new CommandRun(launch, Read(output), Read(error));
+        }
+
+        // [Constraint] Priming NotStarted is not admission. Observe an actual CpuBusy decision for this exact job
+        //   under the frozen zero threshold, retaining every public read. The local observation limit and each read
+        //   are clamped to the original remaining Slim budget; no product cut or policy is renewed.
+        private void WaitForCpuBusy(Dictionary<string, string> fields, string root, string path, LocatedExecution execution, string job)
+        {
+            string reason = PendingReason(fields["overview"], job);
+            var waited = Stopwatch.StartNew();
+            int observation = 0;
+            while (reason != "CpuBusy")
+            {
+                int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
+                if (left <= 0) throw new TimeoutException("no actual CpuBusy decision was observed; last public reason: " + (reason ?? "unestablished"));
+                System.Threading.Thread.Sleep(Math.Min(500, left));
+                left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
+                CommandRun read = CommandWithin(root, path, left, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                Capture(fields, "admission-" + Number(++observation), read);
+                if (!read.Launch.NormalCompletion || read.Launch.ExitCode != 0)
+                    throw new InvalidDataException("the actual admission read did not complete normally; its output is retained");
+                reason = PendingReason(read.Output, job);
+            }
+            fields.Add("pending-reason", reason);
+        }
+
+        private static string PendingReason(string overview, string job)
+        {
+            string[] identity = job.Split(' ');
+            if (identity.Length != 8 || identity[0] != "job" || identity[2] != "trigger" || identity[5] != "Pending")
+                throw new InvalidDataException("the public Pending job has an unexpected shape");
+            foreach (string line in overview.Split(new[] { "\r\n" }, StringSplitOptions.None))
+            {
+                if (!line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal)) continue;
+                string[] tokens = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i + 4 < tokens.Length; i++)
+                    if (tokens[i] == "job" && tokens[i + 1] == identity[1] && tokens[i + 2] == "trigger" && tokens[i + 3] == identity[3]) return tokens[i + 4];
+            }
+            return null;
         }
 
         private static void Capture(Dictionary<string, string> fields, string name, CommandRun run)
