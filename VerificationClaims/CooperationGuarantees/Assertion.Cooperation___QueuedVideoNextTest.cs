@@ -115,7 +115,10 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 participants.Prepare();
                 QueuedVideoHost host = participants.NewHost("in-flight-command-host");
-                RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-in-flight", NoPredecessor, TimeSpan.FromSeconds(16)), host.Stop, CancellationToken.None);
+                TimeSpan duration = TimeSpan.FromSeconds(20);
+                RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-in-flight", NoPredecessor, duration), host.Stop, CancellationToken.None);
+                _output.WriteLine("cutoff activation: " + activation.Status + "; refusal " + activation.Refusal +
+                    "; duration override " + duration);
                 Assert.Equal(RunActivationStatus.Activated, activation.Status);
                 host.Binding = activation.Binding;
                 StartCommand(host, "queued-video-command-1");
