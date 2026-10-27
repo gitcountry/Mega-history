@@ -21,6 +21,79 @@ namespace Mega.Tests.CooperationGuarantees
     {
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
+        [Fact]
+        public void RecordCase_RecoversTheRealInstalledGrantAfterItsLostReply_WithoutLosingTheOriginalFailure()
+        {
+            var clock = new InstalledTenureLapseClock();
+            var owner = new ReadSelectionRecordCase(clock);
+            var primary = new InvalidOperationException("author-selected assertion after actual elapsed-first lost reply");
+            Exception failure = null;
+            try
+            {
+                owner.Prepare();
+                clock.Installed = () =>
+                {
+                    ReadAuthorityResult known = owner.Writer.Read.ReadAuthority(new ReadAuthorityRequest(owner.Binding, null,
+                        new MonotonicCut(clock.Stamp, TimeSpan.FromSeconds(30))), CancellationToken.None);
+                    return known.Status == AuthorityReadStatus.Found && known.Standing == AuthorityStanding.Valid && known.Epoch == 1;
+                };
+                clock.Arm();
+                AcquireResult reply = owner.Acquire();
+                Assert.Equal(AcquireStatus.Expired, reply.Status);
+                Assert.Null(reply.Grant);
+                Assert.Equal(1, clock.Lapses);
+                throw primary;
+            }
+            catch (Exception found) { failure = found; }
+            finally
+            {
+                clock.Disarm();
+                failure = ReadSelectionRecordCase.Combine(failure, owner.Cleanup(TimeSpan.FromSeconds(30)));
+            }
+            Assert.Same(primary, failure);
+            Assert.Equal(AcquireStatus.Existing, owner.Reconciled.Status);
+            Assert.Equal(1, owner.Grant.Epoch);
+            Assert.True(owner.Released);
+            Assert.Equal(AuthorityReleaseStatus.Released, Assert.Single(owner.Releases).Status);
+            TenureAnswer tenure = owner.Writer.Read.ReadTenure(new ReadTenureRequest(owner.Binding, owner.Grant.Epoch, owner.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(TenureStanding.Ended, tenure.Standing);
+            Assert.True(File.Exists(Path.Combine(owner.Path, "cleanup-1.txt")));
+        }
+
+        [Fact]
+        public void RecordCase_KeepsAPrimaryAndAnAdverseReleaseStatus_WhileAFreshCleanupActuallyEndsItsTenure()
+        {
+            var owner = new ReadSelectionRecordCase(TimeProvider.System);
+            var primary = new InvalidOperationException("author-selected primary assertion before release");
+            Exception failure = null;
+            Exception adverse = null;
+            try
+            {
+                owner.Prepare();
+                Assert.Equal(AcquireStatus.Acquired, owner.Acquire().Status);
+                throw primary;
+            }
+            catch (Exception found) { failure = found; }
+            finally
+            {
+                adverse = owner.Cleanup(TimeSpan.Zero);
+                failure = ReadSelectionRecordCase.Combine(failure, adverse);
+                failure = ReadSelectionRecordCase.Combine(failure, owner.Cleanup(TimeSpan.FromSeconds(30)));
+            }
+            AggregateException combined = Assert.IsType<AggregateException>(failure);
+            Assert.Contains(primary, combined.InnerExceptions);
+            Assert.Contains(adverse, combined.InnerExceptions);
+            Assert.Equal(owner.Path, adverse.Data["ReadSelectionRetainedRoot"]);
+            Assert.Equal(2, owner.Releases.Count);
+            Assert.Equal(AuthorityReleaseStatus.Expired, owner.Releases[0].Status);
+            Assert.Equal(AuthorityReleaseStatus.Released, owner.Releases[1].Status);
+            Assert.True(owner.Released);
+            TenureAnswer tenure = owner.Writer.Read.ReadTenure(new ReadTenureRequest(owner.Binding, owner.Grant.Epoch, owner.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(TenureStanding.Ended, tenure.Standing);
+            Assert.True(File.Exists(Path.Combine(owner.Path, "cleanup-1.txt")));
+            Assert.True(File.Exists(Path.Combine(owner.Path, "cleanup-2.txt")));
+        }
+
         private static ObservationTime Observed(long sequence)
         {
             DateTimeOffset utc = DateTimeOffset.UtcNow;
@@ -32,23 +105,17 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void Records_KeepActualSelections_WithIdenticalRawFieldsAndZeroObservationResults()
         {
-            string path = Path.Combine(Path.GetTempPath(), "cr-record-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(path);
-            var root = new StorageRoot(Path.Combine(path, "data"));
-            Directory.CreateDirectory(root.Identity);
-            SingleExecutionWriterOffer writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(root, TimeProvider.System));
-            ExecutionRecordOffer record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System), writer.WriteTail);
-            const string invocation = "read-selection-zero-observation";
-            ExecutionBinding binding = record.Activation.BindInvocation(invocation);
-            File.WriteAllLines(Path.Combine(path, "record-binding.txt"), new[] { root.Identity, binding.ExecutionId, binding.ActivationId });
-            Console.WriteLine("core-read-record-root: " + path);
-            AcquireResult acquired = writer.Authority.Acquire(new AcquireRequest(binding, "cooperation-owner", GrantPurpose.Live, Cut()), CancellationToken.None);
-            Assert.Equal(AcquireStatus.Acquired, acquired.Status);
+            var owner = new ReadSelectionRecordCase(TimeProvider.System);
             Exception failure = null;
-            ReleaseResult released = null;
             try
             {
-                var activation = new ActivateRequest(acquired.Grant, invocation, new ExternalReferences("read-selection", "zero-observation", "attempt"),
+                owner.Prepare();
+                Console.WriteLine("core-read-record-root: " + owner.Path);
+                AcquireResult acquired = owner.Acquire();
+                Assert.Equal(AcquireStatus.Acquired, acquired.Status);
+                ExecutionRecordOffer record = owner.Record;
+                ExecutionBinding binding = owner.Binding;
+                var activation = new ActivateRequest(owner.Grant, ReadSelectionRecordCase.Invocation, new ExternalReferences("read-selection", "zero-observation", "attempt"),
                     new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                     new DeadlineCoordinates(0, "read-selection-tool-input", TimeSpan.FromMinutes(20)), Observed(1), Cut());
                 Assert.Equal(ActivateStatus.Accepted, record.Activation.Activate(activation, CancellationToken.None).Status);
@@ -69,12 +136,12 @@ namespace Mega.Tests.CooperationGuarantees
                     var meaning = new ProtectedCommandMeaning("line-" + i.ToString(CultureInfo.InvariantCulture), i + 1, intent,
                         "same command", "#same-target", "g", "s", ValueDigest.Of(payload), wait,
                         "p", ImmutableArray.Create("same", "raw", "fields"), "", TimeSpan.FromSeconds(1), "default", read);
-                    AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(acquired.Grant, meaning, Observed(2), Cut()), CancellationToken.None);
+                    AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(owner.Grant, meaning, Observed(2), Cut()), CancellationToken.None);
                     Assert.Equal(AdmitStatus.Accepted, admitted.Status);
                     var observations = new CommandObservations("expired-before-observation", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
                         DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, null, false, false, TimeSpan.FromSeconds(1), Observed(10000002));
                     ObjectiveResultKind outcome = intent == CommandIntent.WaitCondition ? ObjectiveResultKind.WaitExpired : read.Kind == BrowserReadKind.None ? ObjectiveResultKind.Succeeded : ObjectiveResultKind.Failed;
-                    ResultAnswer result = record.History.RecordCommandResult(new ResultRequest(acquired.Grant, admitted.Admission.Reference, null,
+                    ResultAnswer result = record.History.RecordCommandResult(new ResultRequest(owner.Grant, admitted.Admission.Reference, null,
                         new ObjectiveResult(outcome, observations), Cut()), CancellationToken.None);
                     Assert.Equal(ResultStatus.Accepted, result.Status);
                 }
@@ -95,15 +162,10 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 Assert.NotEqual(found.Snapshot.Commands[0].Admission.Meaning.ProtectedInputDigest, found.Snapshot.Commands[1].Admission.Meaning.ProtectedInputDigest);
             }
-            catch (Exception primary) { failure = primary; }
-            finally
-            {
-                try { released = writer.Authority.Release(new ReleaseRequest(acquired.Grant, Cut()), CancellationToken.None); }
-                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("record fixture and authority release failed", failure, cleanup); }
-            }
+            catch (Exception primary) { primary.Data["ReadSelectionRetainedRoot"] = owner.Path; failure = primary; }
+            finally { failure = ReadSelectionRecordCase.Combine(failure, owner.Cleanup(TimeSpan.FromSeconds(30))); }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
-            Assert.Equal(AuthorityReleaseStatus.Released, released.Status);
-            Assert.Equal(0, released.Acting);
+            Assert.True(owner.Released);
         }
     }
 }
