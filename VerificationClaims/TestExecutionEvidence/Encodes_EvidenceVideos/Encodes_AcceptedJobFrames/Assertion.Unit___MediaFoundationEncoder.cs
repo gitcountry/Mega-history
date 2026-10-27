@@ -36,20 +36,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Dispose();
         }
 
-        // [Constraint] The same admitted upper-rate profile as the earlier Pending observation. This records the
-        //   actual typed producer cause without deciding permanence. A clean failed opening then admits a healthy
-        //   different job; no consumed observation may block it or be copied onto its result.
+        // [Constraint] The same frozen profile as the historical StartupFailed observation. Its actual INITIAL
+        //   rejection is conclusive under the configured operation only after clean ending; a healthy DIFFERENT
+        //   job must progress without inheriting the consumed observation. No rate ceiling is inferred.
         [Fact]
-        public void Begin_UpperAdmittedRate_ReportsItsActualNativeCause_AndCleanFailureAllowsHealthyWork()
+        public void Begin_InitialConfiguredRepresentationRejected_IsFailedWithActualCause_ThenHealthyWorkProgresses()
         {
             EncodeJob upper = _setup.Job("upper-native-cause", EncoderScratchSetup.ProductVideo(int.MaxValue), EncoderScratchSetup.Window("upper", 0, 5000000));
             IEncodeSession session;
             EncodeOutcome result = _setup.Encoder.Begin(upper, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
             _output.WriteLine("upper-rate Begin: " + result.Status + "; native call " + (result.NativeCall ?? "absent") + "; HRESULT " + (result.NativeHResult.HasValue ? "0x" + result.NativeHResult.Value.ToString("x8") : "absent"));
-            Assert.Equal(EncodeStatus.StartupFailed, result.Status);
             Assert.Null(session);
-            Assert.False(string.IsNullOrEmpty(result.NativeCall), "the actual native startup cause was not carried");
-            Assert.True(result.NativeHResult.HasValue && result.NativeHResult.Value < 0, "no actual failing HRESULT was carried");
+            Assert.Equal("SetInputMediaType", result.NativeCall);
+            Assert.Equal(unchecked((int)0xc00d36b4), result.NativeHResult);
+            Assert.Equal(EncodeStatus.Failed, result.Status);
             EncodeJob healthy = _setup.Job("after-upper", EncoderScratchSetup.Window("healthy", 0, 5000000));
             EncodeOutcome started = _setup.Encoder.Begin(healthy, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
             Assert.Equal(EncodeStatus.Started, started.Status);
@@ -70,15 +70,47 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             string obstacle = Path.Combine(_setup.Root, "scratch");
             File.WriteAllText(obstacle, "case-owned directory obstacle");
+            Assert.True(File.Exists(obstacle));
             EncodeJob job = _setup.Job("managed-startup", EncoderScratchSetup.Window("managed", 0, 5000000));
             IEncodeSession session;
             EncodeOutcome result = _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session);
-            Assert.Equal(EncodeStatus.StartupFailed, result.Status);
             Assert.Null(session);
             Assert.Null(result.NativeCall);
             Assert.Null(result.NativeHResult);
+            Assert.True(File.Exists(obstacle));
+            Assert.Equal(EncodeStatus.StartupFailed, result.Status);
             File.Delete(obstacle);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+        }
+
+        // [Constraint] The actual native encoder and Protocol share System time/cut origin. The record port and
+        //   subsequent terminal read are SCRIPTED; the separate Cooperation case proves durable inventory.
+        [Fact]
+        public void InitialRepresentationRejection_FromRealEncoder_ReachesIrrecoverableRecordCall()
+        {
+            var parts = new AttemptParts(TimeProvider.System, _setup.Encoder, Path.Combine(_setup.Root, "scratch"),
+                EncoderScratchSetup.ProductVideo(int.MaxValue));
+            JobRef job = AttemptParts.Job("exec-a", "native-rejection-record");
+            parts.Accept(job);
+            Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None).Pending);
+            VideoProcessingAnswer failed = parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, failed.Status);
+            Assert.True(failed.Scratch == CleanupOutcome.Removed || failed.Scratch == CleanupOutcome.AlreadyAbsent);
+            ProgressRequest[] requests = parts.Jobs.Requests();
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, requests.Select(value => value.Kind).ToArray());
+            Assert.Same(job, requests[0].Job);
+            Assert.Same(job, requests[1].Job);
+            Assert.NotNull(requests[0].Opening);
+            Assert.Equal(parts.Locator(job), requests[0].ScratchLocator);
+            Assert.NotNull(requests[1].Failure);
+            Assert.NotNull(requests[1].Failure.Observed);
+            Assert.Equal(requests[1].Failure.Reason, failed.IrrecoverableReason);
+            Assert.Equal(2, parts.Admission.Released().Length);
+
+            // The fake read now supplies the SAME first terminal fact; no durable commit is claimed here.
+            parts.Accept(job, JobDisposition.Irrecoverable, failure: requests[1].Failure);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None).Status);
+            Assert.Equal(2, parts.Jobs.Requests().Length);
         }
 
         // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real

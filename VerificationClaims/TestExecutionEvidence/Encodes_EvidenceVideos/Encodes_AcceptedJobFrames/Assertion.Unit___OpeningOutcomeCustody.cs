@@ -13,6 +13,33 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
+        // [Constraint] Diagnostic pairs do not carry the adapter's actual initial phase/clean-ending proof. The
+        //   caller obeys the private status; these synthetic neighbors are not executed native resource failures.
+        [Fact]
+        public void StartupFailed_DiagnosticPairsRemainPending_WithoutProtocolPlatformPolicy_ThenWorkProgresses()
+        {
+            foreach (int neighbor in new[] { 0, 1, 2, 3 })
+            {
+                var parts = new AttemptParts();
+                JobRef job = AttemptParts.Job("exec-a", "startup-neighbor");
+                parts.Accept(job);
+                parts.Attempt.ProcessVideo(parts.Request(job), None);
+                string call = neighbor == 0 ? null : neighbor == 3 ? "BeginWriting" : "SetInputMediaType";
+                int? code = neighbor == 0 ? (int?)null : neighbor == 2 ? unchecked((int)0x8007000e) : unchecked((int)0xc00d36b4);
+                var fact = new EncodeOutcome(EncodeStatus.StartupFailed, parts.Locator(job), "scripted startup", call, code);
+                parts.Encoder.BeginOutcomes.Enqueue(fact);
+                VideoProcessingAnswer pending = parts.Attempt.ProcessVideo(parts.Request(job), None);
+                Assert.Equal(VideoProcessingStatus.Pending, pending.Status);
+                Assert.Equal(PendingReason.StartupFailed, pending.Pending);
+                Assert.Same(fact, Assert.Single(parts.Encoder.ReturnedBegins()));
+                Assert.DoesNotContain(parts.Jobs.Requests(), value => value.Kind == ProgressKind.Irrecoverable);
+                Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+                Assert.Equal(2, parts.Encoder.Count("Begin"));
+                Assert.Null(parts.Encoder.ReturnedBegins().Last().NativeCall);
+                Assert.Null(parts.Encoder.ReturnedBegins().Last().NativeHResult);
+            }
+        }
+
         // [Constraint] Scripted port results establish caller attribution, not real native late-Open behavior.
         //   Unfinished retains the original encode/opening. A delivered clean startup failure permits fresh work;
         //   neither that later work nor another job inherits its native observation.
