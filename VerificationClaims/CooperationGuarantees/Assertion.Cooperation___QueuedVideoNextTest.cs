@@ -89,7 +89,7 @@ namespace Mega.Tests.CooperationGuarantees
                 RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-failed-command", NoPredecessor, TimeSpan.FromSeconds(60)), host.Stop, CancellationToken.None);
                 Assert.Equal(RunActivationStatus.Activated, activation.Status);
                 host.Binding = activation.Binding;
-                FailACommand(host);
+                FailACommand(host, true);
                 JobSummary job = OnlyJob(host, host.Binding);
                 Assert.Equal(TriggerClass.BlockingFailure, job.TriggerClass);
                 Assert.Equal(JobDisposition.Pending, job.Disposition);
@@ -249,7 +249,7 @@ namespace Mega.Tests.CooperationGuarantees
         // [Constraint] The first test, to its release: it activates, fails a command, runs to its timeout, ends and is
         //   released with the handoff bound and the shared worker kicked for it. With calibrate, a second host naming
         //   it as the unreleased predecessor before its release must be refused (PredecessorUnsettled).
-        private static FirstTest RunFirstTest(QueuedVideoParticipants participants, bool calibrate)
+        private FirstTest RunFirstTest(QueuedVideoParticipants participants, bool calibrate)
         {
             QueuedVideoHost host = participants.NewHost("first-test-host");
             RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-first", NoPredecessor, TimeSpan.FromSeconds(24)), host.Stop, CancellationToken.None);
@@ -350,17 +350,41 @@ namespace Mega.Tests.CooperationGuarantees
             return acquired.Grant;
         }
 
-        // [Constraint] The command fails after the source offered a few more frames: capture's window closes at its
-        //   failure.
-        private static void FailACommand(QueuedVideoHost host)
+        // [Constraint] The command fails after a few more admitted frames. One immutable ending/observation/cut
+        //   drives only WindowOwed until Delivered; no new window or budget is issued. One case holds an admitted
+        //   callback before its sink call, positively requiring this permitted pending course before releasing it.
+        private void FailACommand(QueuedVideoHost host, bool holdAdmittedOffer = false)
         {
             WriterGrant grant = StartCommand(host, "queued-video-command-1");
             int offered = host.Frames.Offered;
-            DateTime wait = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            while (host.Frames.Offered < offered + 6 && DateTime.UtcNow < wait) Thread.Sleep(100);
-            Assert.True(host.Frames.Offered >= offered + 6, "the frame source offered no frames during the command");
-            BoundaryAnswer ended = host.Capture.RecordCommandBoundary(new BoundaryRequest(grant, Command(host, "queued-video-command-1"), BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), Reading(host), host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-            Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host, ReadSnapshot(host)));
+            if (holdAdmittedOffer) host.Frames.HoldOffer(offered + 6);
+            try
+            {
+                DateTime wait = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+                while (host.Frames.Offered < offered + 6 && DateTime.UtcNow < wait) Thread.Sleep(100);
+                Assert.True(host.Frames.Offered >= offered + 6, "the frame source offered no frames during the command");
+                if (holdAdmittedOffer) Assert.True(host.Frames.AwaitHeldOffer(TimeSpan.FromSeconds(30)), "the admitted callback was not held");
+                var request = new BoundaryRequest(grant, Command(host, "queued-video-command-1"), BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), Reading(host), host.Cut(TimeSpan.FromSeconds(30)));
+                BoundaryAnswer ended = host.Capture.RecordCommandBoundary(request, CancellationToken.None);
+                BoundaryStatus initial = ended.Status;
+                _output.WriteLine("failed boundary initial " + initial + "; held admitted callback " + holdAdmittedOffer + "; original cut " + request.Cut.EntryTimestamp);
+                if (holdAdmittedOffer) Assert.Equal(BoundaryStatus.WindowOwed, initial);
+                host.Frames.ReleaseHeldOffer();
+                int redrives = 0;
+                while (ended.Status == BoundaryStatus.WindowOwed && !request.Cut.Lapsed(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp)))
+                {
+                    TimeSpan remaining = request.Cut.Remaining(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp));
+                    if (remaining <= TimeSpan.Zero) break;
+                    Thread.Sleep(remaining < TimeSpan.FromMilliseconds(50) ? remaining : TimeSpan.FromMilliseconds(50));
+                    if (request.Cut.Lapsed(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp))) break;
+                    ended = host.Capture.RecordCommandBoundary(request, CancellationToken.None);
+                    redrives++;
+                }
+                _output.WriteLine("failed boundary final " + ended.Status + "; re-drives " + redrives + "; original cut " + request.Cut.EntryTimestamp);
+                if (holdAdmittedOffer) Assert.True(redrives > 0, "the held pending boundary was not re-driven");
+                Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host, ReadSnapshot(host)));
+            }
+            finally { host.Frames.ReleaseHeldOffer(); }
         }
 
         private static CommandReference Command(QueuedVideoHost host, string name)

@@ -39,6 +39,8 @@ namespace Mega.Tests.CooperationGuarantees
         private long _admitted;
         private int _notAccepted;
         private Exception _failure;
+        private long _holdSequence;
+        private bool _offerHeld, _releaseHeld;
 
         internal ScriptedFrameSource(IHostObservation host, Func<int, byte[]> frame, int width, int height, TimeSpan cadence)
         {
@@ -52,6 +54,38 @@ namespace Mega.Tests.CooperationGuarantees
         internal int Offered { get { lock (_gate) return (int)_admitted; } }
         internal int NotAccepted { get { lock (_gate) return _notAccepted; } }
         internal Exception Failure { get { lock (_gate) return _failure; } }
+
+        // [Constraint] A case may hold one already-admitted offer before its sink call. This preserves the actual
+        //   admitted-before-processed ordering; release or source retirement lets that same offer finish.
+        internal void HoldOffer(long sequence)
+        {
+            lock (_gate)
+            {
+                if (sequence <= _admitted || _holdSequence != 0) throw new InvalidOperationException("offer hold is not fresh");
+                _holdSequence = sequence;
+                _offerHeld = _releaseHeld = false;
+            }
+        }
+
+        internal bool AwaitHeldOffer(TimeSpan bound)
+        {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            lock (_gate)
+            {
+                while (!_offerHeld && _failure == null)
+                {
+                    TimeSpan remaining = bound - elapsed.Elapsed;
+                    if (remaining <= TimeSpan.Zero) return false;
+                    Monitor.Wait(_gate, remaining);
+                }
+                return _offerHeld;
+            }
+        }
+
+        internal void ReleaseHeldOffer()
+        {
+            lock (_gate) { _releaseHeld = true; Monitor.PulseAll(_gate); }
+        }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
         {
@@ -109,6 +143,13 @@ namespace Mega.Tests.CooperationGuarantees
                         sequence = ++_admitted;
                         sink = _sink;
                         binding = _binding;
+                        if (sequence == _holdSequence)
+                        {
+                            _offerHeld = true;
+                            Monitor.PulseAll(_gate);
+                            while (!_releaseHeld && !_stop) Monitor.Wait(_gate);
+                            _holdSequence = 0;
+                        }
                     }
                     var session = new SessionRef(binding.ExecutionId, "cooperation-session", 1);
                     SinkAnswer answer = sink.Offer(new FrameOffer(FrameOfferKind.Frame, binding.ExecutionId, session, ImmutableArray.Create(jpeg), _width, _height, stamp, sequence));
@@ -122,7 +163,7 @@ namespace Mega.Tests.CooperationGuarantees
             }
             catch (Exception failure)
             {
-                lock (_gate) _failure = failure;
+                lock (_gate) { _failure = failure; Monitor.PulseAll(_gate); }
             }
         }
     }
