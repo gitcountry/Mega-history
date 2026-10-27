@@ -33,17 +33,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Free, Claim(slot, Job("exec-b", "job-1", 7)));
         }
 
-        // [Constraint] The key is the exact JobRef: another execution, a letter-case variant of the execution, another
-        //   trigger or accepted revision is another job, never the held one.
+        // [Constraint] Execution spelling aliases are the same job. Another execution, job, trigger or accepted
+        //   revision stays a different job; claiming the alias must leave the acting call before another claim.
         [Fact]
-        public void Keys_AreTheExactJobRef_NotTheLocalJobId()
+        public void Keys_FoldOnlyExecutionSpelling_AndKeepOtherJobFieldsExact()
         {
             var slot = new EncodeJobSlot();
             Assert.Equal(SlotClaim.Free, Claim(slot, Job("exec-a", "job-1", 7)));
             slot.Leave(Job("exec-a", "job-1", 7));
-            Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("EXEC-A", "job-1", 7)));
+            Assert.Equal(SlotClaim.SameJob, Claim(slot, Job("EXEC-A", "job-1", 7)));
+            slot.Leave(Job("EXEC-A", "job-1", 7));
+            Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-b", "job-1", 7)));
+            Assert.Equal(SlotClaim.OtherJob, Claim(slot, new JobRef("exec-a", "JOB-1", "trigger-job-1", 7)));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-a", "job-1", 8)));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, new JobRef("exec-a", "job-1", "other-trigger", 7)));
+            Assert.Equal(SlotClaim.OtherJob, Claim(slot, new JobRef("exec-a", "job-1", "TRIGGER-JOB-1", 7)));
             Assert.Equal(SlotClaim.SameJob, Claim(slot, Job("exec-a", "job-1", 7)));
         }
 

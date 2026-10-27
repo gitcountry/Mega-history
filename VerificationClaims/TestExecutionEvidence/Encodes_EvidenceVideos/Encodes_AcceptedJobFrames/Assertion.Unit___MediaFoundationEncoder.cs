@@ -280,10 +280,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Started, encoded.Status);
             Assert.True(encoded.AllFramesWritten);
             Assert.Equal(EncodeStatus.Finalized, retried.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
-            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(owner.ScratchLocator, 2, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(owner.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
-            Assert.Equal(2, decoded.DecodedFrames);
-            Assert.Equal(2, decoded.Samples.Length);
+            Assert.Equal(1, decoded.DecodedFrames);
+            DecodedSample gap = Assert.Single(decoded.Samples);
+            Assert.Equal(0, gap.Presentation);
+            Assert.Equal(decoded.TimescaleHz, gap.Duration * 2);
             AssertBinding(owner.ScratchLocator, decoded.Binding);
             string retained = Path.Combine(_setup.Root, "alias-recovered.mp4");
             File.Copy(owner.ScratchLocator, retained);
