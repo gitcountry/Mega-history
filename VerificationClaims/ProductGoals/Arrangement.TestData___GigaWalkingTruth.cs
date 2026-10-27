@@ -40,7 +40,7 @@ namespace Mega.Tests.ProductGoals
         internal const string SessionState = "Logged out";
         internal const string Completion = "Completed";
         internal const string VisibleSaveLabels = "2";
-        internal const string Toast = "Quick Entry saved";
+        internal const string Toast = "__MEGA_PRIVATE_WRONG_TOAST__";
         internal const string GridRows = "1";
         internal const string SaveAttempts = "1";
         internal const string SaveEffects = "1";
