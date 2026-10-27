@@ -19,7 +19,6 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         internal void Preserve()
         {
             _preserved = true;
-            Console.Error.WriteLine("Retained failed publication root: " + Path);
         }
 
         internal string Namespace(string key)
