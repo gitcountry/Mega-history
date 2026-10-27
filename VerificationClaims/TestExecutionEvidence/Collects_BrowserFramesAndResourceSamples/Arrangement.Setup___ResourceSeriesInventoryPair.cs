@@ -154,7 +154,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 throw new InvalidOperationException("owned-process acquisition retirement unestablished; root retained: " + _root);
             if (_qualifier != null && _qualifier.Retirement.Retire(Cut(), CancellationToken.None) != QualificationRetirement.Retired)
                 throw new InvalidOperationException("qualification retirement unestablished; root retained: " + _root);
-            Console.WriteLine("retained resource-series Pair proof with owned resources retired; owner /root/overnight_capture: " + _root);
+            Console.WriteLine("retained resource-series Pair proof with owned resources retired: " + _root);
             _disposed = true;
         }
     }
