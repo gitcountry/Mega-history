@@ -29,8 +29,15 @@ namespace Mega.Tests.ProductGoals
     //   framework profile references no JSON reader and no dependency may be added; the record's structural validity
     //   is GIGA's own validator's separate receipt. A course transcript without its completed end is inconclusive,
     //   not a Mega failure, because GIGA's 200 s Job is the outer owner of Mega's own Job.
+    // [Constraint] Role boundary: GigaWalkingCourse's zero exit and the launcher's own green certify driver and
+    //   envelope completion only. This Fact is the sole decisive Mega verdict, and it re-derives every expected value
+    //   from GigaWalkingTruth and the retained primary evidence; it never reads that exit as an outcome.
     public sealed class GigaWalkingCourseProductTest
     {
+        // [Constraint] The shipping fixture's retirement answer for a released execution. It is an expected value, so
+        //   it lives with this oracle and not with the arrangement that recorded the answer.
+        private const string Void = "/__VOID__/";
+
         [Fact]
         public void GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState()
         {
@@ -71,7 +78,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(course.Answers[at + 2].StartsWith("Passed: ", StringComparison.Ordinal),
                     "row " + (at + 1) + " " + string.Join("|", script.Rows[at]) + " answered: " + course.Answers[at + 2]);
             Assert.StartsWith("Released: Succeeded", course.Answers[script.Rows.Count + 2]);
-            Assert.Equal(GigaWalkingCourse.Void, course.Answers[script.Rows.Count + 3]);
+            Assert.Equal(Void, course.Answers[script.Rows.Count + 3]);
 
             string[] execution = course.Execution;
             Assert.NotNull(execution);
