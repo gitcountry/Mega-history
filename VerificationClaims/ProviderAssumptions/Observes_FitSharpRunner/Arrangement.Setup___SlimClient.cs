@@ -171,7 +171,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             if (requested)
             {
                 start.EnvironmentVariables["TEMP"] = RequestedRoot;
-                start.EnvironmentVariables["TMP"] = RequestedRoot;
+                start.EnvironmentVariables["TMP"] = _root;
                 Trace("requested " + Text(RequestedRoot));
             }
             _process = new Process { StartInfo = start };
