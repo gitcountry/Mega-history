@@ -14,9 +14,9 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] this records a current limit of the exact-process reading, never a promise: an exit this unit
-    //   established while a handle was held stops being establishable once no handle remains, and the Unknown that
-    //   follows is not an exit, not a settled successor and not evidence that the observed process was alive.
+    // [Constraint] an exit this unit established while a handle was held stops being establishable once no handle
+    //   remains: what follows is NotPresent, which states only that nothing holds that identity, and is not the exit,
+    //   not its code or occurrence, not a settled successor and no evidence the process was alive.
     public sealed class UnpinnedProcessObservationUnitTest
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
@@ -35,10 +35,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //   Alive while the case pins it; Exited with the code the child actually exited with and its exit interval,
         //   with the pin still held (the control); then Dispose releases every handle the case and its launcher held,
         //   the case's process handle, the launcher's retained root handle and the owned Job handle, and joins the
-        //   launcher with the Job's cleanup confirmed; the same identity is then Unknown with no exit code and no
-        //   occurrence. Exited in that last reading would mean a handle still kept the process object, so the unpinned
-        //   condition was not established and this case fails; Alive would mean the identifier now names another
-        //   running process. No handle is kept anywhere to preserve the second reading's answer.
+        //   launcher with the Job's cleanup confirmed; the same identity is then NotPresent with no exit code and no
+        //   occurrence, so the established exit is gone and nonpresence takes its place. Exited in that last reading
+        //   would mean a handle still kept the process object, so the unpinned condition was not established and this
+        //   case fails; Alive would mean the identifier now names another running process. No handle is kept anywhere
+        //   to preserve the second reading's answer.
         [Fact]
         public void ObserveProcesses_LosesTheEstablishedExit_WhenEveryHandleToTheOwnedChildIsReleased()
         {
@@ -72,10 +73,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
                 ProcessStanding unpinned = ReadAgain(exact);
                 _output.WriteLine("4 unpinned at " + Now() + ": " + Describe(unpinned) + "; the identifier is " + Listing(exact.Pid));
-                Assert.True(unpinned.State == ProcessState.Unknown,
+                Assert.True(unpinned.State == ProcessState.NotPresent,
                     "the same identity answered " + unpinned.State + " after the release: " + Describe(unpinned) +
                     ". Exited means a handle still keeps that process object, so the unpinned condition was not established;" +
-                    " Alive means the identifier now names another running process.");
+                    " Alive means the identifier now names another running process; Unknown means the open was refused" +
+                    " for some other reason than no process having that pid.");
                 Assert.Equal(Disposition.Unavailable, unpinned.ExitCode.Disposition);
                 Assert.NotEqual(Code, unpinned.ExitCode.Value);
                 Assert.Equal(Disposition.Unavailable, unpinned.SourceTime.UtcDisposition);

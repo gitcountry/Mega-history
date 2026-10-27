@@ -59,9 +59,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] a live process named with another start time (as after PID reuse) and a PID no process has are
-        //   Unknown with nothing readable: never Exited, never Alive. The exact identity in the case above is Alive.
+        //   NotPresent with nothing readable and no exit facts: nothing holds either identity, which is never Exited
+        //   and never Alive. A malformed identity is observed at all: a pid of zero or below is Unknown, with no
+        //   native call made for it. The exact identity in the case above is Alive.
         [Fact]
-        public void ReadProcesses_AnswersUnknown_ForAMismatchedStartTime_AndForAnUnusedPid()
+        public void ReadProcesses_AnswersNotPresent_ForAnotherBirthOrAnUnusedPid_AndUnknownForAMalformedPid()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
             ProcessRef own = Own();
@@ -71,11 +73,19 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             foreach (ProcessRef probe in probes)
             {
                 ProcessCounter row = ReadOne(counters, TimeProvider.System, probe);
-                Assert.Equal(ProcessState.Unknown, row.Standing.State);
+                Assert.Equal(ProcessState.NotPresent, row.Standing.State);
                 Assert.Equal(Disposition.Unavailable, row.Standing.ExitCode.Disposition);
                 Assert.Equal(Disposition.Unavailable, row.Standing.SourceTime.UtcDisposition);
                 Assert.False(row.ProcessorReadable || row.MemoryReadable || row.IoReadable);
                 Assert.Same(probe, row.Standing.Process);
+            }
+            foreach (int malformed in new[] { 0, -1 })
+            {
+                var probe = new ProcessRef(malformed, own.StartTime, own.Scope);
+                ProcessCounter row = ReadOne(counters, TimeProvider.System, probe);
+                Assert.Equal(ProcessState.Unknown, row.Standing.State);
+                Assert.Equal(Disposition.Unavailable, row.Standing.ExitCode.Disposition);
+                Assert.False(row.ProcessorReadable || row.MemoryReadable || row.IoReadable);
             }
         }
 
@@ -208,9 +218,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] an exited process named with another start time (as after PID reuse while the old object is
-        //   still held) is Unknown with nothing read, and the exact reference to the same object is Exited.
+        //   still held) is NotPresent with nothing read: that named identity is held by nothing, which is not the exit
+        //   of the object actually there. The exact reference to the same object is still Exited.
         [Fact]
-        public void ReadProcesses_AnswersUnknown_ForAnExitedProcessNamedWithAnotherStartTime()
+        public void ReadProcesses_AnswersNotPresent_ForAnExitedProcessNamedWithAnotherStartTime()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
             using (var child = new ExactChildProcess(5))
@@ -220,7 +231,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
                 var other = new ProcessRef(child.Reference.Pid, child.Reference.StartTime.AddTicks(1), child.Reference.Scope);
                 ProcessCounter mismatched = ReadOne(counters, TimeProvider.System, other);
-                Assert.Equal(ProcessState.Unknown, mismatched.Standing.State);
+                Assert.Equal(ProcessState.NotPresent, mismatched.Standing.State);
                 Assert.Equal(Disposition.Unavailable, mismatched.Standing.ExitCode.Disposition);
                 Assert.False(mismatched.ProcessorReadable || mismatched.MemoryReadable || mismatched.IoReadable);
                 Assert.Equal(ProcessState.Exited, ReadOne(counters, TimeProvider.System, child.Reference).Standing.State);

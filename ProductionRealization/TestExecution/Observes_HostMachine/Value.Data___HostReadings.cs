@@ -9,14 +9,18 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestExecution.Observes_HostMachine
 {
-    public enum ProcessState { Alive, Exited, Unknown }
+    // [Constraint] NotPresent is appended last so the existing members keep their values. It is knowledge, not an
+    //   event: no process holds the requested exact identity now. It asserts no prior existence, exit, exit code,
+    //   occurrence time or cause, and is never read as Exited.
+    public enum ProcessState { Alive, Exited, Unknown, NotPresent }
 
     public sealed class ProcessStanding
     {
         // [Constraint] State is the exact identity's observed standing, never inferred from counter readability or a
         //   disconnect. ExitCode is Observed only when read for an established exit, Absent while alive, Unavailable
-        //   when unestablished. SourceTime describes the exit occurrence only when independently established in its
-        //   stated clock coordinates and uncertainty; otherwise source coordinates and UTC are Unavailable. Observed is
+        //   when unestablished or NotPresent. SourceTime describes the exit occurrence only when independently
+        //   established in its stated clock coordinates and uncertainty; otherwise source coordinates and UTC are
+        //   Unavailable, NotPresent included: nonpresence carries no occurrence. Observed is
         //   this reading's finding/receipt, not the occurrence. SourceTime.ReceiptTick is this same port finding
         //   (Observed.ReceiptTick, in the same domain), even when its source is unavailable. Its source/UTC coordinates
         //   describe the occurrence; Observed describes the finding. Callers retaining first-observed loss keep the

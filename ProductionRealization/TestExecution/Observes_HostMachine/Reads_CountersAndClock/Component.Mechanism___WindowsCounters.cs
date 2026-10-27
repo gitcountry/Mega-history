@@ -12,7 +12,8 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     // [Constraint] every native submission is preceded by a check against the original cut and token; once either has
-    //   ended nothing further is submitted, an opened process handle is still closed, and an unread process is Unknown.
+    //   ended nothing further is submitted, an opened process handle is still closed, and a process whose standing was
+    //   not established is Unknown (ReadProcess owns the whole standing mapping).
     //   GetDiskFreeSpaceEx is the one storage call and may return late. Processes are opened with exactly
     //   PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE: never terminate, write or read-memory rights.
     internal sealed class WindowsCounters : IHostCounters
@@ -21,6 +22,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private const uint Synchronize = 0x00100000;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
+        // [Constraint] ERROR_INVALID_PARAMETER: the one refusal that means no process has the requested pid.
+        private const int ErrorInvalidParameter = 87;
         private const long FileTimeEpochTicks = 504911232000000000L;
         private const string DomainPrefix = "mega-clock-";
 
@@ -84,9 +87,12 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new RawClock(before, timestamp, _time.GetUtcNow(), _domain);
         }
 
-        // [Constraint] the exact process: opened, its creation time equal to the reference's start time, then a zero
-        //   wait decides Alive (timeout) or Exited (signalled); anything unopenable, unreadable or mismatched is
-        //   Unknown.
+        // [Constraint] the exact process: opened with the one fixed mask for a positive pid, its creation time equal to
+        //   the reference's start time, then a zero wait decides Alive (timeout) or Exited (signalled). NotPresent is
+        //   an open Windows refused because no process has that pid, or a creation time read successfully that names
+        //   another birth: both state only that nothing holds the requested identity now, never an exit. Anything
+        //   denied, unsupported, unreadable or malformed, and anything the cut or token stopped before the identity was
+        //   confirmed, is Unknown.
         //   Exit code and exit time are read only for an established exit; resource values are read independently.
         private ProcessCounter ReadProcess(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -95,30 +101,46 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             long creation = 0, exit = 0, kernel = 0, user = 0, privateBytes = 0, ioRead = 0, ioWrite = 0;
             uint code = 0;
             long expectedCreation = process == null ? -1 : process.StartTime.UtcTicks - FileTimeEpochTicks;
-            if (process != null && expectedCreation >= 0 && Open(cut, cancellation))
+            if (process != null && process.Pid > 0 && expectedCreation >= 0 && Open(cut, cancellation))
             {
                 using (SafeProcessHandle handle = OpenProcess(QueryLimitedInformation | Synchronize, false, process.Pid))
                 {
-                    if (!handle.IsInvalid && Open(cut, cancellation))
+                    // [Constraint] the refused open's error is read in the statement after it, before this reader's own
+                    //   clock read or any other native call can replace it; classifying it submits nothing further, so
+                    //   it needs no further admission. The reading's own elapsed-first classification stays the
+                    //   protocol's (HostObservation).
+                    int refusal = Marshal.GetLastWin32Error();
+                    if (handle.IsInvalid)
+                    {
+                        if (refusal == ErrorInvalidParameter) state = ProcessState.NotPresent;
+                    }
+                    else if (Open(cut, cancellation))
                     {
                         uint wait = WaitForSingleObject(handle, 0);
-                        if (Open(cut, cancellation) && GetProcessTimes(handle, out creation, out exit, out kernel, out user) && creation == expectedCreation)
+                        if (Open(cut, cancellation) && GetProcessTimes(handle, out creation, out exit, out kernel, out user))
                         {
-                            processorReadable = true;
-                            if (wait == WaitTimeout) state = ProcessState.Alive;
-                            else if (wait == WaitObject0) state = ProcessState.Exited;
-                            if (state == ProcessState.Exited && Open(cut, cancellation)) codeRead = GetExitCodeProcess(handle, out code);
-                            if (Open(cut, cancellation))
+                            // [Constraint] another birth on this pid is the requested identity's nonpresence, and the
+                            //   processor times just read belong to that other process: they are discarded, not
+                            //   reported as this identity's.
+                            if (creation != expectedCreation) { state = ProcessState.NotPresent; kernel = 0; user = 0; }
+                            else
                             {
-                                var memory = new MemoryCounters { Size = (uint)Marshal.SizeOf(typeof(MemoryCounters)) };
-                                memoryReadable = K32GetProcessMemoryInfo(handle, ref memory, memory.Size);
-                                if (memoryReadable) privateBytes = (long)memory.PrivateUsage.ToUInt64();
-                            }
-                            if (Open(cut, cancellation))
-                            {
-                                IoCounters io;
-                                ioReadable = GetProcessIoCounters(handle, out io);
-                                if (ioReadable) { ioRead = (long)io.ReadTransferCount; ioWrite = (long)io.WriteTransferCount; }
+                                processorReadable = true;
+                                if (wait == WaitTimeout) state = ProcessState.Alive;
+                                else if (wait == WaitObject0) state = ProcessState.Exited;
+                                if (state == ProcessState.Exited && Open(cut, cancellation)) codeRead = GetExitCodeProcess(handle, out code);
+                                if (Open(cut, cancellation))
+                                {
+                                    var memory = new MemoryCounters { Size = (uint)Marshal.SizeOf(typeof(MemoryCounters)) };
+                                    memoryReadable = K32GetProcessMemoryInfo(handle, ref memory, memory.Size);
+                                    if (memoryReadable) privateBytes = (long)memory.PrivateUsage.ToUInt64();
+                                }
+                                if (Open(cut, cancellation))
+                                {
+                                    IoCounters io;
+                                    ioReadable = GetProcessIoCounters(handle, out io);
+                                    if (ioReadable) { ioRead = (long)io.ReadTransferCount; ioWrite = (long)io.WriteTransferCount; }
+                                }
                             }
                         }
                     }

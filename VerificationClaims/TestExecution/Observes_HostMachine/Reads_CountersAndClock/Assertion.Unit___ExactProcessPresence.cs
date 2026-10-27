@@ -15,10 +15,10 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] these cases record what the current provider and this unit's current reading actually answer. They
-    //   assert no new state, no nonpresence meaning and nothing about any settlement or about activation-13's cause: a
-    //   refused open, a denied open and a readable other birth are three different OS facts that this unit's reading
-    //   today reports as the one Unknown. Changing that reporting is a reviewed oracle change, not part of this file.
+    // [Constraint] these cases pair what Windows answers with what this unit's reading establishes from it, and say
+    //   nothing about any settlement or about activation-13's cause. The refused open that means no process has the
+    //   pid, and a readable other birth, are the two nonpresence facts and read NotPresent; a denied open stays
+    //   Unknown, so the distinction the earlier reading flattened is now kept.
     public sealed class ExactProcessPresenceUnitTest
     {
         private const uint Synchronize = 0x00100000;
@@ -38,10 +38,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //   on that same pinned identity (it opens it and reads its actual creation), so a later refusal is a change in
         //   the OS answer and not a probe that never could open anything. Once Dispose has released every handle this
         //   case and its launcher held, the open of that identifier is refused with ERROR_INVALID_PARAMETER, while this
-        //   unit's reading of the same identity answers Unknown with no exit code and no occurrence. An open that
-        //   succeeds after the release leaves the error-87 premise unestablished and fails the case.
+        //   unit's reading of the same identity answers NotPresent with no exit code and no occurrence. An open that
+        //   succeeds after the release leaves the error-87 premise unestablished and fails the case. Classifying that
+        //   refusal submits nothing further, so it stands even when the cut lapses right after the open, while the
+        //   reading as a whole is still decided elapsed-first and answers Expired with no standings.
         [Fact]
-        public void OpenOfTheReleasedIdentity_IsRefusedWithError87_WhileTheCurrentReadingAnswersUnknown()
+        public void OpenOfTheReleasedIdentity_IsRefusedWithError87_AndIsReadNotPresent()
         {
             const int Code = 11;
             WithOwnedChild(Code, child =>
@@ -73,22 +75,33 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
                 ProcessStanding released = ReadOnce(exact);
                 _output.WriteLine("current reading after the release: " + Describe(released));
-                Assert.Equal(ProcessState.Unknown, released.State);
+                Assert.Equal(ProcessState.NotPresent, released.State);
                 Assert.Equal(Disposition.Unavailable, released.ExitCode.Disposition);
                 Assert.NotEqual(Code, released.ExitCode.Value);
                 Assert.Equal(Disposition.Unavailable, released.SourceTime.UtcDisposition);
                 Assert.False(released.SourceTime.SourceKnown);
+
+                var lapsing = new LapsingClock(1);
+                ProcessCounter lapsed = new WindowsCounters(lapsing, _context).ReadProcesses(ImmutableArray.Create(exact), new MonotonicCut(lapsing.Entry, Bound), CancellationToken.None)[0];
+                _output.WriteLine("raw row with the cut lapsing right after the open: " + Describe(lapsed.Standing));
+                Assert.Equal(ProcessState.NotPresent, lapsed.Standing.State);
+                Assert.Equal(Disposition.Unavailable, lapsed.Standing.ExitCode.Disposition);
+                var expired = new LapsingClock(1);
+                ObserveProcessesResult whole = UnitFactory.Create(expired, _context).ObserveProcesses(
+                    new ObserveProcessesRequest(ImmutableArray.Create(exact), new MonotonicCut(expired.Entry, Bound)), CancellationToken.None);
+                Assert.Equal(ReadingStatus.Expired, whole.Status);
+                Assert.Empty(whole.Standings);
                 return true;
             });
         }
 
         // [Constraint] a second, live child whose DACL grants this user SYNCHRONIZE alone: the open of that exact
         //   running identity is refused with ERROR_ACCESS_DENIED, a different OS answer from the refusal above, and
-        //   this unit's reading answers the same Unknown with no exit facts. The rights are restored through the handle
-        //   this case already holds, before the child is stopped, so the owned Job's own observation and join are not
-        //   refused. That Unknown is never Exited: the live process is still running.
+        //   this unit's reading keeps it Unknown — a denied observation is never nonpresence and never an exit, since
+        //   the process is in fact running. The rights are restored through the handle this case already holds, before
+        //   the child is stopped, so the owned Job's own observation and join are not refused.
         [Fact]
-        public void OpenOfALiveIdentityWithTheQueryRightDenied_IsRefusedWithError5_WhileTheCurrentReadingAnswersUnknown()
+        public void OpenOfALiveIdentityWithTheQueryRightDenied_IsRefusedWithError5_AndStaysUnknown()
         {
             WithOwnedChild(0, child =>
             {
@@ -114,10 +127,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         // [Constraint] a third, live child read with its own identifier but another requested birth: the probe reads
         //   the child's actual creation time through an open that succeeds, so the mismatch against the requested one
-        //   is a measured OS fact, and this unit's reading of that requested identity answers Unknown with no exit code
-        //   and no occurrence. A readable live process named with another birth is never Exited and never Alive.
+        //   is a measured OS fact, and this unit's reading of that requested identity answers NotPresent with no exit
+        //   code and no occurrence. A readable live process named with another birth is never Exited and never Alive,
+        //   and the exact identity beside it is still Alive.
         [Fact]
-        public void ReadableLiveIdentityNamedWithAnotherBirth_ShowsTheActualCreation_WhileTheCurrentReadingAnswersUnknown()
+        public void ReadableLiveIdentityNamedWithAnotherBirth_ShowsTheActualCreation_AndIsReadNotPresent()
         {
             WithOwnedChild(0, child =>
             {
@@ -133,7 +147,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
                 ProcessStanding standing = ReadOnce(requested);
                 _output.WriteLine("current reading of the other-birth identity: " + Describe(standing));
-                Assert.Equal(ProcessState.Unknown, standing.State);
+                Assert.Equal(ProcessState.NotPresent, standing.State);
                 Assert.Equal(Disposition.Unavailable, standing.ExitCode.Disposition);
                 Assert.Equal(Disposition.Unavailable, standing.SourceTime.UtcDisposition);
                 Assert.Same(requested, standing.Process);

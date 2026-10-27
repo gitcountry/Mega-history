@@ -5,11 +5,13 @@ namespace Mega.TestExecution.Observes_HostMachine
 {
     public interface IHostObservation
     {
-        // [Constraint] ObserveProcesses [REQ-015, REQ-025]: Report each requested exact process as Alive, Exited or
-        //   Unknown, retaining the independently established exit code/source time with their dispositions and the
-        //   separate finding time. Unreadable identity is Unknown; unreadable code/time never erases an established
-        //   exit. Never infer death from a disconnect or a failed resource read, or occurrence time from a finding.
-        //   Answer under the original cut/token, elapsed first.
+        // [Constraint] ObserveProcesses [REQ-015, REQ-025]: Report each requested exact process as Alive, Exited,
+        //   NotPresent or Unknown, retaining the independently established exit code/source time with their
+        //   dispositions and the separate finding time. Unreadable identity is Unknown; unreadable code/time never
+        //   erases an established exit. NotPresent states only that no process holds the requested exact identity now,
+        //   with no exit code and no occurrence; it is never an exit, a death or a cause, and a caller that needs an
+        //   observed exit may not read it as one. Never infer death from a disconnect or a failed resource read, or
+        //   occurrence time from a finding. Answer under the original cut/token, elapsed first.
         ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation);
 
         // [Constraint] SampleMachine [REQ-016]: Return one bounded machine and own-process sample whose unreadable

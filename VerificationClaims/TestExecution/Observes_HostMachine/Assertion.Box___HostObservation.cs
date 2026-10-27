@@ -15,9 +15,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
     public sealed class HostObservationBoxTest
     {
         // [Constraint] REQ-015: the exact test process is Alive with its exit code Absent; the same PID with another
-        //   start time (as after PID reuse) is Unknown in the same answer, never Exited.
+        //   start time (as after PID reuse) is NotPresent in the same answer, never Exited: nothing holds that named
+        //   identity, which is no exit of the process actually on that PID.
         [Fact]
-        public void ObserveProcesses_ReportsTheExactProcessAlive_AndAnotherStartTimeUnknown()
+        public void ObserveProcesses_ReportsTheExactProcessAlive_AndAnotherStartTimeNotPresent()
         {
             ProcessRef own = ObservesHostMachineSetup.Own();
             var reused = new ProcessRef(own.Pid, own.StartTime.AddSeconds(-1), own.Scope);
@@ -25,7 +26,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.Equal(ReadingStatus.Found, result.Status);
             Assert.Equal(ProcessState.Alive, result.Standings[0].State);
             Assert.Equal(Disposition.Absent, result.Standings[0].ExitCode.Disposition);
-            Assert.Equal(ProcessState.Unknown, result.Standings[1].State);
+            Assert.Equal(ProcessState.NotPresent, result.Standings[1].State);
             Assert.Same(reused, result.Standings[1].Process);
         }
 
