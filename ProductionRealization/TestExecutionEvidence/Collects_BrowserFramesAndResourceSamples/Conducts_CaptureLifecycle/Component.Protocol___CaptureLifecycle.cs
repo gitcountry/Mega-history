@@ -291,6 +291,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (!_standing.Fencing)
             {
                 RetireCaptureStatus? ended = Deliver(facts, request, frames, media, cancellation);
+                if (ended == RetireCaptureStatus.Owed) return Owe(CaptureOwedStage.Producer, 0);
                 if (ended.HasValue) return Retire(ended.Value, CaptureOwedStage.None, 0);
                 _standing.BeginFencing();
             }
@@ -311,7 +312,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   and unprotected command by the request's Terminal, one at a time and each still owned until its own Hold or
         //   End, give each pending course one last bounded drive (Still before Window), Flush, then record the final
         //   frame-loss summaries. Answers the attempt's own ending (StaleAuthority, Expired or Cancelled; the pending
-        //   stage is preserved for a fresh attempt), or null to go on to the fences.
+        //   stage is preserved for a fresh attempt), Owed while the late-start gap is still capture-owned after a
+        //   throwing hand-off, or null to go on to the fences. No producer is fenced before that gap is handed over.
         private RetireCaptureStatus? Deliver(CaptureFacts facts, RetireCaptureRequest request, FrameRetireAnswer frames, bool media, CancellationToken cancellation)
         {
             if (media)
@@ -328,7 +330,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     if (outcome.Step == CourseStep.Cancelled) return RetireCaptureStatus.Cancelled;
                 }
             }
-            RecordLateSeriesStart(facts, request.Cut, cancellation);
+            if (!RecordLateSeriesStart(facts, request.Cut, cancellation)) return RetireCaptureStatus.Owed;
             SubmissionAnswer flushed = _submission.Flush(request.Grant, request.Cut, cancellation);
             SubmissionStatus flush = flushed == null ? SubmissionStatus.Owed : flushed.Status;
             if (flush == SubmissionStatus.StaleAuthority) return RetireCaptureStatus.StaleAuthority;
@@ -452,20 +454,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   established the step, its one frozen ResourceSeries gap (CaptureRecords.LateSeriesStartGap) is handed to
         //   RecordGap under ResourceProducer, at every Continue and at retirement's delivery until one call returns;
         //   submission then owns it (an unknown reply stays owed there and travels in the producer's final gaps). A
-        //   call that throws leaves it owed here for the next attempt. Never before the step is established, and never
-        //   for a series that never started (the seal's SourceNeverStarted discloses that).
-        private void RecordLateSeriesStart(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation)
+        //   call that throws leaves it owed here for the next attempt and answers false, so retirement cannot fence
+        //   its producer yet. True when nothing remains capture-owned. Never before the step is established, and
+        //   never for a series that never started (the seal's SourceNeverStarted discloses that).
+        private bool RecordLateSeriesStart(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (facts.ResourceProducer == null) return;
+            if (facts.ResourceProducer == null) return true;
             EvidenceGap gap = _standing.LateSeriesStart(CaptureRecords.LateSeriesStartGap(facts.Grant.Binding.ExecutionId, facts.Samples));
-            if (gap == null) return;
+            if (gap == null) return true;
             try
             {
                 _submission.RecordGap(facts.Grant, facts.ResourceProducer, gap, cut, cancellation);
                 _standing.LateSeriesStartHanded();
+                return true;
             }
             catch (Exception)
             {
+                return false;
             }
         }
 

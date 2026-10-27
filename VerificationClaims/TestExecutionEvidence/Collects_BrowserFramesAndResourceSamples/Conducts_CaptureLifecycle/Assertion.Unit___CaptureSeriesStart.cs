@@ -124,6 +124,39 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_submission.Flushes >= 1);
         }
 
+        // [Constraint] retirement's own hand-off can fail before submission owns the gap. No producer is fenced and
+        //   no Flush runs until a later retirement hands over that same frozen gap; after hand-off, further
+        //   retirements never submit it again. The controlled producer's unanswered fence remains owed separately.
+        [Fact]
+        public void RetireCapture_RetriesTheSameLateStartGapBeforeFencing_WhenRetirementsOwnHandOffThrew()
+        {
+            var series = new ScriptedSeriesStart(1);
+            CaptureLifecycle lifecycle = Lifecycle(series);
+            _submission.ThrowOnRecordGap = 3;
+
+            Start(lifecycle);
+            Start(lifecycle);
+            Start(lifecycle);
+            Assert.Equal(2, LateStartCalls().Length);
+
+            RetireCaptureAnswer failed = Retire(lifecycle);
+            Assert.Equal(RetireCaptureStatus.Owed, failed.Status);
+            Assert.Equal(CaptureOwedStage.Producer, failed.Owed);
+            Assert.Equal(3, LateStartCalls().Length);
+            Assert.Equal(0, _submission.Flushes);
+            Assert.Equal(0, _submission.Retirements);
+
+            Retire(lifecycle);
+            ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> calls = LateStartCalls();
+            Assert.Equal(4, calls.Length);
+            Assert.All(calls, c => Assert.Same(calls[0].Value, c.Value));
+            Assert.Equal(1, _submission.Flushes);
+            Assert.Equal(1, _submission.Retirements);
+
+            Retire(lifecycle);
+            Assert.Equal(4, LateStartCalls().Length);
+        }
+
         // [Constraint] a Stop before any retry: the cutoff is latched, so no later attempt starts the series and no
         //   late-start gap is ever handed (the never-started series is the seal's SourceNeverStarted, not this gap).
         [Fact]

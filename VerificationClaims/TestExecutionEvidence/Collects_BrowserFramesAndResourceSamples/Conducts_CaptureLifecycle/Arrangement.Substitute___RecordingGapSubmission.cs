@@ -1,7 +1,6 @@
-// ◆ Evidence submission as capture's lifecycle cases control it: every RecordGap is recorded with its producer and
-//   gap, and the next scripted number of RecordGap calls throw (an attempt whose hand-off failed); every answer is
-//   null (no outcome established), so capture's own owed handling is what the cases observe. No media is requested
-//   in these cases, so a window or still submission is never expected.
+// ◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
+//   hand-offs fail before custody transfers, and null answers establish no durable outcome. No media is requested,
+//   so window and still submission are unexpected.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,9 +22,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<KeyValuePair<ProducerRef, EvidenceGap>> _gaps = new List<KeyValuePair<ProducerRef, EvidenceGap>>();
         private int _throwsLeft;
         private int _flushes;
+        private int _retirements;
 
         internal int ThrowOnRecordGap { set { lock (_gate) _throwsLeft = value; } }
         internal int Flushes { get { lock (_gate) return _flushes; } }
+        internal int Retirements { get { lock (_gate) return _retirements; } }
 
         // [Constraint] every RecordGap call in order, those that threw included.
         internal ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> Gaps { get { lock (_gate) return ImmutableArray.CreateRange(_gaps); } }
@@ -68,6 +69,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return null;
         }
 
-        public ProducerRetirement RetireProducer(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { return null; }
+        public ProducerRetirement RetireProducer(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _retirements++;
+            return null;
+        }
     }
 }
