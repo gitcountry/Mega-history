@@ -6,11 +6,15 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
     public sealed class PublicationSourceIdentityPairTest
     {
+        private readonly ITestOutputHelper _output;
+        public PublicationSourceIdentityPairTest(ITestOutputHelper output) { _output = output; }
+
         // [Constraint] Actual E1/B7/A1 are the participants; closed empty ER and unused qualification are disclosed
         //   neighbours. Original source spelling/digest and whole source files stay unchanged; no schema/codec claim.
         [Fact]
@@ -28,6 +32,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 SourceManifest source = seal.Manifest;
                 Assert.Equal("exec-alias", source.ExecutionId);
                 Assert.False(string.IsNullOrEmpty(source.ManifestDigest));
+                _output.WriteLine("Actual case root: " + s.CaseRoot + "; stored execution: " + source.ExecutionId + "; source digest: " + source.ManifestDigest);
                 s.Release(live);
 
                 SealedReviewBundlesOffer publication = s.Publication(inventory.Read);
@@ -60,6 +65,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 Assert.Equal(PublicationStatus.Completed, result.Status);
                 Assert.Equal(source.ManifestDigest, result.Publication.ManifestDigest);
                 Assert.False(string.IsNullOrEmpty(result.Publication.FoundationDigest));
+                _output.WriteLine("First publication: " + result.Status + "; grant execution: " + recovery.Binding.ExecutionId + "; foundation digest: " + result.Publication.FoundationDigest);
                 SealedReviewBundlesOffer fresh = s.Publication(s.Inventory(original, live.Epoch).Read);
                 foreach (ExecutionBinding binding in new[] { original, alias })
                 {
@@ -78,6 +84,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 SortedDictionary<string, byte[]> after = s.SourceFiles();
                 Assert.Equal(before.Keys, after.Keys);
                 foreach (KeyValuePair<string, byte[]> file in before) Assert.Equal(file.Value, after[file.Key]);
+                _output.WriteLine("Fresh lower/alias readback and unchanged whole source files: " + before.Count);
                 s.Release(recovery);
             });
         }
