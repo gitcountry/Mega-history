@@ -236,8 +236,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] Execution spelling aliases in either key component recover the same idle native session.
-        //   Every other key component is varied alone with locator/profile/windows fixed and remains Busy. After
-        //   abandonment the next job and the original job still finalize.
+        //   Every other key component varies alone with locator/profile/windows fixed and remains Busy. The
+        //   recovered session itself encodes/finalizes/decodes; abandonment of a fresh session and next-job
+        //   progression remain independently required.
         [Fact]
         public void Begin_RetriedForTheSameJob_RecoversTheIdleSession_AnotherJobWaits_ThenProgressesAfterItEnds()
         {
@@ -275,8 +276,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
             Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(next, EncoderScratchSetup.Cut(Short), CancellationToken.None, out other));
             Assert.Null(other);
+            EncodeSlice encoded = retried.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(EncodeStatus.Started, encoded.Status);
+            Assert.True(encoded.AllFramesWritten);
+            Assert.Equal(EncodeStatus.Finalized, retried.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(owner.ScratchLocator, 2, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(2, decoded.DecodedFrames);
+            Assert.Equal(2, decoded.Samples.Length);
+            AssertBinding(owner.ScratchLocator, decoded.Binding);
+            string retained = Path.Combine(_setup.Root, "alias-recovered.mp4");
+            File.Copy(owner.ScratchLocator, retained);
+            AssertBinding(retained, decoded.Binding);
+            _output.WriteLine("same alias-recovered session retained at " + retained + "; frames " + decoded.DecodedFrames + "; length " + decoded.Binding.Length + "; sha256 " + decoded.Binding.Sha256);
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(owner, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out retried));
             Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
-            Assert.Equal(EncodeStatus.Abandoned, first.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(EncodeStatus.Abandoned, retried.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(next).Status);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(owner).Status);
         }

@@ -71,9 +71,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         // [Constraint] Stored spelling is not necessarily lowercase. The original uppercase digest and cleanup
-        //   duty remain stable when a lowercase caller asks for the same logical job.
+        //   locator remain stable when a lowercase caller asks for the same logical job.
         [Fact]
-        public void UppercaseStoredJob_LowercaseRequestPreservesItsOriginalScratchAndCleanupDuty()
+        public void UppercaseStoredJob_LowercaseRequestPreservesItsOriginalScratchAndCleanupLocator()
         {
             var parts = new AttemptParts();
             JobRef stored = AttemptParts.Job("EXEC-A", "job-1");
@@ -91,6 +91,30 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
             Assert.All(parts.Encoder.Calls().Where(call => call.StartsWith("RemoveScratch:", StringComparison.Ordinal)),
                 call => Assert.Equal("RemoveScratch:" + originalLocator, call));
+        }
+
+        // [Constraint] A terminal alias follows the actual recorded duty locator, which need not be the current
+        //   derived name. A neighboring job's duty is untouched and no new encoding or progress commit occurs.
+        [Fact]
+        public void TerminalExecutionAlias_UsesTheRecordedDutyLocator_AndLeavesOtherJobDutiesAlone()
+        {
+            var parts = new AttemptParts();
+            JobRef stored = AttemptParts.Job("EXEC-A", "job-1");
+            JobRef asked = AttemptParts.Job("exec-a", "job-1");
+            var verified = new EvidenceReference("EXEC-A", "out", 5, "g1", 10, new string('c', 64));
+            parts.Accept(stored, JobDisposition.Completed, PendingReason.None, verified);
+            string recorded = AttemptParts.ScratchRoot + "\\historical-owner-issued.mp4";
+            Assert.NotEqual(parts.Locator(stored), recorded);
+            parts.Read.Open(new CleanupDuty("other", CleanupKind.EncoderScratch, AttemptParts.Job("exec-a", "JOB-1"), recorded + ".other", false));
+            parts.Read.Open(new CleanupDuty("actual", CleanupKind.EncoderScratch, asked, recorded, false));
+            parts.Encoder.RemoveAnswers.Enqueue(CleanupOutcome.Removed);
+
+            VideoProcessingAnswer done = parts.Attempt.ProcessVideo(parts.Request(asked), None);
+            Assert.Equal(VideoProcessingStatus.Completed, done.Status);
+            Assert.Same(verified, done.VerifiedOutput);
+            Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+            Assert.Equal(new[] { "RemoveScratch:" + recorded }, parts.Encoder.Calls());
+            Assert.Empty(parts.Jobs.Requests());
         }
 
         // [Constraint] A valid alias resumes the original held session and opening. Case changes to non-execution
