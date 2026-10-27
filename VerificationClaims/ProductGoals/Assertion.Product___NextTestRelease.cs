@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -44,6 +45,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("true", before["selected-at-bracket-normal"]);
             Assert.Equal("0", before["selected-at-bracket-exit"]);
             Assert.Contains(before["job"], before["selected-at-bracket"]);
+            Assert.Contains(before["input-index-at-bracket"], before["selected-at-bracket"]);
+            Assert.StartsWith("index " + before["input-flags"] + " ", before["input-index-at-bracket"]);
+            Assert.Matches("(^| )use VideoInput window " + Regex.Escape(before["input-window"]) + "($| )", before["input-index-at-bracket"]);
             Assert.Equal("Mega " + before["execution"], run.Answers[1]);
             Assert.Equal(before["execution"], run.Answers[9]);
             Assert.Equal("Mega " + during["successor"], run.Answers[14]);
@@ -69,6 +73,7 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> workers = NextTestReleaseObservation.ReadFields(live.WorkerPath);
             Assert.False(workers.ContainsKey("fault"), workers.ContainsKey("fault") ? workers["fault"] : run.Describe());
             Assert.Equal("true", workers["origins-closed"]);
+            Assert.Equal("scripted-post-checkpoints", workers["intervention-scope"]);
             Assert.Equal("true", workers["all-exited"]);
             int count = int.Parse(workers["worker-count"], CultureInfo.InvariantCulture);
             Assert.True(count > 0 && int.Parse(workers["stimulated-count"], CultureInfo.InvariantCulture) > 0, run.Describe());
@@ -98,9 +103,12 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("pending JobsPending", fields["overview"]);
             Assert.DoesNotContain("pending HandoffNotBound", fields["overview"]);
             Assert.Contains(fields["job"], fields["selected"]);
-            Assert.Contains(" Pending output none", fields["job"]);
+            Assert.Contains(" BlockingFailure Pending output none", fields["job"]);
             Assert.False(string.IsNullOrEmpty(fields["pending-reason"]));
-            Assert.Contains("use VideoInput window " + fields["input-window"], fields["selected"]);
+            string line = Assert.Single(fields["selected"].Split(new[] { "\r\n" }, StringSplitOptions.None)
+                .Where(candidate => candidate.StartsWith("index " + fields["input-flags"] + " ", StringComparison.Ordinal)));
+            Assert.Equal(line, fields["input-index-line"]);
+            Assert.Matches("(^| )use VideoInput window " + Regex.Escape(fields["input-window"]) + "($| )", line);
             Assert.Contains("evidence: Bytes", fields["evidence"]);
             long length = long.Parse(fields["input-length"], CultureInfo.InvariantCulture);
             Assert.True(length > 0);

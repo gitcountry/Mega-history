@@ -73,8 +73,9 @@ namespace Mega.Tests.ProductGoals
                 fields.Add("input-length", Number(input.Length));
                 CommandRun selected = Command(root, path, "--mega-review", "rows", "--execution", a.ExecutionId, a.ActivationId, "--max-items", "4368", "--window", input.Window);
                 Capture(fields, "selected", selected);
+                fields.Add("input-index-line", input.RelatedLine(selected.Output));
                 string job = selected.Output.Split(new[] { "\r\n" }, StringSplitOptions.None)
-                    .FirstOrDefault(line => line.StartsWith("job " + a.ExecutionId + "/", StringComparison.Ordinal) && line.Contains(" Pending output none"));
+                    .FirstOrDefault(line => line.StartsWith("job " + a.ExecutionId + "/", StringComparison.Ordinal) && line.Contains(" BlockingFailure Pending output none"));
                 if (job == null) throw new InvalidDataException("no Pending job pinned the selected public VideoInput/window");
                 fields.Add("job", job);
                 if (phase == "before")
@@ -82,6 +83,7 @@ namespace Mega.Tests.ProductGoals
                     WaitForCpuBusy(fields, root, path, a, job);
                     CommandRun atBracket = Command(root, path, "--mega-review", "rows", "--execution", a.ExecutionId, a.ActivationId, "--max-items", "4368", "--window", input.Window);
                     Capture(fields, "selected-at-bracket", atBracket);
+                    fields.Add("input-index-at-bracket", input.RelatedLine(atBracket.Output));
                     if (!atBracket.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Contains(job, StringComparer.Ordinal))
                         throw new InvalidDataException("the same job was not Pending after its observed admission decision");
                 }
@@ -104,7 +106,8 @@ namespace Mega.Tests.ProductGoals
                     fields.Add("actual-input-sha", NextTestReleaseCase.Hash(payload));
                 }
                 _input = input;
-                PinWorkers(false);
+                List<Exception> ownership = PinWorkers(false);
+                if (ownership.Count > 0) throw new AggregateException("checkpoint worker identities are unestablished", ownership);
             }
             catch (Exception failure)
             {
@@ -253,52 +256,64 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] Membership comes only from this child's actual Job. Pins are retained from the observation
         //   through intervention and exit, so a reused numeric PID cannot replace an observed process identity.
-        private void PinWorkers(bool originsClosed)
+        private List<Exception> PinWorkers(bool originsClosed)
         {
+            var failures = new List<Exception>();
             int self;
-            using (Process process = Process.GetCurrentProcess()) self = process.Id;
-            foreach (int pid in SlimSteps.Members())
+            List<int> members;
+            try
             {
-                if (pid == self) continue;
-                NextWorkerPin retained = _workers.FirstOrDefault(worker => worker.Pid == pid);
-                if (retained != null)
-                {
-                    if (SlimSteps.WaitForSingleObject(retained.Handle, 0) == 0) continue;
-                    Validate(retained);
-                    continue;
-                }
-                IntPtr handle = SlimSteps.OpenProcess(QueryLimited | Synchronize | Terminate, false, pid);
-                if (handle == IntPtr.Zero) throw new InvalidOperationException("an own Job member could not be pinned: " + Number(pid));
+                using (Process process = Process.GetCurrentProcess()) self = process.Id;
+                members = SlimSteps.Members();
+            }
+            catch (Exception failure) { failures.Add(failure); return failures; }
+            foreach (int pid in members)
+            {
                 try
                 {
-                    long birth = SlimSteps.CreatedTicks(handle);
-                    string image = SlimSteps.Image(handle);
-                    string command = SlimSteps.CommandLine(handle);
-                    if (birth <= 0 || image == null || command == null) throw new InvalidOperationException("an own Job member identity is unknown: " + Number(pid));
-                    if (pid == _runnerPid && SameImage(image, _runnerImage)) continue;
-                    if (SameImage(image, PinnedBrowserImage.Image))
+                    if (pid == self) continue;
+                    NextWorkerPin retained = _workers.FirstOrDefault(worker => worker.Pid == pid);
+                    if (retained != null)
                     {
-                        if (originsClosed) throw new OriginsActing("a case browser is still live: " + Number(pid));
+                        if (SlimSteps.WaitForSingleObject(retained.Handle, 0) == 0) continue;
+                        Validate(retained);
                         continue;
                     }
-                    if (!SameImage(image, _runtimeImage)) throw new InvalidOperationException("an unexpected own Job member remains: " + Number(pid) + " " + image);
-                    string[] arguments = Arguments(command);
-                    if (arguments.Length != 5 || !SameImage(arguments[0], _runtimeImage)) throw new InvalidOperationException("a runtime member has an unrecognized closed vector: " + Number(pid));
-                    if (arguments[1] != "--mega-shared-worker")
+                    IntPtr handle = SlimSteps.OpenProcess(QueryLimited | Synchronize | Terminate, false, pid);
+                    if (handle == IntPtr.Zero) throw new InvalidOperationException("an own Job member could not be pinned: " + Number(pid));
+                    try
                     {
-                        if (!arguments[1].StartsWith("Mega.Fixture.", StringComparison.Ordinal)) throw new InvalidOperationException("an own runtime member is neither the exact worker nor a fixture host");
-                        if (originsClosed) throw new OriginsActing("a fixture origin is still live: " + Number(pid));
-                        continue;
+                        long birth = SlimSteps.CreatedTicks(handle);
+                        string image = SlimSteps.Image(handle);
+                        string command = SlimSteps.CommandLine(handle);
+                        if (birth <= 0 || image == null || command == null) throw new InvalidOperationException("an own Job member identity is unknown: " + Number(pid));
+                        if (pid == _runnerPid && SameImage(image, _runnerImage)) continue;
+                        if (SameImage(image, PinnedBrowserImage.Image))
+                        {
+                            if (originsClosed) throw new OriginsActing("a case browser is still live: " + Number(pid));
+                            continue;
+                        }
+                        if (!SameImage(image, _runtimeImage)) throw new InvalidOperationException("an unexpected own Job member remains: " + Number(pid) + " " + image);
+                        string[] arguments = Arguments(command);
+                        if (arguments.Length != 5 || !SameImage(arguments[0], _runtimeImage)) throw new InvalidOperationException("a runtime member has an unrecognized closed vector: " + Number(pid));
+                        if (arguments[1] != "--mega-shared-worker")
+                        {
+                            if (!arguments[1].StartsWith("Mega.Fixture.", StringComparison.Ordinal)) throw new InvalidOperationException("an own runtime member is neither the exact worker nor a fixture host");
+                            if (originsClosed) throw new OriginsActing("a fixture origin is still live: " + Number(pid));
+                            continue;
+                        }
+                        if (!ExpectedVector(arguments)) throw new InvalidOperationException("an own worker does not name the exact observed A/C binding");
+                        var worker = new NextWorkerPin { Handle = handle, Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments };
+                        Validate(worker);
+                        _workers.Add(worker);
+                        handle = IntPtr.Zero;
+                        _report("next-worker-observed " + Number(pid) + " " + Number(birth) + " " + ChildText.Encode(command));
                     }
-                    if (!ExpectedVector(arguments)) throw new InvalidOperationException("an own worker does not name the exact observed A/C binding");
-                    var worker = new NextWorkerPin { Handle = handle, Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments };
-                    Validate(worker);
-                    _workers.Add(worker);
-                    handle = IntPtr.Zero;
-                    _report("next-worker-observed " + Number(pid) + " " + Number(birth) + " " + ChildText.Encode(command));
+                    finally { if (handle != IntPtr.Zero) SlimSteps.CloseHandle(handle); }
                 }
-                finally { if (handle != IntPtr.Zero) SlimSteps.CloseHandle(handle); }
+                catch (Exception failure) { failures.Add(failure); }
             }
+            return failures;
         }
 
         private bool ExpectedVector(string[] arguments)
@@ -326,45 +341,58 @@ namespace Mega.Tests.ProductGoals
         internal void EndWorkers(string path)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            var failures = new List<Exception>();
+            bool originsClosed = false;
             try
             {
                 Inputs();
                 var waited = Stopwatch.StartNew();
                 while (true)
                 {
-                    try { PinWorkers(true); break; }
-                    catch (OriginsActing)
+                    List<Exception> census = PinWorkers(true);
+                    if (census.Count == 0) { originsClosed = true; break; }
+                    if (census.Any(failure => !(failure is OriginsActing))) { failures.AddRange(census); break; }
+                    int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
+                    if (left <= 0)
                     {
-                        int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
-                        if (left <= 0) throw;
-                        System.Threading.Thread.Sleep(Math.Min(50, left));
+                        failures.AddRange(census);
+                        break;
                     }
+                    System.Threading.Thread.Sleep(Math.Min(50, left));
                 }
-                fields.Add("origins-closed", "true");
-                foreach (NextWorkerPin worker in _workers)
-                {
-                    Validate(worker);
-                    uint state = SlimSteps.WaitForSingleObject(worker.Handle, 0);
-                    if (state == WaitTimeout)
-                    {
-                        if (SlimSteps.TerminateProcess(worker.Handle, ExpectedExit)) worker.Terminated = true;
-                        else if (SlimSteps.WaitForSingleObject(worker.Handle, 0) != 0) throw new InvalidOperationException("the exact live worker exit stimulus failed");
-                        int left = Math.Min(30000, _remaining());
-                        if (left <= 0 || SlimSteps.WaitForSingleObject(worker.Handle, (uint)left) != 0) throw new TimeoutException("the exact worker exit was not observed within the original remaining budget");
-                    }
-                    else if (state != 0) throw new InvalidOperationException("the pinned worker liveness is unknown");
-                    uint code;
-                    if (!SlimSteps.GetExitCodeProcess(worker.Handle, out code)) throw new InvalidOperationException("the pinned worker exit code is unknown");
-                    worker.ExitCode = code;
-                    worker.Exited = true;
-                    if (worker.Terminated && code != ExpectedExit) throw new InvalidOperationException("the worker did not report the expected exit code");
-                    _report("next-worker-exited " + Number(worker.Pid) + " " + Number(worker.Birth) + " " + Number(code) + " " + (worker.Terminated ? "stimulated" : "observed"));
-                }
-                PinWorkers(true);
-                foreach (NextWorkerPin worker in _workers)
-                    if (SlimSteps.WaitForSingleObject(worker.Handle, 0) != 0) throw new InvalidOperationException("a known own worker remains live after the exit stimulus");
             }
-            catch (Exception failure) { fields.Add("fault", failure.ToString()); }
+            catch (Exception failure) { failures.Add(failure); }
+            // [Constraint] One failed identity/intervention/exit observation never skips another safely validated
+            //   owned worker. A late safe discovery is still ended, but it disproves the closed-origin premise and
+            //   remains a failed apparatus result. Unknown/foreign members are never terminated.
+            while (true)
+            {
+                foreach (NextWorkerPin worker in _workers.Where(candidate => !candidate.Attempted).ToArray())
+                {
+                    worker.Attempted = true;
+                    try { EndWorker(worker); }
+                    catch (Exception failure) { failures.Add(new InvalidOperationException("owned worker " + Number(worker.Pid) + "/" + Number(worker.Birth) + " exit unestablished", failure)); }
+                }
+                List<Exception> census = PinWorkers(true);
+                if (census.Count > 0) { originsClosed = false; failures.AddRange(census); }
+                if (!_workers.Any(worker => !worker.Attempted)) break;
+                originsClosed = false;
+                failures.Add(new InvalidOperationException("an additional safely owned worker appeared after the closed-origin census; its exit is attempted separately"));
+                if (_remaining() <= 0)
+                {
+                    foreach (NextWorkerPin worker in _workers.Where(candidate => !candidate.Attempted).ToArray())
+                    {
+                        worker.Attempted = true;
+                        try { EndWorker(worker); }
+                        catch (Exception failure) { failures.Add(new InvalidOperationException("the final known worker could not be joined within the original budget", failure)); }
+                    }
+                    failures.Add(new TimeoutException("the original worker cleanup observation ended; final owned Job containment must report any remaining or unknown members"));
+                    break;
+                }
+            }
+            fields.Add("origins-closed", originsClosed ? "true" : "false");
+            fields.Add("intervention-scope", failures.Count == 0 ? "scripted-post-checkpoints" : "failed-case-cleanup");
+            if (failures.Count > 0) fields.Add("fault", new AggregateException("next-test worker closure failed; all safely known workers were independently attempted", failures).ToString());
             fields.Add("worker-count", Number(_workers.Count));
             fields.Add("stimulated-count", Number(_workers.Count(worker => worker.Terminated)));
             fields.Add("all-exited", _workers.All(worker => worker.Exited) ? "true" : "false");
@@ -382,6 +410,27 @@ namespace Mega.Tests.ProductGoals
             }
             Write(path, fields);
             _report("next-workers " + ChildText.Encode(path));
+        }
+
+        private void EndWorker(NextWorkerPin worker)
+        {
+            Validate(worker);
+            uint state = SlimSteps.WaitForSingleObject(worker.Handle, 0);
+            if (state == WaitTimeout)
+            {
+                if (_remaining() <= 0) throw new TimeoutException("the original remaining budget ended before the worker stimulus");
+                if (SlimSteps.TerminateProcess(worker.Handle, ExpectedExit)) worker.Terminated = true;
+                else if (SlimSteps.WaitForSingleObject(worker.Handle, 0) != 0) throw new InvalidOperationException("the exact live worker exit stimulus failed");
+                int left = Math.Min(30000, _remaining());
+                if (left <= 0 || SlimSteps.WaitForSingleObject(worker.Handle, (uint)left) != 0) throw new TimeoutException("the exact worker exit was not observed within the original remaining budget");
+            }
+            else if (state != 0) throw new InvalidOperationException("the pinned worker liveness is unknown");
+            uint code;
+            if (!SlimSteps.GetExitCodeProcess(worker.Handle, out code)) throw new InvalidOperationException("the pinned worker exit code is unknown");
+            worker.ExitCode = code;
+            worker.Exited = true;
+            if (worker.Terminated && code != ExpectedExit) throw new InvalidOperationException("the worker did not report the expected exit code");
+            _report("next-worker-exited " + Number(worker.Pid) + " " + Number(worker.Birth) + " " + Number(code) + " " + (worker.Terminated ? "stimulated" : "observed"));
         }
 
         private static bool SameImage(string left, string right) { return string.Equals(left, right, StringComparison.OrdinalIgnoreCase); }
@@ -420,6 +469,24 @@ namespace Mega.Tests.ProductGoals
             internal string Sha256;
             internal long Length;
 
+            internal string RelatedLine(string rows)
+            {
+                var related = new List<string>();
+                foreach (string line in rows.Split(new[] { "\r\n" }, StringSplitOptions.None))
+                {
+                    if (!line.StartsWith("index " + Flags + " ", StringComparison.Ordinal)) continue;
+                    string[] tokens = line.Split(' ');
+                    for (int i = 0; i + 3 < tokens.Length; i++)
+                        if (tokens[i] == "use" && tokens[i + 1] == "VideoInput" && tokens[i + 2] == "window" && tokens[i + 3] == Window)
+                        {
+                            related.Add(line);
+                            break;
+                        }
+                }
+                if (related.Count != 1) throw new InvalidDataException("the exact original input reference no longer has one observed VideoInput/window relation");
+                return related[0];
+            }
+
             internal static NextInput FromRows(string rows)
             {
                 foreach (string line in rows.Split(new[] { "\r\n" }, StringSplitOptions.None))
@@ -452,7 +519,7 @@ namespace Mega.Tests.ProductGoals
             internal long Birth;
             internal string Image, Command;
             internal string[] Arguments;
-            internal bool Terminated, Exited;
+            internal bool Terminated, Exited, Attempted;
             internal uint ExitCode;
             public void Dispose() { if (Handle != IntPtr.Zero) SlimSteps.CloseHandle(Handle); Handle = IntPtr.Zero; }
         }
