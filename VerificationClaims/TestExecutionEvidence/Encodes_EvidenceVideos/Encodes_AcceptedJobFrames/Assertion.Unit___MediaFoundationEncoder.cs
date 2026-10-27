@@ -12,6 +12,7 @@ using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrame
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
@@ -26,6 +27,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
         private readonly EncoderScratchSetup _setup = new EncoderScratchSetup();
+        private readonly ITestOutputHelper _output;
+
+        public MediaFoundationEncoderUnitTest(ITestOutputHelper output) { _output = output; }
 
         public void Dispose()
         {
@@ -560,6 +564,51 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(Directory.Exists(leaf));
             Assert.Empty(Directory.EnumerateFileSystemEntries(leaf));
             Assert.Equal(EncoderRetirementStatus.Retired, blocked.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+        }
+
+        // [Constraint] Both rooted-relative forms would resolve inside the owned setup root, so the old guard can be
+        //   challenged without creating a foreign directory. The declared full-path precondition rejects both forms.
+        [Fact]
+        public void PrepareScratchRoot_RejectsRootRelativeAndDriveRelativeNames_WithoutResolvingAmbientPaths()
+        {
+            string driveRelative = _setup.DriveRelativeLeaf("drive-relative");
+            string rootRelative = Path.Combine(_setup.Root, "root-relative").Substring(2);
+            foreach (string path in new[] { driveRelative, rootRelative })
+            {
+                string full = Path.GetFullPath(path);
+                Assert.True(full.StartsWith(_setup.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+                var encoder = new MediaFoundationEncoder(path, _setup.Evidence, TimeProvider.System);
+                encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+                Assert.False(Directory.Exists(full));
+                Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            }
+        }
+
+        // [Constraint] Held-out timing profiles on this host: the deployed default4, grammar lower bound1, and
+        //   non-divisor7/held-out29fps, using fresh product-shaped jitter not a saved sink row. Exact decoded timings
+        //   are printed for independent inspection; no arbitrary tolerance or support restriction is introduced.
+        [Fact]
+        public void Sink_AtDefaultLowerBoundNonDivisorAndHeldOutRates_RechecksExactTiming_WithoutChangingTheProfile()
+        {
+            _setup.RetainEvidence();
+            _output.WriteLine("retained profile evidence: " + _setup.Root);
+            long[] durations = new long[48];
+            for (int i = 0; i < durations.Length; i++) durations[i] = 2500000 + ((i * 104729L + 20261027) % 330001);
+            foreach (int fps in new[] { 1, 4, 7, 29 })
+            {
+                VideoSpecification video = fps == 4 ? EncoderScratchSetup.ProductVideo() : Video(320, 200, fps);
+                EncodeJob job = _setup.Job("profile-" + fps, video, EncoderScratchSetup.Durations(durations));
+                Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+                DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, durations.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+                _output.WriteLine("fps=" + fps + " status=" + decoded.Status + " timescale=" + decoded.TimescaleHz + " frames=" + decoded.DecodedFrames);
+                _output.WriteLine("input100ns=" + string.Join(",", durations));
+                Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+                _output.WriteLine("presentations=" + string.Join(",", decoded.Samples.Select(s => s.Presentation)));
+                _output.WriteLine("durations=" + string.Join(",", decoded.Samples.Select(s => s.Duration)));
+                Assert.Equal(durations.Length, decoded.DecodedFrames);
+                Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded));
+                AssertBinding(job.ScratchLocator, decoded.Binding);
+            }
         }
 
         private EvidenceReference Fault(EvidenceReference like, string itemId, PayloadAnswer answer)

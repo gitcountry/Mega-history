@@ -836,6 +836,32 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        // [Constraint] The deployed grammar accepts Int32.MaxValue fps. At that exact frozen upper bound the real
+        //   native provider either completes a verified output or refuses startup as Pending(StartupFailed); neither
+        //   is an established content failure. The accepted job is never recorded Irrecoverable for that profile.
+        [Fact]
+        public void RealEncoder_AtTheAcceptedFpsUpperBound_KeepsAProviderStartupRefusalPending_OrCompletesVerifiedWork()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                var video = new VideoSpecification(320, 200, int.MaxValue, 300000, 50000000, 64, 64000000, 4);
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"), video);
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "upper-fps-job", "trigger-upper-fps", 7);
+                parts.Accept(job);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                Assert.True(done.Status == VideoProcessingStatus.Completed || (done.Status == VideoProcessingStatus.Pending && done.Pending == PendingReason.StartupFailed), "answered " + done.Status + " " + done.Pending + ": " + done.IrrecoverableReason);
+                Assert.DoesNotContain(parts.Jobs.Requests(), r => r.Kind == ProgressKind.Irrecoverable);
+                if (done.Status == VideoProcessingStatus.Completed)
+                {
+                    Assert.Equal(ProgressKind.Completed, parts.Jobs.Requests().Last().Kind);
+                    Assert.NotNull(parts.Jobs.Requests().Last().Candidate.Binding);
+                }
+                else Assert.Equal(ProgressKind.Pending, parts.Jobs.Requests().Last().Kind);
+            }
+        }
+
         // [Constraint] A scratch root under a missing parent cannot be provided: nothing is created (neither the root
         //   nor its parent), this host's actual free-disk call there fails, and the sample handed to admission carries
         //   free disk Unavailable, never an Observed value admission could read as low space. Admission's answer for

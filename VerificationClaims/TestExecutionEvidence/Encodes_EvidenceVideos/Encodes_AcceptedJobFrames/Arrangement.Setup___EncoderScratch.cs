@@ -28,6 +28,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal const string Execution = "exec-encoder";
         private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
         private readonly List<byte[]> _frames = new List<byte[]>();
+        private bool _retainEvidence;
+
+        // [Constraint] Profile probes retain this one setup's root after native retirement, including failed output;
+        //   the Fact prints the exact path. This does not change any native cleanup or retirement requirement.
+        internal void RetainEvidence() { _retainEvidence = true; }
+
+        // [Constraint] Rooted-relative challenge paths resolve inside this setup under the present current drive.
+        //   Both CWD and TEMP must be on that drive; no process-global current directory is changed.
+        internal string DriveRelativeLeaf(string leaf)
+        {
+            string current = Path.GetFullPath(Environment.CurrentDirectory).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            string drive = Path.GetPathRoot(Root);
+            if (!string.Equals(drive, Path.GetPathRoot(current), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("the relative-path challenge requires CWD and TEMP on the same drive");
+            string relative = Uri.UnescapeDataString(new Uri(current).MakeRelativeUri(new Uri(Path.Combine(Root, leaf))).ToString());
+            return drive.TrimEnd('\\', '/') + relative.Replace('/', Path.DirectorySeparatorChar);
+        }
 
         internal EncoderScratchSetup()
         {
@@ -194,7 +211,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Evidence.Release();
             EncoderRetirement retired = Encoder.Retire(Cut(RetireBound), CancellationToken.None);
             if (retired.Status != EncoderRetirementStatus.Retired) throw new InvalidOperationException("the encoder did not retire: " + retired.Status);
-            Directory.Delete(Root, true);
+            if (!_retainEvidence) Directory.Delete(Root, true);
         }
     }
 }

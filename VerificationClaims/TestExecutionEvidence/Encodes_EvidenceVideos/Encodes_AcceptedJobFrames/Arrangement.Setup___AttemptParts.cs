@@ -26,11 +26,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
         }
 
-        internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot)
+        internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video = null)
         {
             Clock = clock;
             Root = scratchRoot;
-            Video = new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4);
+            Video = video ?? new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4);
             var capture = new CaptureTerms(TimeSpan.FromMilliseconds(250), 640, 400, 55, 196608, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
             History = new ScriptedHistory(new PolicyTerms("1", ImmutableArray<EvidenceObligation>.Empty, capture, Video, new AdmissionTerms(50, 80, Scope, TimeSpan.Zero)));
             Read = new ScriptedJobRead();

@@ -1,7 +1,6 @@
-// ◆ Media Foundation H.264 sink writer and source reader, GDI+ decoding into a managed BGRA staging buffer then
-//   the native NV12 samples, and MPEG-4 timing read-back, on one owner thread: owns its call protocol, the scratch
-//   files, painting what FrameDisclosure decides and the mapping of frame reads to faults; caller-thread scratch-root
-//   provision and scratch removal remain separate from the native owner thread.
+// ◆ Media Foundation H.264 sink writing, source reading, GDI+ to NV12, and MPEG-4 timing on one owner thread;
+//   owns scratch files, FrameDisclosure painting and frame-read fault mapping. Scratch-root provision and removal
+//   run on the caller separately from that thread.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -30,7 +29,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   JobRef for a session, the locator for DecodeBack) resumes: it waits for the acting call and then answers from
     //   the state that call left (the same live session, the stored finalization). A call for another key while one
     //   acts or is queued, or while another key's session is live, is Busy. After Retire begins, every new native
-    //   encode/decode call is Busy. PrepareScratchRoot and RemoveScratch run on the caller and are not retirement-gated.
+    //   encode/decode call is Busy. PrepareScratchRoot and RemoveScratch run on the caller, not gated by retirement.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
     //   EncodeTimeline.Compare states); each sample shows the image or card and the bands FrameDisclosure decides,
@@ -132,6 +131,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
             try
             {
+                string pathRoot = Path.GetPathRoot(_scratchRoot);
+                if (string.IsNullOrEmpty(pathRoot) || pathRoot.Length < 3) return;
                 string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
                 if (Absent(root) && Admitted(cut, cancellation)) Native.CreateDirectoryW(root, IntPtr.Zero);
             }
