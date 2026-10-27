@@ -211,12 +211,21 @@ namespace Mega.Tests.ProductGoals
         //   the runner, every private host, every Chrome process and the shared worker are members of that Job.
         internal SlimRun Run(params string[] steps)
         {
+            return Run(CompleteEnvironment(), steps);
+        }
+
+        // [Constraint] The case supplies a complete environment for an explicit case-local child profile, exactly as
+        //   the Command overload does for an explicit receiving root. RunWithEnvironment clears inheritance; neither
+        //   this overload nor the default one mutates the caller's dictionary, and the default profile above keeps
+        //   its own unchanged values and numbering.
+        internal SlimRun Run(IDictionary<string, string> environment, params string[] steps)
+        {
             int run = ++_runs;
             string stepsPath = Path.Combine(_root, "slim-" + run + ".txt");
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
             string line = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, CompleteEnvironment(), Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             string error = Shared(Path.Combine(_root, "slim-" + run + ".err"));
             return new SlimRun(launch, reported, error, _root);

@@ -12,8 +12,11 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         CounterSnapshot ReadMachine(string storageRoot, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] one counter for each requested exact ProcessRef, in request order, within the original
         //   cut/token. Standing is Alive only after matching PID and start time and observing the live process; Exited
-        //   only after observing that exact process exited. An unopenable/unreadable/reused or mismatched identity is
-        //   Unknown, never Exited. A known exit with unreadable exit code remains Exited with ExitCode Unavailable;
+        //   only after observing that exact process exited. NotPresent only when the open was refused because no
+        //   process has that pid, or a successfully read creation time names another birth: no process holds the
+        //   requested identity now, which is no exit and no death. Anything denied, unsupported, unreadable or
+        //   malformed is Unknown, and neither Unknown nor NotPresent is ever Exited. A known exit with unreadable exit
+        //   code remains Exited with ExitCode Unavailable;
         //   readable counters never establish liveness. SourceTime is the independently established exit occurrence at
         //   its source precision/uncertainty, otherwise Unavailable; Observed is the actual finding/receipt on the
         //   received clock. Never derive an exit tick from a wall-clock offset, a last-alive sample, the read time or a
