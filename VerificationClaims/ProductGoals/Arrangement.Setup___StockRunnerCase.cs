@@ -58,8 +58,8 @@ namespace Mega.Tests.ProductGoals
         {
             string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
             string root = Path.Combine(Path.GetTempPath(), leaf);
-            Directory.CreateDirectory(root);
             File.WriteAllText(NewFile("retained-recovery-publication-root.txt"), root, new UTF8Encoding(false));
+            Directory.CreateDirectory(root);
             return root;
         }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";

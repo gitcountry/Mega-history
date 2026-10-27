@@ -153,6 +153,7 @@ namespace Mega.Tests.ProductGoals
             private int _parent = -1;
             private long _created;
             private bool _startedImage;
+            private string _image;
             private string _commandLine;
             private int? _exitCode;
             private long _exited;
@@ -186,7 +187,8 @@ namespace Mega.Tests.ProductGoals
                 if (NtQueryInformationProcess(handle, 0, ref basic, Marshal.SizeOf(typeof(ProcessBasicInformation)), out returned) == 0) member._parent = (int)basic.InheritedFromUniqueProcessId.ToUInt64();
                 var name = new StringBuilder(1024);
                 int length = name.Capacity;
-                member._startedImage = QueryFullProcessImageName(handle, 0, name, ref length) && string.Equals(Path.GetFullPath(name.ToString()), Path.GetFullPath(image), StringComparison.OrdinalIgnoreCase);
+                member._image = QueryFullProcessImageName(handle, 0, name, ref length) ? Path.GetFullPath(name.ToString()) : null;
+                member._startedImage = member._image != null && string.Equals(member._image, Path.GetFullPath(image), StringComparison.OrdinalIgnoreCase);
                 member._commandLine = CommandLineOf(handle);
                 member.State = "live";
                 member.AwaitEnd(0);
@@ -214,13 +216,13 @@ namespace Mega.Tests.ProductGoals
             }
 
             // [Constraint] "member <pid> <parent> <created> <started image 1|0> <state> <exit code> <exited>
-            //   <command line> <detail>", times as UTC FILETIME ticks, text in ChildText form.
+            //   <command line> <detail> <queried image>", times as UTC FILETIME ticks, text in ChildText form.
             internal string Line()
             {
                 return "member " + _pid.ToString(CultureInfo.InvariantCulture) + " " + _parent.ToString(CultureInfo.InvariantCulture) + " " +
                     (_created == 0 ? "~" : _created.ToString(CultureInfo.InvariantCulture)) + " " + (_startedImage ? "1" : "0") + " " + State + " " +
                     (_exitCode.HasValue ? _exitCode.Value.ToString(CultureInfo.InvariantCulture) : "~") + " " +
-                    (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail);
+                    (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail) + " " + ChildText.Encode(_image);
             }
 
             // [Constraint] ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
@@ -355,6 +357,7 @@ namespace Mega.Tests.ProductGoals
             if (parts[7] != "~") Exited = DateTime.FromFileTimeUtc(long.Parse(parts[7], CultureInfo.InvariantCulture));
             CommandLine = ChildText.Decode(parts[8]);
             Detail = ChildText.Decode(parts[9]);
+            Image = ChildText.Decode(parts[10]);
         }
 
         internal int Pid { get; }
@@ -366,6 +369,7 @@ namespace Mega.Tests.ProductGoals
         internal DateTime? Exited { get; }
         internal string CommandLine { get; }
         internal string Detail { get; }
+        internal string Image { get; }
 
         // [Constraint] The raw command line split by CommandLineToArgvW, the Windows parser the CLR's own argument
         //   split follows; element 0 is the image as written. Null when no command line was read.
@@ -388,7 +392,7 @@ namespace Mega.Tests.ProductGoals
         {
             return "pid=" + Pid + " parent=" + Parent + " startedImage=" + StartedImage + " " + State + (ExitCode.HasValue ? "(" + ExitCode.Value + ")" : "") +
                 " created=" + (Created.HasValue ? Created.Value.ToString("o") : "unknown") + " ended=" + (Exited.HasValue ? Exited.Value.ToString("o") : "unknown") +
-                " commandLine=[" + CommandLine + "]" + (Detail == null ? "" : " detail=" + Detail);
+                " image=[" + Image + "] commandLine=[" + CommandLine + "]" + (Detail == null ? "" : " detail=" + Detail);
         }
 
         [DllImport("shell32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);

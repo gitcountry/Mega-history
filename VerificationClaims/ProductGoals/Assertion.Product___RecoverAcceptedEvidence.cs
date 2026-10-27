@@ -94,7 +94,7 @@ namespace Mega.Tests.ProductGoals
                 WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
                 Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
                 Assert.True(CompleteProcessObservation(recovery), recovery.Describe());
-                Assert.DoesNotContain(recovery.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.DoesNotContain(recovery.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
 
                 string report = live.NewFile("final-wait.txt");
                 CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
@@ -116,7 +116,7 @@ namespace Mega.Tests.ProductGoals
                 WatchedMember repeated = again.Members.Single(m => m.StartedImage);
                 Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
                 Assert.True(CompleteProcessObservation(again), again.Describe());
-                Assert.DoesNotContain(again.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.DoesNotContain(again.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
                 CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
                 AssertCompleted(repeatedRows);
                 Assert.Equal(rows.Output, repeatedRows.Output);
@@ -133,7 +133,7 @@ namespace Mega.Tests.ProductGoals
         {
             return run.Launch.NormalCompletion && !run.Launch.MembershipChanged &&
                 run.Launch.TotalProcesses == run.Members.Length + 2 &&
-                run.Members.All(m => m.Created.HasValue && m.Parent >= 0 && !string.IsNullOrEmpty(m.CommandLine) &&
+                run.Members.All(m => m.Created.HasValue && m.Parent >= 0 && !string.IsNullOrEmpty(m.Image) && !string.IsNullOrEmpty(m.CommandLine) &&
                     m.State == "exited" && m.ExitCode.HasValue && m.Exited.HasValue);
         }
 
