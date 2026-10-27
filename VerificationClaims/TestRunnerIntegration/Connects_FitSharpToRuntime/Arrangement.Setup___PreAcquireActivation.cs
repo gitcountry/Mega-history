@@ -60,7 +60,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cleanup = Stamp(Budget);
             foreach (PreAcquirePeer peer in test._owned)
                 if (peer.Handoff != null) peer.Handoff.Available = true;
-            foreach (PreAcquirePeer peer in test._owned) peer.Cleanup(cleanup, errors);
+            foreach (PreAcquirePeer peer in test._owned)
+            {
+                try { peer.Cleanup(cleanup, errors); }
+                catch (Exception error) { errors.Add(new InvalidOperationException("independent peer cleanup at " + test.Root, error)); }
+            }
             try
             {
                 var lines = new List<string> { "root " + test.Root, "self " + test.Self.Pid + " " + test.Self.StartTime.UtcTicks, "primary " + (primary == null ? "none" : primary.ToString()) };
@@ -200,7 +204,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 }
                 throw new InvalidOperationException("server cleanup owed");
             });
-            if (!_threadStarted || _threadJoined) _startStop.Dispose();
+            if (!_threadStarted || _threadJoined) attempt(() => _startStop.Dispose());
             if (_serveError != null) errors.Add(_serveError);
         }
 

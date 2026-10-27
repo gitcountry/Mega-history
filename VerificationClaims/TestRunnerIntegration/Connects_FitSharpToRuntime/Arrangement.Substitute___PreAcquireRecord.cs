@@ -41,7 +41,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             PreAcquireCase.Require(_authority.Active(request.Grant) && PreAcquireCase.Same(Binding, request.Grant.Binding), "activation requires own live grant");
             lock (_gate)
             {
-                PreAcquireCase.Require(_activation == null, "unexpected second local activation commit");
+                if (_activation != null)
+                {
+                    bool exact = _activation.InvocationId == request.InvocationId && _activation.LiveEpoch == request.Grant.Epoch
+                        && ReferenceEquals(_activation.Settings, request.Settings) && ReferenceEquals(_activation.Policy, request.Policy)
+                        && ReferenceEquals(_activation.Deadline, request.Deadline) && ReferenceEquals(_activation.Activated, request.Observed)
+                        && ReferenceEquals(_activation.ExternalReferences, request.ExternalReferences);
+                    PreAcquireCase.Require(exact, "conflicting local activation retry");
+                    return new ActivateResult(ActivateStatus.Existing, _activation, RefusalExplanation.None);
+                }
                 Activations.Add(request);
                 _activation = new ActivationSnapshot(Binding, request.InvocationId, request.ExternalReferences, request.Settings, request.Policy, request.Deadline, request.Observed, ++_revision, "pair-activation", request.Grant.Epoch);
                 return new ActivateResult(ActivateStatus.Accepted, _activation, RefusalExplanation.None);
