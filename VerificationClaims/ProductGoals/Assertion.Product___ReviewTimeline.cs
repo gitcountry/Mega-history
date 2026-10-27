@@ -2,6 +2,7 @@
 //   Chrome page: every printed command field read back exactly.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Xunit;
 
@@ -15,6 +16,209 @@ namespace Mega.Tests.ProductGoals
         private const string Value = "  Hello Mega 𝄞 ";
         private const string Page = "Page\tΩ ";
         private const string Group = " Group 𝄞";
+
+        // [Constraint] THIS-host staged deployment profile: a fresh real stock producer supplies every required
+        //   artifact. Whole copied publication reads use an empty configured source root; independent fault copies
+        //   discriminate that route. Fresh browser courses decode the extracted media in separate roots.
+        [Fact]
+        public void OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage()
+        {
+            PortableReviewCase.WithCase(portable =>
+            {
+                CommandRun stage = portable.VerifyStage();
+                AssertPortableCommand(stage, 0);
+                Assert.Contains("PASS stage ", stage.Output);
+                Assert.Contains("(equals the expected hash)", stage.Output);
+                CommandRun stageFault = portable.VerifyFaultedStage();
+                AssertPortableCommand(stageFault, 1);
+                Assert.Contains("does not match stage-manifest.json", stageFault.Output);
+                Assert.Contains("Encodes_EvidenceVideos.dll", stageFault.Output);
+                Assert.Equal(1, portable.StageChangedFiles);
+
+                SlimRun producer = portable.Produce();
+                AssertPortableSlim(producer, portable.RuntimeImage);
+                Assert.Equal(11, producer.Answers.Length);
+                foreach (int answer in new[] { 2, 3, 4, 6, 8 }) Assert.StartsWith("Passed: ", producer.Answers[answer]);
+                Assert.Equal("Neutral: ", producer.Answers[5]);
+                Assert.Equal("FailedContinue: ", PortableArgumentMessage(producer.Answers[7]));
+                Assert.Equal("Released: Failed", producer.Answers[9]);
+                Assert.Equal("/__VOID__/", producer.Answers[10]);
+
+                Located located = portable.Locate();
+                AssertPortableCommand(located.Run, 0);
+                LocatedExecution execution = located.ByReferences(portable.References);
+                Assert.NotNull(execution);
+                Assert.Equal("Mega " + execution.ExecutionId, producer.Answers[1]);
+                portable.SetExecution(execution);
+                AssertPortableCommand(portable.FinalWait(), 0);
+                Assert.Contains("readiness: Published", portable.FinalWaitReport);
+
+                PortableReviewSnapshot original = portable.ReadSource();
+                AssertPortableSnapshot(original);
+                Assert.Equal(7, original.Commands.Count);
+                Assert.Equal("Neutral", original.Commands[3].Fact["classification"].Value);
+                Assert.Equal("WaitExpired", original.Commands[3].Fact["result"]["kind"].Value);
+                Assert.Equal("0", original.Commands[3].Fact["soft-failures"].Value);
+                Assert.Equal("ContinuationPermitted", original.Commands[5].Fact["classification"].Value);
+                Assert.Equal("WaitExpired", original.Commands[5].Fact["result"]["kind"].Value);
+                Assert.Equal("1", original.Commands[5].Fact["soft-failures"].Value);
+                Assert.Contains(" ContinuedFailure Completed output " + original.Video.Flags, original.Rows);
+
+                PortableExport sourceStill = portable.ExportSource(original.Still, "source-still.jpg");
+                PortableExport sourceVideo = portable.ExportSource(original.Video, "source-video.mp4");
+                AssertPortableExport(sourceStill, original.Still);
+                AssertPortableExport(sourceVideo, original.Video);
+                portable.FreezeOriginalAndCopy();
+                Assert.True(portable.ReceivingSourceIsEmpty());
+
+                PortableReviewSnapshot received = portable.ReadReceiving();
+                AssertPortableSnapshot(received);
+                AssertPortableSame(original, received);
+                PortableExport still = portable.ExportReceiving(original.Still, "received-still.jpg");
+                PortableExport video = portable.ExportReceiving(original.Video, "received-video.mp4");
+                AssertPortableExport(still, original.Still);
+                AssertPortableExport(video, original.Video);
+                Assert.Equal(sourceStill.Sha256, still.Sha256);
+                Assert.Equal(sourceVideo.Sha256, video.Sha256);
+
+                PortableAbsentReads absent = portable.ReadEmptyPublication();
+                AssertPortableCommand(absent.Overview, 1);
+                Assert.Contains("overview: Absent", absent.Overview.Output);
+                AssertPortableCommand(absent.Rows, 1);
+                Assert.Contains("rows: Absent", absent.Rows.Output);
+                AssertPortableCommand(absent.Series, 1);
+                Assert.Contains("series: Unavailable (ExpectedDataMissing)", absent.Series.Output);
+                AssertPortableCommand(absent.Evidence.Command, 1);
+                Assert.Contains("evidence: Missing", absent.Evidence.Command.Output);
+                Assert.False(absent.Evidence.Exists);
+
+                PortableExport substituted = portable.SubstituteReference();
+                AssertPortableCommand(substituted.Command, 1);
+                Assert.Contains("evidence: Missing", substituted.Command.Output);
+                Assert.False(substituted.Exists);
+                PortableExport payloadFault = portable.ReadFaultedPayload();
+                AssertPortableCommand(payloadFault.Command, 1);
+                Assert.Contains("evidence: Unavailable (DigestMismatch)", payloadFault.Command.Output);
+                Assert.False(payloadFault.Exists);
+                Assert.Equal(1, portable.PayloadChangedFiles);
+                Assert.Equal(1, portable.PayloadChangedBytes);
+                CommandRun seriesFault = portable.ReadFaultedSeries();
+                AssertPortableCommand(seriesFault, 1);
+                Assert.Contains("series: Unavailable (DigestMismatch)", seriesFault.Output);
+                Assert.Equal(1, portable.SeriesChangedFiles);
+                Assert.Equal(1, portable.SeriesChangedBytes);
+
+                // [Constraint] Invalid-media arrangements must observe distinct decoder failure markers. DOM load
+                //   or metadata alone cannot establish decoded media; verification uses the public text grammar.
+                AssertPortableDecoder(portable.Decode(still.Path, video.Path, false), portable.RuntimeImage);
+                AssertPortableDecoder(portable.Decode(still.Path, video.Path, true), portable.RuntimeImage);
+                PortableReviewSnapshot reloaded = portable.ReadReceiving();
+                AssertPortableSnapshot(reloaded);
+                AssertPortableSame(original, reloaded);
+                PortableExport reloadedStill = portable.ExportReceiving(original.Still, "reloaded-still.jpg");
+                PortableExport reloadedVideo = portable.ExportReceiving(original.Video, "reloaded-video.mp4");
+                AssertPortableExport(reloadedStill, original.Still);
+                AssertPortableExport(reloadedVideo, original.Video);
+                Assert.Equal(still.Sha256, reloadedStill.Sha256);
+                Assert.Equal(video.Sha256, reloadedVideo.Sha256);
+                AssertPortableDecoder(portable.Decode(reloadedStill.Path, reloadedVideo.Path, false), portable.RuntimeImage);
+
+                portable.Audit();
+                Assert.True(portable.OriginalUnchanged);
+                Assert.True(portable.HealthyCopyUnchanged);
+                Assert.True(portable.StageUnchanged);
+                Assert.True(portable.ReceivingSourceIsEmpty());
+                Assert.All(portable.Jobs, job => Assert.True(job.NormalCompletion && job.LauncherConsoleAttached &&
+                    !job.MembershipChanged && job.RootExitEstablished && job.LiveMembers == 0 &&
+                    !job.ForcedCleanup && job.CleanupConfirmed, job.Describe()));
+            });
+        }
+
+        private static void AssertPortableCommand(CommandRun run, int exit)
+        {
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == exit, run.Describe());
+        }
+
+        private static void AssertPortableSlim(SlimRun run, string runtime)
+        {
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed &&
+                run.Transport == null && run.RunnerExit == "0" && run.Drained, run.Describe());
+            Assert.Equal("OK", run.Answers[0]);
+            SlimObservation observed = Assert.Single(run.Observations);
+            Assert.Contains(observed.Members, member => string.Equals(member.Image, runtime, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(observed.Members, member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(null, observed.Mapped);
+            string deployment = Path.Combine(run.CaseRoot, "runner");
+            string folder = deployment.Substring(2) + "\\";
+            var copied = new HashSet<string>(Directory.GetFiles(deployment).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+            var mapped = observed.Mapped.Where(path => copied.Contains(Path.GetFileName(path))).ToArray();
+            Assert.Contains(mapped, path => string.Equals(Path.GetFileName(path), StockRunnerCase.FixtureAssembly, StringComparison.OrdinalIgnoreCase));
+            Assert.All(mapped, path => Assert.True(path.EndsWith(folder + Path.GetFileName(path), StringComparison.OrdinalIgnoreCase), path));
+            Assert.Equal(mapped.Length, mapped.Select(path => Path.GetFileName(path).ToUpperInvariant()).Distinct().Count());
+            Assert.Null(run.Killed);
+        }
+
+        private static void AssertPortableDecoder(SlimRun run, string runtime)
+        {
+            AssertPortableSlim(run, runtime);
+            Assert.Equal(10, run.Answers.Length);
+            foreach (string answer in run.Answers.Skip(2).Take(6)) Assert.StartsWith("Passed: ", answer);
+            Assert.Equal("Released: Succeeded", run.Answers[8]);
+            Assert.Equal("/__VOID__/", run.Answers[9]);
+        }
+
+        private static void AssertPortableSnapshot(PortableReviewSnapshot snapshot)
+        {
+            AssertPortableCommand(snapshot.Overview, 0);
+            Assert.Contains("overview: Found", snapshot.Overview.Output);
+            Assert.Contains("final: true", snapshot.Overview.Output);
+            Assert.Contains(" Failed, completeness Complete, policy Resolved", snapshot.Overview.Output);
+            Assert.Matches("^[0-9a-f]{64}$", snapshot.ManifestDigest ?? "");
+            Assert.Matches("^[0-9a-f]{64}$", snapshot.FoundationDigest ?? "");
+            Assert.True(snapshot.SeriesCount > 0);
+            Assert.NotEmpty(snapshot.RowPages);
+            Assert.All(snapshot.RowPages, page => { AssertPortableCommand(page, 0); Assert.Contains("rows: Found", page.Output); Assert.Contains("final: true", page.Output); });
+            Assert.All(snapshot.SeriesPages, page => { AssertPortableCommand(page, 0); Assert.Contains("series: Read", page.Output); });
+            Assert.Equal(snapshot.SeriesCount, (long)snapshot.Samples.Count);
+            Assert.NotNull(snapshot.Still);
+            Assert.NotNull(snapshot.Video);
+            Assert.True(snapshot.Still.Length > 0 && snapshot.Video.Length > 0);
+            Assert.Contains(snapshot.Still.IndexLine, snapshot.Lines);
+            Assert.Contains(" payload Present review-copy true", snapshot.Still.IndexLine);
+            Assert.Contains(" use AdmittedStill ", snapshot.Still.IndexLine);
+            Assert.Contains(" payload Present review-copy true", snapshot.Video.IndexLine);
+            Assert.Contains(" use VideoOutput ", snapshot.Video.IndexLine);
+        }
+
+        private static void AssertPortableSame(PortableReviewSnapshot expected, PortableReviewSnapshot actual)
+        {
+            Assert.Equal(expected.Overview.Output, actual.Overview.Output);
+            Assert.Equal(expected.ManifestDigest, actual.ManifestDigest);
+            Assert.Equal(expected.FoundationDigest, actual.FoundationDigest);
+            Assert.Equal(expected.Lines.ToArray(), actual.Lines.ToArray());
+            Assert.Equal(expected.SeriesFlags, actual.SeriesFlags);
+            Assert.Equal(expected.Samples.ToArray(), actual.Samples.ToArray());
+            Assert.Equal(expected.Still.Flags, actual.Still.Flags);
+            Assert.Equal(expected.Video.Flags, actual.Video.Flags);
+        }
+
+        private static void AssertPortableExport(PortableExport export, PortableEvidenceReference reference)
+        {
+            AssertPortableCommand(export.Command, 0);
+            Assert.Contains("evidence: Bytes", export.Command.Output);
+            Assert.True(export.Exists);
+            Assert.Equal(reference.Length, export.Length);
+            Assert.Equal(reference.Sha256, export.Sha256);
+        }
+
+        private static string PortableArgumentMessage(string answer)
+        {
+            Assert.StartsWith("__EXCEPTION__:", answer);
+            const string marker = "System.ArgumentException: ";
+            int at = answer.IndexOf(marker, StringComparison.Ordinal);
+            Assert.True(at >= 0, answer);
+            return answer.Substring(at + marker.Length).Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)[0];
+        }
 
         // [Constraint] Oracle (REQ-022, REQ-038): after a passing script, the rows view prints one command line per
         //   forwarded row, in order, each Completed and Continue, whose fact holds: the located execution and the
