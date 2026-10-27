@@ -304,7 +304,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, empty.Policy, null, Completeness.Complete,
                 ImmutableArray<EvidenceGap>.Empty, execution);
 
-            InventoryFold fold = FoldAll(Frames(Binding, new[] { Sections(seal: manifest) }));
+            InventoryFold missingHandoff = FoldAll(Frames(Binding, new[] { Sections(seal: manifest) }));
+            Assert.Equal(InventoryFrameStatus.Corrupt, missingHandoff.Status);
+            InventoryFold fold = FoldAll(Frames(Binding, SealSequence(manifest)));
 
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal("retained-manifest-digest", fold.Record.Seal.ManifestDigest);
