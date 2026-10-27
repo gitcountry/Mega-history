@@ -70,6 +70,29 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 call => Assert.Equal("RemoveScratch:" + originalLocator, call));
         }
 
+        // [Constraint] Stored spelling is not necessarily lowercase. The original uppercase digest and cleanup
+        //   duty remain stable when a lowercase caller asks for the same logical job.
+        [Fact]
+        public void UppercaseStoredJob_LowercaseRequestPreservesItsOriginalScratchAndCleanupDuty()
+        {
+            var parts = new AttemptParts();
+            JobRef stored = AttemptParts.Job("EXEC-A", "job-1");
+            parts.Accept(stored);
+            JobRef asked = new JobRef("exec-a", stored.JobId, stored.TriggerId, stored.AcceptedRevision);
+            WriterGrant grant = AttemptParts.Grant("exec-a");
+            string originalLocator = parts.Locator(stored);
+            Assert.NotEqual(originalLocator, parts.Locator(asked));
+
+            Assert.Equal(VideoProcessingStatus.Pending, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, asked, parts.Cut(TimeSpan.FromMinutes(5))), None).Status);
+            VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, asked, parts.Cut(TimeSpan.FromMinutes(5))), None);
+            Assert.Equal(VideoProcessingStatus.Completed, done.Status);
+            Assert.Equal(originalLocator, parts.Encoder.Begun().Single().ScratchLocator);
+            Assert.Equal(originalLocator, parts.Jobs.Requests().Last().Candidate.ScratchLocator);
+            Assert.Equal(2, parts.Encoder.Count("RemoveScratch"));
+            Assert.All(parts.Encoder.Calls().Where(call => call.StartsWith("RemoveScratch:", StringComparison.Ordinal)),
+                call => Assert.Equal("RemoveScratch:" + originalLocator, call));
+        }
+
         // [Constraint] A valid alias resumes the original held session and opening. Case changes to non-execution
         //   fields and a different revision remain other jobs, without reaching collaborators or reopening the work.
         [Fact]
