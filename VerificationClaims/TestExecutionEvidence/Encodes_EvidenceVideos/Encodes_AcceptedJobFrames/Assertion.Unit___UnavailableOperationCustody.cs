@@ -28,6 +28,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 ProcessVideoRequest first = parts.Request(job);
                 LapseOnNextAbandon(parts, first);
                 Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(first, None).Status);
+                AssertExpiredUnkeyedRequest(parts, first);
                 Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
                 Assert.Single(parts.Admission.Released());
                 Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable || p.Kind == ProgressKind.Completed);
@@ -101,6 +102,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 if (mode != 3) LapseOnNextAbandon(parts, first);
                 Assert.Equal(mode == 3 ? VideoProcessingStatus.Unavailable : VideoProcessingStatus.Expired,
                     parts.Attempt.ProcessVideo(first, None).Status);
+                if (mode != 3) AssertExpiredUnkeyedRequest(parts, first);
                 Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
                 Assert.Single(parts.Admission.Released());
                 Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable || p.Kind == ProgressKind.Completed);
@@ -142,6 +144,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ProcessVideoRequest first = parts.Request(job);
             LapseOnNextAbandon(parts, first);
             Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(first, None).Status);
+            AssertExpiredUnkeyedRequest(parts, first);
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
             Assert.Single(parts.Admission.Released());
             Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
@@ -155,10 +158,27 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static AttemptParts Primed()
         {
             var parts = new AttemptParts();
+            // Actual InventoryCommitter rejects an already lapsed progress request before work. These cases use
+            // CancellationToken.None; keep the open-cut default and model that elapsed-first producer boundary.
+            parts.Jobs.OnRecord = request =>
+            {
+                if (request.Cut.Lapsed(parts.Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
+                    parts.Jobs.Answers.Enqueue(ScriptedVideoJobs.Answer(AcceptStatus.Expired, CandidateRejection.None));
+            };
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
             return parts;
+        }
+
+        private static void AssertExpiredUnkeyedRequest(AttemptParts parts, ProcessVideoRequest original)
+        {
+            ProgressRequest attempted = parts.Jobs.Requests().Last();
+            Assert.Equal(ProgressKind.Pending, attempted.Kind);
+            Assert.Null(attempted.Opening);
+            Assert.Equal(original.Cut.EntryTimestamp, attempted.Cut.EntryTimestamp);
+            Assert.Equal(original.Cut.Bound, attempted.Cut.Bound);
+            Assert.True(original.Cut.Lapsed(parts.Clock.GetElapsedTime(original.Cut.EntryTimestamp)));
         }
 
         // [Constraint] Only logical time changes: an Unfinished substitute response must follow the ORIGINAL
