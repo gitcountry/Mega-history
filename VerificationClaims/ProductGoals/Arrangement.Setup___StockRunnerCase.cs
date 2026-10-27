@@ -78,8 +78,20 @@ namespace Mega.Tests.ProductGoals
         //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
         //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
+            : this(PinnedStockRunner.Folder,
+                Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
+                ShippingRuntimeCommand.ExecutablePath)
+        {
+        }
+
+        // [Constraint] Explicit deployment profile: all three paths come from one verified immutable stage. No
+        //   omitted-path fallback is provided; the ordinary constructor supplies exactly its existing build inputs.
+        //   The same pin, complete-copy and subfolder checks apply before any child can start.
+        internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
+            if (string.IsNullOrEmpty(runtimeImage)) throw new ArgumentException("the explicit runtime image is required", nameof(runtimeImage));
+            RuntimeImage = runtimeImage;
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
             Deployment = Path.Combine(_root, "runner");
             DataRoot = Path.Combine(_root, "data");
@@ -92,9 +104,9 @@ namespace Mega.Tests.ProductGoals
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
             Directory.CreateDirectory(Path.Combine(_root, "settings"));
             Directory.CreateDirectory(Path.Combine(_root, "site"));
-            if (Directory.GetFiles(PinnedStockRunner.Folder).Length != PinnedStockRunner.Files.Length) throw new InvalidOperationException("the stock runner folder holds other files than the pinned ones: " + PinnedStockRunner.Folder);
-            foreach (KeyValuePair<string, string> pinned in PinnedStockRunner.Files) CopyVerified(Path.Combine(PinnedStockRunner.Folder, pinned.Key), pinned.Value);
-            string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput));
+            if (Directory.GetFiles(runnerSourceFolder).Length != PinnedStockRunner.Files.Length) throw new InvalidOperationException("the stock runner folder holds other files than the pinned ones: " + runnerSourceFolder);
+            foreach (KeyValuePair<string, string> pinned in PinnedStockRunner.Files) CopyVerified(Path.Combine(runnerSourceFolder, pinned.Key), pinned.Value);
+            string entry = Path.GetFullPath(fixtureEntryFolder);
             if (!File.Exists(Path.Combine(entry, FixtureAssembly))) throw new InvalidOperationException("the Entry build output has no " + FixtureAssembly + ": " + entry);
             if (Directory.GetDirectories(entry).Length != 0) throw new InvalidOperationException("the Entry build output holds a subfolder the top-level closure copy would drop: " + entry);
             foreach (string file in Directory.GetFiles(entry)) File.Copy(file, Path.Combine(Deployment, Path.GetFileName(file)));
@@ -105,6 +117,7 @@ namespace Mega.Tests.ProductGoals
         internal string Deployment { get; }
         internal string DataRoot { get; }
         internal string PublicationRoot { get; }
+        internal string RuntimeImage { get; }
         internal string SettingsFile { get { return Path.Combine(_root, "settings", "evidence-settings.txt"); } }
 
         // [Constraint] A local page: #greeting's text is exactly "Hello Mega", #field an empty text input, #empty an
@@ -163,7 +176,7 @@ namespace Mega.Tests.ProductGoals
                 { "SystemDrive", System.Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
-                { "MEGA_RUNTIME_EXECUTABLE", ShippingRuntimeCommand.ExecutablePath },
+                { "MEGA_RUNTIME_EXECUTABLE", RuntimeImage },
                 { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
                 { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
@@ -214,12 +227,19 @@ namespace Mega.Tests.ProductGoals
         //   timeout must stay below it (the final waits ask 45 s) for its report to be written.
         internal CommandRun Command(params string[] arguments)
         {
+            return Command(CompleteEnvironment(), arguments);
+        }
+
+        // [Constraint] The case supplies a complete environment for an explicit receiving root. RunWithEnvironment
+        //   clears inheritance; neither this overload nor the default one mutates the caller's dictionary.
+        internal CommandRun Command(IDictionary<string, string> environment, params string[] arguments)
+        {
             int run = ++_runs;
             string stdout = Path.Combine(_root, "command-" + run + ".out");
             string stderr = Path.Combine(_root, "command-" + run + ".err");
-            var line = new StringBuilder(Quoted(ShippingRuntimeCommand.ExecutablePath));
+            var line = new StringBuilder(Quoted(RuntimeImage));
             foreach (string argument in arguments) line.Append(' ').Append(Quoted(argument));
-            JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, CompleteEnvironment(), stdout, stderr, ReviewBoundMs);
+            JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, ReviewBoundMs);
             return new CommandRun(result, Shared(stdout), Shared(stderr));
         }
 
