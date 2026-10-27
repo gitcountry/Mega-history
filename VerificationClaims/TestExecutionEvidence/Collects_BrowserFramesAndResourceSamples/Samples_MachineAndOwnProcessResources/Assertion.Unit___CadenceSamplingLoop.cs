@@ -35,6 +35,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   ends only with its loop quiescent; a loop that does not join fails the case.
         public void Dispose()
         {
+            _clock.ThrowBeforeTimerDispose = false;
+            _clock.ThrowOnTimerDispose = false;
+            _clock.ReleaseDisposal();
             _host.Release();
             _host.Release();
             var joined = new ManualResetEventSlim(false);
@@ -161,6 +164,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             _loop.Stop();
             Assert.True(_clock.AwaitNoTimers(), "the waiting loop did not end at Stop");
+            Assert.True(_clock.DisposingThread.Join(JoinBound), "the sampling Thread did not end after its timer was removed");
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Single(_host.Requests);
@@ -239,7 +243,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_host.Requests);
         }
 
-        // [Constraint] a timer disposal that throws after a normal end changes nothing reported: Stopped, not Faulted.
+        // [Constraint] a timer disposal that removed its timer before throwing is still unestablished to its owner:
+        //   a later disposal must return normally before the completed normal sampling can answer Stopped.
         [Fact]
         public void TimerDisposalFault_AfterANormalEnd_StillAnswersStopped()
         {
@@ -247,9 +252,86 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Start(ExecutionCut(TimeSpan.FromMinutes(1)));
             AwaitWaiting(1);
             _loop.Stop();
+            Assert.True(_clock.AwaitDisposalFaults(1), "the after-removal disposal fault did not occur");
+            Assert.Equal(0, _clock.LiveTimers);
+            _clock.ThrowOnTimerDispose = false;
             Join();
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] a genuine failure before disposal leaves a live timer and an unended sampling Thread. A later
+        //   Stop is one cleanup progress signal; it never waits for disposal, and the same activity retries once.
+        [Fact]
+        public void Stop_KeepsTheLiveTimerOwedUntilALaterCleanupSignal_AndThenJoinsTheExactThread()
+        {
+            _clock.ThrowBeforeTimerDispose = true;
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            Assert.True(_clock.AwaitDisposalFaults(1), "the pre-disposal fault did not occur");
+            Assert.Equal(1, _clock.LiveTimers);
+            Assert.True(_clock.DisposingThread.IsAlive);
+
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            Assert.True(_clock.AwaitDisposalFaults(2), "a Stop after closure did not admit the cleanup retry");
+            Assert.Equal(2, _clock.DisposalAttempts);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(5));
+            Assert.Single(_submission.Samples);
+            Assert.Equal(1, _clock.LiveTimers);
+
+            _clock.ThrowBeforeTimerDispose = false;
+            _loop.Stop();
+            Join();
+            Assert.Equal(0, _clock.LiveTimers);
+            Assert.False(_clock.DisposingThread.IsAlive);
+            Assert.True(_clock.DisposingThread.Join(0));
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] a Stop arriving inside an admitted disposal attempt returns while that disposal is held. Its
+        //   progress signal survives the ensuing failure and admits exactly one successful retry on the same thread.
+        [Fact]
+        public void Stop_DoesNotLoseTheCleanupSignal_WhenItArrivesDuringAFailingDisposal()
+        {
+            _clock.ThrowBeforeTimerDispose = true;
+            _clock.HoldNextDisposal();
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _loop.Stop();
+            Assert.True(_clock.AwaitDisposalHeld(), "the disposal attempt was not held");
+            var returned = new ManualResetEventSlim(false);
+            SeriesStopAnswer reply = SeriesStopAnswer.Stopped;
+            Exception stopFailure = null;
+            var caller = new Thread(() =>
+            {
+                try { reply = _loop.Stop(); }
+                catch (Exception failure) { stopFailure = failure; }
+                finally { returned.Set(); }
+            }) { IsBackground = true };
+            bool returnedBeforeRelease;
+            try
+            {
+                caller.Start();
+                returnedBeforeRelease = returned.Wait(JoinBound);
+            }
+            finally
+            {
+                _clock.ThrowBeforeTimerDispose = false;
+                _clock.ReleaseDisposal();
+            }
+            bool callerEnded = caller.Join(JoinBound);
+            if (callerEnded) returned.Dispose();
+            Assert.True(callerEnded, "the Stop caller did not end");
+            Assert.Null(stopFailure);
+            Assert.True(returnedBeforeRelease, "Stop waited for timer disposal");
+            Assert.Equal(SeriesStopAnswer.Owed, reply);
+            Join();
+            Assert.Equal(2, _clock.DisposalAttempts);
+            Assert.Equal(0, _clock.LiveTimers);
+            Assert.False(_clock.DisposingThread.IsAlive);
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
         // [Constraint] a members read answering no member list (not a throw) also keeps the machine sample with no

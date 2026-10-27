@@ -20,7 +20,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   Submits_CapturedEvidence. Stopped once the loop is joined and that hand-off is done, or when no series
         //   ever started (nothing to join, nothing owed); Faulted once it is joined after its activity faulted (ticking
         //   ended at the fault and the loop handed over the missed interval to the close itself, SeriesStopAnswer;
-        //   never a process crash); otherwise Owed. Closing admission never counts as that join.
+        //   never a process crash); otherwise Owed, including timer cleanup whose Dispose threw or a sampling Thread
+        //   whose physical exit is not yet observed. Every Stop also signals one coalesced cleanup retry to that same
+        //   activity; neither disposal nor joining waits on the caller. Closing admission never counts as that join.
         SeriesStopAnswer Stop();
     }
 
