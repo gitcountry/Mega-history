@@ -1,8 +1,6 @@
-// ◆ Cooperation of the real live control, capture, evidence inventory, shared-worker dispatch, later-writer
-//   reconciliation and video encoder over one data root: the next test is released and runs while the earlier test's
-//   accepted window video is queued or being encoded, and the video is then encoded. This is a cooperation composition
-//   (see QueuedVideoHost for what it replaces), not the shipping product, and it does not prove the shipping line path
-//   (see FailACommand).
+// ◆ Cooperates real live control, capture, inventory, dispatch, reconciliation and encoding over one root: the next
+//   test runs while predecessor video is queued or processing, then the video completes. QueuedVideoHost and
+//   FailACommand disclose the composition and line stand-ins; shipping launch and line proofs remain separate.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -218,7 +216,13 @@ namespace Mega.Tests.CooperationGuarantees
             }
             catch (Exception failure) { primary = failure; }
             if (holding != null) holding.Release();
-            if (dispatching != null && !dispatching.Join(TimeSpan.FromSeconds(120))) primary = QueuedVideoParticipants.Combine(primary, new InvalidOperationException("the worker's dispatch thread did not join"));
+            bool joined = dispatching == null || (dispatching.ThreadState & ThreadState.Unstarted) != 0 || dispatching.Join(TimeSpan.FromSeconds(120));
+            if (!joined) primary = QueuedVideoParticipants.Combine(primary, new InvalidOperationException("the worker's dispatch thread did not join; its held-port waits remain owned until that call ends"));
+            if (joined && holding != null)
+            {
+                try { holding.Dispose(); }
+                catch (Exception failure) { primary = QueuedVideoParticipants.Combine(primary, failure); }
+            }
             Conclude(primary, participants);
         }
 
@@ -309,7 +313,8 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             byte[] bytes = payload.Bytes.ToArray();
             Assert.Equal(output.Length, bytes.LongLength);
-            string digest = string.Concat(System.Security.Cryptography.SHA256.Create().ComputeHash(bytes).Select(b => b.ToString("x2")));
+            string digest;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) digest = string.Concat(sha.ComputeHash(bytes).Select(b => b.ToString("x2")));
             Assert.Equal(output.Sha256, digest, StringComparer.OrdinalIgnoreCase);
             Mp4Facts facts = Mp4Facts.Read(bytes);
             _output.WriteLine("ENCODER OUTCOME: length " + output.Length + " bytes, sha256 " + digest + ", major brand " + facts.Brand + ", codec " + facts.Codec + ", duration " + facts.DurationSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " s, samples " + facts.Samples + ", item " + output.ItemId + ", revision " + output.InventoryRevision);

@@ -13,7 +13,7 @@ namespace Mega.Tests.CooperationGuarantees
     //   holds the first Processing commit that was Accepted or Existing. Every hold is bounded: it releases itself
     //   after HoldBound, and the case's cleanup releases it, so a failed case never leaves the encoder blocked; Expired
     //   reports that the bound, not the case, released it.
-    internal sealed class HoldingVideoJobs : IVideoJobs
+    internal sealed class HoldingVideoJobs : IVideoJobs, IDisposable
     {
         internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(60);
         private readonly IVideoJobs _inner;
@@ -44,6 +44,14 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         internal bool Expired { get { return Volatile.Read(ref _expired) == 1; } }
+
+        // [Constraint] The case disposes these owned waits only after its dispatch has joined (or never started),
+        //   so no held port call can still use them. Release alone does not retire their handles.
+        public void Dispose()
+        {
+            try { _held.Dispose(); }
+            finally { _release.Dispose(); }
+        }
 
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation)
         {

@@ -16,8 +16,8 @@ namespace Mega.Tests.CooperationGuarantees
     //   the publication root and deployed .frames root (required by shipping StartupPaths), and writes settings,
     //   whose resolution must be Resolved before any host is composed (an unresolved policy is a setup failure, never a
     //   degraded run). Every other child of the data root (video scratch, the exclusion directories, browser
-    //   profiles) is left for its owner to create, as on a fresh production root. The exclusion scope is this case's
-    //   own name, so a concurrent encoder elsewhere on the machine cannot contend with it, and the CPU thresholds are
+    //   profiles) is left for its owner to create, as on a fresh production root. The exclusion's hashed scope file
+    //   lives in this case's own VideoExclusion directory, isolating the constant textual scope. CPU thresholds are
     //   100 so that load alone does not defer the encode: neither is a pause or a product hook, only the frozen
     //   admission terms a deployment may state. The root lives under this process's TEMP with short names, never under
     //   the isolated test output: a staged publication bundle's absolute path is the publication root plus about 180
