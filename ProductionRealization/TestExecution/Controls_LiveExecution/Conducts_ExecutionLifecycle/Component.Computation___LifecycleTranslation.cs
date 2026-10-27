@@ -95,14 +95,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] one browser loss as the BoundaryObservation that ExecutionLifecycle's Losses declare (kind to
         //   boundary and observation, its own times, closure and session); Command is the attribution as answered.
+        //   Only MemberExited can name an established process here; BrowserMember claims no specific browser role.
         internal static LifecycleFact Loss(BrowserLoss loss, CommandReference command)
         {
             BoundaryKind boundary = loss.Kind == BrowserLossKind.PageClosed ? BoundaryKind.PageLifecycle : BoundaryKind.Chrome;
             BoundaryObservationKind observation = loss.Kind == BrowserLossKind.ControlDisconnected ? BoundaryObservationKind.Disconnected : BoundaryObservationKind.StopObserved;
             ObservationTime source = loss.SourceTime ?? Unavailable();
             ObservationTime began = loss.ClosureBegan ?? Unavailable();
+            ParticipantIdentity participant = loss.Kind == BrowserLossKind.MemberExited && loss.Participant != null
+                ? new ParticipantIdentity(loss.Participant.Pid, loss.Participant.StartTime, "BrowserMember") : null;
             return new LifecycleFact(LossIdentity(loss.Sequence), LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.None,
-                TerminalDeliveryStanding.None, null, null, command, loss.Received, source, began, Scope(loss.ClosureScope), Session(loss.ClosureTarget), Session(loss.Session), null, 0);
+                TerminalDeliveryStanding.None, null, participant, command, loss.Received, source, began, Scope(loss.ClosureScope), Session(loss.ClosureTarget), Session(loss.Session), null, 0);
         }
 
         internal static ObservedSession Session(SessionRef session)

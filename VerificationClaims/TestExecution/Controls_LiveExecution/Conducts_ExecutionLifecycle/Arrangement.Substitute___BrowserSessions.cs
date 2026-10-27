@@ -50,13 +50,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal bool[] RetireTokensCancelled { get { lock (_gate) return _retireTokens.ToArray(); } }
 
         // [Constraint] one observed loss, received now in `domain`, for the exact session given.
-        internal BrowserLoss Publish(BrowserLossKind kind, SessionRef session, string domain = LifecycleRig.Domain)
+        internal BrowserLoss Publish(BrowserLossKind kind, SessionRef session, string domain = LifecycleRig.Domain, ProcessRef participant = null)
         {
             long now = _clock.GetTimestamp();
             var received = new ObservationTime(domain, false, 0, ObservedDuration.ToPersistedUnits(now, _clock.TimestampFrequency), Disposition.Observed, _clock.GetUtcNow(), _clock.GetUtcNow(), TimeShape.Point, TimeSpan.FromTicks(1));
             lock (_gate)
             {
-                var loss = new BrowserLoss(_losses.Count + 1, kind, session, null, received, null, ClosureScope.None, null, null);
+                var loss = new BrowserLoss(_losses.Count + 1, kind, session, participant, received, null, ClosureScope.None, null, null);
                 _losses.Add(loss);
                 return loss;
             }

@@ -23,6 +23,68 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
+        [Fact]
+        public void HistoryRecord_KeepsBoundaryProcessIdentity_ThroughReadbackRetryAndConflictingBirth()
+        {
+            ExecutionRecordOffer offer = _setup.Compose();
+            ExecutionBinding binding = offer.Activation.BindInvocation("identity-invocation");
+            WriterGrant grant = _setup.Grant(binding, 2, GrantPurpose.Live);
+            Assert.Equal(ActivateStatus.Accepted, offer.Activation.Activate(
+                ExecutionRecordSpecimen.Activation(grant, "identity-invocation", _setup.Cut()), CancellationToken.None).Status);
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var member = new ParticipantIdentity(7001, birth, "BrowserMember");
+            var membership = new LifecycleFact("member", LifecycleFactKind.Participant, BoundaryKind.None,
+                BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, member,
+                null, ExecutionRecordSpecimen.Time(1), null, null, OwnClosureScope.None, null, null, null, 0);
+            Assert.Equal(LifecycleStatus.Accepted, offer.History.RecordLifecycle(
+                new LifecycleRequest(grant, membership, _setup.Cut()), CancellationToken.None).Status);
+
+            LifecycleFact Loss(string identity, ParticipantIdentity participant)
+            {
+                return new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                    BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                    participant, null, ExecutionRecordSpecimen.Time(20), ExecutionRecordSpecimen.Time(7), null,
+                    OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 0);
+            }
+            LifecycleAnswer recorded = offer.History.RecordLifecycle(new LifecycleRequest(grant, Loss("loss:1", member),
+                _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.Accepted, recorded.Status);
+            Assert.Null(recorded.Terminal);
+            LifecycleAnswer retry = offer.History.RecordLifecycle(new LifecycleRequest(grant,
+                Loss("loss:1", new ParticipantIdentity(7001, birth, "BrowserMember")), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.ExistingFact, retry.Status);
+            Assert.Equal(recorded.Revision, retry.Revision);
+            foreach (ParticipantIdentity changed in new[] { new ParticipantIdentity(7001, birth.AddTicks(1), "BrowserMember"),
+                new ParticipantIdentity(7002, birth, "BrowserMember") })
+            {
+                LifecycleAnswer conflict = offer.History.RecordLifecycle(new LifecycleRequest(grant,
+                    Loss("loss:1", changed), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(LifecycleStatus.Refused, conflict.Status);
+                Assert.Equal(RefusalExplanation.Conflict, conflict.Refusal);
+            }
+            Assert.Equal(LifecycleStatus.Accepted, offer.History.RecordLifecycle(
+                new LifecycleRequest(grant, Loss("loss:2", null), _setup.Cut()), CancellationToken.None).Status);
+            LifecycleAnswer backfill = offer.History.RecordLifecycle(
+                new LifecycleRequest(grant, Loss("loss:2", member), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.Refused, backfill.Status);
+            Assert.Equal(RefusalExplanation.Conflict, backfill.Refusal);
+
+            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(
+                new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(3, read.Snapshot.Events.Length);
+            LifecycleFact found = read.Snapshot.Events.Single(fact => fact.Identity == "loss:1");
+            Assert.Equal(recorded.Revision, found.Revision);
+            Assert.Equal(LifecycleFactKind.BoundaryObservation, found.Kind);
+            Assert.Equal(7001, found.Participant.Pid);
+            Assert.Equal(birth.Ticks, found.Participant.StartTime.Ticks);
+            Assert.Equal(birth.Offset, found.Participant.StartTime.Offset);
+            Assert.Equal("BrowserMember", found.Participant.Role);
+            Assert.Null(found.ParticipantId);
+            Assert.Null(read.Snapshot.Events.Single(fact => fact.Identity == "loss:2").Participant);
+            Assert.Equal(0, _setup.Authority.Held);
+        }
+
         // [Constraint] one supported line end to end, each step its own committed revision: admission, fresh issuance,
         //   the first objective result with its continuation, a normal end electing Succeeded (PRODUCT outcome
         //   vocabulary: a truthful normal completion with no supported-operation failure), then the closure, after

@@ -242,6 +242,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private static bool SameContent(LifecycleFact a, LifecycleFact b)
         {
             if (a.Kind != b.Kind || a.Boundary != b.Boundary || a.Observation != b.Observation || a.Effect != b.Effect || a.Delivery != b.Delivery || a.ClosureScope != b.ClosureScope) return false;
+            if (a.ParticipantId != b.ParticipantId || (a.Participant == null) != (b.Participant == null)) return false;
+            if (a.Participant != null && (a.Participant.Pid != b.Participant.Pid ||
+                a.Participant.StartTime.UtcTicks != b.Participant.StartTime.UtcTicks || a.Participant.Role != b.Participant.Role)) return false;
             if (!SameTime(a.Observed, b.Observed) || !SameTime(a.Source, b.Source) || !SameTime(a.OwnClosureBegan, b.OwnClosureBegan)) return false;
             if ((a.Command == null) != (b.Command == null)) return false;
             if (a.Command != null && (a.Command.AdmissionId != b.Command.AdmissionId || a.Command.Sequence != b.Command.Sequence || a.Command.ExecutionId != b.Command.ExecutionId)) return false;

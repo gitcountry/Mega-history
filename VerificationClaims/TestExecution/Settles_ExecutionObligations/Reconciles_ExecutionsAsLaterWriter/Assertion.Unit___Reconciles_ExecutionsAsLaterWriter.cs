@@ -724,6 +724,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(both.Length == 2 && both[0].ExpectedStartTime != both[1].ExpectedStartTime && both.All(r => r.Pid == RecoveryFacts.ChromeRoot().Pid), "a reused PID with another start time was skipped: " + both.Length);
         }
 
+        [Fact]
+        public void ReconcileExecution_DoesNotAdoptAProcess_OnlyAssociatedWithABoundaryObservation()
+        {
+            var process = new ParticipantIdentity(7002, RecoveryFacts.Start.AddMinutes(-2), "BrowserMember");
+            var loss = new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                process, null, null, null, null, OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 2);
+            var world = new RecoveryWorld { Snapshot = RecoveryFacts.History(null, null, loss) };
+
+            ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
+
+            Assert.Equal(ReconcileStatus.Settled, answer.Status);
+            Assert.Empty(world.Calls.Requests<RegisterRequest>("Register"));
+            Assert.Empty(world.Calls.Requests<RetireOwnedRequest>("Retire"));
+            Assert.Equal(ObservedEffect.Observed, world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup").Single().Fact.Effect);
+        }
+
         // [Constraint] a Register refused because the adoption scope is already retired (a retry under a reused grant)
         //   is never counted exited: Unknown is recorded and the attempt stops Pending(ReleaseOwed), but Retire is
         //   still called on that same scope so its earlier retirement keeps terminating and releasing.
