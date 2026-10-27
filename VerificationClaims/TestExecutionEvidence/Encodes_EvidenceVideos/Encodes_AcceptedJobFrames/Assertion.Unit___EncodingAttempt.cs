@@ -848,7 +848,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(request, None).Pending);
 
                 VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
-                _output.WriteLine("accepted video-fps=" + int.MaxValue + " typed status=" + done.Status + " pending=" + done.Pending + "; progress=" + string.Join(",", parts.Jobs.Requests().Select(p => p.Kind)) + "; native startup stage/HRESULT not exposed by current port");
                 ProgressRequest handed = parts.Jobs.Requests().Last();
                 Assert.Equal(VideoProcessingStatus.Completed, done.Status);
                 Assert.Equal(ProgressKind.Completed, handed.Kind);
@@ -907,6 +906,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
                 Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
                 VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                _output.WriteLine("accepted video-fps=" + int.MaxValue + " typed status=" + done.Status + " pending=" + done.Pending + "; progress=" + string.Join(",", parts.Jobs.Requests().Select(p => p.Kind)) + "; native startup stage/HRESULT not exposed by current port");
                 Assert.True(done.Status == VideoProcessingStatus.Completed || (done.Status == VideoProcessingStatus.Pending && done.Pending == PendingReason.StartupFailed), "answered " + done.Status + " " + done.Pending + ": " + done.IrrecoverableReason);
                 Assert.DoesNotContain(parts.Jobs.Requests(), r => r.Kind == ProgressKind.Irrecoverable);
                 if (done.Status == VideoProcessingStatus.Completed)
