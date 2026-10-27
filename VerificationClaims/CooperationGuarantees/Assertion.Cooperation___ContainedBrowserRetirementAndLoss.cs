@@ -1,8 +1,7 @@
 // ◆ Cooperation: a browser contained by B1 is retired wholly and its losses are reported once each, across the three
 //   real contributing owners (BrowserSessions, Controls_OwnedProcesses, Observes_HostMachine). One real pinned Chrome
-//   per case, launched by B1 into the scope's OwnedJob, with real exit observation. Native-slot runs only, and only
-//   once B1's containment mechanism has landed: before it, B1 refuses OwnedJob as Unsupported and no case can
-//   establish a session. Rehomed from the prepared, never-run Pair afe9626 (Root's root-main-incident decision).
+//   per case, launched by B1 into the scope's OwnedJob, with real exit observation. Native-slot runs only.
+//   Every case preserves its primary failure beside independently attempted owner retirement and pin cleanup.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -62,7 +61,7 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
-            using (var participants = new ContainedBrowserParticipants())
+            new ContainedBrowserParticipants().Run(participants =>
             {
                 var sink = new RecordingFrameSink();
                 Assert.Equal(FrameControlStatus.Started, participants.Browser.Frames.StartFrames(new StartFramesRequest(participants.Binding, Bounds, participants.Cut(Budget)), sink, CancellationToken.None).Status);
@@ -101,7 +100,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, typed.EndedByLoss);
                 Assert.Equal(0, read.EndedByLoss);
                 Assert.Equal(0, ended.EndedByLoss);
-            }
+            });
         }
 
         // [Constraint] the control loss provoked deterministically, before any retirement: B1's Intervene kills the
@@ -111,7 +110,7 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void ContainedBrowser_ReportsControlLossAndMemberExitAsDistinctKinds_WhenB1KillsTheRootBeforeRetirement()
         {
-            using (var participants = new ContainedBrowserParticipants())
+            new ContainedBrowserParticipants().Run(participants =>
             {
                 ProcessRef root;
                 SessionAnswer established = Established(participants, out root);
@@ -134,7 +133,7 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts after = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "bob", ImmutableArray<string>.Empty, participants.Attempt("type-2"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.CompletionUnknown, after.Status);
                 Assert.Equal(disconnect.Sequence, after.EndedByLoss);
-            }
+            });
         }
 
         // [Constraint] F2(b) settled across the owners: a RetireBrowser whose caller had already lapsed answers
@@ -143,7 +142,7 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void ContainedBrowser_IsStoppedByB1_WhenTheRetiringCallerHadAlreadyLapsed()
         {
-            using (var participants = new ContainedBrowserParticipants())
+            new ContainedBrowserParticipants().Run(participants =>
             {
                 ProcessRef root;
                 Established(participants, out root);
@@ -151,7 +150,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(BrowserRetireStatus.Expired, lapsed.Status);
                 Assert.True(participants.ObservedExit(root));
                 Assert.Equal(BrowserRetireStatus.Retired, participants.RetireUntilSettled().Status);
-            }
+            });
         }
     }
 }
