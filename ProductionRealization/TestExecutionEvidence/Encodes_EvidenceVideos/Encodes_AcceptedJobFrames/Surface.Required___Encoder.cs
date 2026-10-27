@@ -33,10 +33,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   No result promises existence or readable storage: the following disk sample supplies that actual fact.
         //   Runs on the caller's thread, not gated by Retire; storage work is not cut-bounded once submitted.
         void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Retired only after every admitted encode/decode owner-thread call has returned and its context
-        //   was torn down on the encoder's own native thread; Owed while one still acts, then Retired once it returned
-        //   (never Retired while one may still act); abandons no call. Construction creates no native context; the
-        //   first session creates it. Caller-thread storage operations retain their separate actual completion duty.
+        // [Constraint] Retired only after every admitted encode/decode owner-thread call returned and its context
+        //   was torn down on that thread. Owed while a call acts or a submitted teardown has not established release;
+        //   never Retired while an admitted call may act. Construction creates no native context; the first session
+        //   creates it. Caller-thread storage operations retain their separate actual completion duty. Retired does
+        //   not certify a physical Thread.Join.
         EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
