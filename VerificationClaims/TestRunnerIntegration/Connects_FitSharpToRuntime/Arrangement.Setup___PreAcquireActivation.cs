@@ -178,11 +178,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             PreAcquireCase.Require(_fixtureRetired, "fixture retirement owed");
             _controlRetired = Run.Retire(new RunRetireRequest(cut), CancellationToken.None).Status == RunRetireStatus.Retired;
             PreAcquireCase.Require(_controlRetired, "C1 retirement owed after release");
-            while (PreAcquireCase.End(cut, CancellationToken.None) == CutEnd.None)
+            RetireServer(cut);
+        }
+
+        private void RetireServer(MonotonicCut cut)
+        {
+            bool first = true;
+            while (first || PreAcquireCase.End(cut, CancellationToken.None) == CutEnd.None)
             {
+                first = false;
                 _serverRetired = _server.Retire(new ServeRetireRequest(PreAcquireCase.Remaining(cut)), CancellationToken.None) == ServeRetireAnswer.Retired;
                 if (_serverRetired) return;
-                Thread.Sleep(10);
+                if (PreAcquireCase.End(cut, CancellationToken.None) == CutEnd.None) Thread.Sleep(10);
             }
             throw new InvalidOperationException("server retirement owed");
         }
@@ -195,16 +202,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             if (_threadStarted && !_threadJoined) attempt(() => { _threadJoined = _serving.Join(PreAcquireCase.Remaining(cut)); PreAcquireCase.Require(_threadJoined, "serving thread cleanup owed"); });
             if (Run != null && Record != null) attempt(() => Progress(cut));
             if (Run != null && !_controlRetired) attempt(() => { _controlRetired = Run.Retire(new RunRetireRequest(cut), CancellationToken.None).Status == RunRetireStatus.Retired; PreAcquireCase.Require(_controlRetired, "C1 cleanup owed"); });
-            if (_server != null && !_serverRetired) attempt(() =>
-            {
-                while (PreAcquireCase.End(cut, CancellationToken.None) == CutEnd.None)
-                {
-                    _serverRetired = _server.Retire(new ServeRetireRequest(PreAcquireCase.Remaining(cut)), CancellationToken.None) == ServeRetireAnswer.Retired;
-                    if (_serverRetired) return;
-                    Thread.Sleep(10);
-                }
-                throw new InvalidOperationException("server cleanup owed");
-            });
+            if (_server != null && !_serverRetired) attempt(() => RetireServer(cut));
             if (!_threadStarted || _threadJoined) attempt(() => _startStop.Dispose());
             if (_serveError != null) errors.Add(_serveError);
         }
