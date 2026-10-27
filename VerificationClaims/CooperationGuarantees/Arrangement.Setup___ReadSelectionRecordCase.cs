@@ -54,6 +54,8 @@ namespace Mega.Tests.CooperationGuarantees
             _attempted = true;
             AcquireResult answer = Writer.Authority.Acquire(new AcquireRequest(Binding, Holder, GrantPurpose.Live, Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
             if (answer != null && answer.Grant != null) Grant = answer.Grant;
+            // A definitive refusal or another holder's Busy answer with no grant installed no tenure for this case.
+            if (answer != null && answer.Grant == null && (answer.Status == AcquireStatus.Refused || answer.Status == AcquireStatus.Busy)) _attempted = false;
             return answer;
         }
 
