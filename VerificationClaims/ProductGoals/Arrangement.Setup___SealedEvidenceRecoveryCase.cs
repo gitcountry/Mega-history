@@ -102,6 +102,8 @@ namespace Mega.Tests.ProductGoals
             Check(located.Run);
             _execution = located.ByReferences("run runner-" + _tag + ", test script-" + _tag + ", attempt attempt-" + _tag);
             Need(located.Executions.Count == 1 && _execution != null, "fresh corpus has no exact unique execution");
+            Need(run.Answers.Length == 9 && run.Answers[1] == "Mega " + _execution.ExecutionId,
+                "the produced execution differs from the exact located binding");
             string directory = Path.Combine(_live.DataRoot, FoldExecution(_execution.ExecutionId));
             _head = Path.Combine(directory, "inventory", "head");
             _authority = Path.Combine(directory, "authority.lock");
@@ -124,9 +126,16 @@ namespace Mega.Tests.ProductGoals
             Need(overview.Output.Contains("overview: Found\r\nfinal: true\r\n")
                 && overview.Output.Contains("readiness: Published") && overview.Output.Contains(", policy Resolved"),
                 "corpus is not a final resolved publication");
+            string spine = OneLine(overview.Output, "spine: ");
+            Need(spine.StartsWith("spine: execution " + _execution.ExecutionId + ", references "
+                + _execution.References + ", terminal ", StringComparison.Ordinal)
+                && spine.Contains(" Failed, completeness "), "public spine lost the produced execution or failed terminal");
+            Need(Digest(OneLine(overview.Output, "source manifest digest: ").Substring("source manifest digest: ".Length))
+                && Digest(OneLine(overview.Output, "foundation digest: ").Substring("foundation digest: ".Length)),
+                "published source/foundation digests are absent or malformed");
             string[] pin = OneLine(overview.Output, "series: --series-count ").Substring("series: ".Length).Split(' ');
             Need(pin.Length == 6 && pin[0] == "--series-count" && pin[2] == "--series-sha256"
-                && pin[4] == "--series-revision", "published series pin is incomplete");
+                && pin[4] == "--series-revision" && Digest(pin[3]), "published series pin is incomplete");
             long total = Number(pin[1]);
             Need(total > 0, "fresh corpus has an empty series");
             var rows = new StringBuilder();
@@ -370,6 +379,8 @@ namespace Mega.Tests.ProductGoals
             _oplock = null;
         }
 
+        // [Constraint] StockRunnerCase keeps the worker's 60 s Job bound. This 90 s wait observes that launch call
+        //   including its independent containment/cleanup tail; it grants the worker no additional execution budget.
         private CommandRun JoinWorker()
         {
             Need(_worker != null, "no owned worker task");
@@ -439,6 +450,11 @@ namespace Mega.Tests.ProductGoals
         private static long Number(string text)
         {
             return long.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
+        }
+
+        private static bool Digest(string text)
+        {
+            return text.Length == 64 && text.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
         }
 
         private static string FoldExecution(string text)
