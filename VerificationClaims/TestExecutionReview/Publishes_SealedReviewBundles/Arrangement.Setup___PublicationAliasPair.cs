@@ -106,11 +106,13 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         }
 
         // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
+        //   Positively zero-length files have known empty bytes without opening the held exclusion file. No read
+        //   failure becomes empty; every nonempty file must actually be read. This case has no concurrent writer.
         internal SortedDictionary<string, byte[]> SourceFiles()
         {
             var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
             foreach (string file in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
-                files.Add(file.Substring(Root.Identity.Length + 1), File.ReadAllBytes(file));
+                files.Add(file.Substring(Root.Identity.Length + 1), new FileInfo(file).Length == 0 ? new byte[0] : File.ReadAllBytes(file));
             return files;
         }
 
