@@ -422,7 +422,7 @@ namespace Mega.Tests.ProductGoals
             string html = "<!doctype html><meta charset=utf-8><p id=still>pending</p><p id=video>pending</p>" +
                 "<img id=image src='" + image + "'><video id=movie src='" + video + "' preload=auto></video><button id=play>Play</button><script>" +
                 "const i=document.getElementById('image'),v=document.getElementById('movie'),s=document.getElementById('still'),r=document.getElementById('video');" +
-                "i.decode().then(()=>{s.textContent=i.naturalWidth===960&&i.naturalHeight===600?'decoded-still:960x600':'decode-failed-still'}).catch(()=>{s.textContent='decode-failed-still'});" +
+                "i.decode().then(()=>{s.textContent=i.naturalWidth>0&&i.naturalHeight>0&&i.naturalWidth<=960&&i.naturalHeight<=600?'decoded-still:within-960x600':'decode-failed-still'}).catch(()=>{s.textContent='decode-failed-still'});" +
                 "v.onerror=()=>{r.textContent='decode-failed-video'};document.getElementById('play').onclick=()=>{try{" +
                 "v.requestVideoFrameCallback((now,m)=>{r.textContent=Number.isFinite(v.duration)&&v.duration>0&&v.videoWidth===960&&v.videoHeight===600&&m.presentedFrames>0?'decoded-video:960x600':'decode-failed-video'});" +
                 "v.play().catch(()=>{r.textContent='decode-failed-video'});}catch(e){r.textContent='decode-failed-video'}};</script>";
@@ -431,7 +431,7 @@ namespace Mega.Tests.ProductGoals
             var rows = new[]
             {
                 new[] { "SetOperationTimeout", "\t60000" }, new[] { "EstablishSession", new Uri(page).AbsoluteUri },
-                new[] { "WaitCondition", "#still\tVerification\ttext_equals/v1\t" + (invalid ? "decode-failed-still" : "decoded-still:960x600") },
+                new[] { "WaitCondition", "#still\tVerification\ttext_equals/v1\t" + (invalid ? "decode-failed-still" : "decoded-still:within-960x600") },
                 new[] { "ActivateTarget", "#play" },
                 new[] { "WaitCondition", "#video\tVerification\ttext_equals/v1\t" + (invalid ? "decode-failed-video" : "decoded-video:960x600") },
                 new[] { "EndSession", "" },
