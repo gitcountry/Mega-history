@@ -21,6 +21,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var rig = new CaptureRig();
                 string input = Path.Combine(rig.Root, "case-input.txt");
                 var primary = new InvalidOperationException("the case assertion failed");
+                Task<BoundaryAnswer> arrivedAfterRelease = null;
                 Task<BoundaryAnswer> acting = null;
 
                 Exception actual = Record.Exception(() => rig.Run(_ =>
@@ -31,7 +32,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(BoundaryStatus.Protected, rig.Boundary(Command("cmd-failed-case", 17), BoundaryPhase.Start, null, 12).Status);
                     rig.Stream.Offer(At(13));
                     rig.Inventory.HoldJobs(release);
-                    acting = Task.Run(() => rig.Boundary(Command("cmd-failed-case", 17), BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5));
+                    rig.Inventory.ReleaseHeldJobs();
+                    arrivedAfterRelease = Task.Run(() => rig.Boundary(Command("cmd-failed-case", 17), BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5));
+                    rig.OwnBoundary(arrivedAfterRelease);
+                    Assert.True(arrivedAfterRelease.Wait(TimeSpan.FromSeconds(10)), "a later admitted call waited on a released hold");
+                    Assert.Equal(BoundaryStatus.WindowDelivered, arrivedAfterRelease.Result.Status);
+                    Assert.Equal(BoundaryStatus.Protected, rig.Boundary(Command("cmd-held-failure", 18), BoundaryPhase.Start, null, 12).Status);
+                    rig.Inventory.HoldJobs(release);
+                    acting = Task.Run(() => rig.Boundary(Command("cmd-held-failure", 18), BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5));
                     rig.OwnBoundary(acting);
                     Assert.True(rig.Inventory.JobEntered.Wait(TimeSpan.FromSeconds(10)), "the owned boundary never reached its held job");
                     throw primary;

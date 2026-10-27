@@ -127,9 +127,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             try
             {
                 if (Control != null && Control.StopCaptureSources(new StopCaptureSourcesRequest(Binding, null)).Status != CaptureStopStatus.Stopped)
-                    failures.Add(new InvalidOperationException("media Pair sources did not stop"));
+                    failures.Add(new InvalidOperationException("media Pair sources did not stop; retained root: " + RootPath));
             }
-            catch (Exception failure) { failures.Add(failure); }
+            catch (Exception failure) { failures.Add(new InvalidOperationException("media Pair source stop threw; retained root: " + RootPath, failure)); }
             IQualificationRetirement retirement = _retirement ?? (_qualifier == null ? null : _qualifier.Retirement);
             QualificationRetirement retired = QualificationRetirement.Retired;
             try

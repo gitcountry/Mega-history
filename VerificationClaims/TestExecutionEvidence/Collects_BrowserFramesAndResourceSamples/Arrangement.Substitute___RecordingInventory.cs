@@ -125,7 +125,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void ReleaseHeldJobs()
         {
             ManualResetEventSlim held;
-            lock (_gate) held = _actingJobs > 0 ? _holdJobs : null;
+            lock (_gate)
+            {
+                held = _actingJobs > 0 ? _holdJobs : null;
+                _holdJobs = null;
+            }
             if (held != null) held.Set();
         }
 
