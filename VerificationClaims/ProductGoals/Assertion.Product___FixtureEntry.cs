@@ -352,67 +352,65 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
-            using (var live = new StockRunnerCase())
-            {
-                SlimRun run = live.Run(
-                    StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecution", "attempt-A", "", "invocation-A", "runner-A", "script-A", "", "", ""),
-                    StockRunnerCase.Step("observe"),
-                    StockRunnerCase.Step("call", "Acknowledged"),
-                    StockRunnerCase.Step("call", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Page A", "1", "Group A", "SetOperationTimeout", "\t5000"),
-                    StockRunnerCase.Step("pause", IdleMs),
-                    StockRunnerCase.Step("call", "EndExecution"),
-                    StockRunnerCase.Step("call", "Dispose"),
-                    StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-B", "", "invocation-B", "", "script-B", "", "", "", "20"),
-                    StockRunnerCase.Step("observe"),
-                    StockRunnerCase.Step("call", "Acknowledged"),
-                    StockRunnerCase.Step("pause", IdleMs),
-                    StockRunnerCase.Step("call", "EndExecution"),
-                    StockRunnerCase.Step("call", "Dispose"),
-                    StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-C", "", "invocation-C", "runner-C", "script-C", "", "", "", "12x"),
-                    StockRunnerCase.Step("call", "Acknowledged"),
-                    StockRunnerCase.Step("call", "Dispose"));
-                AssertSlimRan(run, 16);
-                Located located = live.Locate();
-                string described = run.Describe() + " locate: " + located.Run.Describe();
-                LocatedExecution a = located.ByReferences("run runner-A, test script-A, attempt attempt-A");
-                LocatedExecution b = located.ByReferences("run none, test script-B, attempt attempt-B");
-                Assert.True(located.Run.Launch.NormalCompletion && located.Run.Launch.ExitCode == 0 && located.Executions.Count == 2 && a != null && b != null, described);
+            var live = new StockRunnerCase();
+            SlimRun run = live.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-A", "", "invocation-A", "runner-A", "script-A", "", "", ""),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Page A", "1", "Group A", "SetOperationTimeout", "\t5000"),
+                StockRunnerCase.Step("pause", IdleMs),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-B", "", "invocation-B", "", "script-B", "", "", "", "20"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("pause", IdleMs),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "attempt-C", "", "invocation-C", "runner-C", "script-C", "", "", "", "12x"),
+                StockRunnerCase.Step("call", "Acknowledged"),
+                StockRunnerCase.Step("call", "Dispose"));
+            AssertSlimRan(run, 16);
+            Located located = live.Locate();
+            string described = run.Describe() + " locate: " + located.Run.Describe();
+            LocatedExecution a = located.ByReferences("run runner-A, test script-A, attempt attempt-A");
+            LocatedExecution b = located.ByReferences("run none, test script-B, attempt attempt-B");
+            Assert.True(located.Run.Launch.NormalCompletion && located.Run.Launch.ExitCode == 0 && located.Executions.Count == 2 && a != null && b != null, described);
 
-                Assert.Equal("OK", run.Answers[0]);
-                Assert.Equal("Mega " + a.ExecutionId, run.Answers[1]);
-                Assert.Equal("true", run.Answers[2], true);
-                Assert.Equal(a.ExecutionId, run.Answers[3]);
-                Assert.StartsWith("Passed: ", run.Answers[4]);
-                Assert.StartsWith("Released: Succeeded", run.Answers[5]);
-                Assert.Equal(Void, run.Answers[6]);
-                Assert.Equal("Mega " + b.ExecutionId, run.Answers[8]);
-                Assert.Equal("true", run.Answers[9], true);
-                Assert.StartsWith("Released: Failed", run.Answers[10]);
-                Assert.Equal(Void, run.Answers[11]);
-                Assert.StartsWith(SlimException, run.Answers[13]);
-                Assert.Equal("Mega activation Failed: malformed DurationOverride", Thrown(run.Answers[13]));
-                Assert.Equal("false", run.Answers[14], true);
-                Assert.Equal(Void, run.Answers[15]);
-                AssertPublishedOutcome(live, a, "Succeeded");
-                AssertPublishedOutcome(live, b, "Failed");
+            Assert.Equal("OK", run.Answers[0]);
+            Assert.Equal("Mega " + a.ExecutionId, run.Answers[1]);
+            Assert.Equal("true", run.Answers[2], true);
+            Assert.Equal(a.ExecutionId, run.Answers[3]);
+            Assert.StartsWith("Passed: ", run.Answers[4]);
+            Assert.StartsWith("Released: Succeeded", run.Answers[5]);
+            Assert.Equal(Void, run.Answers[6]);
+            Assert.Equal("Mega " + b.ExecutionId, run.Answers[8]);
+            Assert.Equal("true", run.Answers[9], true);
+            Assert.StartsWith("Released: Failed", run.Answers[10]);
+            Assert.Equal(Void, run.Answers[11]);
+            Assert.StartsWith(SlimException, run.Answers[13]);
+            Assert.Equal("Mega activation Failed: malformed DurationOverride", Thrown(run.Answers[13]));
+            Assert.Equal("false", run.Answers[14], true);
+            Assert.Equal(Void, run.Answers[15]);
+            AssertPublishedOutcome(live, a, "Succeeded");
+            AssertPublishedOutcome(live, b, "Failed");
 
-                var hosts = new HashSet<int>();
-                foreach (SlimObservation observed in run.Observations)
-                    foreach (SlimMember host in observed.Members.Where(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        string[] arguments = HostArguments(host.CommandLine);
-                        Assert.True(arguments.Length == 4 && arguments[1] == Number(run.RunnerPid) && arguments[2] == Number(run.RunnerCreatedTicks), host.CommandLine + " " + described);
-                        hosts.Add(host.Pid);
-                    }
-                Assert.True(hosts.Count >= 2, described);
-                string runner = System.IO.Path.Combine(live.Deployment, "Runner.exe");
-                Assert.Contains(run.Observations[0].Members, m => m.Pid == run.RunnerPid && m.CreatedTicks == run.RunnerCreatedTicks && string.Equals(m.Image, runner, StringComparison.OrdinalIgnoreCase));
-                AssertClosureLoadedOnce(run.Observations[0], live.Deployment);
-            }
+            var hosts = new HashSet<int>();
+            foreach (SlimObservation observed in run.Observations)
+                foreach (SlimMember host in observed.Members.Where(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    string[] arguments = HostArguments(host.CommandLine);
+                    Assert.True(arguments.Length == 4 && arguments[1] == Number(run.RunnerPid) && arguments[2] == Number(run.RunnerCreatedTicks), host.CommandLine + " " + described);
+                    hosts.Add(host.Pid);
+                }
+            Assert.True(hosts.Count >= 2, described);
+            string runner = System.IO.Path.Combine(live.Deployment, "Runner.exe");
+            Assert.Contains(run.Observations[0].Members, m => m.Pid == run.RunnerPid && m.CreatedTicks == run.RunnerCreatedTicks && string.Equals(m.Image, runner, StringComparison.OrdinalIgnoreCase));
+            AssertClosureLoadedOnce(run.Observations[0], live.Deployment);
         }
 
         // [Constraint] Oracle, observed through Slim answers, the owned Chrome page and the shipping timeline, one
@@ -431,43 +429,41 @@ namespace Mega.Tests.ProductGoals
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
             const string Value = "  Hello Mega 𝄞 ";
-            using (var live = new StockRunnerCase())
+            var live = new StockRunnerCase();
+            var rows = new[]
             {
-                var rows = new[]
-                {
-                    new[] { "0", "SetOperationTimeout", "\t60000" },
-                    new[] { "7", "EstablishSession", live.Page },
-                    new[] { "8", "EnterText", "#field\t" + Value },
-                    new[] { "9", "VerifyProperty", "#field\tvalue\t" + Value },
-                    new[] { "10", "SetOperationTimeout", "\t1500" },
-                    new[] { "11", "VerifyProperty", "#field\tvalue\t" + Value.Substring(0, Value.Length - 1) },
-                    new[] { "12", "VerifyProperty", "#empty\ttext\t" },
-                    new[] { "2147483647", "EndSession", "" },
-                };
-                var steps = new List<string>
-                {
-                    StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecution", "attempt-R", "", "invocation-R", "runner-R", "script-R", "", "", ""),
-                };
-                foreach (string[] row in rows) steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", row[0], " Group 𝄞 ", row[1], row[2]));
-                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", "x", " Group 𝄞 ", "EstablishSession", live.Page));
-                steps.Add(StockRunnerCase.Step("call", "EndExecution"));
-                steps.Add(StockRunnerCase.Step("call", "Dispose"));
-                SlimRun run = live.Run(steps.ToArray());
-                AssertSlimRan(run, steps.Count);
+                new[] { "0", "SetOperationTimeout", "\t60000" },
+                new[] { "7", "EstablishSession", live.Page },
+                new[] { "8", "EnterText", "#field\t" + Value },
+                new[] { "9", "VerifyProperty", "#field\tvalue\t" + Value },
+                new[] { "10", "SetOperationTimeout", "\t1500" },
+                new[] { "11", "VerifyProperty", "#field\tvalue\t" + Value.Substring(0, Value.Length - 1) },
+                new[] { "12", "VerifyProperty", "#empty\ttext\t" },
+                new[] { "2147483647", "EndSession", "" },
+            };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-R", "", "invocation-R", "runner-R", "script-R", "", "", ""),
+            };
+            foreach (string[] row in rows) steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", row[0], " Group 𝄞 ", row[1], row[2]));
+            steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Page Ω ", "x", " Group 𝄞 ", "EstablishSession", live.Page));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            SlimRun run = live.Run(steps.ToArray());
+            AssertSlimRan(run, steps.Count);
 
-                Assert.Equal(new[] { "Passed", "Passed", "Passed", "Passed", "Passed", "FailedContinue", "Passed", "Passed" }, run.Answers.Skip(2).Take(rows.Length).Select(Status).ToArray());
-                Assert.Contains("Mega row refused: sourceRow is not a decimal row number", run.Answers[2 + rows.Length]);
-                Assert.StartsWith("Released: Failed", run.Answers[3 + rows.Length]);
-                Assert.Equal(Void, run.Answers[4 + rows.Length]);
+            Assert.Equal(new[] { "Passed", "Passed", "Passed", "Passed", "Passed", "FailedContinue", "Passed", "Passed" }, run.Answers.Skip(2).Take(rows.Length).Select(Status).ToArray());
+            Assert.Contains("Mega row refused: sourceRow is not a decimal row number", run.Answers[2 + rows.Length]);
+            Assert.StartsWith("Released: Failed", run.Answers[3 + rows.Length]);
+            Assert.Equal(Void, run.Answers[4 + rows.Length]);
 
-                Located located = live.Locate();
-                LocatedExecution execution = located.ByReferences("run runner-R, test script-R, attempt attempt-R");
-                Assert.True(located.Executions.Count == 1 && execution != null, run.Describe() + " locate: " + located.Run.Describe());
-                CommandRun timeline = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-                Assert.True(timeline.Launch.NormalCompletion && timeline.Launch.ExitCode == 0, timeline.Describe());
-                Assert.Equal(rows.Length, timeline.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
-            }
+            Located located = live.Locate();
+            LocatedExecution execution = located.ByReferences("run runner-R, test script-R, attempt attempt-R");
+            Assert.True(located.Executions.Count == 1 && execution != null, run.Describe() + " locate: " + located.Run.Describe());
+            CommandRun timeline = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            Assert.True(timeline.Launch.NormalCompletion && timeline.Launch.ExitCode == 0, timeline.Describe());
+            Assert.Equal(rows.Length, timeline.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
         }
 
         private const string Void = "/__VOID__/";
