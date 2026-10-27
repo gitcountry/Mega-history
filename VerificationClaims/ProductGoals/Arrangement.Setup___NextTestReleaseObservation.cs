@@ -1,4 +1,4 @@
-// ◆ Captures this stock next-test case's real shipping reads and exact owned-worker exit facts in the Slim child;
+// ◆ Captures this stock next-test case's real shipping reads and exact owned-worker exit facts in its GUI observer;
 //   observation failures are retained for the final assertion while scripted fixture cleanup continues.
 using System;
 using System.Collections;
@@ -16,6 +16,8 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] One inert instance per Slim run. Only explicit next-release actions acquire anything. All command
     //   Jobs share the original remaining step budget; recorded mismatches never short-circuit End/Dispose. No
     //   product effect, policy change, principal substitute or worker-stop endpoint is supplied here.
+    // [Constraint] Before/during checkpoints read public durable evidence only. The first exhaustive worker census
+    //   and identity pins are in the fixed tail after the stock runner exit; every unknown remaining member fails.
     internal sealed class NextTestReleaseObservation : IDisposable
     {
         private readonly Func<int> _remaining;
@@ -106,8 +108,6 @@ namespace Mega.Tests.ProductGoals
                     fields.Add("actual-input-sha", NextTestReleaseCase.Hash(payload));
                 }
                 _input = input;
-                List<Exception> ownership = PinWorkers(false);
-                if (ownership.Count > 0) throw new AggregateException("checkpoint worker identities are unestablished", ownership);
             }
             catch (Exception failure)
             {
@@ -338,11 +338,13 @@ namespace Mega.Tests.ProductGoals
                 throw new InvalidOperationException("the pinned live worker vector/current own Job membership changed");
         }
 
-        internal void EndWorkers(string path)
+        internal void EndWorkers(string path, string prerequisiteFailure)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
             var failures = new List<Exception>();
+            if (prerequisiteFailure != null) failures.Add(new InvalidOperationException(prerequisiteFailure));
             bool originsClosed = false;
+            _report("next-worker-census");
             try
             {
                 Inputs();
@@ -350,7 +352,7 @@ namespace Mega.Tests.ProductGoals
                 while (true)
                 {
                     List<Exception> census = PinWorkers(true);
-                    if (census.Count == 0) { originsClosed = true; break; }
+                    if (census.Count == 0) { originsClosed = prerequisiteFailure == null; break; }
                     if (census.Any(failure => !(failure is OriginsActing))) { failures.AddRange(census); break; }
                     int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
                     if (left <= 0)
@@ -391,7 +393,8 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             fields.Add("origins-closed", originsClosed ? "true" : "false");
-            fields.Add("intervention-scope", failures.Count == 0 ? "scripted-post-checkpoints" : "failed-case-cleanup");
+            fields.Add("runner-exit-established", prerequisiteFailure == null ? "true" : "false");
+            fields.Add("intervention-scope", failures.Count == 0 ? "scripted-after-runner-exit" : "failed-case-cleanup");
             if (failures.Count > 0) fields.Add("fault", new AggregateException("next-test worker closure failed; all safely known workers were independently attempted", failures).ToString());
             fields.Add("worker-count", Number(_workers.Count));
             fields.Add("stimulated-count", Number(_workers.Count(worker => worker.Terminated)));

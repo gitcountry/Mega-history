@@ -74,9 +74,7 @@ namespace Mega.Tests.ProductGoals
                 AsCall("A", "Dispose"),
                 AsCall("C", "Dispose"),
                 StockRunnerCase.Step("observe"),
-                StockRunnerCase.Step("next-release-end-workers", WorkerPath),
-                StockRunnerCase.Step("next-release-checkpoint", "after", AfterPath),
-                StockRunnerCase.Step("observe"));
+                StockRunnerCase.Step("next-release-after-runner", WorkerPath, AfterPath));
             PolicyHashAfter = Hash(_live.SettingsFile);
             return run;
         }
