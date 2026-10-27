@@ -20,7 +20,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Owner thread protocol (IEncoder's native owner thread): every Media Foundation call of this
-    //   instance runs on its one dedicated MTA thread, started by the first admitted call; MFStartup there before the
+    //   instance runs on its one dedicated MTA thread, started while preparing the first native call; MFStartup precedes
     //   first native object, MFShutdown there at retirement. One call acts at a time. A caller waits on its own cut,
     //   elapsed first: if the cut or token ended before submission nothing is submitted (Expired); if it lapses while
     //   the call acts, or the call's reply comes after it, the caller gets Unfinished and the call is never cancelled
