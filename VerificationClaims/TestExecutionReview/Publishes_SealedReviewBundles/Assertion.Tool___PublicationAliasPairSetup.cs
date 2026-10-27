@@ -54,6 +54,11 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 TenureAnswer after = seen.Writer.Read.ReadTenure(new ReadTenureRequest(binding, installedEpoch, seen.Cut()), CancellationToken.None);
                 _output.WriteLine("Retained case: " + seen.CaseRoot + "; first Expired/null; installed epoch " + installedEpoch + "; before cleanup " + beforeCleanup + "; after cleanup " + after.Standing);
                 Assert.Equal(TenureStanding.Ended, after.Standing);
+                AcquireResult reconciled = Assert.Single(seen.Reconciliations);
+                Assert.Equal(AcquireStatus.Existing, reconciled.Status);
+                Assert.NotNull(reconciled.Grant);
+                Assert.Equal(installedEpoch, reconciled.Grant.Epoch);
+                _output.WriteLine("Actual same-holder cleanup recovered " + reconciled.Status + ", original epoch " + reconciled.Grant.Epoch + "; original Expired/null remains failed.");
 
                 nextWriter = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(seen.Root, clock));
                 AcquireResult next = nextWriter.Authority.Acquire(new AcquireRequest(binding, "next-owned-holder", GrantPurpose.Recovery, seen.Cut()), CancellationToken.None);

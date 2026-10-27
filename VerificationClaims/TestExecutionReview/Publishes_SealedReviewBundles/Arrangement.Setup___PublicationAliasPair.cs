@@ -18,11 +18,15 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
     // [Constraint] Fresh actual E1/B7/A1 public compositions; no foreign unit fixture or serialization knowledge.
     //   The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
-    //   Every grant is released independently in finally; a primary failure and cleanup failures remain visible.
+    //   Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
+    //   reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently
+    //   releases the actual returned grant. A primary failure and cleanup failures remain visible; cleanup never
+    //   turns the original failed acquisition into successful progress.
     //   Failed cases retain the entire owned data/publication root. Success removes it after authority release.
     internal sealed class PublicationAliasPairSetup
     {
-        private readonly List<WriterGrant> _grants = new List<WriterGrant>();
+        private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
+        private readonly List<AcquireResult> _reconciliations = new List<AcquireResult>();
         private readonly TimeProvider _time;
         private bool _ownsRoot;
 
@@ -39,6 +43,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         internal string PublicationRoot { get; }
         internal SingleExecutionWriterOffer Writer { get; private set; }
         internal AcquireResult LastAcquisition { get; private set; }
+        internal IReadOnlyList<AcquireResult> Reconciliations { get { return _reconciliations; } }
         internal ExecutionBinding Binding(string execution = "exec-alias", string activation = "activation-1") { return new ExecutionBinding(Root, execution, activation); }
         internal MonotonicCut Cut() { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
@@ -59,9 +64,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             catch (Exception caught) { failure = caught; }
             finally
             {
-                foreach (WriterGrant grant in setup._grants.ToArray())
+                foreach (Acquisition acquisition in setup._acquisitions.ToArray())
                 {
-                    try { setup.Release(grant); }
+                    try { setup.CleanAcquisition(acquisition); }
                     catch (Exception cleanup) { failure = Combine(failure, cleanup); }
                 }
                 if (failure == null && setup._ownsRoot)
@@ -82,12 +87,35 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 
         internal WriterGrant Acquire(ExecutionBinding binding, string holder, GrantPurpose purpose)
         {
+            var acquisition = new Acquisition(binding, holder, purpose);
+            _acquisitions.Add(acquisition);
             AcquireResult result = Writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
             LastAcquisition = result;
+            acquisition.Grant = result == null ? null : result.Grant;
+            // [Constraint] These definitive refusals install no tenure. Expired/Cancelled/Unavailable or a thrown
+            //   call remain tracked: a missing grant is not proof that no exclusion was acquired.
+            if (result != null && result.Grant == null && (result.Status == AcquireStatus.Refused || result.Status == AcquireStatus.Busy))
+                _acquisitions.Remove(acquisition);
+            if (result == null) throw new InvalidOperationException("Actual authority acquire answered null");
             if (result.Status != AcquireStatus.Acquired || result.Grant == null)
                 throw new InvalidOperationException("Actual authority acquire answered " + result.Status);
-            _grants.Add(result.Grant);
             return result.Grant;
+        }
+
+        private void CleanAcquisition(Acquisition acquisition)
+        {
+            if (!_acquisitions.Contains(acquisition)) return;
+            if (acquisition.Grant == null)
+            {
+                // [Constraint] One bounded idempotent reconciliation for this exact attempted identity. A fresh
+                //   cleanup cut owns closing the resource; it neither extends nor retries the original effect.
+                AcquireResult retrieved = Writer.Authority.Acquire(new AcquireRequest(acquisition.Binding, acquisition.Holder, acquisition.Purpose, Cut()), CancellationToken.None);
+                _reconciliations.Add(retrieved);
+                if (retrieved == null || (retrieved.Status != AcquireStatus.Existing && retrieved.Status != AcquireStatus.Acquired) || retrieved.Grant == null)
+                    throw new InvalidOperationException("Actual authority acquisition cleanup owed for " + acquisition.Binding.ExecutionId + "/" + acquisition.Holder + ": " + (retrieved == null ? "null" : retrieved.Status.ToString()));
+                acquisition.Grant = retrieved.Grant;
+            }
+            Release(acquisition.Grant);
         }
 
         internal void Release(WriterGrant grant)
@@ -95,7 +123,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             AuthorityReleaseStatus status = Writer.Authority.Release(new ReleaseRequest(grant, Cut()), CancellationToken.None).Status;
             if (status != AuthorityReleaseStatus.Released && status != AuthorityReleaseStatus.StaleAuthority)
                 throw new InvalidOperationException("Actual authority release answered " + status);
-            _grants.Remove(grant);
+            _acquisitions.RemoveAll(acquisition => ReferenceEquals(acquisition.Grant, grant));
+        }
+
+        private sealed class Acquisition
+        {
+            internal Acquisition(ExecutionBinding binding, string holder, GrantPurpose purpose) { Binding = binding; Holder = holder; Purpose = purpose; }
+            internal readonly ExecutionBinding Binding;
+            internal readonly string Holder;
+            internal readonly GrantPurpose Purpose;
+            internal WriterGrant Grant;
         }
 
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
