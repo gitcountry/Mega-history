@@ -125,10 +125,18 @@ namespace Mega.Tests.ProductGoals
 
         private StockRunnerCase NewStockCase()
         {
-            var live = new StockRunnerCase(Path.Combine(_stage, "runner"), Path.Combine(_stage, "Exposes_FitSharpFixture.Entry"), RuntimeImage);
+            string runner = Path.Combine(_stage, "runner"), fixture = Path.Combine(_stage, "Exposes_FitSharpFixture.Entry");
+            var live = new StockRunnerCase(runner, fixture, RuntimeImage);
             _roots.Add(Path.GetDirectoryName(live.DataRoot));
             _roots.Add(live.PublicationRoot);
             SavePointers();
+            var expected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in Directory.GetFiles(runner)) expected[Path.GetFileName(file)] = Hash(file);
+            foreach (string file in Directory.GetFiles(fixture)) expected[Path.GetFileName(file)] = Hash(file);
+            string[] actual = Directory.GetFiles(live.Deployment);
+            if (Directory.GetDirectories(live.Deployment).Length != 0 || actual.Length != expected.Count ||
+                actual.Any(file => !expected.ContainsKey(Path.GetFileName(file)) || expected[Path.GetFileName(file)] != Hash(file)))
+                throw new IOException("the owned stock runner deployment differs from the whole staged runner/fixture inputs");
             return live;
         }
 

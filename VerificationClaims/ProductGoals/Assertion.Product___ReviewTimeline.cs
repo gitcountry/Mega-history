@@ -2,6 +2,7 @@
 //   Chrome page: every printed command field read back exactly.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Xunit;
 
@@ -146,6 +147,14 @@ namespace Mega.Tests.ProductGoals
             SlimObservation observed = Assert.Single(run.Observations);
             Assert.Contains(observed.Members, member => string.Equals(member.Image, runtime, StringComparison.OrdinalIgnoreCase));
             Assert.Contains(observed.Members, member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(null, observed.Mapped);
+            string deployment = Path.Combine(run.CaseRoot, "runner");
+            string folder = deployment.Substring(2) + "\\";
+            var copied = new HashSet<string>(Directory.GetFiles(deployment).Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+            var mapped = observed.Mapped.Where(path => copied.Contains(Path.GetFileName(path))).ToArray();
+            Assert.Contains(mapped, path => string.Equals(Path.GetFileName(path), StockRunnerCase.FixtureAssembly, StringComparison.OrdinalIgnoreCase));
+            Assert.All(mapped, path => Assert.True(path.EndsWith(folder + Path.GetFileName(path), StringComparison.OrdinalIgnoreCase), path));
+            Assert.Equal(mapped.Length, mapped.Select(path => Path.GetFileName(path).ToUpperInvariant()).Distinct().Count());
             Assert.Null(run.Killed);
         }
 
