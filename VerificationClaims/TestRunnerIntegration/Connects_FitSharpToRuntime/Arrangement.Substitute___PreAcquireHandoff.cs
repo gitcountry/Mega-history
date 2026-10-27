@@ -1,6 +1,7 @@
 // ◆ Local handoff availability and exact normal discharge; acknowledgment/host are not vetoes over known records.
 using System;
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -15,24 +16,41 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly PreAcquireRecord _record;
         private readonly PreAcquireAuthority _authority;
         private readonly object _gate = new object();
+        private readonly PreAcquireOrder _order;
         private Handoff _handoff;
+        private long _boundOrder;
+        private readonly List<SettlementRequest> _settlements = new List<SettlementRequest>();
         internal volatile bool Available = true;
         internal PreAcquirePeer Earlier;
         internal int Reads;
+        internal int UnavailableOffers;
         internal bool Bound { get { lock (_gate) return _handoff != null; } }
-        internal PreAcquireHandoff(PreAcquireRecord record, PreAcquireAuthority authority) { _record = record; _authority = authority; }
+        internal long BoundOrder { get { lock (_gate) return _boundOrder; } }
+        internal SettlementRequest[] Settlements { get { lock (_gate) return _settlements.ToArray(); } }
+        internal PreAcquireHandoff(PreAcquireRecord record, PreAcquireAuthority authority, PreAcquireOrder order) { _record = record; _authority = authority; _order = order; }
 
         public LiveHandoffAnswer OfferLiveHandoff(LiveHandoffRequest request, CancellationToken cancellation)
         {
             CutEnd end = PreAcquireCase.End(request.Cut, cancellation);
             if (end != CutEnd.None) return new LiveHandoffAnswer(end == CutEnd.Expired ? LiveHandoffStatus.Expired : LiveHandoffStatus.Cancelled, null, ImmutableArray<HandoffBlocker>.Empty);
             PreAcquireCase.Require(ReferenceEquals(request.Grant, _authority.Grant), "foreign local handoff grant");
+            lock (_gate)
+                if (_handoff != null) return new LiveHandoffAnswer(LiveHandoffStatus.HandoffBound, _handoff, ImmutableArray<HandoffBlocker>.Empty);
             ExecutionSnapshot view = _record.Snapshot();
             PreAcquireCase.Require(view.Terminal != null && view.RecordingClosure != null && Cleanup(view) && Delivery(view), "handoff before recorded prerequisites");
-            if (!Available) return new LiveHandoffAnswer(LiveHandoffStatus.Unavailable, null, ImmutableArray<HandoffBlocker>.Empty);
+            if (!Available)
+            {
+                Interlocked.Increment(ref UnavailableOffers);
+                return new LiveHandoffAnswer(LiveHandoffStatus.Unavailable, null, ImmutableArray<HandoffBlocker>.Empty);
+            }
+            PreAcquireCase.Require(_authority.Active(request.Grant), "new handoff after local authority release");
             lock (_gate)
             {
-                if (_handoff == null) _handoff = new Handoff(view.Terminal.Identity, 0, ImmutableArray<OwedWork>.Empty, view.Revision + 1, request.Grant.Epoch);
+                if (_handoff == null)
+                {
+                    _handoff = new Handoff(view.Terminal.Identity, 0, ImmutableArray<OwedWork>.Empty, view.Revision + 1, request.Grant.Epoch);
+                    _boundOrder = _order.Next();
+                }
                 return new LiveHandoffAnswer(LiveHandoffStatus.HandoffBound, _handoff, ImmutableArray<HandoffBlocker>.Empty);
             }
         }
@@ -40,6 +58,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref Reads);
+            lock (_gate) _settlements.Add(request);
             CutEnd end = PreAcquireCase.End(request.Cut, cancellation);
             if (end != CutEnd.None) return new SettlementAnswer(end == CutEnd.Expired ? SettlementStatus.Expired : SettlementStatus.Cancelled, SettlementBasis.None, ImmutableArray<SettlementBlocker>.Empty);
             PreAcquireCase.Require(Earlier != null && PreAcquireCase.Same(request.Execution, Earlier.Record.Binding), "unarranged predecessor record");

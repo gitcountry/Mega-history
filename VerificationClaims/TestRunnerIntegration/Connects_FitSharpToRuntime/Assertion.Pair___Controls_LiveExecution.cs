@@ -29,6 +29,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.True(earlyEnd.OutcomeKnown);
                 Assert.Equal(TerminalOutcome.Succeeded, earlyEnd.Outcome);
                 Assert.NotNull(a.Record.Terminal);
+                Assert.True(a.Handoff.UnavailableOffers > 0, "the configured handoff unavailability was not reached");
                 Assert.Equal(ScriptRetireAnswer.Retired, a.Fixture.Retire(new ScriptRetireRequest(PreAcquireCase.Budget), CancellationToken.None));
                 Assert.Equal(RunRetireStatus.Owed, a.Run.Retire(test.RetireRequest(), CancellationToken.None).Status);
                 Assert.False(a.Authority.Released);
@@ -55,13 +56,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 PreAcquirePeer probe = test.Create("B", a);
                 Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, probe.StartAndActivate(null).Status);
                 RunnerPredecessor retained = Assert.Single(probe.Journal.Activations).Predecessor;
-                Assert.Equal(PredecessorStanding.Unreleased, retained.Standing);
-                Assert.Equal("A", retained.InvocationId);
-                Assert.True(PreAcquireCase.Same(a.Record.Binding, retained.Execution));
-                Assert.Equal(a.Record.Terminal.Identity, retained.ReportedTerminalIdentity);
-                Assert.True(retained.ActivationAcknowledged);
-                Assert.Equal(a.Self.Pid, retained.Host.Pid);
-                Assert.Equal(a.Self.StartTime, retained.Host.StartTime);
+                AssertA(retained, a);
+                var settlement = Assert.Single(probe.Handoff.Settlements);
+                Assert.True(PreAcquireCase.Same(a.Record.Binding, settlement.Execution));
+                Assert.Equal(retained.ReportedTerminalIdentity, settlement.ExpectedTerminalIdentity);
+                Assert.True(settlement.ActivationAcknowledged);
+                Assert.Equal(retained.Host.Pid, settlement.OriginalHost.Pid);
+                Assert.Equal(retained.Host.StartTime, settlement.OriginalHost.StartTime);
+                Assert.Equal(probe.Journal.Activations[0].Cut.EntryTimestamp, settlement.Cut.EntryTimestamp);
+                Assert.Equal(probe.Journal.Activations[0].Cut.Bound, settlement.Cut.Bound);
                 Assert.Empty(probe.Authority.Acquires);
                 probe.JoinRetired();
 
@@ -69,13 +72,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 a.ProgressAndJoin();
                 Assert.True(a.Authority.Released);
                 Assert.True(a.Handoff.Bound);
+                Assert.True(a.Handoff.BoundOrder > 0 && a.Handoff.BoundOrder < a.Authority.ReleaseOrder);
 
                 PreAcquirePeer healthy = test.Create("B", a);
                 Assert.Equal(ScriptActivateStatus.Activated, healthy.StartAndActivate(null).Status);
-                Assert.True(Assert.Single(healthy.Journal.Activations).Predecessor.ActivationAcknowledged);
+                AssertA(Assert.Single(healthy.Journal.Activations).Predecessor, a);
                 Assert.Single(healthy.Authority.Acquires);
                 Assert.Equal(ScriptEndStatus.Released, healthy.Fixture.EndExecution(new ScriptEndRequest(PreAcquireCase.Budget), CancellationToken.None).Status);
                 healthy.JoinRetired();
+                Assert.True(healthy.Handoff.BoundOrder > 0 && healthy.Handoff.BoundOrder < healthy.Authority.ReleaseOrder);
 
                 PreAcquirePeer next = test.Create("C", healthy);
                 Assert.Equal(ScriptActivateStatus.Activated, next.StartAndActivate(null).Status);
@@ -88,6 +93,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.Equal(ScriptEndStatus.Released, next.Fixture.EndExecution(new ScriptEndRequest(PreAcquireCase.Budget), CancellationToken.None).Status);
                 next.JoinRetired();
             });
+        }
+
+        private static void AssertA(RunnerPredecessor retained, PreAcquirePeer a)
+        {
+            Assert.Equal(PredecessorStanding.Unreleased, retained.Standing);
+            Assert.Equal("A", retained.InvocationId);
+            Assert.True(PreAcquireCase.Same(a.Record.Binding, retained.Execution));
+            Assert.Equal(a.Record.Terminal.Identity, retained.ReportedTerminalIdentity);
+            Assert.True(retained.ActivationAcknowledged);
+            Assert.Equal(a.Self.Pid, retained.Host.Pid);
+            Assert.Equal(a.Self.StartTime, retained.Host.StartTime);
         }
     }
 }

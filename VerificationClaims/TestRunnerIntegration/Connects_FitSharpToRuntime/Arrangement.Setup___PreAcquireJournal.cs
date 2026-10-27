@@ -1,4 +1,4 @@
-// ◆ Transparent per-peer observation of actual C1 calls and answers; never changes requests, cuts, tokens or replies.
+// ◆ Per-peer observations of real C1 calls and local bind/release order; never changes requests, cuts or replies.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -6,6 +6,12 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
+    internal sealed class PreAcquireOrder
+    {
+        private long _sequence;
+        internal long Next() { return Interlocked.Increment(ref _sequence); }
+    }
+
     internal sealed class PreAcquireJournal : IRunControl
     {
         private readonly IRunControl _real;

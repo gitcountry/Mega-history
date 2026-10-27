@@ -11,8 +11,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly object _gate = new object();
         private WriterGrant _grant;
         private bool _released;
+        private readonly PreAcquireOrder _order;
+        private long _releaseOrder;
         internal readonly List<AcquireRequest> Acquires = new List<AcquireRequest>();
+        internal PreAcquireAuthority(PreAcquireOrder order) { _order = order; }
         internal bool Released { get { lock (_gate) return _released; } }
+        internal long ReleaseOrder { get { lock (_gate) return _releaseOrder; } }
         internal WriterGrant Grant { get { lock (_gate) return _grant; } }
         internal bool Active(WriterGrant grant) { lock (_gate) return ReferenceEquals(_grant, grant) && !_released; }
 
@@ -41,7 +45,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             lock (_gate)
             {
                 PreAcquireCase.Require(_grant != null && ReferenceEquals(request.Grant, _grant), "foreign local grant release");
-                _released = true;
+                if (!_released)
+                {
+                    _released = true;
+                    _releaseOrder = _order.Next();
+                }
                 return new ReleaseResult(AuthorityReleaseStatus.Released, 0);
             }
         }

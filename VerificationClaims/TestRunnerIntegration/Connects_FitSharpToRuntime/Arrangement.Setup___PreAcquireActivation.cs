@@ -119,11 +119,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         internal void Compose(PreAcquirePeer earlier)
         {
-            Authority = new PreAcquireAuthority();
+            var order = new PreAcquireOrder();
+            Authority = new PreAcquireAuthority(order);
             Record = new PreAcquireRecord(_case.Storage, _invocation, Authority);
             Capture = new PreAcquireCapture(Authority);
             Policy = new PreAcquirePolicy();
-            Handoff = new PreAcquireHandoff(Record, Authority) { Earlier = earlier };
+            Handoff = new PreAcquireHandoff(Record, Authority, order) { Earlier = earlier };
             var browser = new PreAcquireBrowser();
             var observation = new PreAcquireObservation(Self, _case.ClockDomain);
             var processes = new OwnProcessHost(Self);
@@ -211,9 +212,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal IEnumerable<string> Describe()
         {
             yield return "peer " + _index + " invocation " + _invocation + " threadStarted " + _threadStarted + " threadJoined " + _threadJoined + " fixtureRetired " + _fixtureRetired + " C1Retired " + _controlRetired + " serverRetired " + _serverRetired;
-            if (Authority != null) yield return "authority acquired " + Authority.Acquires.Count + " released " + Authority.Released;
+            if (Authority != null) yield return "authority acquired " + Authority.Acquires.Count + " released " + Authority.Released + " releaseOrder " + Authority.ReleaseOrder;
             if (Record != null) yield return "record binding " + PreAcquireJournal.BindingText(Record.Binding) + " terminal " + (Record.Terminal == null ? "none" : Record.Terminal.Identity);
-            if (Handoff != null) yield return "handoff bound " + Handoff.Bound + " settlementReads " + Handoff.Reads;
+            if (Handoff != null) yield return "handoff bound " + Handoff.Bound + " bindOrder " + Handoff.BoundOrder + " unavailableOffers " + Handoff.UnavailableOffers + " settlementReads " + Handoff.Reads;
             if (Journal != null) foreach (string line in Journal.Transcript()) yield return line;
         }
     }
