@@ -158,9 +158,7 @@ namespace Mega.Tests.CooperationGuarantees
                 left.Binding = activation.Binding;
             }
             catch (Exception failure) { primary = failure; }
-            Exception cleanup = participants.Cleanup();
-            Conclude(primary, null);
-            Assert.True(cleanup == null, "cleanup of an execution the case left activated failed: " + cleanup);
+            Conclude(primary, participants);
             Assert.False(System.IO.Directory.Exists(participants.Root), "the owned root remained");
         }
 
