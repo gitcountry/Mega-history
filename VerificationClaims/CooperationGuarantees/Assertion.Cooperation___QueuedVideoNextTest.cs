@@ -356,13 +356,12 @@ namespace Mega.Tests.CooperationGuarantees
         private void FailACommand(QueuedVideoHost host, bool holdAdmittedOffer = false)
         {
             WriterGrant grant = StartCommand(host, "queued-video-command-1");
-            int offered = host.Frames.Offered;
-            if (holdAdmittedOffer) host.Frames.HoldOffer(offered + 6);
+            long target = holdAdmittedOffer ? host.Frames.HoldAfterOffers(6) : host.Frames.Offered + 6;
             try
             {
                 DateTime wait = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-                while (host.Frames.Offered < offered + 6 && DateTime.UtcNow < wait) Thread.Sleep(100);
-                Assert.True(host.Frames.Offered >= offered + 6, "the frame source offered no frames during the command");
+                while (host.Frames.Offered < target && DateTime.UtcNow < wait) Thread.Sleep(100);
+                Assert.True(host.Frames.Offered >= target, "the frame source offered no frames during the command");
                 if (holdAdmittedOffer) Assert.True(host.Frames.AwaitHeldOffer(TimeSpan.FromSeconds(30)), "the admitted callback was not held");
                 var request = new BoundaryRequest(grant, Command(host, "queued-video-command-1"), BoundaryPhase.EndFailed, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(30), Reading(host), host.Cut(TimeSpan.FromSeconds(30)));
                 BoundaryAnswer ended = host.Capture.RecordCommandBoundary(request, CancellationToken.None);

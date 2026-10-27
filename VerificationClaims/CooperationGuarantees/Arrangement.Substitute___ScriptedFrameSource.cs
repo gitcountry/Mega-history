@@ -57,13 +57,14 @@ namespace Mega.Tests.CooperationGuarantees
 
         // [Constraint] A case may hold one already-admitted offer before its sink call. This preserves the actual
         //   admitted-before-processed ordering; release or source retirement lets that same offer finish.
-        internal void HoldOffer(long sequence)
+        internal long HoldAfterOffers(int count)
         {
             lock (_gate)
             {
-                if (sequence <= _admitted || _holdSequence != 0) throw new InvalidOperationException("offer hold is not fresh");
-                _holdSequence = sequence;
+                if (count < 1 || _holdSequence != 0) throw new InvalidOperationException("offer hold is not fresh");
+                _holdSequence = _admitted + count;
                 _offerHeld = _releaseHeld = false;
+                return _holdSequence;
             }
         }
 
