@@ -28,8 +28,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   Session).
         public string SessionId { get; }
         // [Constraint] ValueDigest.Of(the line's value inputs) (SharedPrimitives/Computes_ValueDigests); the record
-        //   keeps the digest, never
-        //   the inputs.
+        //   keeps this digest for the protected value payload. Required ReadSelection facts and verbatim authored
+        //   trace remain explicit fields; the digest never substitutes for them.
         public string ProtectedInputDigest { get; }
         public WaitIntent WaitIntent { get; }
         public string Page { get; }

@@ -2,6 +2,7 @@
 //   result, never Box, Pair or real-browser proof.
 using System;
 using System.Collections.Immutable;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -33,19 +34,67 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(call.Value);
                 return ScriptedPage.Observation(ProviderOperationStatus.Completed, call.Index == 1 ? "false" : "true");
             };
-            var run = new Background<EffectFacts>(() => world.Pages.Perform(request, CancellationToken.None));
-            world.Clock.AwaitArmed(request.PollInterval, 1);
-            world.Clock.Advance(request.PollInterval);
-            EffectFacts facts = run.Result();
-            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
-            Assert.Equal(2, facts.Polls.Length);
-            Assert.False(facts.Polls[0].Satisfied);
-            Assert.True(facts.Polls[1].Satisfied);
-            ComparisonCell compared = Assert.Single(Assert.Single(facts.Details).Cells);
-            Assert.Equal("true", compared.ProtectedExpected);
-            Assert.Equal("true", compared.ProtectedObserved);
-            Assert.True(compared.Matched);
-            Assert.Null(facts.Issuance);
+            using (var stop = new CancellationTokenSource())
+            {
+                Background<EffectFacts> run = null;
+                Exception failure = null;
+                try
+                {
+                    run = new Background<EffectFacts>(() => world.Pages.Perform(request, stop.Token));
+                    world.Clock.AwaitArmed(request.PollInterval, 1);
+                    world.Clock.Advance(request.PollInterval);
+                    EffectFacts facts = run.Result();
+                    Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+                    Assert.Equal(2, facts.Polls.Length);
+                    Assert.False(facts.Polls[0].Satisfied);
+                    Assert.True(facts.Polls[1].Satisfied);
+                    ComparisonCell compared = Assert.Single(Assert.Single(facts.Details).Cells);
+                    Assert.Equal("true", compared.ProtectedExpected);
+                    Assert.Equal("true", compared.ProtectedObserved);
+                    Assert.True(compared.Matched);
+                    Assert.Null(facts.Issuance);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally { failure = StopAndJoinVisibility(stop, run, failure); }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
+        [Fact]
+        public void PageLifecycle_VisibilityCaseJoinsItsHeldPoll_WhenItsArrangementFailsBeforeAdvancingTime()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "false");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            PerformRequest request = world.Read(session, CommandIntent.WaitCondition, "#hidden", ImmutableArray<string>.Empty, TimeSpan.FromSeconds(1), Budget);
+            var primary = new InvalidOperationException("author-selected arrange failure before time advance");
+            using (var stop = new CancellationTokenSource())
+            {
+                Background<EffectFacts> run = null;
+                Exception failure = null;
+                try
+                {
+                    run = new Background<EffectFacts>(() => world.Pages.Perform(request, stop.Token));
+                    world.Clock.AwaitArmed(request.PollInterval, 1);
+                    throw primary;
+                }
+                catch (Exception found) { failure = found; }
+                finally { failure = StopAndJoinVisibility(stop, run, failure); }
+                Assert.Same(primary, failure);
+                Assert.True(run.Finished);
+                Assert.Equal(EffectStatus.CompletionUnknown, run.Result().Status);
+            }
+        }
+
+        private static Exception StopAndJoinVisibility(CancellationTokenSource stop, Background<EffectFacts> run, Exception failure)
+        {
+            try { stop.Cancel(); }
+            catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("visibility case and cancellation failed", failure, cleanup); }
+            try { if (run != null) run.Result(); }
+            catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("visibility case and join failed", failure, cleanup); }
+            return failure;
         }
         private static readonly TimeSpan Budget = PageLifecycleWorld.Budget;
 
