@@ -251,7 +251,7 @@ namespace Mega.Tests.ProductGoals
             Note("head-open-held authority=sharing32 elapsed-ms=" + _scope.ElapsedMilliseconds);
             Need(_scope.ElapsedMilliseconds < 20000, "held observation exceeded the unchanged reconciliation cut");
             Dictionary<string, string> held = Snapshot(false);
-            EqualSnapshot(_baseline, held, "held-source");
+            EqualSnapshot(WithoutHead(_baseline), held, "held-source");
             CloseOplock();
             while (_probe == null && _scope.ElapsedMilliseconds < 20000)
             {

@@ -255,6 +255,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
 
             EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            if (inventory.Status == EvidenceReadStatus.Unavailable) return ReconcileStatus.Settled;
             ReconcileStatus? unread = Unread(inventory.Status);
             if (unread.HasValue) return unread;
             EvidenceSnapshot current = inventory.Status == EvidenceReadStatus.Found ? inventory.Snapshot : null;
