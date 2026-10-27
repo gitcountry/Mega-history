@@ -10,6 +10,8 @@ param(
   [Parameter(Mandatory = $true)][Alias('Out')][ValidatePattern('^out-[0-9A-Za-z-]+$')][string]$BuildName,
   [Parameter(Mandatory = $true)][string[]]$Assemblies,
   [string[]]$ExcludeClasses = @(),
+  # Optional exact Fact identities; omitted keeps the existing whole selected-assembly/class scope.
+  [string[]]$Cases = @(),
   [Parameter(Mandatory = $true)][ValidatePattern('^[0-9A-Za-z][0-9A-Za-z_-]*$')][string]$RunName,
   [ValidateRange(1,3600)][int]$TimeoutSeconds = 120,
   [string]$Bin = '',
@@ -23,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 # Lists may arrive as one comma-separated string (powershell -File); both forms are accepted.
 $Assemblies = @($Assemblies | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $ExcludeClasses = @($ExcludeClasses | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Cases = @($Cases | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root $BuildName
 if (-not $Bin) { $Bin = Join-Path $out 'bin' }
@@ -34,6 +37,12 @@ $adapter = Join-Path $env:USERPROFILE '.nuget\packages\xunit.runner.visualstudio
 $started = (Get-Date).ToUniversalTime()
 $budget = [Diagnostics.Stopwatch]::StartNew()
 $failures = New-Object System.Collections.Generic.List[string]
+$caseSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+if ($PSBoundParameters.ContainsKey('Cases') -and -not $Cases.Count) { $failures.Add('empty explicit case scope') }
+foreach ($case in $Cases) {
+  if (-not $caseSet.Add($case)) { $failures.Add("duplicate requested Fact: $case") }
+  if ($case -match '[&|=!~()"\\\r\n]') { $failures.Add("requested Fact contains filter syntax: $case") }
+}
 function Hash([string]$p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant() }
 . (Join-Path $PSScriptRoot 'Build-Provenance.ps1')
 . (Join-Path $PSScriptRoot 'Compare-CaseIdentity.ps1')
@@ -142,6 +151,13 @@ if (-not $failures.Count) {
     # For multiple hosts this file is derived JSON only. It carries no process identity or invented completion facts.
     if($Assemblies.Count -gt 1){[IO.File]::WriteAllText((Join-Path $run 'listing.json'),([pscustomobject]@{facts=$allFacts;theories=$theories}|ConvertTo-Json -Depth 3 -Compress))}
     $expected = @($allFacts | Where-Object { $f = $_; -not @($ExcludeClasses | Where-Object { $f.StartsWith("$_.") }).Count })
+    if ($Cases.Count) {
+      foreach ($case in $Cases) {
+        if (-not $seenFacts.Contains($case)) { $failures.Add("requested Fact not declared in selected metadata: $case") }
+        elseif ($expected -cnotcontains $case) { $failures.Add("requested Fact is excluded by class scope: $case") }
+      }
+      $expected = @($expected | Where-Object { $caseSet.Contains($_) })
+    }
     if ($theories.Count) { $failures.Add("theories are not supported by this command: $($theories -join ', ')") }
     if (-not $expected.Count) { $failures.Add('empty scope: no Fact selected') }
     if ($Prior) {
@@ -149,6 +165,9 @@ if (-not $failures.Count) {
       if($priorReceipt.verdict -ne 'PASS' -or -not @($priorReceipt.expected).Count -or @($priorReceipt.notPassed).Count -or @($priorReceipt.failures).Count){$failures.Add('prior receipt is not accepted passing evidence')}
       foreach($issue in @(Compare-MegaCaseIdentity $Assemblies $priorReceipt.assemblies 'prior assembly scope')){$failures.Add($issue)}
       foreach($issue in @(Compare-MegaCaseIdentity $ExcludeClasses $priorReceipt.excludedClasses 'prior exclusion scope')){$failures.Add($issue)}
+      $priorCases = @()
+      if ($null -ne $priorReceipt.PSObject.Properties['includedCases']) { $priorCases = @($priorReceipt.includedCases) }
+      foreach($issue in @(Compare-MegaCaseIdentity $Cases $priorCases 'prior exact Fact scope')){$failures.Add($issue)}
       foreach($issue in @(Compare-MegaCaseIdentity $priorReceipt.expected $priorReceipt.executed 'prior executed case')){$failures.Add($issue)}
       $currentSet=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
       foreach($case in $expected){[void]$currentSet.Add($case)}
@@ -162,7 +181,10 @@ $launch = $null
 $trx = Join-Path $run 'results.trx'
 if (-not $failures.Count) {
   $dlls = @($Assemblies | ForEach-Object { '"' + (SelectedPath $_) + '"' })
-  $filter = if ($ExcludeClasses.Count) { ' "--TestCaseFilter:' + (@($ExcludeClasses | ForEach-Object { "FullyQualifiedName!~$_." }) -join '&') + '"' } else { '' }
+  $filters = @()
+  if ($ExcludeClasses.Count) { $filters += (@($ExcludeClasses | ForEach-Object { "FullyQualifiedName!~$_." }) -join '&') }
+  if ($Cases.Count) { $filters += '(' + (@($Cases | ForEach-Object { "FullyQualifiedName=$_" }) -join '|') + ')' }
+  $filter = if ($filters.Count) { ' "--TestCaseFilter:' + ($filters -join '&') + '"' } else { '' }
   # VSTest's own RunConfiguration.CreateNoNewWindow=false lets its test hosts inherit the console this runner shares with vstest, so no
   # test host brings a further console host into the owned Job. Only with a console to share: otherwise a host would open a visible
   # window, so the default stays and the receipt shows launcherConsoleAttached=false (not the calibrated composition).
@@ -218,6 +240,7 @@ $verdict = if ($failures.Count) { 'FAIL' } else { 'PASS' }
 $receipt = [ordered]@{
   verdict = $verdict; run = $RunName; build = $Out; bin = $Bin; started = $started.ToString('o'); finished = $finished.ToString('o')
   wallSeconds = [math]::Round(($finished - $started).TotalSeconds, 1); assemblies = $Assemblies; excludedClasses = $ExcludeClasses
+  includedCases = $Cases
   expected = $expected; executed = @($executed | Sort-Object); notPassed = $notPassed; failures = @($failures)
   runner = if ($launch) { Completion $launch } else { $null }
   listing = if ($listingLaunch) { Completion $listingLaunch } else { $null }
