@@ -45,8 +45,9 @@ namespace Mega.Tests.ProductGoals
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
     }
 
-    // [Constraint] Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root is kept
-    //   after the case, unchanged, as its bounded diagnostic evidence under the run's TEMP; nothing deletes it.
+    // [Constraint] Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root and its
+    //   one short publication root stay as run-owned diagnostic evidence, including after failed setup or assertions;
+    //   publication-root.txt locates that root. Removal belongs to the run owner after inspection, not case teardown.
     internal sealed class StockRunnerCase
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
@@ -59,7 +60,9 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
         //   from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
         //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
-        //   .frames), publication, settings (EvidenceSettings), site (Page) and temp. The closure copy is top-level
+        //   .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
+        //   directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
+        //   refuses a root longer than RuntimeDeployment.PublicationRootBudget. The closure copy is top-level
         //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
         //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
@@ -68,9 +71,11 @@ namespace Mega.Tests.ProductGoals
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
             Deployment = Path.Combine(_root, "runner");
             DataRoot = Path.Combine(_root, "data");
-            PublicationRoot = Path.Combine(_root, "publication");
+            PublicationRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(Deployment);
             Directory.CreateDirectory(Path.Combine(DataRoot, ".frames"));
+            File.WriteAllText(Path.Combine(_root, "publication-root.txt"), PublicationRoot + Environment.NewLine,
+                new UTF8Encoding(false));
             Directory.CreateDirectory(PublicationRoot);
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
             Directory.CreateDirectory(Path.Combine(_root, "settings"));
@@ -269,6 +274,7 @@ namespace Mega.Tests.ProductGoals
             }
             return text.Append('\\', slashes * 2).Append('"').ToString();
         }
+
     }
 
     // [Constraint] One Slim child run as observed: the owned Job's facts and SlimSteps' report, parsed.
