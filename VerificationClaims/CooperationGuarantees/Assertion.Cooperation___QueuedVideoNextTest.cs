@@ -42,7 +42,6 @@ namespace Mega.Tests.CooperationGuarantees
             Exception primary = null;
             try
             {
-                // Pure generation creates no root: compare BOTH existing defaults with their frozen byte hashes.
                 Assert.Equal("a104af17f6e4ffcc2c1f7cbfcf00cc2f972a98f343f6cbb5f0ec51dd30bd5db9",
                     BytesDigest(new QueuedVideoParticipants(false).SettingsBytes()));
                 Assert.Equal("2dd3bfddf1d13cac27d96cf2aa803b7bee4a7dbfeb1d6417a2b505bc7453e4be",

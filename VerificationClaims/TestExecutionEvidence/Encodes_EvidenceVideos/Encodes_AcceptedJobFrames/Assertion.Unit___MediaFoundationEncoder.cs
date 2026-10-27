@@ -108,7 +108,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(requests[1].Failure.Reason, failed.IrrecoverableReason);
             Assert.Equal(2, parts.Admission.Released().Length);
 
-            // The fake read now supplies the SAME first terminal fact; no durable commit is claimed here.
             parts.Accept(job, JobDisposition.Irrecoverable, failure: requests[1].Failure);
             Assert.Equal(VideoProcessingStatus.Irrecoverable, parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None).Status);
             Assert.Equal(2, parts.Jobs.Requests().Length);

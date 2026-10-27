@@ -816,8 +816,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Guid stride = Native.MtDefaultStride;
                     Native.Check(_openingInput.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
                     int inputResult = _writer.SetInputMediaType(_stream, _openingInput, null);
-                    // MF_E_INVALIDMEDIATYPE at this INITIAL call rejects the configured frozen representation.
-                    // No streaming/dynamic change has begun; other returned failures remain startup uncertainty.
+                    // [Constraint] MF_E_INVALIDMEDIATYPE at this INITIAL call rejects the frozen representation.
+                    //   No streaming/dynamic change has begun; other failures remain startup uncertainty.
                     initialInputRejected = inputResult == unchecked((int)0xc00d36b4);
                     Native.Check(inputResult, "SetInputMediaType");
                     Native.Check(_writer.BeginWriting(), "BeginWriting");
