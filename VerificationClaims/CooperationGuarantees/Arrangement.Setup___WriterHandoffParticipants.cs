@@ -176,6 +176,7 @@ namespace Mega.Tests.CooperationGuarantees
             lease.Attempted = true;
             lease.Released = false;
             lease.Grant = null;
+            lease.Last = null;
             AcquireResult result = lease.Writer.Authority.Acquire(new AcquireRequest(Binding, lease.Holder, lease.Purpose, Cut(seconds)), CancellationToken.None);
             lease.Last = result == null ? (AcquireStatus?)null : result.Status;
             if (result != null && (result.Status == AcquireStatus.Acquired || result.Status == AcquireStatus.Existing)) lease.Grant = result.Grant;
