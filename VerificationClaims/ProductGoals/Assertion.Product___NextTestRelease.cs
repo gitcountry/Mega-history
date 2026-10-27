@@ -30,7 +30,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("PredecessorUnsettled", run.Answers[6]);
             Assert.Equal("false", run.Answers[7], true);
             Assert.Equal("/__VOID__/", run.Answers[8]);
-            Assert.Contains("Failed: ", run.Answers[11]);
+            Assert.StartsWith("__EXCEPTION__:", run.Answers[11]);
+            Assert.Contains("System.ArgumentException: Terminal: \r\n", run.Answers[11]);
             Assert.StartsWith("Released: Failed", run.Answers[12]);
             Assert.Equal("OK", run.Answers[13]);
             Assert.StartsWith("Released: Succeeded", run.Answers[18]);
