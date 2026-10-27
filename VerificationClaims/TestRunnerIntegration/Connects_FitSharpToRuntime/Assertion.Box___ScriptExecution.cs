@@ -28,6 +28,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         [Fact]
+        public void OverARealPipe_TheFixtureKeepsNeutralDistinctFromPassed_AndContinuesToAHealthyRow()
+        {
+            ChannelPairings.With(pairings =>
+            {
+                var pairing = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope());
+                Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
+                Assert.Equal(ScriptActivateStatus.Activated, pairing.Fixture.Activate(Activation("inv-neutral-box"), CancellationToken.None).Status);
+                pairing.Run.QueueLine(new LineAnswer(LineStatus.Neutral, "condition expired", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+                ScriptRowAnswer neutral = pairing.Fixture.Execute(Row(1, "WaitCondition", "#hidden", "Neutral", "visible/v1"), CancellationToken.None);
+                Assert.Equal(ScriptRowStatus.Neutral, neutral.Status);
+                Assert.False(neutral.Passed);
+                Assert.True(neutral.ContinueScript);
+                Assert.Equal("Neutral: condition expired", neutral.Message);
+                pairing.Run.QueueLine(new LineAnswer(LineStatus.Passed, "later progress", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+                ScriptRowAnswer later = pairing.Fixture.Execute(Row(2, "ResetOperationTimeout", ""), CancellationToken.None);
+                Assert.Equal(ScriptRowStatus.Passed, later.Status);
+                Assert.True(later.Passed);
+                Assert.Equal(2, pairing.Run.Lines.Count);
+                Assert.Equal(ScriptEndStatus.Released, pairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            });
+        }
+
+        [Fact]
         public void OverARealPipe_TheFixtureActivatesRunsARowEndsAndIsReleased_OpeningTheNextTest_WithoutStoppingTheHost()
         {
             ChannelPairings.With(pairings =>

@@ -165,8 +165,8 @@ namespace Mega.Automation.RunnerIntegration
             throw new ArgumentException(UnsupportedFinalization);
         }
 
-        // [Constraint] Returns the row answer's Message (it begins with the exact line status) only when Passed;
-        //   otherwise throws with that Message, so the row is visibly not passing. ScriptRowAnswer.ContinueScript is
+        // [Constraint] Returns the row answer's Message normally for typed Passed or Neutral; every other status
+        //   throws with that Message, preserving visible failure/refusal/unknown. ScriptRowAnswer.ContinueScript is
         //   not surfaced: continuation is the fixture execution's own latch, which refuses every row after a stop.
         // [Constraint] A row this entry refuses by its parameters (Row) throws with nothing sent and stops the script
         //   the same way: every later row of this fixture throws RowsStopped with nothing sent, so one authoring
@@ -183,7 +183,7 @@ namespace Mega.Automation.RunnerIntegration
                 throw new ArgumentException("Mega row refused: " + refusal);
             }
             ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
-            if (!answer.Passed) throw new ArgumentException(answer.Message);
+            if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) throw new ArgumentException(answer.Message);
             return answer.Message;
         }
 
