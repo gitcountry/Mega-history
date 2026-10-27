@@ -136,44 +136,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] the represented intervals quantized to the decoded container's TimescaleHz with the one
-        //   evidenced conversion below, then compared sample by sample on presentation and duration, interior and
+        //   observed conversion model below, then compared sample by sample on presentation and duration, interior and
         //   accumulated timing included; equal count and total with different interior timing is TimingDiffers. No
         //   tolerance, per-rate table or total-only comparison.
-        // [Constraint] The evidenced conversion: each sample's duration is round-half-up(d_i x TimescaleHz / 10^7),
-        //   d_i its represented duration in 100 ns units, corrected by one unit when the running total of written
-        //   durations would otherwise differ from the exact running total (sum of d_i x TimescaleHz / 10^7) by
-        //   strictly more than one unit: one less when it would run ahead, one more when it would lag. A difference
-        //   of exactly one unit is kept. The last sample is never corrected: it keeps its plain round-half-up
-        //   duration whatever the drift. Each sample presents at the sum of the earlier written durations.
-        //   Evidence for the last sample (encoding-attempt/qj2-sink/, probe-1-out.txt and probe-2-out.txt): 230
-        //   real encodes at 960x600 4 fps: 8 short targeted series and 186 distinct product-shaped series (a lead-in
-        //   gap, 43 intervals of 250-283 ms at 100 ns resolution and a tail; gap cards and real JPEG frames), 222
-        //   product-shaped encodes counting re-encodes. In 8 of those 186 distinct series, and in two short series
-        //   ending 2500000 then 3750 x3 (a run-ahead of 1.5) or 625 x5 (a lag of 1.25), the drift on the last
-        //   sample is beyond one unit and the sink leaves it uncorrected (4 run-ahead, 6 lag in all); the same
-        //   drift on any earlier sample is corrected (2500000 then 3750 x4 gives 1000, 2, 2, 1, 2). A last sample of
-        //   1.5 and 2.5 units is written 2 and 3: half-up, neither floor nor half-to-even (2500000 then 6250 gives
-        //   1000, 3). Every series encoded again from the same input (11 series 3 more times each, and 3 series
-        //   in both probes) was written identically. This rule reproduces all 230 encodes and the 14 below. A
-        //   real-sink case rechecks both short series, the half-up 2.5, the corrected earlier sample and two recorded
-        //   product-shaped series on each run, and a real attempt encodes one of them (ShapedLag) as JPEG frames at
-        //   320x200 4 fps.
-        //   The last-sample behaviour is evidenced at 4 fps only; at the other rates below no saved series drifts
-        //   beyond one unit on its last sample.
-        //   Evidence (C4 video-encoder/sink-observation/): 14 saved raw series, six.txt (inputs A and B: a-4, b-4,
-        //   a-10, b-30, b-1) and probe-dev16.txt (Tiny, Quarter and Jitter at 4 fps 960x600, 30 fps and 1 fps
-        //   320x200). The rule reproduces all 14 exactly, sample by sample. The real-sink case rechecks 12 on each
-        //   run: a-4, a-10, b-30, b-1, a-4 and b-4 at 960x600 (a-4 at 960x600 has no saved raw copy), the three
-        //   4 fps product series, Jitter at 30 fps, and Quarter and Jitter at 1 fps; Tiny and Quarter at 30 fps and
-        //   Tiny at 1 fps are saved raw only. Discrimination: plain per-sample rounding fails 7 saved series (b-1,
-        //   the three 4 fps product series, Quarter and Jitter at 30 fps, Tiny at 1 fps) and fits the other 7,
-        //   including Jitter at 1 fps, where no correction occurs; flooring cumulative starts fails 8 (b-30, the
-        //   three 4 fps product series, Quarter and Jitter at 30 fps, Tiny and Jitter at 1 fps). Exactly +1 is kept
-        //   in Tiny at 4 and 1 fps and Quarter at 30 fps, exactly -1 in Quarter at 4 fps; a lag is corrected in b-1
-        //   and Tiny at 1 fps. Provider/profile scope of that evidence, and nothing beyond it: this one host's
-        //   software H.264 baseline encoder with NV12 input into the MPEG-4 sink (Windows 11 10.0.26200),
-        //   timescale 1000 per frame per second, at 4 fps for 960x600 (the product size) and 320x200, and at 1, 10
-        //   and 30 fps for 320x200. Every other host, encoder, size and rate remains owed.
+        // [Constraint] Current conversion model: each sample's duration is round-half-up(d_i x TimescaleHz / 10^7),
+        //   d_i its represented duration in 100 ns units. Correct by one unit when the running written total would
+        //   otherwise differ from the exact running total by strictly more than one unit: one less ahead, one more
+        //   behind. Exactly one unit is kept. The last sample is never corrected and keeps plain round-half-up;
+        //   presentations sum earlier written durations. This is observed behavior of this host's software H.264
+        //   baseline/NV12 MPEG-4 provider, not a universal provider/profile guarantee. Saved observations cover the
+        //   product960x6004fps and320x2001/4/10/30fps, with targeted drift and held-out product-shaped series. Exact
+        //   experiment inputs, output tables, counts and raw evidence belong to the freeze evidence, not this rule.
+        //   A mismatch disproves verification under this model; it does not prove irrecoverable accepted work.
         //   ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to the
         //   intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so nothing is
         //   verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing was counted),
