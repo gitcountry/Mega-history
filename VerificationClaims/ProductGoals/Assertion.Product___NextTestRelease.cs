@@ -39,6 +39,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("/__VOID__/", run.Answers[20]);
             Assert.Equal(live.PolicyHash, live.PolicyHashAfter);
 
+            Dictionary<string, string> workers = NextTestReleaseObservation.ReadFields(live.WorkerPath);
+            Assert.False(workers.ContainsKey("fault"), workers.ContainsKey("fault") ? workers["fault"] : run.Describe());
+            Assert.Equal("true", workers["tail-prerequisites-established"]);
+            Assert.Equal("true", workers["origins-closed"]);
+            Assert.Equal("scripted-after-runner-exit", workers["intervention-scope"]);
+            Assert.Equal("true", workers["all-exited"]);
+
             Dictionary<string, string> before = Checkpoint(live.BeforePath, "before");
             Dictionary<string, string> during = Checkpoint(live.DuringPath, "during");
             Dictionary<string, string> after = Checkpoint(live.AfterPath, "after");
@@ -63,19 +70,22 @@ namespace Mega.Tests.ProductGoals
             int begin = Array.IndexOf(run.Report, "next-call " + ChildText.Encode("C") + " " + ChildText.Encode("BeginExecution"));
             int middle = Array.IndexOf(run.Report, "next-checkpoint during " + ChildText.Encode(live.DuringPath));
             int end = Array.IndexOf(run.Report, "next-call " + ChildText.Encode("C") + " " + ChildText.Encode("EndExecution"));
+            int armed = Array.IndexOf(run.Report, "next-after-runner armed " + ChildText.Encode(live.WorkerPath) + " " + ChildText.Encode(live.AfterPath));
+            int runnerExit = Array.IndexOf(run.Report, "runner-exit 0");
+            int tail = Array.IndexOf(run.Report, "next-after-runner normal");
+            int census = Array.IndexOf(run.Report, "next-worker-census");
             int workersAt = Array.IndexOf(run.Report, "next-workers " + ChildText.Encode(live.WorkerPath));
             int final = Array.IndexOf(run.Report, "next-checkpoint after " + ChildText.Encode(live.AfterPath));
+            int tailEnd = Array.IndexOf(run.Report, "next-after-runner completed");
+            int drain = Array.IndexOf(run.Report, "drained true 1");
             int[] cRows = run.Report.Select((line, index) => new { line, index })
                 .Where(item => item.line == "next-call " + ChildText.Encode("C") + " " + ChildText.Encode("ExecuteAuthoredRow"))
                 .Select(item => item.index).ToArray();
             Assert.Equal(3, cRows.Length);
-            Assert.True(first >= 0 && first < begin && begin < cRows[1] && cRows[1] < middle && middle < cRows[2] && cRows[2] < end && end < workersAt && workersAt < final, run.Describe());
+            Assert.True(armed >= 0 && armed < first && first < begin && begin < cRows[1] && cRows[1] < middle && middle < cRows[2] && cRows[2] < end && end < runnerExit && runnerExit < tail && tail < census && census < workersAt && workersAt < final && final < tailEnd && tailEnd < drain, run.Describe());
+            Assert.All(run.Report.Select((line, index) => new { line, index }).Where(item => item.line.StartsWith("next-worker-", StringComparison.Ordinal)),
+                item => Assert.True(item.index >= census && item.index < workersAt, run.Describe()));
 
-            Dictionary<string, string> workers = NextTestReleaseObservation.ReadFields(live.WorkerPath);
-            Assert.False(workers.ContainsKey("fault"), workers.ContainsKey("fault") ? workers["fault"] : run.Describe());
-            Assert.Equal("true", workers["origins-closed"]);
-            Assert.Equal("scripted-post-checkpoints", workers["intervention-scope"]);
-            Assert.Equal("true", workers["all-exited"]);
             int count = int.Parse(workers["worker-count"], CultureInfo.InvariantCulture);
             Assert.True(count > 0 && int.Parse(workers["stimulated-count"], CultureInfo.InvariantCulture) > 0, run.Describe());
             for (int i = 0; i < count; i++)
