@@ -1,8 +1,6 @@
-// ◆ The exact-job encode slot: memory of the one job EncodingAttempt is encoding (its job, whether a call is acting
-//   on it, the encode job, attempt opening and session, the encoder exclusion it holds, the last caller answer and why
-//   a session is being abandoned) across ProcessVideo calls until EncodingAttempt releases it, with the attempt's
-//   last machine sample, its attempt ordinals, its retirement and each job's owed settlement after its native
-//   encode joined (memory only: a crash loses it, and the durable attempt and scratch duty facts remain).
+// ◆ The exact-job slot and settlement custody: encoding/session/exclusion, candidate identity and call standing;
+//   machine samples and attempt ordinals across ProcessVideo calls. Owns memory until settlement/native retirement;
+//   durable attempt and scratch duties remain after a crash.
 using System.Collections.Generic;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
@@ -33,6 +31,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private JobRef _job;
         private bool _acting;
         private EncodeJob _encode;
+        private ContentBinding _candidateBinding;
         private IEncodeSession _session;
         private ExclusionAnswer _exclusion;
         private AttemptOpening _opening;
@@ -44,7 +43,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly List<Owing> _owed = new List<Owing>();
 
         // [Constraint] The one question a call asks before acting on job, answered under one lock over the custody and
-        //   the slot together: Settle when the job's settlement is owed and no call settles it (owed is that settlement,
+        //   the slot together: Settle when the job's settlement is owed and no call settles it (owed is that
+        //   settlement,
         //   now settled by this call), InCall when a call settles it, otherwise the slot's own answer (Free,
         //   SameJob, InCall, OtherJob or Retiring). owed is null unless Settle.
         internal SlotClaim Enter(JobRef job, out OwedSettlement owed)
@@ -67,7 +67,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] The slot's own answer, and itself never Free for a job whose settlement is owed in custody (that
-        //   job is InCall). EncodingAttempt asks only Enter, which returns for any owed job before it reaches the slot's
+        //   job is InCall). EncodingAttempt asks only Enter, which returns for any owed job before it reaches the
+        //   slot's
         //   answer, so this custody check is a redundant second guard and a test seam, not a path ProcessVideo takes:
         //   it keeps a caller that looked at the custody before a hand-off and claims after it from finding the job
         //   unclaimed, which the State-level case drives in that order. Enter's one lock is what makes the production
@@ -91,6 +92,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _job = job;
                 _acting = true;
                 _encode = null;
+                _candidateBinding = null;
                 _session = null;
                 _exclusion = null;
                 _opening = null;
@@ -219,6 +221,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _job = null;
                 _acting = false;
                 _encode = null;
+                _candidateBinding = null;
                 _session = null;
                 _exclusion = null;
                 _opening = null;
@@ -310,6 +313,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _job = null;
                     _acting = false;
                     _encode = null;
+                    _candidateBinding = null;
                     _session = null;
                     _exclusion = null;
                     _opening = null;
@@ -343,6 +347,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _job = job;
                     _acting = true;
                     _encode = _owed[i].Owed.Encode;
+                    _candidateBinding = _owed[i].Owed.Binding;
                     _session = null;
                     _exclusion = exclusion;
                     _opening = null;
@@ -369,6 +374,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             internal OwedSettlement Owed;
             internal bool Settling;
+        }
+
+        // [Constraint] A reclaimed candidate keeps its established bytes through an unfinished decode's native tail;
+        //   the later same-job resume must compare that binding before it can settle the candidate.
+        internal ContentBinding HeldCandidate(JobRef job)
+        {
+            lock (_gate) return Same(_job, job) ? _candidateBinding : null;
         }
 
         private static bool Same(JobRef held, JobRef asked)
