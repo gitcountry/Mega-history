@@ -1,9 +1,9 @@
-// ◆ The shipping rows command retains a known process association from real seeded durable records.
-//   Browser exit production, sealed publication and native loss are separate claims.
+// ◆ An owned Chrome member's observed exit during normal end survives into the shipping published rows.
+//   Unexpected kill, causal attribution and recovery are separate claims.
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -11,27 +11,53 @@ namespace Mega.Tests.ProductGoals
     public sealed class BoundaryProcessIdentityProductTest
     {
         [Fact]
-        public void RuntimeCommand_RowsKeepAKnownBoundaryProcess_AndAnUnknownOneStaysUnknown()
+        public void NormalEndCleanup_KeepsTheObservedExitedMember_InThePublishedShippingRows()
         {
-            ShippingRuntimeCommand.WithRoots("data", command =>
+            var live = new StockRunnerCase();
+            SlimRun run = live.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-identity", "", "invocation-identity",
+                    "runner-identity", "script-identity", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "1", "Session", "SetOperationTimeout", "\t60000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "2", "Session", "EstablishSession", live.Page),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "3", "Session", "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
+            Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == 7, run.Describe());
+            foreach (string answer in run.Answers.Skip(2).Take(3)) Assert.StartsWith("Passed: ", answer);
+            Assert.StartsWith("Released: Succeeded", run.Answers[5]);
+            SlimMember member = Assert.Single(run.Observations.Single().Members.Where(observed =>
+                string.Equals(observed.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) &&
+                observed.CommandLine != null && !observed.CommandLine.Contains("--type=")));
+            Assert.True(member.CreatedTicks > 0, run.Describe());
+
+            Located located = live.Locate();
+            LocatedExecution execution = located.ByReferences("run runner-identity, test script-identity, attempt attempt-identity");
+            Assert.True(located.Executions.Count == 1 && execution != null, run.Describe() + " locate: " + located.Run.Describe());
+            string report = live.NewFile("identity-final-wait.txt");
+            CommandRun wait = live.Command("--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId,
+                execution.ActivationId, "--timeout-seconds", "45", "--poll-ms", "500");
+            string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
+            Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"),
+                wait.Describe() + " report: " + waited);
+            CommandRun rows = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId,
+                execution.ActivationId, "--max-items", "100");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.ExitCode == 0, rows.Describe());
+            TimelineLifecycle[] losses = TimelineText.Lifecycles(rows.Output).Where(entry => entry.Kind == "BoundaryObservation" &&
+                entry.Fact["boundary"].Value == "Chrome" && entry.Fact["observation"].Value == "StopObserved" &&
+                !entry.Fact["participant"].IsNone).ToArray();
+            Assert.NotEmpty(losses);
+
+            Assert.Contains(losses, loss =>
             {
-                var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
-                ExecutionBinding binding = BoundaryProcessRecord.Seed(command, birth);
-
-                CommandRun rows = command.Run(command.CompleteEnvironment(), 30000, "--mega-review", "rows",
-                    "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "20");
-
-                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess && rows.Launch.ExitCode == 0, rows.Describe());
-                var lifecycle = TimelineText.Lifecycles(rows.Output);
-                Assert.Equal(4, lifecycle.Count);
-                TimelineLifecycle known = lifecycle.Single(entry => entry.Identity == "loss:known");
-                Assert.Equal("BoundaryObservation", known.Kind);
-                Assert.Equal("7001", known.Fact["participant"]["pid"].Value);
-                Assert.Equal(birth.AddTicks(1).Ticks.ToString(CultureInfo.InvariantCulture), known.Fact["participant"]["start-ticks"].Value);
-                Assert.Equal(birth.Offset.Ticks.ToString(CultureInfo.InvariantCulture), known.Fact["participant"]["start-offset-ticks"].Value);
-                Assert.Equal("BrowserMember", known.Fact["participant"]["role"].Value);
-                Assert.True(known.Fact["participant-id"].IsNone);
-                Assert.True(lifecycle.Single(entry => entry.Identity == "loss:unknown").Fact["participant"].IsNone);
+                TimelineNode participant = loss.Fact["participant"];
+                long start = long.Parse(participant["start-ticks"].Value, CultureInfo.InvariantCulture);
+                long offset = long.Parse(participant["start-offset-ticks"].Value, CultureInfo.InvariantCulture);
+                return participant["pid"].Value == member.Pid.ToString(CultureInfo.InvariantCulture) &&
+                    start - offset == member.CreatedTicks && participant["role"].Value == "BrowserMember" &&
+                    (loss.Fact["closure-scope"].Value == "Session" || loss.Fact["closure-scope"].Value == "Execution");
             });
         }
     }
