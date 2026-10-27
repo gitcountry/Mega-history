@@ -663,7 +663,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private long _presented;
             private EncodeOutcome _ended;
             private EncodeOutcome _primaryOpening;
-            private Native.CallFailure _primaryNativeFailure;
+            private NativeCallFailure _primaryNativeFailure;
             private readonly List<Exception> _cleanupFailures = new List<Exception>(5);
             private Exception _cleanupFailure;
 
@@ -761,7 +761,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     primary = failure;
                     if (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is ExternalException)
                     {
-                        _primaryNativeFailure = failure as Native.CallFailure;
+                        _primaryNativeFailure = failure as NativeCallFailure;
                         string reason = failure.Message;
                         _primaryOpening = new EncodeOutcome(EncodeStatus.StartupFailed, Path,
                             reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason,
@@ -1332,6 +1332,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] Media Foundation declarations: vtable slots in the SDK's declaration order (mfobjects.h,
         //   mfreadwrite.h); slots this owner never calls are declared only to keep the order and are never invoked.
+        private sealed class NativeCallFailure : COMException
+        {
+            internal NativeCallFailure(string call, int hresult) : base(call + " failed", hresult) { Call = call; }
+            internal string Call { get; }
+        }
+
         private static class Native
         {
             internal const int MfVersion = 0x00020070;
@@ -1361,13 +1367,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             internal static void Check(int hresult, string call)
             {
-                if (hresult < 0) throw new CallFailure(call, hresult);
-            }
-
-            internal sealed class CallFailure : COMException
-            {
-                internal CallFailure(string call, int hresult) : base(call + " failed", hresult) { Call = call; }
-                internal string Call { get; }
+                if (hresult < 0) throw new NativeCallFailure(call, hresult);
             }
 
             [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
