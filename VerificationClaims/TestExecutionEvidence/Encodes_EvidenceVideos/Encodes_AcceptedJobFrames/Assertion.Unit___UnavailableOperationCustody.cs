@@ -1,4 +1,5 @@
 // ◆ Nonterminal operation faults and omitted answers preserve the same owned attempt and candidate until joined.
+using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -24,7 +25,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 if (finalize) parts.Encoder.FinalizeAnswers.Enqueue(EncodeStatus.Unavailable);
                 else parts.Encoder.SliceAnswers.Enqueue(EncodeStatus.Unavailable);
                 parts.Encoder.AbandonAnswers.Enqueue(EncodeStatus.Unfinished);
-                Assert.Equal(VideoProcessingStatus.Pending, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+                ProcessVideoRequest first = parts.Request(job);
+                LapseOnNextAbandon(parts, first);
+                Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(first, None).Status);
                 Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
                 Assert.Single(parts.Admission.Released());
                 Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable || p.Kind == ProgressKind.Completed);
@@ -55,8 +58,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 var parts = Primed();
                 JobRef job = AttemptParts.Job("exec-a", "job-1");
                 parts.Encoder.DecodeAnswers.Enqueue(Observation(initial, 'a'));
+                ProcessVideoRequest first = parts.Request(job);
+                if (initial == DecodeBackStatus.Unfinished) parts.Encoder.OnDecode = () =>
+                {
+                    parts.Encoder.OnDecode = null;
+                    Lapse(parts, first);
+                };
                 Assert.Equal(initial == DecodeBackStatus.Unfinished ? VideoProcessingStatus.Expired : VideoProcessingStatus.Unavailable,
-                    parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+                    parts.Attempt.ProcessVideo(first, None).Status);
+                Assert.Equal(initial == DecodeBackStatus.Unfinished,
+                    first.Cut.Lapsed(parts.Clock.GetElapsedTime(first.Cut.EntryTimestamp)));
                 int slices = parts.Encoder.Count("EncodeFor"), finishes = parts.Encoder.Count("Finalize");
                 parts.Encoder.DecodeAnswers.Enqueue(Observation(DecodeBackStatus.Decoded, 'b'));
                 Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
@@ -86,7 +97,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     parts.Encoder.NullAbandon = true;
                 }
                 else parts.Encoder.AbandonAnswers.Enqueue(EncodeStatus.Unfinished);
-                parts.Attempt.ProcessVideo(parts.Request(job), None);
+                ProcessVideoRequest first = parts.Request(job);
+                if (mode != 3) LapseOnNextAbandon(parts, first);
+                Assert.Equal(mode == 3 ? VideoProcessingStatus.Unavailable : VideoProcessingStatus.Expired,
+                    parts.Attempt.ProcessVideo(first, None).Status);
                 Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
                 Assert.Single(parts.Admission.Released());
                 Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable || p.Kind == ProgressKind.Completed);
@@ -125,7 +139,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Encoder.SliceAnswers.Enqueue(EncodeStatus.Failed);
             parts.Encoder.AbandonWaits = 1;
-            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            ProcessVideoRequest first = parts.Request(job);
+            LapseOnNextAbandon(parts, first);
+            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(first, None).Status);
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
             Assert.Single(parts.Admission.Released());
             Assert.Equal(VideoProcessingStatus.Busy, parts.Attempt.ProcessVideo(parts.Request(AttemptParts.Job("exec-a", "other")), None).Status);
@@ -143,6 +159,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             parts.Accept(job);
             Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(parts.Request(job), None).Pending);
             return parts;
+        }
+
+        // [Constraint] Only logical time changes: an Unfinished substitute response must follow the ORIGINAL
+        //   caller's cut lapse. Clear the hook before the next independently admitted request.
+        private static void LapseOnNextAbandon(AttemptParts parts, ProcessVideoRequest request)
+        {
+            parts.Encoder.OnAbandon = () =>
+            {
+                parts.Encoder.OnAbandon = null;
+                Lapse(parts, request);
+            };
+        }
+
+        private static void Lapse(AttemptParts parts, ProcessVideoRequest request)
+        {
+            ((ManualClock)parts.Clock).Advance(request.Cut.Remaining(parts.Clock.GetElapsedTime(request.Cut.EntryTimestamp))
+                + TimeSpan.FromTicks(1));
         }
 
         private static DecodeBackOutcome Observation(DecodeBackStatus status, char digest)
