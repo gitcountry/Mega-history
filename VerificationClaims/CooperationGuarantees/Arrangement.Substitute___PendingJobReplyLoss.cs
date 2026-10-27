@@ -13,7 +13,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             _owner.BeforeJobAcceptance(request);
             JobAnswer answer = _inner.AcceptVideoWork(request, cancellation);
-            if (_owner.EstablishLostReply(request, answer)) return null;
+            if (_owner.EstablishLostReply(request, answer)) return new JobAnswer(AcceptStatus.Refused, null, EvidenceRefusal.Conflict);
             return answer;
         }
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation) { return _inner.RecordWorkProgress(request, cancellation); }
