@@ -63,7 +63,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    // [Constraint] Failed is an established frozen-representation contradiction; Unavailable is a current operation
+    // [Constraint] Failed is an established contradiction/refusal under the frozen operation/representation,
+    //   including actual initial configured-format rejection after clean ending. Unavailable is current operation
     //   inability, never permanence or clean release. Finalized/Abandoned/Failed END outcomes require joined cleanup;
     //   a failed slice still requires Abandon. Unfinished/unknown cleanup retains the actual owner.
     internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }

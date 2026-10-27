@@ -795,6 +795,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (_owner._live != null) return new EncodeOutcome(_owner._live.Key == Key ? EncodeStatus.Started : EncodeStatus.Busy, _owner._live.Path, null, null, null);
                 }
                 Exception primary = null;
+                bool initialInputRejected = false;
                 try
                 {
                     _owner.StartContext();
@@ -814,7 +815,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     VideoType(Native.FormatNv12, video, ref _openingInput);
                     Guid stride = Native.MtDefaultStride;
                     Native.Check(_openingInput.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
-                    Native.Check(_writer.SetInputMediaType(_stream, _openingInput, null), "SetInputMediaType");
+                    int inputResult = _writer.SetInputMediaType(_stream, _openingInput, null);
+                    // [Constraint] MF_E_INVALIDMEDIATYPE at this INITIAL call rejects the frozen representation.
+                    //   No streaming/dynamic change has begun; other failures remain startup uncertainty.
+                    initialInputRejected = inputResult == unchecked((int)0xc00d36b4);
+                    Native.Check(inputResult, "SetInputMediaType");
                     Native.Check(_writer.BeginWriting(), "BeginWriting");
                     _surface = new Bitmap(video.Width, video.Height, PixelFormat.Format32bppArgb);
                     _pixels = new byte[video.Width * video.Height * 4];
@@ -826,8 +831,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is ExternalException)
                     {
                         _primaryNativeFailure = failure as NativeCallFailure;
-                        string reason = failure.Message;
-                        _primaryOpening = new EncodeOutcome(EncodeStatus.StartupFailed, Path,
+                        bool rejected = initialInputRejected && _primaryNativeFailure != null;
+                        string reason = rejected ? "the configured encoder rejected the job's frozen representation" : failure.Message;
+                        _primaryOpening = new EncodeOutcome(rejected ? EncodeStatus.Failed : EncodeStatus.StartupFailed, Path,
                             reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason,
                             _primaryNativeFailure == null ? null : _primaryNativeFailure.Call,
                             _primaryNativeFailure == null ? (int?)null : _primaryNativeFailure.ErrorCode);
