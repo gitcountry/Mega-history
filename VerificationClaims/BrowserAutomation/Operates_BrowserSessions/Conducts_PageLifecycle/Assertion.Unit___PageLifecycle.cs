@@ -16,6 +16,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class PageLifecycleUnitTest
     {
+        [Fact]
+        public void PageLifecycle_VisibilityComparesObservedFalseThenTrue_UnderOneOriginalCut()
+        {
+            var world = new PageLifecycleWorld();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            PerformRequest request = world.Read(session, CommandIntent.WaitCondition, "#present-but-hidden", ImmutableArray<string>.Empty, TimeSpan.FromMilliseconds(100), Budget);
+            page.OnObserve = call =>
+            {
+                Assert.Same(request.ReadSelection, call.ReadSelection);
+                Assert.Equal(BrowserReadKind.Visibility, call.ReadSelection.Kind);
+                Assert.Equal(request.Cut, call.Cut);
+                Assert.Equal(request.AuthoredTarget, call.Target);
+                Assert.Null(call.Value);
+                return ScriptedPage.Observation(ProviderOperationStatus.Completed, call.Index == 1 ? "false" : "true");
+            };
+            var run = new Background<EffectFacts>(() => world.Pages.Perform(request, CancellationToken.None));
+            world.Clock.AwaitArmed(request.PollInterval, 1);
+            world.Clock.Advance(request.PollInterval);
+            EffectFacts facts = run.Result();
+            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.Equal(2, facts.Polls.Length);
+            Assert.False(facts.Polls[0].Satisfied);
+            Assert.True(facts.Polls[1].Satisfied);
+            ComparisonCell compared = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("true", compared.ProtectedExpected);
+            Assert.Equal("true", compared.ProtectedObserved);
+            Assert.True(compared.Matched);
+            Assert.Null(facts.Issuance);
+        }
         private static readonly TimeSpan Budget = PageLifecycleWorld.Budget;
 
         private static ProcessRef Member(PageLifecycleWorld world, int pid)
@@ -214,7 +245,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObjectiveResultKind.WaitExpired, wait.Conclusion);
             Assert.Empty(wait.Polls);
             Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
-            Assert.Equal(0, world.Log.Count("page1.Observe:WaitCondition"));
+            Assert.Equal(0, world.Log.Count("page1.Observe:Visibility"));
             Assert.Single(world.Record.Requests());
         }
 
@@ -245,7 +276,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("ready", cell.ProtectedExpected);
             Assert.Equal(ObservedComparison.Matcher, cell.Matcher);
             Assert.True(cell.Matched);
-            Assert.Equal(2, world.Log.Count("page1.Observe:VerifyProperty"));
+            Assert.Equal(2, world.Log.Count("page1.Observe:TextContent"));
         }
 
         [Fact]
@@ -273,7 +304,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var world = new PageLifecycleWorld();
             var page = new ScriptedPage(world.Log, "page1");
-            page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.Completed, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed);
+            page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.Completed, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
             TimeSpan bound = TimeSpan.FromSeconds(1);
@@ -745,7 +776,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
             int before = world.Host.Readings;
-            page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.ConnectionLost, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Interrupted);
+            page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.ConnectionLost, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Interrupted, null);
             world.Host.Unreadable = reading => reading >= before + 2;
             EffectFacts facts = world.Pages.Perform(world.Read(session, CommandIntent.WaitCondition, "#ready", ImmutableArray<string>.Empty, TimeSpan.FromMilliseconds(100), Budget), CancellationToken.None);
             world.Host.Unreadable = null;

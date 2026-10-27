@@ -60,7 +60,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             var completed = new CommandFact(RichAdmission(), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, 2, 45);
             var meaning = new ProtectedCommandMeaning("authored-2", 15, CommandIntent.EnterText, "type", "#field", "group-2", "session-2", "input-digest-2", WaitIntent.NotAWait,
-                null, default(ImmutableArray<string>), null, TimeSpan.FromSeconds(31), "");
+                null, default(ImmutableArray<string>), null, TimeSpan.FromSeconds(31), "", BrowserReadSelection.None);
             var admission = new CommandAdmission(new CommandReference("exec-1", "adm-2", 8), meaning, EffectiveClassification.Blocking, Time(111), 46);
             var uncertain = new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-2", EffectReason.First, null, 47), null, UncertaintyKind.ProviderLost,
                 factObservations ? FactObservations() : null, ContinuationKind.Continue, 3, 48);
@@ -72,7 +72,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         //   does not carry: kept only to compare those frames' decoding and digests, never valid Version 3 input.
         internal static SourceManifest PreVersion3Manifest(string digest = "digest-1", long inventoryRevision = 11, ObservedSession session = null)
         {
-            var tuple = new CommandFact(RichAdmission(), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
+            var tuple = new CommandFact(RichAdmission(true), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
             return Build(digest, inventoryRevision, 21, true, 31, "exec-1", session, ImmutableArray.Create(tuple, Sparse(), null));
         }
 
@@ -129,10 +129,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new SealedExecution(historyRevision, new ExternalReferences("run-1", null, ""), terminal, commands, events);
         }
 
-        private static CommandAdmission RichAdmission()
+        private static CommandAdmission RichAdmission(bool historical = false)
         {
             var meaning = new ProtectedCommandMeaning("authored-1", 14, CommandIntent.WaitCondition, "waitFor", "#target", "group-1", "session-1", "input-digest", WaitIntent.Verification,
-                "page-1", ImmutableArray.Create("field-1", null, ""), "row-key", TimeSpan.FromSeconds(30), "settings");
+                "page-1", ImmutableArray.Create("field-1", null, ""), "row-key", TimeSpan.FromSeconds(30), "settings", historical ? null : new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty));
             return new CommandAdmission(new CommandReference("exec-1", "adm-1", 7), meaning, EffectiveClassification.Neutral, Time(110), 43);
         }
 

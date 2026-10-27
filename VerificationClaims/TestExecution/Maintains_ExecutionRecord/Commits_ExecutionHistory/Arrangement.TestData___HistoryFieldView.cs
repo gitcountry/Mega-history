@@ -222,6 +222,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                     Text(lines, p + ".rowKey", m.CollectionRowKey);
                     Add(lines, p + ".timeout", m.EffectiveTimeout);
                     Text(lines, p + ".timeoutSource", m.TimeoutSource);
+                    if (Present(lines, p + ".readSelection", m.ReadSelection))
+                    {
+                        Kind(lines, p + ".readSelection.kind", m.ReadSelection.Kind);
+                        Text(lines, p + ".readSelection.keyColumn", m.ReadSelection.KeyColumn);
+                        Text(lines, p + ".readSelection.rowKey", m.ReadSelection.RowKey);
+                        Items(lines, p + ".readSelection.columns", m.ReadSelection.Columns, Text);
+                    }
                 }
                 Kind(lines, path + ".admission.classification", a.Classification);
                 Time(lines, path + ".admission.started", a.Started);

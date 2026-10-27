@@ -69,11 +69,11 @@ namespace Mega.Tests.CooperationGuarantees
                 ProcessRef root;
                 SessionAnswer established = Established(participants, out root);
                 Assert.Equal(CaptureAttachment.Attached, established.Capture);
-                EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget)), CancellationToken.None);
+                EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);
                 Assert.Contains(typed.Diagnostics, entry => entry.Kind == "console.log" && entry.Message == "mega-coop-typed");
-                EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.VerifyProperty, "#name", null, ImmutableArray.Create("alice"), null, TimeSpan.FromMilliseconds(100), participants.Cut(Budget)), CancellationToken.None);
+                EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.VerifyProperty, "#name", null, ImmutableArray.Create("alice"), null, TimeSpan.FromMilliseconds(100), participants.Cut(Budget), new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, read.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, read.Conclusion);
                 FrameOffer frame = sink.AwaitFrame(established.Session);
@@ -131,7 +131,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(Same(root, exit.Participant));
                 Assert.Equal(ClosureScope.None, disconnect.ClosureScope);
                 Assert.Equal(ClosureScope.None, exit.ClosureScope);
-                EffectFacts after = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "bob", ImmutableArray<string>.Empty, participants.Attempt("type-2"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget)), CancellationToken.None);
+                EffectFacts after = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "bob", ImmutableArray<string>.Empty, participants.Attempt("type-2"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.CompletionUnknown, after.Status);
                 Assert.Equal(disconnect.Sequence, after.EndedByLoss);
             }

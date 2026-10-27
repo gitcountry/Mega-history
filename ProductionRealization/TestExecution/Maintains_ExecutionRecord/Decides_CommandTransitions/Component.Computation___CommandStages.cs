@@ -10,7 +10,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
         {
-            if (commands.Facts.IsDefault || meaning.OriginalFields.IsDefault || commands.Bound <= 0) return Refuse(RefusalExplanation.Invalid);
+            if (commands.Facts.IsDefault || meaning.OriginalFields.IsDefault || commands.Bound <= 0 || !ValidSelection(meaning)) return Refuse(RefusalExplanation.Invalid);
             int running = 0;
             for (int i = 0; i < commands.Facts.Length; i++)
             {
@@ -191,7 +191,39 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && string.Equals(a.ProtectedInputDigest, b.ProtectedInputDigest) && a.WaitIntent == b.WaitIntent
                 && string.Equals(a.Page, b.Page) && SameTexts(a.OriginalFields, b.OriginalFields)
                 && string.Equals(a.CollectionRowKey, b.CollectionRowKey) && a.EffectiveTimeout.Ticks == b.EffectiveTimeout.Ticks
-                && string.Equals(a.TimeoutSource, b.TimeoutSource);
+                && string.Equals(a.TimeoutSource, b.TimeoutSource) && SameSelection(a.ReadSelection, b.ReadSelection);
+        }
+
+        private static bool SameSelection(BrowserReadSelection a, BrowserReadSelection b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return a.Kind == b.Kind && string.Equals(a.KeyColumn, b.KeyColumn)
+                && string.Equals(a.RowKey, b.RowKey) && SameTexts(a.Columns, b.Columns);
+        }
+
+        private static bool ValidSelection(ProtectedCommandMeaning meaning)
+        {
+            BrowserReadSelection read = meaning.ReadSelection;
+            if (read == null || read.Columns.IsDefault) return false;
+            if (read.Kind == BrowserReadKind.TableRow)
+            {
+                if (meaning.Intent != CommandIntent.VerifyCollection || string.IsNullOrEmpty(read.KeyColumn)
+                    || read.RowKey == null || !string.Equals(read.RowKey, meaning.CollectionRowKey)
+                    || read.Columns.Length == 0) return false;
+                for (int at = 0; at < read.Columns.Length; at++)
+                {
+                    if (string.IsNullOrEmpty(read.Columns[at])) return false;
+                    for (int prior = 0; prior < at; prior++)
+                        if (string.Equals(read.Columns[prior], read.Columns[at])) return false;
+                }
+                return true;
+            }
+            if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+            if (meaning.Intent == CommandIntent.VerifyProperty)
+                return read.Kind == BrowserReadKind.TextContent || read.Kind == BrowserReadKind.ControlValue;
+            if (meaning.Intent == CommandIntent.WaitCondition)
+                return read.Kind == BrowserReadKind.TextContent || read.Kind == BrowserReadKind.Visibility;
+            return meaning.Intent != CommandIntent.VerifyCollection && read.Kind == BrowserReadKind.None;
         }
 
         private static bool SameTexts(ImmutableArray<string> a, ImmutableArray<string> b)

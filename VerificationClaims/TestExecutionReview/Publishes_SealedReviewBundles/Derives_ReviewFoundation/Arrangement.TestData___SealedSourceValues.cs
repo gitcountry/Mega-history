@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
         internal static CommandFact Command(int sequence, long admissionRevision, long resultRevision, ObjectiveResultKind result = ObjectiveResultKind.Succeeded,
             CommandStage stage = CommandStage.Completed, UncertaintyKind uncertainty = UncertaintyKind.None)
         {
-            var meaning = new ProtectedCommandMeaning("authored-" + sequence, sequence, CommandIntent.Navigate, "open", "page-" + sequence, null, "session-a", "input-digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-" + sequence, sequence, CommandIntent.Navigate, "open", "page-" + sequence, null, "session-a", "input-digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(Reference(sequence), meaning, EffectiveClassification.ContinuationPermitted, At(sequence * 100, sequence * 100 + 3), admissionRevision);
             ObjectiveResult objective = stage == CommandStage.Completed || stage == CommandStage.Uncertain
                 ? new ObjectiveResult(result, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, At(sequence * 100 + 1, sequence * 100 + 4), true, stage == CommandStage.Completed, TimeSpan.FromSeconds(1), At(sequence * 100 + 50, sequence * 100 + 53)))

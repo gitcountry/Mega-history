@@ -13,6 +13,41 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     public sealed class CommandSemanticsUnitTest
     {
+        [Fact]
+        public void ReadSelection_IsExplicitAndTyped_AndChangesMeaningWithIdenticalRawFields()
+        {
+            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
+            var value = new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty);
+            AuthoredLine first = Selected(text, CommandIntent.VerifyProperty, ImmutableArray.Create("expected"));
+            AuthoredLine second = Selected(value, CommandIntent.VerifyProperty, ImmutableArray.Create("expected"));
+            Assert.True(CommandSemantics.IsWellFormed(first));
+            Assert.True(CommandSemantics.IsWellFormed(second));
+            Assert.Equal(first.OriginalFields.ToArray(), second.OriginalFields.ToArray());
+            Assert.NotEqual(Digest(first).ProtectedInputDigest, Digest(second).ProtectedInputDigest);
+            Assert.Same(text, Digest(first).ReadSelection);
+            Assert.Same(value, Digest(second).ReadSelection);
+            foreach (BrowserReadSelection invalid in new[] { null, BrowserReadSelection.None,
+                new BrowserReadSelection((BrowserReadKind)99, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TextContent, "unused", null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, default(ImmutableArray<string>)),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) })
+                Assert.False(CommandSemantics.IsWellFormed(Selected(invalid, CommandIntent.VerifyProperty, ImmutableArray.Create("expected"))));
+            Assert.False(CommandSemantics.IsWellFormed(Selected(text, CommandIntent.VerifyProperty, ImmutableArray<string>.Empty)));
+            Assert.False(CommandSemantics.IsWellFormed(Selected(text, CommandIntent.VerifyProperty, ImmutableArray.Create((string)null))));
+            Assert.False(CommandSemantics.IsWellFormed(Selected(text, CommandIntent.Navigate, ImmutableArray<string>.Empty)));
+            var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Name", "Total"));
+            var reverse = new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Total", "Name"));
+            AuthoredLine table = Selected(row, CommandIntent.VerifyCollection, ImmutableArray.Create("a", "b"));
+            Assert.True(CommandSemantics.IsWellFormed(table));
+            Assert.NotEqual(Digest(table).ProtectedInputDigest, Digest(Selected(reverse, CommandIntent.VerifyCollection, ImmutableArray.Create("a", "b"))).ProtectedInputDigest);
+            Assert.False(CommandSemantics.IsWellFormed(Selected(new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "different", row.Columns), CommandIntent.VerifyCollection, ImmutableArray.Create("a", "b"))));
+            Assert.False(CommandSemantics.IsWellFormed(Selected(new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Name", "Name")), CommandIntent.VerifyCollection, ImmutableArray.Create("a", "b"))));
+        }
+
+        private static AuthoredLine Selected(BrowserReadSelection selection, CommandIntent intent, ImmutableArray<string> expected)
+        {
+            return new AuthoredLine("id", 1, "same command", intent, WaitIntent.NotAWait, null, "#target", "same qualifier", expected, "g", "p", ImmutableArray.Create("same", "raw"), "", selection);
+        }
         private static readonly CommandIntent[] NotWaits =
         {
             CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.Navigate, CommandIntent.ConfigureViewport,
@@ -63,9 +98,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         public void IsWellFormed_RefusesAMissingLineOrMissingCollections()
         {
             Assert.False(CommandSemantics.IsWellFormed(null));
-            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, null, CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", ImmutableArray<string>.Empty, "g", "p", ImmutableArray<string>.Empty, "")));
-            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "c", CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", default(ImmutableArray<string>), "g", "p", ImmutableArray<string>.Empty, "")));
-            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "c", CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", ImmutableArray<string>.Empty, "g", "p", default(ImmutableArray<string>), "")));
+            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, null, CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", ImmutableArray<string>.Empty, "g", "p", ImmutableArray<string>.Empty, "", BrowserReadSelection.None)));
+            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "c", CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", default(ImmutableArray<string>), "g", "p", ImmutableArray<string>.Empty, "", BrowserReadSelection.None)));
+            Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "c", CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", ImmutableArray<string>.Empty, "g", "p", default(ImmutableArray<string>), "", BrowserReadSelection.None)));
         }
 
         // [Constraint] The meaning keeps every authored field verbatim and takes the intent from the typed field only:
@@ -74,7 +109,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         public void Meaning_KeepsTheAuthoredFieldsVerbatim_AndReadsTheIntentOnlyFromTheTypedField()
         {
             ImmutableArray<string> fields = ImmutableArray.Create(" binding = #name ", "value=Bob");
-            var line = new AuthoredLine("page|3|group", 3, "  Verify_Property ", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#name", "Bob", ImmutableArray<string>.Empty, "Login group", "LoginPage", fields, "row-7");
+            var line = new AuthoredLine("page|3|group", 3, "  Verify_Property ", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#name", "Bob", ImmutableArray<string>.Empty, "Login group", "LoginPage", fields, "row-7", BrowserReadSelection.None);
 
             ProtectedCommandMeaning meaning = CommandSemantics.Meaning(line, "session-1", TimeSpan.FromSeconds(4), "set");
 
@@ -98,13 +133,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void Meaning_DigestsTheConsumedValuesInOrder()
         {
-            ProtectedCommandMeaning entered = Digest(Line(CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "text", ImmutableArray.Create("a", "b")));
-            ProtectedCommandMeaning reordered = Digest(Line(CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "text", ImmutableArray.Create("b", "a")));
-            ProtectedCommandMeaning nullValue = Digest(Line(CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, null, ImmutableArray<string>.Empty));
-            ProtectedCommandMeaning emptyValue = Digest(Line(CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "", ImmutableArray<string>.Empty));
+            var columns = ImmutableArray.Create("First", "Second");
+            var selection = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", columns);
+            AuthoredLine a = new AuthoredLine("id", 1, "command", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#target", "text", ImmutableArray.Create("a", "b"), "g", "p", ImmutableArray.Create("field"), "", selection);
+            AuthoredLine b = new AuthoredLine("id", 1, "command", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#target", "text", ImmutableArray.Create("b", "a"), "g", "p", ImmutableArray.Create("field"), "", selection);
+            ProtectedCommandMeaning entered = Digest(a);
+            ProtectedCommandMeaning reordered = Digest(b);
+            ProtectedCommandMeaning nullValue = Digest(Line(CommandIntent.EnterText, WaitIntent.NotAWait, null, null, ImmutableArray<string>.Empty));
+            ProtectedCommandMeaning emptyValue = Digest(Line(CommandIntent.EnterText, WaitIntent.NotAWait, null, "", ImmutableArray<string>.Empty));
 
-            Assert.Equal(ValueDigest.Of(ImmutableArray.Create("text", "a", "b")), entered.ProtectedInputDigest);
-            Assert.Equal(ValueDigest.Of(ImmutableArray.Create("text", "b", "a")), reordered.ProtectedInputDigest);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create("browser-read/v1", "4", "Key", "", "2", "First", "Second", "text", "2", "a", "b")), entered.ProtectedInputDigest);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create("browser-read/v1", "4", "Key", "", "2", "First", "Second", "text", "2", "b", "a")), reordered.ProtectedInputDigest);
             Assert.NotEqual(entered.ProtectedInputDigest, reordered.ProtectedInputDigest);
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create((string)null)), nullValue.ProtectedInputDigest);
             Assert.NotEqual(nullValue.ProtectedInputDigest, emptyValue.ProtectedInputDigest);
@@ -118,7 +157,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             ProtectedCommandMeaning fast = Digest(Setting(TimeSpan.FromMilliseconds(1500)));
             ProtectedCommandMeaning slow = Digest(Setting(TimeSpan.FromMilliseconds(1501)));
-            ProtectedCommandMeaning sameAsFast = Digest(new AuthoredLine("id", 1, "set operation timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromMilliseconds(1500), "", "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("milliseconds=01500"), ""));
+            ProtectedCommandMeaning sameAsFast = Digest(new AuthoredLine("id", 1, "set operation timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromMilliseconds(1500), "", "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("milliseconds=01500"), "", BrowserReadSelection.None));
 
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create("1500")), fast.ProtectedInputDigest);
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create("1501")), slow.ProtectedInputDigest);
@@ -134,7 +173,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             foreach (CommandIntent intent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
             {
-                var line = new AuthoredLine("s-1", 4, "Login As | admin |", intent, WaitIntent.NotAWait, null, " https://site/Login ", "unused value", ImmutableArray.Create("unused expected"), "g", "p", ImmutableArray.Create("Login As", " admin "), "");
+                var line = new AuthoredLine("s-1", 4, "Login As | admin |", intent, WaitIntent.NotAWait, null, " https://site/Login ", "unused value", ImmutableArray.Create("unused expected"), "g", "p", ImmutableArray.Create("Login As", " admin "), "", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
 
                 ProtectedCommandMeaning meaning = Digest(line);
 
@@ -147,10 +186,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] A line's Target is non-null, and an empty one means the row has none: every line except a set
-        //   or reset carries its exact authored target, null is malformed, an empty target is well-formed, and no
-        //   other intent is exempt (a row with no natural target says so with an empty one). A set or reset line is
-        //   well-formed whatever its Target.
+        // [Constraint] Null is malformed for browser/session intents. Empty is valid for the real targetless end and
+        //   viewport; required-target reads/actions/session start need an actual supplied target. Settings remain
+        //   well-formed whatever their unused Target.
         [Fact]
         public void IsWellFormed_RefusesANullTarget_ForEveryTargetedIntent()
         {
@@ -164,15 +202,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 WaitIntent wait = intent == CommandIntent.WaitCondition ? WaitIntent.Neutral : WaitIntent.NotAWait;
                 Assert.False(CommandSemantics.IsWellFormed(Targeted(intent, wait, null)), intent + " with a null target");
-                Assert.True(CommandSemantics.IsWellFormed(Targeted(intent, wait, "")), intent + " with an empty target");
+                bool targetless = intent == CommandIntent.EndSession || intent == CommandIntent.ConfigureViewport;
+                Assert.Equal(targetless, CommandSemantics.IsWellFormed(Targeted(intent, wait, "")));
+                Assert.True(CommandSemantics.IsWellFormed(Targeted(intent, wait, "#actual")), intent + " with an actual target");
             }
-            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "set", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("set"), "")));
-            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "reset", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("reset"), "")));
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "set", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("set"), "", BrowserReadSelection.None)));
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "reset", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("reset"), "", BrowserReadSelection.None)));
         }
 
         private static AuthoredLine Targeted(CommandIntent intent, WaitIntent wait, string target)
         {
-            return new AuthoredLine("id", 1, "command", intent, wait, null, target, "value", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("field"), "");
+            return new AuthoredLine("id", 1, "command", intent, wait, null, target, "value", intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection ? ImmutableArray.Create("expected") : ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("field"), "", Selection(intent));
         }
 
         [Fact]
@@ -203,7 +243,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private static AuthoredLine Setting(TimeSpan requested)
         {
-            return new AuthoredLine("id", 1, "set operation timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, requested, "", "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("milliseconds=" + ((long)requested.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture)), "");
+            return new AuthoredLine("id", 1, "set operation timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, requested, "", "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("milliseconds=" + ((long)requested.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture)), "", BrowserReadSelection.None);
         }
 
         private static AuthoredLine Line(CommandIntent intent, WaitIntent wait, TimeSpan? timeout)
@@ -213,12 +253,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private static AuthoredLine Line(CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string value)
         {
-            return Line(intent, wait, timeout, value, ImmutableArray<string>.Empty);
+            return Line(intent, wait, timeout, value, intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection ? ImmutableArray.Create("expected") : ImmutableArray<string>.Empty);
         }
 
         private static AuthoredLine Line(CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string value, ImmutableArray<string> expected)
         {
-            return new AuthoredLine("id", 1, "command", intent, wait, timeout, "#target", value, expected, "g", "p", ImmutableArray.Create("field"), "");
+            return new AuthoredLine("id", 1, "command", intent, wait, timeout, "#target", value, expected, "g", "p", ImmutableArray.Create("field"), "", Selection(intent));
+        }
+
+        private static BrowserReadSelection Selection(CommandIntent intent)
+        {
+            if (intent == CommandIntent.VerifyCollection) return new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", ImmutableArray.Create("Column"));
+            if (intent == CommandIntent.WaitCondition) return new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty);
+            if (intent == CommandIntent.VerifyProperty) return new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
+            return BrowserReadSelection.None;
         }
     }
 }

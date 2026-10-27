@@ -16,6 +16,63 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private static readonly ExecutionBinding Binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
 
         [Fact]
+        public void PriorVersion3Bytes_KeepTheirOriginalChain_AndEverySelectorUnestablished()
+        {
+            var binding = new ExecutionBinding(new StorageRoot(@"C:\MW\t\n26\s\mega-sr-8b64c34e47134efe9776db4fe5229578\data"),
+                "c989df3fac31e8104bbc03e27db3d546fc065d772adcc1fc6c2c0becd368034e", "6278497a594323712298cff89336aea044da42bbf459b26e5989ec2a8208fef1");
+            byte[] log = PriorReadSelectionBytes.Log();
+            Assert.Equal(3, BitConverter.ToInt32(log, 8));
+            HeadDecoding head = HistoryFormat.DecodeHead(PriorReadSelectionBytes.Head(), binding);
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, binding);
+            Assert.Equal(HistoryFrameStatus.Valid, head.Status);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            Assert.Equal(head.Head.Revision, fold.Revision);
+            Assert.Equal(head.Head.TailDigest, fold.TailDigest);
+            Assert.Equal(4, fold.Record.Commands.Length);
+            Assert.All(fold.Record.Commands, command => Assert.Null(command.Admission.Meaning.ReadSelection));
+            Assert.Equal(log, PriorReadSelectionBytes.Log());
+        }
+
+        [Fact]
+        public void ReadSelection_RoundTripsAllFields_WithNoObservation_AndIsMeasuredBeforeEncoding()
+        {
+            var selections = new[] { null, BrowserReadSelection.None,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Key \uD800", "", ImmutableArray.Create("Second", "First")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)) };
+            foreach (BrowserReadSelection read in selections)
+            {
+                var meaning = new ProtectedCommandMeaning("selection", 7, CommandIntent.WaitCondition, "same raw", "#target", "g", "s", "digest", WaitIntent.Verification,
+                    "p", ImmutableArray.Create("same", "fields"), "", TimeSpan.FromSeconds(1), "default", read);
+                var admission = new CommandAdmission(new CommandReference(Binding.ExecutionId, "selection", 1), meaning, EffectiveClassification.ContinuationPermitted, null, 2);
+                var empty = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                    DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, null, false, false, TimeSpan.FromSeconds(1), null);
+                var fact = new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.WaitExpired, empty), UncertaintyKind.None, null, ContinuationKind.Continue, 1, 2);
+                var delta = new HistoryDelta(null, fact, 1, null, null, null);
+                HistoryHead head;
+                byte[] log = HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), delta }, out head);
+                HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+                Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+                AssertSameFields(HistoryFieldView.Of(new HistoryRecord(Binding, 2, fold.Record.Activation, ImmutableArray.Create(fact), 1, ImmutableArray<LifecycleFact>.Empty, null, null)), HistoryFieldView.Of(fold.Record));
+                Assert.Equal(HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest).Length - HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
+                Assert.Empty(fold.Record.Commands[0].Result.Observations.Details);
+                Assert.Empty(fold.Record.Commands[0].Result.Observations.Polls);
+                if (read != null && read.KeyColumn == "Key \uD800")
+                {
+                    byte[] first = HistoryFormat.EncodeRevision(Binding, 1, HistorySpecimen.ActivationDelta(Binding, "m"), HistoryFormat.GenesisDigest);
+                    string previous = HistoryFormat.InspectChunks(first, 1, HistoryFormat.GenesisDigest).TailDigest;
+                    byte[] second = HistoryFormat.EncodeRevision(Binding, 2, delta, previous);
+                    int kind = OnlyIndex(Body(second), Text(read.KeyColumn)) - 4;
+                    int count = kind + 4 + Text(read.KeyColumn).Length + Text(read.RowKey).Length + 1;
+                    foreach (byte[] damaged in new[] { Rechunked(second, kind - 1, new byte[] { 2 }), Rechunked(second, kind, Int32Bytes(5)), Rechunked(second, count, Int32Bytes(int.MaxValue)) })
+                        Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(first, damaged), Binding).Status);
+                }
+            }
+        }
+
+        [Fact]
         public void Fold_KeepsAKnownBoundaryProcess_AndMeasuresItsExistingRepresentationExactly()
         {
             var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
@@ -296,13 +353,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             byte[] v1 = Convert.FromBase64String(V1Revision1);
             byte[] v2 = Version2HistoryLog.Revision(1);
             byte[] v3 = HistoryFormat.EncodeRevision(binding, 1, HistorySpecimen.ActivationDelta(binding, "m"), HistoryFormat.GenesisDigest);
-            Assert.Equal(new[] { 1, 2, 3 }, new[] { BitConverter.ToInt32(v1, 8), BitConverter.ToInt32(v2, 8), BitConverter.ToInt32(v3, 8) });
+            Assert.Equal(new[] { 1, 2, 4 }, new[] { BitConverter.ToInt32(v1, 8), BitConverter.ToInt32(v2, 8), BitConverter.ToInt32(v3, 8) });
             foreach (byte[] known in new[] { v1, v2, v3 })
             {
                 Assert.True(HistoryFormat.ReadChunkHeader(known).Valid);
                 Assert.True(HistoryFormat.InspectChunks(known, 1, HistoryFormat.GenesisDigest).Valid);
             }
-            foreach (int unknown in new[] { 0, 4, int.MaxValue })
+            foreach (int unknown in new[] { 0, 5, int.MaxValue })
             {
                 byte[] patched = (byte[])v3.Clone();
                 Array.Copy(BitConverter.GetBytes(unknown), 0, patched, 8, 4);
@@ -360,7 +417,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             HistoryFold next = HistoryFormat.Fold(prior.Record, 7, Version2HistoryLog.TailDigest, added, binding);
             HistoryFold whole = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, Join(old, added), binding);
 
-            Assert.Equal(3, BitConverter.ToInt32(added, 8));
+            Assert.Equal(4, BitConverter.ToInt32(added, 8));
             Assert.Equal(HistoryFrameStatus.Valid, next.Status);
             Assert.Null(next.Record.Commands[0].Observations);
             CommandFact kept = next.Record.Commands[1];
@@ -513,6 +570,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
             byte[] old = Body(Version2HistoryLog.Revision(2));
             CommandFact tuple = deltas[1].Command;
+            // Version 4 adds an explicit absent selector after the old meaning's timeout source.
+            int selector = OnlyIndex(old, Text(tuple.Admission.Meaning.TimeoutSource)) + Text(tuple.Admission.Meaning.TimeoutSource).Length;
+            old = Concat(Slice(old, 0, selector), Flag(false), Slice(old, selector, old.Length));
             CommandObservations kept = tuple.Result.Observations;
             int stage = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Stage), Flag(true), Text(tuple.Issuance.AttemptId)));
             int elapsed = OnlyIndex(old, Int64Bytes(kept.Elapsed.Value.Ticks));

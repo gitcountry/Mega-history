@@ -28,6 +28,78 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static readonly ExecutionBinding Binding = InventorySpecimen.Binding(Root);
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
 
+        [Fact]
+        public void Seal_ReadSelectionKeepsPresenceKindKeyAndOrderedColumns_WithNoObservedResultPayload()
+        {
+            var choices = new[] { null, BrowserReadSelection.None,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Key \uD800", "", ImmutableArray.Create("Second", "First")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)) };
+            foreach (BrowserReadSelection choice in choices)
+            {
+                SourceManifest manifest = SealSpecimen.Manifest();
+                CommandFact original = manifest.Execution.Commands[0];
+                ProtectedCommandMeaning m = original.Admission.Meaning;
+                var meaning = new ProtectedCommandMeaning(m.AuthoredId, m.Row, m.Intent, m.OriginalCommand, m.OriginalTarget, m.Group, m.SessionId, m.ProtectedInputDigest,
+                    m.WaitIntent, m.Page, m.OriginalFields, m.CollectionRowKey, m.EffectiveTimeout, m.TimeoutSource, choice);
+                var admission = new CommandAdmission(original.Admission.Reference, meaning, original.Admission.Classification, original.Admission.Started, original.Admission.Revision);
+                var empty = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                    DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, null, false, false, TimeSpan.FromSeconds(1), null);
+                var fact = new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.WaitExpired, empty), UncertaintyKind.None, null, ContinuationKind.Continue, 1, original.Revision);
+                SourceManifest selected = WithFirstCommand(manifest, fact);
+                InventoryFold fold = FoldOne(SealFrame(selected));
+                Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
+                Assert.Equal(SealFieldView.Of(selected), SealFieldView.Of(fold.Record.Seal));
+                Assert.Empty(fold.Record.Seal.Execution.Commands[0].Result.Observations.Details);
+                Assert.Empty(fold.Record.Seal.Execution.Commands[0].Result.Observations.Polls);
+                Assert.Equal(InventoryFormat.ManifestDigestOf(selected), InventoryFormat.ManifestDigestOf(fold.Record.Seal));
+                if (choice != null && choice.KeyColumn == "Key \uD800")
+                {
+                    byte[] frame = SealFrame(selected);
+                    int kind = OnlyIndex(frame, Text(choice.KeyColumn)) - 4;
+                    int count = kind + 4 + Text(choice.KeyColumn).Length + Text(choice.RowKey).Length + 1;
+                    foreach (Tuple<int, byte[]> change in new[] { Tuple.Create(kind - 1, new byte[] { 2 }), Tuple.Create(kind, Int32Bytes(5)), Tuple.Create(count, Int32Bytes(int.MaxValue)) })
+                    {
+                        byte[] damaged = (byte[])frame.Clone();
+                        Array.Copy(change.Item2, 0, damaged, change.Item1, change.Item2.Length);
+                        Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(damaged)).Status);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void PriorVersion4Seal_StaysInItsOriginalBytesAndDigest_WhenVersion5AppendsCleanup()
+        {
+            var binding = new ExecutionBinding(new StorageRoot(@"C:\MW\t\n26\s\mega-sr-8b64c34e47134efe9776db4fe5229578\data"),
+                "c989df3fac31e8104bbc03e27db3d546fc065d772adcc1fc6c2c0becd368034e", "6278497a594323712298cff89336aea044da42bbf459b26e5989ec2a8208fef1");
+            byte[] old = PriorReadSelectionBytes.Log();
+            HeadDecoding oldHead = InventoryFormat.DecodeHead(PriorReadSelectionBytes.Head(), binding);
+            InventoryFold prior = InventoryFormat.Fold(null, Genesis, old, oldHead.Head, binding);
+            Assert.Equal(InventoryFrameStatus.Valid, oldHead.Status);
+            Assert.Equal(InventoryFrameStatus.Valid, prior.Status);
+            Assert.Equal(4, BitConverter.ToInt32(old, 8));
+            Assert.Equal("c5ba6b7b18b3e82dbde0be2d5d7fe84b996ab35627dbd9154b7578c2509fb3e8", prior.Record.Seal.ManifestDigest);
+            Assert.Equal(prior.Record.Seal.ManifestDigest, InventoryFormat.ManifestDigestOf(prior.Record.Seal, 3));
+            Assert.NotEqual(prior.Record.Seal.ManifestDigest, InventoryFormat.ManifestDigestOf(prior.Record.Seal, 4));
+            Assert.All(prior.Record.Seal.Execution.Commands, command => Assert.Null(command.Admission.Meaning.ReadSelection));
+            var delta = InventorySpecimen.Delta(cleanup: ImmutableArray.Create(InventorySpecimen.Duty(true)));
+            byte[] added = InventoryFormat.EncodeFrame(binding, oldHead.Head.Revision + 1, delta, oldHead.Head.TailDigest);
+            Assert.Equal(5, BitConverter.ToInt32(added, 8));
+            var nextHead = new InventoryHead(oldHead.Head.Revision + 1, old.Length + added.Length, InventoryFormat.FrameDigest(added));
+            InventoryFold continued = InventoryFormat.Fold(prior.Record, oldHead.Head, added, nextHead, binding);
+            byte[] all = Join(new[] { old, added });
+            InventoryFold whole = InventoryFormat.Fold(null, Genesis, all, nextHead, binding);
+            Assert.Equal(InventoryFrameStatus.Valid, continued.Status);
+            Assert.Equal(InventoryFrameStatus.Valid, whole.Status);
+            Assert.Equal(SealFieldView.Of(prior.Record.Seal), SealFieldView.Of(whole.Record.Seal));
+            Assert.Same(prior.Record.Seal, continued.Record.Seal);
+            Assert.Equal(old, all.Take(old.Length).ToArray());
+            Assert.Equal(old, PriorReadSelectionBytes.Log());
+        }
+
         private static List<byte[]> Frames(ExecutionBinding binding, InventoryDelta[] deltas)
         {
             var frames = new List<byte[]>();
@@ -304,7 +376,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, empty.Policy, null, Completeness.Complete,
                 ImmutableArray<EvidenceGap>.Empty, execution);
 
-            InventoryFold fold = FoldAll(Frames(Binding, new[] { Sections(seal: manifest) }));
+            InventoryFold missingHandoff = FoldAll(Frames(Binding, new[] { Sections(seal: manifest) }));
+            Assert.Equal(InventoryFrameStatus.Corrupt, missingHandoff.Status);
+            InventoryFold fold = FoldAll(Frames(Binding, SealSequence(manifest)));
 
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal("retained-manifest-digest", fold.Record.Seal.ManifestDigest);
@@ -373,7 +447,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal("88e1012315b52f1cc35b86e060c860d81c03692bb72ba7adacb96a3415715832", InventoryFormat.ManifestDigestOf(oldWithSession, 2));
             Assert.Throws<ArgumentException>(() => InventoryFormat.ManifestDigestOf(oldWithSession, 3));
             Assert.Equal(InventoryFormat.ManifestDigestOf(withSession, 2), InventoryFormat.ManifestDigestOf(withoutObservations, 2));
-            Assert.Equal(V3Golden, InventoryFormat.ManifestDigestOf(withSession));
+            Assert.Equal(V3Golden, InventoryFormat.ManifestDigestOf(withSession, 3));
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(withSession), InventoryFormat.ManifestDigestOf(withoutObservations));
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain), InventoryFormat.ManifestDigestOf(withSession));
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(plain, 1), InventoryFormat.ManifestDigestOf(plain));
@@ -449,7 +523,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryFold fold = FoldOne(frame);
             InventoryFold mixed = FoldAll(new List<byte[]> { old, next });
 
-            Assert.Equal(4, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(5, BitConverter.ToInt32(frame, 8));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
             Assert.Null(fold.Record.Seal.Execution.Commands[0].Observations);
@@ -460,7 +534,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(fold.Record.Seal.Execution.Commands[1].Observations.Elapsed);
             Assert.False(fold.Record.Seal.Execution.Commands[1].Observations.Details.IsDefault);
             Assert.Null(fold.Record.Seal.Execution.Commands[2].Observations);
-            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, 3));
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, 4));
             Assert.Equal(InventoryFrameStatus.Valid, mixed.Status);
             Assert.Equal(Version2SealFrame.ManifestDigest, mixed.Record.Seal.ManifestDigest);
         }
@@ -655,9 +729,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal3 = WithDigest(Hex("454E56494E46524D 03000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] literal4 = WithDigest(Hex("454E56494E46524D 04000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
 
+            byte[] literal5 = WithDigest(Hex("454E56494E46524D 05000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal4, encoded);
+            Assert.Equal(literal5, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal2, new InventoryHead(1, literal2.Length, InventoryFormat.FrameDigest(literal2)), binding).Status);
             Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal3, new InventoryHead(1, literal3.Length, InventoryFormat.FrameDigest(literal3)), binding).Status);
@@ -673,17 +748,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal3 = WithDigest(Hex("454E564948454144 03000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] literal4 = WithDigest(Hex("454E564948454144 04000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
 
+            byte[] literal5 = WithDigest(Hex("454E564948454144 05000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
             HeadDecoding decoded2 = InventoryFormat.DecodeHead(literal2, binding);
             HeadDecoding decoded3 = InventoryFormat.DecodeHead(literal3, binding);
 
-            Assert.Equal(literal4, encoded);
+            Assert.Equal(literal5, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
             Assert.Equal(InventoryFrameStatus.Valid, decoded2.Status);
             Assert.Equal(InventoryFrameStatus.Valid, decoded3.Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 05000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 06000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
         }
 
         [Fact]
@@ -751,6 +827,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             SourceManifest manifest = SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4));
             CommandFact tuple = manifest.Execution.Commands[0];
             CommandFact sparse = manifest.Execution.Commands[1];
+            // Version 4 adds an explicit absent selector after the old meaning's timeout source.
+            int selector = OnlyIndex(old, Text(tuple.Admission.Meaning.TimeoutSource)) + Text(tuple.Admission.Meaning.TimeoutSource).Length;
+            old = Concat(Slice(old, 0, selector), Flag(false), Slice(old, selector, old.Length));
             CommandObservations kept = tuple.Result.Observations;
             int stage = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Stage), Flag(true), Text(tuple.Issuance.AttemptId)));
             int elapsed = OnlyIndex(old, Int64Bytes(kept.Elapsed.Value.Ticks));
@@ -790,7 +869,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             };
             foreach (Tuple<byte[], int> presence in presences)
             {
-                Assert.Equal(4, BitConverter.ToInt32(presence.Item1, 8));
+                Assert.Equal(5, BitConverter.ToInt32(presence.Item1, 8));
                 Assert.Equal(InventoryFrameStatus.Valid, FoldOne(presence.Item1).Status);
                 Assert.True(presence.Item1[FrameHeader + presence.Item2] <= 1, "a presence byte sits at " + presence.Item2);
                 byte[] damaged = (byte[])presence.Item1.Clone();
@@ -952,7 +1031,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFrameStatus.Valid, first.Status);
             Assert.Equal(JobsView(new InventoryRecord(Binding, 1, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<ItemQualification>.Empty,
                 ImmutableArray<EvidenceGap>.Empty, 0, ImmutableArray.Create(JobSpecimen.Job(AttemptState.Open)), null, null, ImmutableArray<CleanupDuty>.Empty)), JobsView(first.Record));
-            Assert.Equal(4, BitConverter.ToInt32(next, 8));
+            Assert.Equal(5, BitConverter.ToInt32(next, 8));
             Assert.Equal(InventoryFrameStatus.Valid, both.Status);
             AttemptSummary attempts = both.Record.Jobs.Single().Attempts;
             Assert.Equal(AttemptState.Deferred, attempts.Latest.State);
@@ -968,20 +1047,24 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         public void Deferred_IsReadOnlyFromAVersion4Frame_AndAnUnknownVersionStaysIncompatible()
         {
             byte[] frame = InventoryFormat.EncodeFrame(Binding, 1, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Deferred, JobDisposition.Pending, PendingReason.Paused)), InventoryFormat.GenesisDigest);
+            byte[] asVersion4 = (byte[])frame.Clone();
+            PutInt32(asVersion4, 8, 4);
+            asVersion4 = Redigest(asVersion4);
             byte[] asVersion3 = (byte[])frame.Clone();
             PutInt32(asVersion3, 8, 3);
             asVersion3 = Redigest(asVersion3);
-            byte[] asVersion5 = (byte[])frame.Clone();
-            PutInt32(asVersion5, 8, 5);
-            asVersion5 = Redigest(asVersion5);
+            byte[] asVersion6 = (byte[])frame.Clone();
+            PutInt32(asVersion6, 8, 6);
+            asVersion6 = Redigest(asVersion6);
             byte[] open = InventoryFormat.EncodeFrame(Binding, 1, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Open)), InventoryFormat.GenesisDigest);
             byte[] openAsVersion3 = (byte[])open.Clone();
             PutInt32(openAsVersion3, 8, 3);
             openAsVersion3 = Redigest(openAsVersion3);
 
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(frame).Status);
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(asVersion4).Status);
             Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(asVersion3).Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(asVersion5).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(asVersion6).Status);
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(openAsVersion3).Status);
             Assert.Equal(Version3JobFrame.Bytes(), openAsVersion3);
         }

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -975,28 +976,108 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
             }
 
-            public ProviderObservation Observe(CommandIntent intent, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
+            // [Constraint] A read observes exactly one target. Text is raw textContent; value is only the native
+            //   INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A table
+            //   is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
+            //   closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
+            //   keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
+            //   Only key cells are scanned across data rows; only the unique selected row's requested cells are read.
+            //   No expected value reaches this mechanism, and an evaluation/getter failure is unknown, not absence.
+            public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
             {
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Observation(lost, ImmutableArray<CommandDetail>.Empty);
-                if (intent != CommandIntent.VerifyProperty && intent != CommandIntent.VerifyCollection && intent != CommandIntent.WaitCondition) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty);
+                if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
                 if (admitted != ProviderOperationStatus.Completed) return Observation(admitted, ImmutableArray<CommandDetail>.Empty);
-                const string script = "target => Array.from(document.querySelectorAll(target)).map(e => (e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'TEXTAREA') ? String(e.value) : (e.textContent || '').trim())";
-                Task<string[]> read = _owner.Run(() => _page.EvaluateFunctionAsync<string[]>(script, authoredTarget));
+                const string script = @"(target, kind, keyColumn, rowKey, columns) => {
+                    const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
+                    const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
+                    try {
+                        const targets = document.querySelectorAll(target);
+                        if (targets.length === 0) return answer('target-missing');
+                        if (targets.length !== 1) return answer('target-duplicate');
+                        const element = targets[0];
+                        if (kind === 1) return answer('observed', 0, [text(element)]);
+                        if (kind === 2) {
+                            if (!['INPUT','SELECT','TEXTAREA'].includes(element.tagName)) return answer('control-unsupported');
+                            const value = element.value;
+                            return typeof value === 'string' ? answer('observed', 0, [value]) : answer('query-unreadable');
+                        }
+                        if (kind === 3) {
+                            const style = getComputedStyle(element), box = element.getBoundingClientRect();
+                            const visible = element.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
+                            return answer('observed', 0, [visible ? 'true' : 'false']);
+                        }
+                        if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
+                        const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]';
+                        const rows = Array.from(element.querySelectorAll(rowSelector)).filter(row => row.closest(tableSelector) === element);
+                        const cells = row => Array.from(row.querySelectorAll('th,td,[role=columnheader],[role=cell]')).filter(cell => cell.closest(rowSelector) === row && cell.closest(tableSelector) === element);
+                        const header = cell => cell.tagName === 'TH' || cell.getAttribute('role') === 'columnheader';
+                        const spans = cell => ['colspan','rowspan','aria-colspan','aria-rowspan'].some(name => cell.hasAttribute(name) && cell.getAttribute(name) !== '1');
+                        let headerRow = null, headers = null;
+                        for (const row of rows) {
+                            const own = cells(row);
+                            if (own.some(spans)) return answer('table-span-unsupported');
+                            if (!own.some(header)) continue;
+                            if (headerRow !== null) return answer('header-duplicate');
+                            if (!own.every(header)) return answer('header-unsupported');
+                            headerRow = row; headers = own.map(text);
+                        }
+                        if (headerRow === null || headers.length === 0) return answer('header-missing');
+                        if (new Set(headers).size !== headers.length) return answer('header-duplicate');
+                        const keyIndex = headers.indexOf(keyColumn);
+                        if (keyIndex < 0) return answer('key-column-missing');
+                        const indices = columns.map(column => headers.indexOf(column));
+                        if (indices.some(index => index < 0)) return answer('column-missing');
+                        let matched = null, ordinal = -1, at = 0;
+                        for (const row of rows) {
+                            if (row === headerRow) continue;
+                            const own = cells(row);
+                            if (own.length !== headers.length) return answer('row-shape-unsupported');
+                            if (text(own[keyIndex]) === rowKey) {
+                                if (matched !== null) return answer('row-duplicate');
+                                matched = own; ordinal = at;
+                            }
+                            at++;
+                        }
+                        if (matched === null) return answer('row-missing');
+                        return answer('observed', ordinal, indices.map(index => text(matched[index])));
+                    } catch (_) { return answer('query-unreadable'); }
+                }";
+                Task<JsonElement> read = _owner.Run(() => _page.EvaluateFunctionAsync<JsonElement>(script, authoredTarget, (int)selection.Kind, selection.KeyColumn, selection.RowKey, selection.Columns.ToArray()));
                 Ended ended = _owner.Await(read, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(read);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
                 if (ended == Ended.Cancelled) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty);
-                if (read.Status != TaskStatus.RanToCompletion) return Observation(Classify(read.Exception, cut), ImmutableArray<CommandDetail>.Empty);
-                string[] values = read.Result ?? new string[0];
+                if (read.Status != TaskStatus.RanToCompletion)
+                {
+                    ProviderOperationStatus status = Classify(read.Exception, cut);
+                    return Observation(status == ProviderOperationStatus.Failed ? ProviderOperationStatus.CompletionUnknown : status, ImmutableArray<CommandDetail>.Empty, "read:query-unreadable");
+                }
+                JsonElement result = read.Result;
+                JsonElement codeValue;
+                JsonElement rowValue;
+                JsonElement values;
+                if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("Code", out codeValue) || codeValue.ValueKind != JsonValueKind.String || !result.TryGetProperty("Row", out rowValue) || rowValue.ValueKind != JsonValueKind.Number || !result.TryGetProperty("Values", out values) || values.ValueKind != JsonValueKind.Array || !rowValue.TryGetInt32(out int row)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                string code = codeValue.GetString();
+                bool observed = code == "observed";
+                bool missing = code == "target-missing" || code == "header-missing" || code == "key-column-missing" || code == "column-missing" || code == "row-missing";
+                bool refused = code == "target-duplicate" || code == "control-unsupported" || code == "table-unsupported" || code == "table-span-unsupported" || code == "header-duplicate" || code == "header-unsupported" || code == "row-shape-unsupported" || code == "row-duplicate";
+                int count = selection.Kind == BrowserReadKind.TableRow ? selection.Columns.Length : 1;
+                if (observed && (row < 0 || values.GetArrayLength() != count)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 ClockReading reading = _owner._observation.ReadClock();
-                var cells = new ComparisonCell[values.Length];
-                for (int at = 0; at < values.Length; at++) cells[at] = new ComparisonCell(at, "text", null, Disposition.Observed, values[at], null, false);
-                var detail = new CommandDetail(authoredTarget, null, "observe", values.Length > 0 ? Disposition.Observed : Disposition.Absent, reading == null ? null : reading.Observed, ImmutableArray.Create(cells));
-                return Observation(ProviderOperationStatus.Completed, ImmutableArray.Create(detail));
+                var compared = new ComparisonCell[observed ? count : 0];
+                for (int at = 0; at < compared.Length; at++)
+                {
+                    if (values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : "text";
+                    compared[at] = new ComparisonCell(row, column, null, Disposition.Observed, values[at].GetString(), null, false);
+                }
+                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
+                return Observation(observed || missing ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
             }
 
             public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)
@@ -1446,11 +1527,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new ProviderOperationOutcome(status, delivered, code, TakeEntries(out collection), collection);
             }
 
-            private ProviderObservation Observation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details)
+            private ProviderObservation Observation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, string code = null)
             {
                 DiagnosticsCollection collection;
                 ImmutableArray<DiagnosticEntry> entries = TakeEntries(out collection);
-                return new ProviderObservation(status, details, entries, collection);
+                return new ProviderObservation(status, details, entries, collection, code);
             }
 
             // [Constraint] the entries received since the previous call of this span, and the collection fact over it;

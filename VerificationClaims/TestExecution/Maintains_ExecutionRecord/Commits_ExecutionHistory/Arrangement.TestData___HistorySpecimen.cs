@@ -56,7 +56,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         {
             var completed = new CommandFact(RichAdmission(binding), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
             var meaning = new ProtectedCommandMeaning("uncertain-" + LowSurrogateAlone, 5003, CommandIntent.EnterText, "type", "#field", "group-2", "session-2", "input-digest-2", WaitIntent.NotAWait, null,
-                default(ImmutableArray<string>), null, TimeSpan.FromTicks(5004), "");
+                default(ImmutableArray<string>), null, TimeSpan.FromTicks(5004), "", BrowserReadSelection.None);
             var uncertain = new CommandFact(new CommandAdmission(new CommandReference(binding.ExecutionId, "admission-2", long.MaxValue - 17), meaning, EffectiveClassification.Blocking, Time(13), long.MaxValue - 18),
                 CommandStage.Uncertain, new EffectIssuance("attempt-2", EffectReason.First, null, long.MaxValue - 19), null, UncertaintyKind.ProviderLost, FactObservations(), ContinuationKind.Continue, 7, long.MaxValue - 20);
             var sparse = new CommandFact(SparseAdmission(), CommandStage.Completed, null, SparseResult(), UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0);
@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //   result): kept only to compare that old log's decoding, never valid input to this writer.
         internal static HistoryRecord Version2(ExecutionBinding binding)
         {
-            var full = new CommandFact(RichAdmission(binding), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
+            var full = new CommandFact(RichAdmission(binding, true), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
             var sparse = new CommandFact(SparseAdmission(), CommandStage.Admitted, null, SparseResult(), UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0);
             return Record(binding, 7, ImmutableArray.Create(full, sparse));
         }
@@ -118,10 +118,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new HistoryRecord(binding, revision, activation, commands, long.MaxValue - 15, events, terminal, new CommandRecordingClosure(long.MaxValue - 16, Time(12)));
         }
 
-        private static CommandAdmission RichAdmission(ExecutionBinding binding)
+        private static CommandAdmission RichAdmission(ExecutionBinding binding, bool historical = false)
         {
             var meaning = new ProtectedCommandMeaning("authored-" + EmbeddedNul, 5001, CommandIntent.VerifyCollection, "verify", null, "", "session-1", "input-digest", WaitIntent.Verification, "page-1",
-                ImmutableArray.Create("field-a", null, "", HighSurrogateAlone), "row-key", TimeSpan.FromTicks(5002), "timeout-source");
+                ImmutableArray.Create("field-a", null, "", HighSurrogateAlone), "row-key", TimeSpan.FromTicks(5002), "timeout-source", historical ? null : new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "row-key", ImmutableArray.Create("Column")));
             return new CommandAdmission(new CommandReference(binding.ExecutionId, "admission-1", long.MaxValue - 7), meaning, EffectiveClassification.ContinuationPermitted, Time(8), long.MaxValue - 9);
         }
 

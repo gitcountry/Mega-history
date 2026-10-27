@@ -101,8 +101,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   not malformed (Executes_AuthoredLines admits and fails it).
     public sealed class AuthoredLine
     {
-        public AuthoredLine(string authoredId, int row, string command, CommandIntent intent, WaitIntent waitIntent, TimeSpan? operationTimeout, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey)
-        { AuthoredId = authoredId; Row = row; Command = command; Intent = intent; WaitIntent = waitIntent; OperationTimeout = operationTimeout; Target = target; ProtectedValue = protectedValue; ExpectedValues = expectedValues; Group = group; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; }
+        public AuthoredLine(string authoredId, int row, string command, CommandIntent intent, WaitIntent waitIntent, TimeSpan? operationTimeout, string target, string protectedValue, ImmutableArray<string> expectedValues, string group, string page, ImmutableArray<string> originalFields, string collectionRowKey, BrowserReadSelection readSelection)
+        { AuthoredId = authoredId; Row = row; Command = command; Intent = intent; WaitIntent = waitIntent; OperationTimeout = operationTimeout; Target = target; ProtectedValue = protectedValue; ExpectedValues = expectedValues; Group = group; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; ReadSelection = readSelection; }
         public string AuthoredId { get; }
         public int Row { get; }
         public string Command { get; }
@@ -116,6 +116,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public string Page { get; }
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
+        // [Constraint] FR's typed observation selection; missing is malformed, not a request to infer a selector.
+        public BrowserReadSelection ReadSelection { get; }
     }
 
     public sealed class ExecuteRequest

@@ -1,8 +1,10 @@
 // ◆ Real-child Unit cases for the ChromeProvider Mechanism on the pinned Chrome 149 image under test-owned Job
 //   containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
 using System;
+using System.Runtime.ExceptionServices;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -20,6 +22,133 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //   TEMP.
     public sealed class ChromeProviderUnitTest
     {
+        // [Constraint] Every read case has an independent real browser and Job. Preserve the primary assertion if
+        //   provider retirement also fails; the Job's disposal still owns all native process cleanup.
+        private static void WithReadPage(string html, Action<IProviderPage> body)
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                try
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, "data:text/html;charset=utf-8," + Uri.EscapeDataString(html), null, Cut(Budget), CancellationToken.None).Status);
+                    body(page);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { RetiredWithNothingLeft(provider, launcher); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("read assertion and retirement failed", failure, cleanup); }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        private static ProviderObservation Read(IProviderPage page, BrowserReadKind kind, string target)
+        {
+            return page.Observe(new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty), target, Cut(Budget), CancellationToken.None);
+        }
+
+        private static ProviderObservation Row(IProviderPage page, string target, string keyColumn, string key, params string[] columns)
+        {
+            return page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, keyColumn, key, ImmutableArray.Create(columns)), target, Cut(Budget), CancellationToken.None);
+        }
+
+        private static string Actual(ProviderObservation observation)
+        {
+            Assert.Equal(ProviderOperationStatus.Completed, observation.Status);
+            Assert.Equal(Disposition.Observed, Assert.Single(observation.Details).Observation);
+            return Assert.Single(observation.Details[0].Cells).ProtectedObserved;
+        }
+
+        [Fact]
+        public void ChromeProvider_ReadSelectionKeepsRawTextValueAndFalseVisibility_AndNeverManufacturesEmptyOnGetterFailure()
+        {
+            const string raw = "  Hello Ω 𝄞 \n ";
+            WithReadPage("<input id=field value=' value Ω 𝄞 '><p id=raw>" + raw + "</p><p id=hidden style='display:none'>present</p><p id=transparent style='opacity:0'>visible</p><p id=unreadable></p><p id=actualnull></p><script>Object.defineProperty(document.getElementById('unreadable'),'textContent',{get(){throw new Error('selected getter');}});Object.defineProperty(document.getElementById('actualnull'),'textContent',{get(){return null;}});</script>", page =>
+            {
+                Assert.Equal("", Actual(Read(page, BrowserReadKind.TextContent, "#field")));
+                Assert.Equal(" value Ω 𝄞 ", Actual(Read(page, BrowserReadKind.ControlValue, "#field")));
+                Assert.Equal(raw, Actual(Read(page, BrowserReadKind.TextContent, "#raw")));
+                ProviderObservation hidden = Read(page, BrowserReadKind.Visibility, "#hidden");
+                Assert.Equal("false", Actual(hidden));
+                Assert.Equal("visibility", hidden.Details[0].Cells[0].Column);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.Visibility, "#transparent")));
+                ProviderObservation absent = Read(page, BrowserReadKind.Visibility, "#missing");
+                Assert.Equal(ProviderOperationStatus.Completed, absent.Status);
+                Assert.Equal(Disposition.Absent, Assert.Single(absent.Details).Observation);
+                Assert.Empty(absent.Details[0].Cells);
+                ProviderObservation wrongElement = Read(page, BrowserReadKind.ControlValue, "#raw");
+                Assert.Equal(ProviderOperationStatus.Failed, wrongElement.Status);
+                Assert.Equal("read:control-unsupported", wrongElement.ProviderCode);
+                foreach (string target in new[] { "#unreadable", "#actualnull", "[" })
+                {
+                    ProviderObservation unreadable = Read(page, BrowserReadKind.TextContent, target);
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, unreadable.Status);
+                    Assert.Equal("read:query-unreadable", unreadable.ProviderCode);
+                    Assert.Equal(Disposition.Unavailable, Assert.Single(unreadable.Details).Observation);
+                    Assert.Empty(unreadable.Details[0].Cells);
+                }
+                Assert.Equal(raw, Actual(Read(page, BrowserReadKind.TextContent, "#raw")));
+            });
+        }
+
+        [Fact]
+        public void ChromeProvider_TableSelectionReadsOnlyRequestedCells_AfterScanningKeysForALateDuplicate()
+        {
+            const string html = "<p id=counter>0</p><table id=t><tr><th>Name</th><th>Id</th><th>Total</th><th>Other</th></tr><tr><td>Beta</td><td>99</td><td>9</td><td id=notRequested><table><tr><th>Id</th></tr><tr><td>42</td></tr></table></td></tr><tr><td> Alpha Ω </td><td>42</td><td>7</td><td id=selectedFailure>secret</td></tr><tr><td>Empty key</td><td></td><td>0</td><td>other</td></tr></table><button id=duplicate onclick=\"document.getElementById('t').insertAdjacentHTML('beforeend','<tr><td>Later</td><td>42</td><td>8</td><td>other</td></tr>')\">duplicate</button><table id=badHeaders><tr><th>Id</th><th>Id</th></tr></table><table id=noHeaders><tr><td>42</td></tr></table><table id=span><tr><th colspan=2>Id</th></tr></table><p class=twice></p><p class=twice></p><script>for(const id of ['notRequested','selectedFailure'])Object.defineProperty(document.getElementById(id),'textContent',{get(){document.getElementById('counter').textContent=String(Number(document.getElementById('counter').textContent)+1);throw new Error('nonkey cell read');}});</script>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation selected = Row(page, "#t", "Id", "42", "Total", "Name");
+                Assert.Equal(ProviderOperationStatus.Completed, selected.Status);
+                CommandDetail detail = Assert.Single(selected.Details);
+                Assert.Equal("42", detail.Identity);
+                Assert.Equal("#t", detail.ParentIdentity);
+                Assert.Equal(new[] { "Total", "Name" }, detail.Cells.Select(cell => cell.Column).ToArray());
+                Assert.Equal(new[] { "7", " Alpha Ω " }, detail.Cells.Select(cell => cell.ProtectedObserved).ToArray());
+                Assert.All(detail.Cells, cell => Assert.Equal(1, cell.Row));
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.TextContent, "#counter")));
+                Assert.Equal("Empty key", Actual(Row(page, "#t", "Id", "", "Name")));
+                ProviderObservation unreadable = Row(page, "#t", "Id", "42", "Other");
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, unreadable.Status);
+                Assert.Equal("read:query-unreadable", unreadable.ProviderCode);
+                Assert.Equal(Disposition.Unavailable, Assert.Single(unreadable.Details).Observation);
+                Assert.Empty(unreadable.Details[0].Cells);
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.TextContent, "#counter")));
+                Assert.Equal("7", Actual(Row(page, "#t", "Id", "42", "Total")));
+                Assert.Equal("read:row-missing", Row(page, "#t", "Id", "absent", "Name").ProviderCode);
+                Assert.Equal("read:key-column-missing", Row(page, "#t", "Missing", "42", "Name").ProviderCode);
+                Assert.Equal("read:column-missing", Row(page, "#t", "Id", "42", "Missing").ProviderCode);
+                Assert.Equal("read:header-duplicate", Row(page, "#badHeaders", "Id", "42", "Id").ProviderCode);
+                Assert.Equal("read:header-missing", Row(page, "#noHeaders", "Id", "42", "Id").ProviderCode);
+                Assert.Equal("read:table-span-unsupported", Row(page, "#span", "Id", "42", "Id").ProviderCode);
+                Assert.Equal("read:target-duplicate", Row(page, ".twice", "Id", "42", "Id").ProviderCode);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#duplicate", null, Cut(Budget), CancellationToken.None).Status);
+                ProviderObservation duplicate = Row(page, "#t", "Id", "42", "Total");
+                Assert.Equal(ProviderOperationStatus.Failed, duplicate.Status);
+                Assert.Equal("read:row-duplicate", duplicate.ProviderCode);
+                Assert.Empty(Assert.Single(duplicate.Details).Cells);
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.TextContent, "#counter")));
+            });
+        }
+
+        [Fact]
+        public void ChromeProvider_RoleTableUsesNamedKeyAndAuthoredColumnOrder_InAnIndependentBrowser()
+        {
+            WithReadPage("<div role=table id=t><div role=row><span role=columnheader>Total</span><span role=columnheader>Id</span><span role=columnheader>Name</span></div><div role=row><span role=cell>9</span><span role=cell>99</span><span role=cell>Beta</span></div><div role=row><span role=cell>7</span><span role=cell>42</span><span role=cell>Alpha</span></div></div>", page =>
+            {
+                ProviderObservation selected = Row(page, "#t", "Id", "42", "Name", "Total");
+                Assert.Equal(ProviderOperationStatus.Completed, selected.Status);
+                CommandDetail row = Assert.Single(selected.Details);
+                Assert.Equal("42", row.Identity);
+                Assert.Equal("#t", row.ParentIdentity);
+                Assert.Equal(new[] { "Name", "Total" }, row.Cells.Select(cell => cell.Column).ToArray());
+                Assert.Equal(new[] { "Alpha", "7" }, row.Cells.Select(cell => cell.ProtectedObserved).ToArray());
+                Assert.All(row.Cells, cell => Assert.Equal(1, cell.Row));
+            });
+        }
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
         private static readonly OwnedScope Scope = new OwnedScope("scope-chrome", OwnedScopeKind.Execution);
         private static readonly SessionRef Session = new SessionRef("exec-1", "session-1", 1);
@@ -130,7 +259,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
                 Assert.Equal(ProcessMembership.Contained, provider.ReadMembership());
                 Assert.True(Within(() => launcher.Observations == 1));
-                ProviderObservation blank = page.Observe(CommandIntent.VerifyCollection, "body *", Cut(Budget), CancellationToken.None);
+                ProviderObservation blank = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "body *", Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
                 Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
                 ScreencastOutcome cast = page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200)), Session, Cut(Budget), CancellationToken.None);
@@ -151,7 +280,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("exec-1", frame.ExecutionId);
                 Assert.Equal(ScriptedHostObservation.Domain, frame.Source.ClockDomain);
                 Assert.False(frame.Source.SourceKnown);
-                ProviderObservation read = page.Observe(CommandIntent.VerifyProperty, "#greeting", Cut(Budget), CancellationToken.None);
+                ProviderObservation read = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#greeting", Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, read.Status);
                 Assert.Equal("hello", Assert.Single(Assert.Single(read.Details).Cells).ProtectedObserved);
                 ProviderOperationOutcome clicked = page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None);
@@ -393,7 +522,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderOperationOutcome click = page.Execute(CommandIntent.ActivateTarget, "#act", null, clock.Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Expired, click.Status);
                 Assert.False(click.DeliveryObserved);
-                ProviderObservation after = page.Observe(CommandIntent.VerifyProperty, "#result", clock.Cut(Budget), CancellationToken.None);
+                ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, after.Status);
                 Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
                 RetiredWithNothingLeft(provider, launcher, clock.Cut(Budget));

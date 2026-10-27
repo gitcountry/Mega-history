@@ -18,6 +18,47 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
     {
         private readonly ICommandRules rules = new CommandStages();
 
+        [Fact]
+        public void Admit_RequiresAnExplicitSelector_AndDoesNotTreatHistoricalUnknownAsNone()
+        {
+            ProtectedCommandMeaning none = CommandValues.Meaning(CommandIntent.Navigate);
+            ProtectedCommandMeaning unknown = Selecting(none, null);
+            var empty = new CommandsView(CommandValues.ExecutionId, 0, ImmutableArray<CommandFact>.Empty, 0, 100, false);
+            AssertRefused(rules.Admit(empty, CommandValues.OpenCut(), unknown, EffectiveClassification.Blocking, CommandValues.Time(1)), RefusalExplanation.Invalid);
+            Assert.Equal(DecisionKind.Proposed, rules.Admit(empty, CommandValues.OpenCut(), none, EffectiveClassification.Blocking, CommandValues.Time(1)).Kind);
+            var historical = new CommandFact(new CommandAdmission(CommandValues.Reference(), unknown, EffectiveClassification.Blocking, CommandValues.Time(1), 1),
+                CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1);
+            AssertRefused(rules.Admit(CommandValues.View(historical), CommandValues.OpenCut(), none, EffectiveClassification.Blocking, CommandValues.Time(2)), RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void Admit_ExactRetryIncludesSelectorKindKeyAndColumnOrder_EvenWithTheSameRawFieldsAndDigest()
+        {
+            ProtectedCommandMeaning source = CommandValues.Meaning(CommandIntent.VerifyCollection);
+            var selected = new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Name", "Total"));
+            ProtectedCommandMeaning original = Selecting(source, selected);
+            var existing = new CommandFact(new CommandAdmission(CommandValues.Reference(), original, EffectiveClassification.ContinuationPermitted, CommandValues.Time(1), 1),
+                CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1);
+            AssertNoChange(rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), Selecting(source,
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Name", "Total"))), EffectiveClassification.ContinuationPermitted, CommandValues.Time(2)), existing);
+            foreach (BrowserReadSelection other in new[] {
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Other key", "", ImmutableArray.Create("Name", "Total")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Total", "Name")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "", ImmutableArray.Create("Name")) })
+                AssertRefused(rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), Selecting(source, other), EffectiveClassification.ContinuationPermitted, CommandValues.Time(2)), RefusalExplanation.Conflict);
+            ProtectedCommandMeaning text = CommandValues.Meaning(CommandIntent.VerifyProperty);
+            var property = new CommandFact(new CommandAdmission(CommandValues.Reference(), text, EffectiveClassification.ContinuationPermitted, CommandValues.Time(1), 1),
+                CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 1);
+            AssertRefused(rules.Admit(CommandValues.View(property), CommandValues.OpenCut(), Selecting(text,
+                new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty)), EffectiveClassification.ContinuationPermitted, CommandValues.Time(2)), RefusalExplanation.Conflict);
+        }
+
+        private static ProtectedCommandMeaning Selecting(ProtectedCommandMeaning value, BrowserReadSelection selection)
+        {
+            return new ProtectedCommandMeaning(value.AuthoredId, value.Row, value.Intent, value.OriginalCommand, value.OriginalTarget, value.Group, value.SessionId, value.ProtectedInputDigest,
+                value.WaitIntent, value.Page, value.OriginalFields, value.CollectionRowKey, value.EffectiveTimeout, value.TimeoutSource, selection);
+        }
+
         private static void AssertRefused(CommandDecision decision, RefusalExplanation why)
         {
             Assert.Equal(DecisionKind.Refused, decision.Kind);
@@ -693,7 +734,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
             ProtectedCommandMeaning otherCase = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "LINE-7");
             ProtectedCommandMeaning missingFields = new ProtectedCommandMeaning("line-8", 8, CommandIntent.Navigate, "cmd", "target-1", "group", "session-1", "digest-1",
-                WaitIntent.NotAWait, "page", default(ImmutableArray<string>), "", System.TimeSpan.FromSeconds(10), "default");
+                WaitIntent.NotAWait, "page", default(ImmutableArray<string>), "", System.TimeSpan.FromSeconds(10), "default", BrowserReadSelection.None);
 
             CommandDecision caseOnly = rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), otherCase, EffectiveClassification.Blocking, CommandValues.Time(2));
             CommandDecision missing = rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), missingFields, EffectiveClassification.Blocking, CommandValues.Time(2));

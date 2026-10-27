@@ -48,7 +48,7 @@ namespace Mega.Tests.CooperationGuarantees
                 var attempt = new EffectAttempt(participants.Grant, actionLine.Admission.Reference, "click-once", EffectReason.First, null);
                 ExecutionSnapshot admitted = Read(participants);
 
-                EffectFacts refused = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#blocked", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut), CancellationToken.None);
+                EffectFacts refused = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#blocked", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut, BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.NotStarted, refused.Status);
                 Assert.Equal(IssueStatus.Refused, refused.Issuance);
                 Assert.Null(refused.Started);
@@ -60,7 +60,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Null(stillAdmitted.Issuance);
                 Assert.Equal(0, participants.EffectCount);
 
-                var matching = new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#act", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut);
+                var matching = new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#act", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut, BrowserReadSelection.None);
                 EffectFacts performed = participants.Browser.Effects.Perform(matching, CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, performed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, performed.Conclusion);
@@ -83,7 +83,7 @@ namespace Mega.Tests.CooperationGuarantees
                 ExecutionSnapshot afterReplay = Read(participants);
                 Assert.Equal(issued.Revision, afterReplay.Revision);
                 Assert.Equal(CommandStage.Issued, afterReplay.Commands.Single(fact => fact.Admission.Reference.AdmissionId == actionLine.Admission.Reference.AdmissionId).Stage);
-                EffectFacts counter = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.VerifyProperty, "#count", null, ImmutableArray.Create("1"), null, TimeSpan.FromMilliseconds(100), participants.Cut()), CancellationToken.None);
+                EffectFacts counter = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.VerifyProperty, "#count", null, ImmutableArray.Create("1"), null, TimeSpan.FromMilliseconds(100), participants.Cut(), new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, counter.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, counter.Conclusion);
                 Assert.Null(counter.Issuance);
