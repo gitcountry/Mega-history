@@ -77,7 +77,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public enum SettlementStatus { Settled, Owed, Unavailable, Expired, Cancelled }
     // [Constraint] Discharged: the activated execution's live obligation is durably discharged. NeverActivated: no
     //   activation was frozen and none can be: no activation was expected (none acknowledged, no terminal reported),
-    //   the exact original host was observed exited and a later read finds the activation definitively Absent.
+    //   the exact original host was established unable to write further (observed Exited or NotPresent) and a later
+    //   read finds the activation definitively Absent.
     public enum SettlementBasis { None, Discharged, NeverActivated }
     // [Constraint] OriginalHostMayStillWrite states only what is not known: it was not established that the exact
     //   original host can no longer write. It is not a claim that the host is running.
