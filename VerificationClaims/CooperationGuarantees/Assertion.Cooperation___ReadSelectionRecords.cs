@@ -12,6 +12,8 @@ using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
@@ -106,6 +108,7 @@ namespace Mega.Tests.CooperationGuarantees
         public void Records_KeepActualSelections_WithIdenticalRawFieldsAndZeroObservationResults()
         {
             var owner = new ReadSelectionRecordCase(TimeProvider.System);
+            EvidenceBytesOffer qualification = null;
             Exception failure = null;
             try
             {
@@ -119,6 +122,14 @@ namespace Mega.Tests.CooperationGuarantees
                     new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                     new DeadlineCoordinates(0, "read-selection-tool-input", TimeSpan.FromMinutes(20)), Observed(1), Cut());
                 Assert.Equal(ActivateStatus.Accepted, record.Activation.Activate(activation, CancellationToken.None).Status);
+                // Public progressive Rows requires both real history and real inventory. This deliberately empty
+                // corpus registers and retires its own zero-output producer; it offers no observation or candidate.
+                qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(owner.Path, TimeProvider.System));
+                EvidenceInventoryOffer inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(binding.Root, TimeProvider.System),
+                    record.Read, owner.Writer.WriteTail, qualification.Qualification);
+                var producer = new ProducerRef(binding.ExecutionId, "zero-observation-corpus", EvidenceSourceKind.LifecycleObservations, 1);
+                Assert.Equal(ProducerStatus.Registered, inventory.Intake.RegisterProducer(new RegisterProducerRequest(owner.Grant, producer, Cut()), CancellationToken.None).Status);
+                Assert.Equal(ProducerStatus.Retired, inventory.Intake.RetireProducer(new RetireProducerRequest(owner.Grant, producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None).Status);
                 var choices = new[] {
                     new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
                     new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
@@ -161,9 +172,39 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.False(fact.Result.Observations.CompletionObserved);
                 }
                 Assert.NotEqual(found.Snapshot.Commands[0].Admission.Meaning.ProtectedInputDigest, found.Snapshot.Commands[1].Admission.Meaning.ProtectedInputDigest);
+                EvidenceAnswer evidence = inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
+                Assert.Equal(EvidenceReadStatus.Found, evidence.Status);
+                Assert.Equal(EvidenceStage.Open, evidence.Snapshot.Stage);
+                Assert.Empty(evidence.Snapshot.Items);
+                Assert.Empty(evidence.Snapshot.Gaps);
+                Assert.Empty(evidence.Snapshot.Jobs);
+                Assert.Null(evidence.Snapshot.Handoff);
+                Assert.Null(evidence.Snapshot.SealedManifestDigest);
+                ProducerSummary retired = Assert.Single(evidence.Snapshot.Producers);
+                Assert.Equal("zero-observation-corpus", retired.Producer.ProducerId);
+                Assert.Equal(ProducerStanding.Retired, retired.Standing);
+                Assert.Equal(GrantPurpose.Live, retired.RetiredBy);
             }
             catch (Exception primary) { primary.Data["ReadSelectionRetainedRoot"] = owner.Path; failure = primary; }
-            finally { failure = ReadSelectionRecordCase.Combine(failure, owner.Cleanup(TimeSpan.FromSeconds(30))); }
+            finally
+            {
+                try
+                {
+                    if (qualification != null)
+                    {
+                        QualificationRetirement retired = qualification.Retirement.Retire(Cut(), CancellationToken.None);
+                        if (retired != QualificationRetirement.Retired)
+                        {
+                            var adverse = new InvalidOperationException("qualification cleanup not confirmed: " + retired);
+                            adverse.Data["ReadSelectionRetainedRoot"] = owner.Path;
+                            failure = ReadSelectionRecordCase.Combine(failure, adverse);
+                        }
+                        File.WriteAllText(Path.Combine(owner.Path, "qualification-retirement.txt"), retired.ToString());
+                    }
+                }
+                catch (Exception cleanup) { cleanup.Data["ReadSelectionRetainedRoot"] = owner.Path; failure = ReadSelectionRecordCase.Combine(failure, cleanup); }
+                finally { failure = ReadSelectionRecordCase.Combine(failure, owner.Cleanup(TimeSpan.FromSeconds(30))); }
+            }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             Assert.True(owner.Released);
         }
