@@ -9,7 +9,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         // [Constraint] Validate only configured deployment paths for this mode under the original cut, elapsed first.
         //   Admit canonical absolute local physical paths, never device/UNC/relative or redirected ancestors; do not
         //   repair/create roots or search PATH. Read-only DataRoot is a logical identity, not a required live source
-        //   directory; PublicationRoot is physical. CLI output destinations are not received here: CreateNew owns
+        //   directory; PublicationRoot is physical, with PublicationRootBudget.MaxLength admission only for producing
+        //   modes (Live, SharedWorker, Recovery). Read-only modes retain ordinary physical admission without a staging
+        //   budget. CLI output destinations are not received here: CreateNew owns
         //   their admission. EvidenceSettings is a location, not a preflight policy-resolution gate. Accepted carries
         //   normalized configuration only on Valid; refusal names a setting, not its private value. Queries are
         //   synchronous and closed on return; an admitted storage query may overrun its cut under A32, then the final
