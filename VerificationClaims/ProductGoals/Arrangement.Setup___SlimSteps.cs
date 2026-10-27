@@ -14,7 +14,8 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] Steps, one per line, the action then its fields in ChildText form: make (the pinned fixture type
     //   becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
     //   Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
-    //   sent), kill-host <host image> (KillHost; its one report line). After the last step: bye, the runner's exit,
+    //   sent), kill-host <host image> (KillHost; its one report line), kill-observed-browser <browser image> (the
+    //   one exact browser root from the last observation, pinned through subsequent calls). After the last step: bye, the runner's exit,
     //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
     //   bye.
     // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
@@ -50,6 +51,7 @@ namespace Mega.Tests.ProductGoals
             };
             using (var report = new ReportLines(reportPath))
             {
+                using (var exitedMember = new ExitedMemberPin())
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
@@ -63,12 +65,13 @@ namespace Mega.Tests.ProductGoals
                     if (fault == null)
                     {
                         int id = 0;
+                        List<SlimMember> observed = null;
                         foreach (string step in File.ReadAllLines(stepsPath))
                         {
                             string[] parts = step.Split(' ');
                             if (parts[0] == "observe")
                             {
-                                Observe(runner, report);
+                                observed = Observe(runner, report);
                                 continue;
                             }
                             if (parts[0] == "pause")
@@ -81,6 +84,11 @@ namespace Mega.Tests.ProductGoals
                             if (parts[0] == "kill-host")
                             {
                                 report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                continue;
+                            }
+                            if (parts[0] == "kill-observed-browser")
+                            {
+                                report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
                                 continue;
                             }
                             var instruction = new List<string> { "i" + Number(++id) };
@@ -231,20 +239,24 @@ namespace Mega.Tests.ProductGoals
             return null;
         }
 
-        private static void Observe(Process runner, ReportLines report)
+        private static List<SlimMember> Observe(Process runner, ReportLines report)
         {
+            var observed = new List<SlimMember>();
             report.Add("observe");
             foreach (int pid in Members())
             {
                 IntPtr process = OpenProcess(QueryLimited, false, pid);
                 if (process == IntPtr.Zero)
                 {
+                    observed.Add(new SlimMember(pid, -1, null, null));
                     report.Add("member " + Number(pid) + " -1 ~ ~");
                     continue;
                 }
                 try
                 {
-                    report.Add("member " + Number(pid) + " " + Number(CreatedTicks(process)) + " " + ChildText.Encode(Image(process)) + " " + ChildText.Encode(CommandLine(process)));
+                    var member = new SlimMember(pid, CreatedTicks(process), Image(process), CommandLine(process));
+                    observed.Add(member);
+                    report.Add("member " + Number(pid) + " " + Number(member.CreatedTicks) + " " + ChildText.Encode(member.Image) + " " + ChildText.Encode(member.CommandLine));
                 }
                 finally
                 {
@@ -253,6 +265,58 @@ namespace Mega.Tests.ProductGoals
             }
             foreach (string mapped in MappedFiles(runner.Handle)) report.Add("mapped " + ChildText.Encode(mapped));
             report.Add("observed");
+            return observed;
+        }
+
+        // [Constraint] A controlled live-scope stimulus: the last actual observation must name exactly one browser
+        //   root with a known image, command line and birth. Unknown images, or unknown browser fields, refuse.
+        //   The terminating handle must still match that exact birth/image and this child's current OWN Job list.
+        //   Only that handle is terminated; its exit is bounded at 30 s and its pin remains held through every later
+        //   Slim call, letting the real runtime observe the exited object before retirement releases its own pins.
+        //   The pin owner closes it even when transport, a step or reporting throws. No process is selected by name alone.
+        private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
+        {
+            if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
+            if (observed == null || string.IsNullOrEmpty(browserImage)) return "killed none " + ChildText.Encode("no exact browser observation");
+            var candidates = new List<SlimMember>();
+            foreach (SlimMember member in observed)
+            {
+                if (member.Image == null) return "killed none " + ChildText.Encode("an observed member image is unknown");
+                if (!string.Equals(member.Image, browserImage, StringComparison.OrdinalIgnoreCase)) continue;
+                if (member.CreatedTicks <= 0 || member.CommandLine == null) return "killed none " + ChildText.Encode("an observed browser identity is unknown");
+                if (!member.CommandLine.Contains("--type=")) candidates.Add(member);
+            }
+            if (candidates.Count != 1) return "killed none " + ChildText.Encode(Number(candidates.Count) + " observed browser roots");
+            SlimMember selected = candidates[0];
+            IntPtr process = OpenProcess(QueryLimited | Terminate | Synchronize, false, selected.Pid);
+            if (process == IntPtr.Zero) return "killed none " + ChildText.Encode("the observed browser could not be opened: " + Number(Marshal.GetLastWin32Error()));
+            try
+            {
+                if (CreatedTicks(process) != selected.CreatedTicks || !string.Equals(Image(process), browserImage, StringComparison.OrdinalIgnoreCase))
+                    return "killed none " + ChildText.Encode("the observed browser identity changed");
+                if (!Members().Contains(selected.Pid)) return "killed none " + ChildText.Encode("the observed browser is not in this child's current Job");
+                if (WaitForSingleObject(process, 0) != 258) return "killed none " + ChildText.Encode("the observed browser is not established live");
+                if (!TerminateProcess(process, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
+                pin.Handle = process;
+                process = IntPtr.Zero;
+                uint code = 0;
+                bool exited = WaitForSingleObject(pin.Handle, 30000) == 0 && GetExitCodeProcess(pin.Handle, out code);
+                return "killed " + Number(selected.Pid) + " " + Number(selected.CreatedTicks) + " " + (exited ? Number(code) : "none");
+            }
+            finally
+            {
+                if (process != IntPtr.Zero) CloseHandle(process);
+            }
+        }
+
+        private sealed class ExitedMemberPin : IDisposable
+        {
+            internal IntPtr Handle;
+            public void Dispose()
+            {
+                if (Handle != IntPtr.Zero) CloseHandle(Handle);
+                Handle = IntPtr.Zero;
+            }
         }
 
         // [Constraint] Kills the one private host: the single member of this Job whose image is hostImage (ordinal,

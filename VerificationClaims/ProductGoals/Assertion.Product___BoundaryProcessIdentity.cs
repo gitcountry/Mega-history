@@ -1,5 +1,5 @@
-// ◆ An owned Chrome member's observed exit during normal end survives into the shipping published rows.
-//   Unexpected kill, causal attribution and recovery are separate claims.
+// ◆ Controlled live-scope termination of one exactly observed owned Chrome member survives into shipping rows.
+//   The typed observation and process identity are the claim; causal attribution and recovery are separate.
 using System;
 using System.Globalization;
 using System.IO;
@@ -11,7 +11,7 @@ namespace Mega.Tests.ProductGoals
     public sealed class BoundaryProcessIdentityProductTest
     {
         [Fact]
-        public void NormalEndCleanup_KeepsTheObservedExitedMember_InThePublishedShippingRows()
+        public void ControlledLiveMemberExit_KeepsItsExactIdentity_InThePublishedShippingRows()
         {
             var live = new StockRunnerCase();
             SlimRun run = live.Run(
@@ -21,17 +21,23 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "1", "Session", "SetOperationTimeout", "\t60000"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "2", "Session", "EstablishSession", live.Page),
                 StockRunnerCase.Step("observe"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "3", "Session", "EndSession", ""),
+                StockRunnerCase.Step("kill-observed-browser", PinnedBrowserImage.Image),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Identity", "3", "Session", "SetOperationTimeout", "\t60000"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
             Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
             Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == 7, run.Describe());
-            foreach (string answer in run.Answers.Skip(2).Take(3)) Assert.StartsWith("Passed: ", answer);
-            Assert.StartsWith("Released: Succeeded", run.Answers[5]);
+            foreach (string answer in run.Answers.Skip(2).Take(2)) Assert.StartsWith("Passed: ", answer);
+            Assert.StartsWith("Released: ", run.Answers[5]);
             SlimMember member = Assert.Single(run.Observations.Single().Members.Where(observed =>
                 string.Equals(observed.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) &&
                 observed.CommandLine != null && !observed.CommandLine.Contains("--type=")));
             Assert.True(member.CreatedTicks > 0, run.Describe());
+            Assert.NotNull(run.Killed);
+            Assert.Null(run.Killed.Refusal);
+            Assert.Equal(member.Pid, run.Killed.Pid);
+            Assert.Equal(member.CreatedTicks, run.Killed.CreatedTicks);
+            Assert.True(run.Killed.ExitCode.HasValue, run.Describe());
 
             Located located = live.Locate();
             LocatedExecution execution = located.ByReferences("run runner-identity, test script-identity, attempt attempt-identity");
@@ -56,8 +62,7 @@ namespace Mega.Tests.ProductGoals
                 long start = long.Parse(participant["start-ticks"].Value, CultureInfo.InvariantCulture);
                 long offset = long.Parse(participant["start-offset-ticks"].Value, CultureInfo.InvariantCulture);
                 return participant["pid"].Value == member.Pid.ToString(CultureInfo.InvariantCulture) &&
-                    start - offset == member.CreatedTicks && participant["role"].Value == "BrowserMember" &&
-                    (loss.Fact["closure-scope"].Value == "Session" || loss.Fact["closure-scope"].Value == "Execution");
+                    start - offset == member.CreatedTicks && participant["role"].Value == "BrowserMember";
             });
         }
     }

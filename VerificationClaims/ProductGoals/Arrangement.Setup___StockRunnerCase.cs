@@ -62,7 +62,7 @@ namespace Mega.Tests.ProductGoals
         //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
         //   .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
         //   directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
-        //   refuses a root longer than RuntimeDeployment.PublicationRootBudget. The closure copy is top-level
+        //   refuses a root longer than PublicationRootBudget.MaxLength. The closure copy is top-level
         //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
         //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
@@ -326,7 +326,7 @@ namespace Mega.Tests.ProductGoals
         internal string RunnerExit { get; }
         internal bool Drained { get; }
 
-        // [Constraint] The last kill-host step's outcome; null when no kill-host step ran.
+        // [Constraint] The last explicit kill step's outcome; null when no such step ran.
         internal SlimKill Killed { get; }
 
         internal string Describe()
@@ -352,7 +352,7 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Mapped { get; } = new List<string>();
     }
 
-    // [Constraint] One kill-host outcome: the killed host's pid, creation UTC ticks and exit code (null when its exit
+    // [Constraint] One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its exit
     //   was not observed), or Refusal (why nothing was killed) with Pid 0.
     internal sealed class SlimKill
     {
