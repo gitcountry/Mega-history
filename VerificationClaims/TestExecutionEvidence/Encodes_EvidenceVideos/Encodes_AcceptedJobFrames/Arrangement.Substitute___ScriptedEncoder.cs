@@ -23,8 +23,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private readonly object _gate = new object();
         private readonly List<string> _calls = new List<string>();
         private readonly List<EncodeJob> _begun = new List<EncodeJob>();
+        private readonly List<EncodeOutcome> _returnedBegins = new List<EncodeOutcome>();
 
         internal Queue<EncodeStatus> BeginAnswers { get; } = new Queue<EncodeStatus>();
+        internal Queue<EncodeOutcome> BeginOutcomes { get; } = new Queue<EncodeOutcome>();
         internal Queue<EncodeStatus> SliceAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<EncodeStatus> FinalizeAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<EncodeStatus> AbandonAnswers { get; } = new Queue<EncodeStatus>();
@@ -65,6 +67,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             lock (_gate) return _begun.ToArray();
         }
 
+        internal EncodeOutcome[] ReturnedBegins()
+        {
+            lock (_gate) return _returnedBegins.ToArray();
+        }
+
         internal int Count(string call)
         {
             lock (_gate)
@@ -81,13 +88,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             lock (_gate) _calls.Add(call);
         }
 
-        public EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
+        public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
         {
             Log("Begin:" + job.Job.ExecutionId + "/" + job.Job.JobId);
             lock (_gate) _begun.Add(job);
             if (OnBegin != null) OnBegin();
-            EncodeStatus answer = BeginAnswers.Count > 0 ? BeginAnswers.Dequeue() : EncodeStatus.Started;
-            session = answer == EncodeStatus.Started ? new Session(this, job) : null;
+            EncodeOutcome answer = BeginOutcomes.Count > 0 ? BeginOutcomes.Dequeue()
+                : new EncodeOutcome(BeginAnswers.Count > 0 ? BeginAnswers.Dequeue() : EncodeStatus.Started, job.ScratchLocator, null, null, null);
+            session = answer.Status == EncodeStatus.Started ? new Session(this, job) : null;
+            lock (_gate) _returnedBegins.Add(answer);
             return answer;
         }
 
@@ -157,7 +166,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 }
                 if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _total);
                 EncodeStatus answer = _owner.SliceAnswers.Count > 0 ? _owner.SliceAnswers.Dequeue() : EncodeStatus.Started;
-                if (answer == EncodeStatus.Failed) _ended = new EncodeOutcome(EncodeStatus.Failed, Locator, _owner.Failure);
+                if (answer == EncodeStatus.Failed) _ended = new EncodeOutcome(EncodeStatus.Failed, Locator, _owner.Failure, null, null);
                 if (answer != EncodeStatus.Started) return new EncodeSlice(answer, _written, _written == _total);
                 _written = Math.Min(_total, _written + _owner.IntervalsPerSlice);
                 return new EncodeSlice(EncodeStatus.Started, _written, _written == _total);
@@ -169,9 +178,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 if (_ended != null) return _ended;
                 EncodeStatus eventual = _written == _total ? EncodeStatus.Finalized : EncodeStatus.Failed;
                 EncodeStatus answer = _owner.FinalizeAnswers.Count > 0 ? _owner.FinalizeAnswers.Dequeue() : eventual;
-                if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(eventual, Locator, eventual == EncodeStatus.Failed ? _owner.Failure : null);
-                if (answer == EncodeStatus.Unfinished || answer == EncodeStatus.Expired || answer == EncodeStatus.Busy) return new EncodeOutcome(answer, Locator, null);
-                _ended = new EncodeOutcome(answer, Locator, answer == EncodeStatus.Failed ? _owner.Failure : null);
+                if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(eventual, Locator, eventual == EncodeStatus.Failed ? _owner.Failure : null, null, null);
+                if (answer == EncodeStatus.Unfinished || answer == EncodeStatus.Expired || answer == EncodeStatus.Busy) return new EncodeOutcome(answer, Locator, null, null, null);
+                _ended = new EncodeOutcome(answer, Locator, answer == EncodeStatus.Failed ? _owner.Failure : null, null, null);
                 return _ended;
             }
 
@@ -181,9 +190,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 if (_owner.OnAbandon != null) _owner.OnAbandon();
                 if (_ended != null) return _ended;
                 EncodeStatus answer = _owner.AbandonAnswers.Count > 0 ? _owner.AbandonAnswers.Dequeue() : EncodeStatus.Abandoned;
-                if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(EncodeStatus.Abandoned, Locator, null);
-                if (answer == EncodeStatus.Unfinished || answer == EncodeStatus.Expired || answer == EncodeStatus.Busy) return new EncodeOutcome(answer, Locator, null);
-                _ended = new EncodeOutcome(answer, Locator, null);
+                if (answer == EncodeStatus.Unfinished) _ended = new EncodeOutcome(EncodeStatus.Abandoned, Locator, null, null, null);
+                if (answer == EncodeStatus.Unfinished || answer == EncodeStatus.Expired || answer == EncodeStatus.Busy) return new EncodeOutcome(answer, Locator, null, null, null);
+                _ended = new EncodeOutcome(answer, Locator, null, null, null);
                 return _ended;
             }
         }

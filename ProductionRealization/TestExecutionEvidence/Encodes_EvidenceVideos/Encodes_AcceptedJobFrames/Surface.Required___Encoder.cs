@@ -22,7 +22,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     internal interface IEncoder
     {
         // [Constraint] Creates the native sink in scratch; the session is returned through `session` only when Started.
-        EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
+        EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
         DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] Removed: this call deleted the file and its absence was then established; AlreadyAbsent: a
         //   successful query found no file before any deletion; Remaining: anything else, the file kept or unknown.
@@ -73,10 +73,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class EncodeOutcome
     {
-        internal EncodeOutcome(EncodeStatus status, string scratchLocator, string failure) { Status = status; ScratchLocator = scratchLocator; Failure = failure; }
+        internal EncodeOutcome(EncodeStatus status, string scratchLocator, string failure, string nativeCall, int? nativeHResult) { Status = status; ScratchLocator = scratchLocator; Failure = failure; NativeCall = nativeCall; NativeHResult = nativeHResult; }
         internal EncodeStatus Status { get; }
         internal string ScratchLocator { get; }
         internal string Failure { get; }
+        // [Constraint] Paired actual Native.Check observation only; absent for managed/unknown failures. Process-local
+        //   diagnosis, never a permanent-failure classification or public/durable inventory field.
+        internal string NativeCall { get; }
+        internal int? NativeHResult { get; }
     }
 
     // [Constraint] ExcessSamples: the file holds more than expectedFrames samples; reading stopped at expectedFrames +

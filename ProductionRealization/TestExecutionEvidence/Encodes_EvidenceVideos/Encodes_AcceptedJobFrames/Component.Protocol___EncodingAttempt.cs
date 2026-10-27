@@ -235,7 +235,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             JobRef job = request.Job;
             IEncodeSession session;
-            EncodeStatus begun = _encoder.Begin(encode, request.Cut, cancellation, out session);
+            EncodeOutcome opening = _encoder.Begin(encode, request.Cut, cancellation, out session);
+            EncodeStatus begun = opening.Status;
             _slot.Note(job, begun);
             switch (begun)
             {

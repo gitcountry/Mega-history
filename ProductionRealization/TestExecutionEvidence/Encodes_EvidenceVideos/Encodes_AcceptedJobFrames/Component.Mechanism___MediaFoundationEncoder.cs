@@ -62,24 +62,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _time = time;
         }
 
-        public EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
+        public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
         {
             session = null;
-            if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return Before(cut, cancellation, EncodeStatus.Failed);
+            if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), null, null, null, null);
             ImmutableArray<TimelineInterval> timeline = EncodeTimeline.Represented(job.Windows);
-            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return Before(cut, cancellation, EncodeStatus.Failed);
+            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), job.ScratchLocator, null, null, null);
             string key = Key(job);
             var created = new SinkWriterSession(this, job, key, timeline);
             EncodeStatus refused;
             object result = Run(key, job.Job, created.Path, cut, cancellation, created.Open, out refused);
-            if (result == null) return refused;
+            if (result == null) return new EncodeOutcome(refused, created.Path, null, null, null);
             EncodeStatus answered = After(cut, cancellation, (EncodeStatus)result);
-            if (answered != EncodeStatus.Started) return answered;
+            if (answered != EncodeStatus.Started) return new EncodeOutcome(answered, created.Path, null, null, null);
             lock (_gate)
             {
                 session = _live != null && _live.Key == key ? _live : null;
             }
-            return session != null ? answered : EncodeStatus.StartupFailed;
+            return new EncodeOutcome(session != null ? answered : EncodeStatus.StartupFailed, created.Path, null, null, null);
         }
 
         public DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
@@ -637,9 +637,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 EncodeStatus refused;
                 object result = _owner.Run(Key, Job.Job, Path, cut, cancellation, () => Close(finalize), out refused);
-                if (result == null) return new EncodeOutcome(refused, Path, null);
+                if (result == null) return new EncodeOutcome(refused, Path, null, null, null);
                 var done = (EncodeOutcome)result;
-                return new EncodeOutcome(_owner.After(cut, cancellation, done.Status), done.ScratchLocator, done.Failure);
+                return new EncodeOutcome(_owner.After(cut, cancellation, done.Status), done.ScratchLocator, done.Failure, null, null);
             }
 
             // [Constraint] Owner thread: a live session of this key answers Started without a second sink; another
@@ -738,7 +738,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private EncodeSlice Fail(string reason)
             {
-                _ended = new EncodeOutcome(EncodeStatus.Failed, Path, reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason);
+                _ended = new EncodeOutcome(EncodeStatus.Failed, Path, reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason, null, null);
                 Release();
                 return new EncodeSlice(EncodeStatus.Failed, _written, false);
             }
@@ -749,17 +749,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (!finalize || _written < _timeline.Length)
                 {
                     Release();
-                    _ended = finalize ? new EncodeOutcome(EncodeStatus.Failed, Path, "finalize before every interval was written") : new EncodeOutcome(EncodeStatus.Abandoned, Path, null);
+                    _ended = finalize ? new EncodeOutcome(EncodeStatus.Failed, Path, "finalize before every interval was written", null, null) : new EncodeOutcome(EncodeStatus.Abandoned, Path, null, null, null);
                     return _ended;
                 }
                 try
                 {
                     Native.Check(_writer.DoFinalize(), "Finalize");
-                    _ended = new EncodeOutcome(EncodeStatus.Finalized, Path, null);
+                    _ended = new EncodeOutcome(EncodeStatus.Finalized, Path, null, null, null);
                 }
                 catch (COMException failure)
                 {
-                    _ended = new EncodeOutcome(EncodeStatus.Failed, Path, "Finalize failed: 0x" + failure.ErrorCode.ToString("x8", CultureInfo.InvariantCulture));
+                    _ended = new EncodeOutcome(EncodeStatus.Failed, Path, "Finalize failed: 0x" + failure.ErrorCode.ToString("x8", CultureInfo.InvariantCulture), null, null);
                 }
                 Release();
                 return _ended;

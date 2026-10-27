@@ -170,7 +170,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EncodeOutcome EncodeWhole(EncodeJob job)
         {
             IEncodeSession session;
-            EncodeStatus begun = Encoder.Begin(job, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None, out session);
+            EncodeStatus begun = Encoder.Begin(job, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None, out session).Status;
             if (begun != EncodeStatus.Started) throw new InvalidOperationException("Begin answered " + begun);
             for (int round = 0; round < 1000; round++)
             {
