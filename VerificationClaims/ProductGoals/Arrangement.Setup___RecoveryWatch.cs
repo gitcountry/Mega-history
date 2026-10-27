@@ -278,10 +278,17 @@ namespace Mega.Tests.ProductGoals
 
         internal static WatchedRecovery Run(string caseFolder, IDictionary<string, string> environment, int boundMs, params string[] arguments)
         {
+            return RunImage(caseFolder, environment, boundMs, ShippingRuntimeCommand.ExecutablePath, arguments);
+        }
+
+        // [Constraint] The calibration may name an ordinary process instead of recovery, through the identical
+        //   watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
+        internal static WatchedRecovery RunImage(string caseFolder, IDictionary<string, string> environment, int boundMs, string image, params string[] arguments)
+        {
             string name = "watch-" + Guid.NewGuid().ToString("N");
             string requestPath = Path.Combine(caseFolder, name + ".request");
             string reportPath = Path.Combine(caseFolder, name + ".report");
-            var request = new List<string> { boundMs.ToString(CultureInfo.InvariantCulture), ChildText.Encode(ShippingRuntimeCommand.ExecutablePath) };
+            var request = new List<string> { boundMs.ToString(CultureInfo.InvariantCulture), ChildText.Encode(image) };
             foreach (string argument in arguments) request.Add(ChildText.Encode(argument));
             File.WriteAllLines(requestPath, request);
             string stdout = Path.Combine(caseFolder, name + ".out");
