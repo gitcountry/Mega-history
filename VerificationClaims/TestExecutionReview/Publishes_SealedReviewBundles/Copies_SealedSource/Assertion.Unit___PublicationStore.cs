@@ -526,6 +526,170 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
+        // [Constraint] The directory limit binds on its own for a short nested file: with a 245-character staging
+        //   directory (root 120, key 82, so the index file is exactly 259), "a/c" makes a 247-character directory and
+        //   publishes, while "ab/c" makes a 248-character one and is VerifyFailed before any native call although its
+        //   file (250) is within the file limit. The figures are literal, so a different store constant meets the
+        //   platform's own answer here.
+        [Fact]
+        public void Writes_WhoseDirectoryExceedsTheLimit_AreRefusedEvenWhenTheFileFits()
+        {
+            const int RootLength = 120;
+            const int KeyLength = 247 - 2 - 43 - RootLength;
+            string key = "k" + new string('x', KeyLength - 1);
+            foreach (string nested in new[] { "a/c", "ab/c" })
+            {
+                using (var outer = new PublicationRoot())
+                {
+                    string root = Deep(outer.Path, RootLength);
+                    var clock = new SteppingClock();
+                    var tail = new ScriptedExecutionWriteTail();
+                    var store = new PublicationStore(root, tail, clock);
+
+                    PublishOutcome outcome = store.StageVerifyRename(Grant(key), key, ImmutableArray.Create(Staged(nested, Payload)), Cut(clock), CancellationToken.None);
+
+                    if (nested == "a/c")
+                    {
+                        Assert.Equal(PublishOutcomeStatus.Published, outcome.Status);
+                        Assert.Equal(PublishedReadStatus.Found, store.Read(key, Cut(clock), CancellationToken.None).Status);
+                        continue;
+                    }
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, outcome.Status);
+                    Assert.Equal(0, clock.Reads);
+                    Assert.Empty(tail.Begun);
+                    Assert.Empty(Directory.GetFileSystemEntries(root));
+                }
+            }
+        }
+
+        // [Constraint] The store's private layout honours the box's advertised budget: 259 - 44 - 96 - 73 is exactly
+        //   PublicationRootBudget.MaxLength, and the longest relative path a bundle stages is ReviewBundleFormat's.
+        [Fact]
+        public void PrivateLayout_HonoursTheAdvertisedPublicationRootBudget()
+        {
+            Assert.Equal(46, PublicationRootBudget.MaxLength);
+            Assert.Equal(PublicationRootBudget.MaxLength, PublicationStore.MaxFilePath - PublicationStore.StagingOverhead - PublicationStore.MaxKeyLength - ReviewBundleFormat.LongestPath);
+            Assert.Equal(ReviewBundleFormat.LongestPath, ReviewBundleFormat.PayloadPath(new Mega.TestExecutionEvidence.Maintains_EvidenceInventory.EvidenceReference("e", "i", 1, "g", 1, "aa")).Length);
+        }
+
+        // [Constraint] The writer limit on the real store, with the maximum legal key (96 characters) and the longest
+        //   payload-relative path (73): at a root of exactly PublicationRootBudget.MaxLength the bundle publishes, its
+        //   longest staged file exactly 259 characters long; one character over, the write is VerifyFailed with no
+        //   admission check, no tail and nothing written. A failure record (".failure-record") with the maximum key
+        //   reaches the same file limit at a root of 104 characters: it is recorded there and refused at 105.
+        [Fact]
+        public void Writes_BeyondTheDeclaredPathBudget_AreRefusedBeforeAnyNativeCall_AndTheExactLimitPublishes()
+        {
+            string maxKey = "k" + new string('x', PublicationStore.MaxKeyLength - 1);
+            ImmutableArray<StagedFile> files = ImmutableArray.Create(Staged("foundation", Foundation), Staged("payloads/" + new string('a', 64), Payload));
+            foreach (int extra in new[] { 0, 1 })
+            {
+                using (var root = new ExactRoot(PublicationRootBudget.MaxLength + extra))
+                {
+                    var clock = new SteppingClock();
+                    var tail = new ScriptedExecutionWriteTail();
+                    var store = new PublicationStore(root.Path, tail, clock);
+
+                    PublishOutcome bundle = store.StageVerifyRename(Grant(maxKey), maxKey, files, Cut(clock), CancellationToken.None);
+
+                    if (extra == 0)
+                    {
+                        Assert.Equal(PublishOutcomeStatus.Published, bundle.Status);
+                        Assert.Equal(PublishedReadStatus.Found, store.Read(maxKey, Cut(clock), CancellationToken.None).Status);
+                        continue;
+                    }
+                    Assert.Equal(PublishOutcomeStatus.VerifyFailed, bundle.Status);
+                    Assert.Equal(0, clock.Reads);
+                    Assert.Empty(tail.Begun);
+                    Assert.Empty(Directory.GetFileSystemEntries(root.Path));
+                }
+            }
+            int recordRoot = PublicationStore.MaxFilePath - PublicationStore.StagingOverhead - PublicationStore.MaxKeyLength - ".failure-record".Length;
+            Assert.Equal(104, recordRoot);
+            foreach (int extra in new[] { 0, 1 })
+            {
+                using (var outer = new PublicationRoot())
+                {
+                    string deep = Deep(outer.Path, recordRoot + extra);
+                    var clock = new SteppingClock();
+                    var tail = new ScriptedExecutionWriteTail();
+                    var store = new PublicationStore(deep, tail, clock);
+
+                    PublishOutcome record = store.RecordFailure(Grant(maxKey), maxKey, new byte[] { 7 }, Cut(clock), CancellationToken.None);
+
+                    Assert.Equal(extra == 0 ? PublishOutcomeStatus.FailureRecorded : PublishOutcomeStatus.VerifyFailed, record.Status);
+                    Assert.Equal(extra == 0 ? PublishedReadStatus.Failed : PublishedReadStatus.Absent, store.Read(maxKey, Cut(clock), CancellationToken.None).Status);
+                    if (extra == 1) Assert.Empty(tail.Begun);
+                }
+            }
+        }
+
+        // [Constraint] The budget binds writers only: a bundle published at a root of exactly the budget stays whole
+        //   and readable after its root is renamed one character longer (the namespace's own paths stay well inside
+        //   the limit), while a new write at that longer root is refused before any native call.
+        [Fact]
+        public void ARootAboveTheWriterBudget_ReadsAnExistingBundle_AndRefusesOnlyNewWrites()
+        {
+            string maxKey = "k" + new string('x', PublicationStore.MaxKeyLength - 1);
+            string otherKey = "m" + new string('x', PublicationStore.MaxKeyLength - 1);
+            using (var root = new ExactRoot(PublicationRootBudget.MaxLength))
+            using (var longer = new ExactRoot(PublicationRootBudget.MaxLength + 1))
+            {
+                var clock = new SteppingClock();
+                var store = new PublicationStore(root.Path, new ScriptedExecutionWriteTail(), clock);
+                Assert.Equal(PublishOutcomeStatus.Published, store.StageVerifyRename(Grant(maxKey), maxKey, ImmutableArray.Create(Staged("foundation", Foundation), Staged("payloads/" + new string('a', 64), Payload)), Cut(clock), CancellationToken.None).Status);
+                Directory.Delete(longer.Path);
+                Directory.Move(root.Path, longer.Path);
+                var tail = new ScriptedExecutionWriteTail();
+                var reader = new PublicationStore(longer.Path, tail, clock);
+
+                PublishedRead read = reader.Read(maxKey, Cut(clock), CancellationToken.None);
+                byte[] page = reader.ReadFile(maxKey, "payloads/" + new string('a', 64), 0, 100, Cut(clock), CancellationToken.None);
+                int before = clock.Reads;
+                PublishOutcome write = reader.StageVerifyRename(Grant(otherKey), otherKey, ImmutableArray.Create(Staged("foundation", Foundation), Staged("payloads/" + new string('a', 64), Payload)), Cut(clock), CancellationToken.None);
+
+                Assert.Equal(PublishedReadStatus.Found, read.Status);
+                Assert.Equal(Foundation, read.Foundation);
+                Assert.Equal(Payload, page);
+                Assert.Equal(PublishOutcomeStatus.VerifyFailed, write.Status);
+                Assert.Equal(before, clock.Reads);
+                Assert.Empty(tail.Begun);
+            }
+        }
+
+        // [Constraint] an existing directory beneath the case's own root whose full path is exactly the given length.
+        private static string Deep(string root, int length)
+        {
+            Assert.True(root.Length + 2 <= length, "the case's temporary root is too long for a " + length + "-character publication root");
+            string deep = Path.Combine(root, new string('d', length - root.Length - 1));
+            Directory.CreateDirectory(deep);
+            Assert.Equal(length, deep.Length);
+            return deep;
+        }
+
+        // [Constraint] One case's own root directory whose full path is exactly the given length, made directly under
+        //   the run's temporary path (a short budget root cannot sit beneath a further case folder) with a fresh name,
+        //   and removed when the case ends.
+        private sealed class ExactRoot : IDisposable
+        {
+            internal ExactRoot(int length)
+            {
+                string temp = System.IO.Path.GetTempPath().TrimEnd(System.IO.Path.DirectorySeparatorChar);
+                int name = length - temp.Length - 1;
+                Assert.True(name >= 8, "the run's temporary path is too long for a " + length + "-character publication root");
+                Path = temp + System.IO.Path.DirectorySeparatorChar + "r" + (Guid.NewGuid().ToString("N") + new string('r', 64)).Substring(0, name - 1);
+                Directory.CreateDirectory(Path);
+                Assert.Equal(length, Path.Length);
+            }
+
+            internal string Path { get; }
+
+            public void Dispose()
+            {
+                if (Directory.Exists(Path)) Directory.Delete(Path, true);
+            }
+        }
+
         [Fact]
         public void ReadFile_ReadsBoundedPagesOfAPublishedFile_AndNothingElse()
         {

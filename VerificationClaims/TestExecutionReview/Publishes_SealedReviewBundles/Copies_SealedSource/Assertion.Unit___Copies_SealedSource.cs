@@ -678,6 +678,82 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
         }
 
+        // [Constraint] A buffer is allocated only once the first page of what it holds has arrived: a payload read of an
+        //   absent copy declared 512 MiB long, and a publication whose sealed series of 64 Mi samples the source cannot
+        //   answer, allocate far less than that before their first read. Allocation is observed through the
+        //   AppDomain's allocated-bytes monitor at the first ReadFile or ReadSeries call; half the buffer's size is the
+        //   margin for other cases' concurrent allocations.
+        [Fact]
+        public void Buffers_AreAllocatedOnlyAfterTheirFirstPageArrives()
+        {
+            const long Declared = 512L * 1024 * 1024;
+            using (var s = new SourceCopy(true))
+            {
+                s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                long before = Allocated();
+                long atFirstRead = -1;
+                s.Store.OnReadFile = () => { if (atFirstRead < 0) atFirstRead = Allocated() - before; };
+
+                PayloadAnswer absent = Payload(s, new EvidenceReference(SealedSourceValues.ExecutionId, "large", 11, "gen-large", Declared, new string('c', 64)));
+
+                Assert.Equal(PayloadStatus.Missing, absent.Status);
+                Assert.InRange(atFirstRead, 0, Declared / 2);
+            }
+            using (var s = new SourceCopy(true))
+            {
+                const long Samples = 64L * 1024 * 1024;
+                var series = new SampleSeriesReference(Samples, new string('6', 64), 1);
+                var manifest = new SourceManifest(SealedSourceValues.ExecutionId, SealedSourceValues.ManifestDigest, 40, s.Manifest.Entries, ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, null, series, Completeness.Complete, ImmutableArray<EvidenceGap>.Empty, null);
+                s.Evidence.OnOpenSource = request => new SourceAnswer(SourceStatus.Opened, manifest);
+                long before = 0;
+                long atFirstRead = -1;
+                s.SeriesScript = request =>
+                {
+                    if (atFirstRead < 0) atFirstRead = Allocated() - before;
+                    return new SeriesAnswer(SeriesReadStatus.Unavailable, ImmutableArray<MachineSample>.Empty, 0, false, RetainedDataUnavailableReason.Storage);
+                };
+                before = Allocated();
+
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Unavailable, result.Status);
+                Assert.Single(s.Evidence.SeriesPages);
+                Assert.InRange(atFirstRead, 0, Samples * IntPtr.Size / 2);
+            }
+        }
+
+        private static long Allocated()
+        {
+            AppDomain.MonitoringIsEnabled = true;
+            return AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
+        }
+
+        // [Constraint] A publication root too long for the store's path budget is not a sealed-source loss: PublishReview
+        //   answers Unavailable with no Failure and no reference, and nothing is written or recorded under that root;
+        //   the same seal publishes Completed at a root within the budget.
+        [Fact]
+        public void PublishReview_AtARootBeyondThePathBudget_IsUnavailable_AndRecordsNoFailure()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                const int DeepLength = 140;
+                Assert.True(s.Root.Path.Length + 2 <= DeepLength, "the case's temporary root is too long for a " + DeepLength + "-character publication root");
+                string deep = Path.Combine(s.Root.Path, new string('d', DeepLength - s.Root.Path.Length - 1));
+                Directory.CreateDirectory(deep);
+                var copy = new VerifiedSourceCopy(s.Evidence, s.Projection, new PublicationStore(deep, s.Tail, s.Clock));
+
+                PublicationResult refused = copy.PublishReview(s.Request(), CancellationToken.None);
+                PublicationResult healthy = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+
+                Assert.Equal(PublicationStatus.Unavailable, refused.Status);
+                Assert.Null(refused.Failure);
+                Assert.Null(refused.Publication);
+                Assert.Empty(Directory.GetFileSystemEntries(deep));
+                Assert.Contains("ReadPayload", s.Evidence.Calls);
+                Assert.Equal(PublicationStatus.Completed, healthy.Status);
+            }
+        }
+
         private static EvidenceReference Upper(EvidenceReference item)
         {
             return new EvidenceReference("EXEC-1", item.ItemId, item.InventoryRevision, item.Generation, item.Length, item.Sha256);
