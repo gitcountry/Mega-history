@@ -41,7 +41,11 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "attempt-core", "", "invocation-core", "runner-core", "script-core", "", "", ""),
             };
-            for (int i = 0; i < rows.Length; i++) steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Core Ω ", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), " group ", rows[i][0], rows[i][1]));
+            for (int i = 0; i < rows.Length; i++)
+            {
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", " Core Ω ", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), " group ", rows[i][0], rows[i][1]));
+                if (rows[i][0] == "EstablishSession") steps.Add(StockRunnerCase.Step("observe"));
+            }
             steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Core", "17", "group", "VerifyProperty", "#raw\tunsupported\tanything"));
             steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Core", "18", "group", "Navigate", ""));
             steps.Add(StockRunnerCase.Step("call", "EndExecution"));
@@ -52,6 +56,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("Mega row refused:", run.Answers[rows.Length + 2]);
             Assert.Contains("Mega row refused:", run.Answers[rows.Length + 3]);
             Assert.StartsWith("Released: Failed", run.Answers[rows.Length + 4]);
+            SlimObservation open = Assert.Single(run.Observations);
+            Assert.Contains(open.Members, member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(open.Members, member => string.Equals(member.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
             LocatedExecution execution = live.Locate().ByReferences("run runner-core, test script-core, attempt attempt-core");
             Assert.NotNull(execution);
             CommandRun view = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
