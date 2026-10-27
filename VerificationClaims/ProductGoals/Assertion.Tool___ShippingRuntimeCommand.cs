@@ -58,30 +58,24 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void PublicationRootOfLength_RefusesOccupiedNames_WithoutAdoptingOrDeletingThem()
+        public void NewDirectory_RefusesOccupiedNames_WithoutAdoptingOrDeletingThem()
         {
-            string parent = Path.GetTempPath().TrimEnd('\\');
-            string names = "0123456789abcdef";
-            int created = 0;
-            try
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                string parent = Path.Combine(command.Root, "collisions");
+                Directory.CreateDirectory(parent);
+                string names = "0123456789abcdef";
                 foreach (char name in names)
                 {
                     string path = Path.Combine(parent, name.ToString());
                     Assert.False(File.Exists(path) || Directory.Exists(path));
                     using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                         file.WriteByte((byte)name);
-                    created++;
                 }
-                ShippingRuntimeCommand.WithRoots("data", command =>
-                    Assert.Throws<IOException>(() => command.PublicationRootOfLength(parent.Length + 2)));
+                Assert.Throws<IOException>(() => ShippingRuntimeCommand.NewDirectory(parent, 1, ""));
                 foreach (char name in names)
                     Assert.Equal(new[] { (byte)name }, File.ReadAllBytes(Path.Combine(parent, name.ToString())));
-            }
-            finally
-            {
-                for (int index = 0; index < created; index++) File.Delete(Path.Combine(parent, names[index].ToString()));
-            }
+            });
         }
     }
 }

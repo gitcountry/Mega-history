@@ -107,7 +107,7 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] CreateDirectory's native create-new answer owns the directory; an existing file or directory
         //   is never adopted or later deleted. Retry only name collisions, before any product operation begins.
-        private static string NewDirectory(string parent, int leafLength, string prefix)
+        internal static string NewDirectory(string parent, int leafLength, string prefix)
         {
             if (leafLength < prefix.Length + 1 || leafLength > 255)
                 throw new InvalidOperationException("the requested root leaves no supported directory name");
