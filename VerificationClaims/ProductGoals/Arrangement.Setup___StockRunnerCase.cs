@@ -53,7 +53,7 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] An additional plainly short publication root for this case's recovery is retained as diagnostic
         //   evidence, just like the case root. Its exact path is recorded inside the case root; this method owns its
-        //   creation and retention. The compact name keeps all 128 random bits without copying a publication budget.
+        //   creation and retention. The compact name keeps the full GUID without copying a publication budget.
         internal string NewRetainedPublicationRoot()
         {
             string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
