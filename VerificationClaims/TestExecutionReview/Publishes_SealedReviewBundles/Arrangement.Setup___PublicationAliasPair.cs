@@ -23,10 +23,12 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
     internal sealed class PublicationAliasPairSetup
     {
         private readonly List<WriterGrant> _grants = new List<WriterGrant>();
+        private readonly TimeProvider _time;
         private bool _ownsRoot;
 
-        private PublicationAliasPairSetup()
+        private PublicationAliasPairSetup(TimeProvider time)
         {
+            _time = time ?? TimeProvider.System;
             CaseRoot = Path.Combine(Path.GetTempPath(), "pa-" + Guid.NewGuid().ToString("N").Substring(0, 16));
             Root = new StorageRoot(Path.Combine(CaseRoot, "data"));
             PublicationRoot = Path.Combine(CaseRoot, "pub");
@@ -36,12 +38,13 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         internal StorageRoot Root { get; }
         internal string PublicationRoot { get; }
         internal SingleExecutionWriterOffer Writer { get; private set; }
+        internal AcquireResult LastAcquisition { get; private set; }
         internal ExecutionBinding Binding(string execution = "exec-alias", string activation = "activation-1") { return new ExecutionBinding(Root, execution, activation); }
-        internal MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+        internal MonotonicCut Cut() { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        internal static void Run(Action<PublicationAliasPairSetup> body)
+        internal static void Run(Action<PublicationAliasPairSetup> body, TimeProvider time = null)
         {
-            var setup = new PublicationAliasPairSetup();
+            var setup = new PublicationAliasPairSetup(time);
             Exception failure = null;
             try
             {
@@ -50,7 +53,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 setup._ownsRoot = true;
                 Directory.CreateDirectory(setup.Root.Identity);
                 Directory.CreateDirectory(setup.PublicationRoot);
-                setup.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(setup.Root, TimeProvider.System));
+                setup.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(setup.Root, setup._time));
                 body(setup);
             }
             catch (Exception caught) { failure = caught; }
@@ -80,6 +83,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         internal WriterGrant Acquire(ExecutionBinding binding, string holder, GrantPurpose purpose)
         {
             AcquireResult result = Writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
+            LastAcquisition = result;
             if (result.Status != AcquireStatus.Acquired || result.Grant == null)
                 throw new InvalidOperationException("Actual authority acquire answered " + result.Status);
             _grants.Add(result.Grant);
@@ -96,13 +100,13 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, TimeProvider.System),
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time),
                 new FrozenEmptyHistory(original, liveEpoch), Writer.WriteTail, new NoPayloadQualification());
         }
 
         internal SealedReviewBundlesOffer Publication(IEvidenceRead evidence)
         {
-            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, TimeProvider.System), evidence, Writer.WriteTail);
+            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), evidence, Writer.WriteTail);
         }
 
         // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
