@@ -510,7 +510,7 @@ $chrome = $host_.chrome; $mfInfo = $host_.mediaFoundation
 $os = [pscustomobject]@{ Caption = $host_.os; Version = $host_.osVersion; OSArchitecture = $host_.osArchitecture }; $release = $host_.dotNetFrameworkRelease
 # Real encoder outcome: recorded only when Test-EncoderReceipt accepts the receipt for this stage (see there); anything else is
 # rejected with its reason and the slot stays NOT RECORDED.
-$encoder = [ordered]@{ recorded = $false; rejected = $null; meaning = 'real encoder outcome evidence is owed: a passing acceptance receipt of the queue-join run that names its required cases, hashes the staged encoder assemblies and whose cases exist in this build (Root R4) is not yet supplied' }
+$encoder = [ordered]@{ recorded = $false; rejected = $null; meaning = 'real encoder outcome evidence is owed: an accepted receipt naming the required cases, hashing the staged encoder assemblies and declaring those cases in this build is not yet supplied' }
 if ($EncoderEvidence) {
   if (-not (Test-Path -LiteralPath $EncoderEvidence -PathType Leaf)) { Fail "no encoder evidence file $EncoderEvidence" }
   if (-not $EvidenceDir) { Fail '-EncoderEvidence needs -EvidenceDir (the case listing is written there)' }
@@ -521,7 +521,7 @@ if ($EncoderEvidence) {
   else {
     $encoder = [ordered]@{ recorded = $true; rejected = $null; path = $EncoderEvidence; sha256 = (Get-Sha $EncoderEvidence); run = $verdict.receipt.run; build = $verdict.receipt.build
       cases = @($verdict.cases); testAssembly = $verdict.assembly; testAssemblySha256InThisBuild = $verdict.testAssemblySha256; testAssemblySameAsRan = $verdict.testAssemblySameAsRan; boundEncoderFiles = @($verdict.boundEncoderFiles)
-      meaning = 'a passing acceptance receipt whose inputs hash the staged encoder assemblies and whose named cases are Facts of this build''s test assembly; the receipt is UNSIGNED and its hashes can be computed by anyone holding the stage, so it binds the encoder CODE the run used, not proof that the encoder was exercised: that rests on which cases are required (by default the two queue-join Facts that run the real Media Foundation encode) and on the encoding owner''s and the queue-join run''s and the queue-join run''s, made on the host and build the receipt names, not by this stage' }
+      meaning = 'a passing acceptance receipt whose inputs hash the staged encoder assemblies and whose named required cases are Facts of this build''s test assembly; the receipt is unsigned and its hashes bind code, while an actual encoding claim rests on the required-case semantics and independent review of the recorded run, build and platform, not on staging' }
   }
 }
 $host_['encoderOutcome'] = $encoder
@@ -600,7 +600,7 @@ Line "## 8. Closure, and what staging does not show"
 Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
-Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded receipt is the queue-join run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements).")
+Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements).")
 Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; ``FinalizationIdentity`` is refused visibly (UnsupportedFinalization); non-empty ``meaningFingerprint`` and similar fields are refused before launch."
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
