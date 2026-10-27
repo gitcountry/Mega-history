@@ -63,7 +63,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy }
+    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }
 
     internal sealed class EncodeSlice
     {
