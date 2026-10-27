@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class PendingJobAttributionCase
     {
         private const int Width = 320, Height = 240;
-        private const bool FailAfterDurableWitness = false;
+        private readonly bool _failAfterDurableWitness = false;
         private readonly object _journalGate = new object();
         private readonly List<string> _journal = new List<string>();
         private readonly List<Participant> _participants = new List<Participant>();
@@ -401,7 +401,7 @@ namespace Mega.Tests.CooperationGuarantees
                 LostRetirement = _activeRequest;
                 _lostReplies++;
                 LostAt = Stamp("job.durable-and-reply-lost course=" + _activeCourse + " actual=" + answer.Status + " ref=" + Reference(answer.Job));
-                if (FailAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); throw _injected; }
+                if (_failAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); throw _injected; }
             }
             Save("accepted", Describe(observed.Snapshot));
             return true;
