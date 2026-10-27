@@ -344,7 +344,8 @@ namespace Mega.Tests.ProductGoals
             var failures = new List<Exception>();
             if (prerequisiteFailure != null) failures.Add(new InvalidOperationException(prerequisiteFailure));
             bool originsClosed = false;
-            _report("next-worker-census");
+            try { _report("next-worker-census"); }
+            catch (Exception failure) { failures.Add(failure); }
             try
             {
                 Inputs();
@@ -393,7 +394,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             fields.Add("origins-closed", originsClosed ? "true" : "false");
-            fields.Add("runner-exit-established", prerequisiteFailure == null ? "true" : "false");
+            fields.Add("tail-prerequisites-established", prerequisiteFailure == null ? "true" : "false");
             fields.Add("intervention-scope", failures.Count == 0 ? "scripted-after-runner-exit" : "failed-case-cleanup");
             if (failures.Count > 0) fields.Add("fault", new AggregateException("next-test worker closure failed; all safely known workers were independently attempted", failures).ToString());
             fields.Add("worker-count", Number(_workers.Count));

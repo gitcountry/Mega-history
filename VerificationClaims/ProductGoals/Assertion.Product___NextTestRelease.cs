@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> workers = NextTestReleaseObservation.ReadFields(live.WorkerPath);
             Assert.False(workers.ContainsKey("fault"), workers.ContainsKey("fault") ? workers["fault"] : run.Describe());
-            Assert.Equal("true", workers["runner-exit-established"]);
+            Assert.Equal("true", workers["tail-prerequisites-established"]);
             Assert.Equal("true", workers["origins-closed"]);
             Assert.Equal("scripted-after-runner-exit", workers["intervention-scope"]);
             Assert.Equal("true", workers["all-exited"]);

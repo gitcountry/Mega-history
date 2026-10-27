@@ -76,13 +76,13 @@ namespace Mega.Tests.ProductGoals
                     var budget = Stopwatch.StartNew();
                     using (var nextRelease = new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
                     {
-                        if (workersPath != null) report.Add("next-after-runner armed " + ChildText.Encode(workersPath) + " " + ChildText.Encode(afterPath));
                         Exception primary = null;
                         string fault = null;
                         bool exited = false;
                         int? exitCode = null;
                         try
                         {
+                            if (workersPath != null) report.Add("next-after-runner armed " + ChildText.Encode(workersPath) + " " + ChildText.Encode(afterPath));
                             Task<string> errors = runner.StandardError.ReadToEndAsync();
                             report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
                             Stream input = runner.StandardInput.BaseStream;
@@ -169,13 +169,15 @@ namespace Mega.Tests.ProductGoals
                             {
                                 string prerequisiteFailure = primary != null ? primary.ToString() : fault != null ? "Slim transport failed: " + fault
                                     : !exited || exitCode != 0 ? "the stock runner's normal exit is unestablished" : null;
-                                report.Add("next-after-runner " + (prerequisiteFailure == null ? "normal" : "failed " + ChildText.Encode(prerequisiteFailure)));
                                 Exception cleanup = null;
-                                try { nextRelease.EndWorkers(workersPath, prerequisiteFailure); }
+                                try { report.Add("next-after-runner " + (prerequisiteFailure == null ? "normal" : "failed " + ChildText.Encode(prerequisiteFailure))); }
                                 catch (Exception failure) { cleanup = failure; }
+                                try { nextRelease.EndWorkers(workersPath, prerequisiteFailure); }
+                                catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
                                 try { nextRelease.Checkpoint("after", afterPath); }
                                 catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
-                                report.Add("next-after-runner completed");
+                                try { report.Add("next-after-runner completed"); }
+                                catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
                                 if (cleanup != null)
                                     throw primary == null ? new AggregateException("the fixed after-runner cleanup failed", cleanup) : new AggregateException(primary, cleanup);
                             }
