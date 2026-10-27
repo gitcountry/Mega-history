@@ -72,7 +72,7 @@ namespace Mega.Tests.CooperationGuarantees
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
             }
             catch (Exception failure) { primary = failure; }
-            Conclude(primary, participants.Cleanup());
+            Conclude(primary, participants);
         }
 
         // [Constraint] The failed-command window with the host's own boundary readings (QJ-1): a command that fails
@@ -101,7 +101,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Empty(window.Missing);
             }
             catch (Exception failure) { primary = failure; }
-            Conclude(primary, participants.Cleanup());
+            Conclude(primary, participants);
         }
 
         // [Constraint] The cutoff window with the host's own readings (QJ-1): a command still running when the
@@ -136,7 +136,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Empty(window.Missing);
             }
             catch (Exception failure) { primary = failure; }
-            Conclude(primary, participants.Cleanup());
+            Conclude(primary, participants);
         }
 
         // [Constraint] The arrangement owns its collaborators even when a case fails early: a host whose execution the
@@ -221,7 +221,7 @@ namespace Mega.Tests.CooperationGuarantees
             catch (Exception failure) { primary = failure; }
             if (holding != null) holding.Release();
             if (dispatching != null && !dispatching.Join(TimeSpan.FromSeconds(120))) primary = QueuedVideoParticipants.Combine(primary, new InvalidOperationException("the worker's dispatch thread did not join"));
-            Conclude(primary, participants.Cleanup());
+            Conclude(primary, participants);
         }
 
 
@@ -231,7 +231,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static string DispatchState(FirstTest first, DispatchSummary dispatched)
         {
             JobSummary job = OnlyJob(first.Host, first.Binding);
-            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.SourceTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / 10000).ToString()); }));
+            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame receipt intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.ReceiptTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / TimeSpan.TicksPerMillisecond).ToString()); }));
         }
 
         private sealed class FirstTest
@@ -467,8 +467,10 @@ namespace Mega.Tests.CooperationGuarantees
                 + "; handoff " + (snapshot.Handoff != null) + "; frames offered " + host.Frames.Offered + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
         }
 
-        private static void Conclude(Exception primary, Exception cleanup)
+        private void Conclude(Exception primary, QueuedVideoParticipants participants)
         {
+            Exception cleanup = participants.Cleanup(primary != null);
+            if (primary != null || cleanup != null) _output.WriteLine("failed-case evidence root: " + participants.Root);
             Exception failure = QueuedVideoParticipants.Combine(primary, cleanup);
             if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }

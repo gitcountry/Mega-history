@@ -26,7 +26,7 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class QueuedVideoParticipants
     {
         internal const int JobWindowFrames = 80;
-        private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "qv" + Guid.NewGuid().ToString("N").Substring(0, 8)));
+        private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "qv" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-')));
         private readonly List<QueuedVideoHost> _hosts = new List<QueuedVideoHost>();
         private readonly bool _timeoutFootage;
 
@@ -77,9 +77,10 @@ namespace Mega.Tests.CooperationGuarantees
             return host;
         }
 
-        // [Constraint] Retires every host (each re-attempting only what is not yet established) and removes the root
-        //   only when all of them are retired; otherwise the root stays and is reported.
-        internal Exception Cleanup()
+        // [Constraint] Attempts every host's actual End/release/native retirement before considering files. A primary
+        //   or cleanup failure retains its root as evidence; intentional retention is separate from resource cleanup.
+        //   With no failure, only fully retired hosts permit removal. The root's full GUID keeps parallel cases apart.
+        internal Exception Cleanup(bool retainEvidence = false)
         {
             var failures = new List<Exception>();
             bool retired = true;
@@ -92,13 +93,13 @@ namespace Mega.Tests.CooperationGuarantees
                     failures.Add(failure);
                 }
             }
-            for (int attempt = 0; retired && attempt < 40 && Directory.Exists(_root); attempt++)
+            for (int attempt = 0; retired && !retainEvidence && attempt < 40 && Directory.Exists(_root); attempt++)
             {
                 try { Directory.Delete(_root, true); }
                 catch (IOException) { Thread.Sleep(50); }
                 catch (UnauthorizedAccessException) { Thread.Sleep(50); }
             }
-            if (Directory.Exists(_root)) failures.Add(new InvalidOperationException("owned queued-video root remains: " + _root));
+            if (Directory.Exists(_root) && !(retired && retainEvidence)) failures.Add(new InvalidOperationException("owned queued-video root remains: " + _root));
             return failures.Count == 0 ? null : new AggregateException("queued-video cooperation cleanup failed", failures);
         }
 
