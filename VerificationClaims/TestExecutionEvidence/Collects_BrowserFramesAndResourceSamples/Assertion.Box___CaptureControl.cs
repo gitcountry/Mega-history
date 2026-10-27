@@ -18,11 +18,20 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] The frame stream and inventory are controlled: the real Capture/EI Pair and the real stream join
-    //   are separate owed proofs.
+    // [Constraint] The frame stream and inventory are controlled; these media cases deliberately close resource
+    //   admission with a lapsed cut and assert series-closed degradation. Real ticking Capture/EI and browser-stream
+    //   joins have their own proofs; no running resource-series join is claimed by these frame cases.
     public sealed class CaptureControlBoxTest
     {
-        // [Constraint] the early source stop latches the 14 s cutoff and has both sources stopped at once; a new Start
+        private static void AssertMediaStartup(CaptureRig rig)
+        {
+            CaptureAnswer answer = rig.Start();
+            Assert.Equal(CaptureStatus.Degraded, answer.Status);
+            Assert.Equal("series-closed", answer.DegradedStage);
+        }
+
+        // [Constraint] the early stop latches the 14 s cutoff; frames stop and the never-started series is quiescent.
+        //   A new Start
         //   after it is Released with no protection, while the late EndFailed (observed 16 s) of the protection opened
         //   before it is still admitted with its endpoint clamped to the cutoff, so its window ends at 14 s and holds
         //   no frame sampled after it. The later RetireCapture with a 20 s cutoff keeps the first cutoff for its own
@@ -54,7 +63,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] healthy twin without the early stop: the same late EndFailed is not clamped (its window ends at
+        // [Constraint] media twin without the early stop: the same late EndFailed is not clamped (its window ends at
         //   16 s and holds the 15 s frame), and RetireCapture latches its own 20 s cutoff for the one source stop.
         [Fact]
         public void RetireCapture_LatchesItsOwnCutoff_WhenNoEarlyStopPreceded()
@@ -84,7 +93,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             using (var rig = new CaptureRig())
             {
                 CommandReference failed = Command("cmd-h", 11);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(failed, BoundaryPhase.Start, null, Received(12), false).Status);
                 rig.Stream.Offer(At(13));
@@ -111,7 +120,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             using (var rig = new CaptureRig())
             {
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(Command("cmd-i", 12), BoundaryPhase.Start, null, Received(12), false).Status);
                 rig.Stream.Offer(At(13));
@@ -144,7 +153,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             using (var rig = new CaptureRig())
             {
                 CommandReference failed = Command("cmd-j", 13);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
                 rig.Boundary(failed, BoundaryPhase.Start, null, Received(12, ""), false);
                 rig.Stream.Offer(At(13));
@@ -170,7 +179,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             using (var rig = new CaptureRig())
             {
                 CommandReference verified = Command("cmd-k", 14);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 3.0, 8.0 }) rig.Stream.Offer(At(at));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, Received(12), true).Status);
                 rig.Stream.Offer(At(13));
@@ -196,7 +205,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             using (var rig = new CaptureRig())
             {
                 CommandReference failed = Command("cmd-l", 15);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
                 rig.Boundary(failed, BoundaryPhase.Start, null, Received(12, "other-clock"), false);
                 rig.Stream.Offer(At(13));
@@ -240,7 +249,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   protection at that arrival, after both Starts.
         private static void DisplaceAtArrival(CaptureRig rig, CommandReference plain, CommandReference verified)
         {
-            Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+            AssertMediaStartup(rig);
             rig.Stream.Offer(At(3));
             Assert.Equal(BoundaryStatus.Protected, rig.Boundary(plain, BoundaryPhase.Start, null, 12).Status);
             rig.Stream.Offer(At(5));
@@ -306,7 +315,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   before its displacement; a displacement before publication is the unit case.
         private static void DisplaceAtProtect(CaptureRig rig, CommandReference plain, CommandReference verified)
         {
-            Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+            AssertMediaStartup(rig);
             Assert.Equal(BoundaryStatus.Protected, rig.Boundary(plain, BoundaryPhase.Start, null, 12).Status);
             Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 18, true).Status);
         }
@@ -410,7 +419,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 rig.Inventory.Stills = StillScript.Refuse;
                 CommandReference verified = Command("cmd-s", 5);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 rig.Stream.Offer(At(3));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
                 rig.Stream.Offer(At(13));
@@ -510,7 +519,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 rig.Inventory.Stills = StillScript.ThrowOnce;
                 CommandReference verified = Command("cmd-s", 5);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 rig.Stream.Offer(At(3));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
                 rig.Stream.Offer(At(13));
@@ -530,7 +539,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   lead-in) and one more frame at 15 s, after the 14 s cutoff.
         private static void OpenLine(CaptureRig rig, CommandReference command)
         {
-            Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+            AssertMediaStartup(rig);
             foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) rig.Stream.Offer(At(at));
             Assert.Equal(BoundaryStatus.Protected, rig.Boundary(command, BoundaryPhase.Start, null, 12).Status);
             rig.Stream.Offer(At(13));
@@ -660,7 +669,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             using (var rig = new CaptureRig())
             {
                 CommandReference verified = Command("cmd-s", 5);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 foreach (double at in new[] { 3.0, 8.0 }) rig.Stream.Offer(At(at));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
                 rig.Stream.Offer(At(13));
@@ -689,7 +698,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 rig.Inventory.Stills = StillScript.LoseReply;
                 CommandReference verified = Command("cmd-s", 5);
-                Assert.Equal(CaptureStatus.Started, rig.Start().Status);
+                AssertMediaStartup(rig);
                 rig.Stream.Offer(At(3));
                 Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 12, true).Status);
                 rig.Stream.Offer(At(13));

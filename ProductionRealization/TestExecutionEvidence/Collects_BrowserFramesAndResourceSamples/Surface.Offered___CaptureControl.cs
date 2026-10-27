@@ -22,7 +22,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //   a stale or foreign grant answers StaleAuthority or Refused; nothing starts twice. The series samples only
         //   within the first request's ExecutionCut, held for every retry, closing at its lapse or at the source stop
         //   (StopCaptureSources or RetireCapture), whichever is first; a step still owed when the source cutoff is
-        //   latched never starts.
+        //   latched never starts. Definitive series closure without admitted activity is resolved Degraded rather
+        //   than retried forever; it is not SeriesStarted and forms no late-start gap. Actual activity admission
+        //   proves no sample or durability. Startup publication is atomic with the source cutoff: a late admitted
+        //   resource is retained for cleanup, never published Started after that cutoff.
         CaptureAnswer StartCapture(StartCaptureRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCommandBoundary [REQ-027, REQ-045, REQ-040]: Protect frames from operation start minus the

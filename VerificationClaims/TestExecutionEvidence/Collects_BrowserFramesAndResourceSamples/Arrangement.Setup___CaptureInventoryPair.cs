@@ -18,7 +18,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   TimeProvider.System. Disclosed stand-ins: the frame stream (scripted offers of real JPEG bytes), the
     //   execution record's reads for both boxes (the frozen activation and terms), the authority (Valid, every write
     //   tail admitted) and the uncalled host readers (the series admits no tick). The root is this arrangement's own
-    //   directory under the process TEMP; only actual qualifier retirement permits its deletion. Run preserves an
+    //   directory under the process TEMP. Start's lapsed cut establishes Closed resource admission and explicit
+    //   Degraded(series-closed), never healthy whole-source startup. Only actual qualifier retirement permits deletion.
+    //   Run preserves an
     //   assertion failure beside cleanup failure; incomplete cleanup reports its standing and retained root.
     internal sealed class CaptureInventoryPair : IDisposable
     {

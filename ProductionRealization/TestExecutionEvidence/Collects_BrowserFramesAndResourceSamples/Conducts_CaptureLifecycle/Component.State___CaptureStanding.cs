@@ -97,6 +97,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (_latched || (_established & step) != 0 || (_starting & step) != 0) return false;
+                if (step == CaptureStartSteps.SeriesStarted && (_established & CaptureStartSteps.SeriesClosed) != 0) return false;
                 _starting |= step;
                 return true;
             }
@@ -477,6 +478,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal int FinalGaps { get { lock (_gate) return _finalGaps; } }
         internal int TemporaryFilesDeferred { get { lock (_gate) return _deferred; } }
+
+        // [Constraint] startup publication and source cutoff use this same gate. A late admitted resource remains
+        //   owned for cleanup, but no call publishes Started after cutoff or retirement began.
+        internal bool TryPublishStarted()
+        {
+            lock (_gate)
+            {
+                if (_latched || (_phase != CapturePhase.Starting && _phase != CapturePhase.Started)) return false;
+                _phase = CapturePhase.Started;
+                _owed = CaptureOwedStage.None;
+                return true;
+            }
+        }
 
         internal void Move(CapturePhase next, CaptureOwedStage owed)
         {

@@ -105,7 +105,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   at 13 and 15 s.
         private static void OpenLine(CaptureInventoryPair pair, CommandReference command, bool verification)
         {
-            Assert.Equal(CaptureStatus.Started, pair.Start().Status);
+            CaptureAnswer startup = pair.Start();
+            Assert.Equal(CaptureStatus.Degraded, startup.Status);
+            Assert.Equal("series-closed", startup.DegradedStage);
             foreach (double at in new[] { 1.0, 3.0, 5.0, 8.0 }) pair.Offer(at);
             Assert.Equal(BoundaryStatus.Protected, pair.Boundary(command, BoundaryPhase.Start, null, 12, verification).Status);
             pair.Offer(13);

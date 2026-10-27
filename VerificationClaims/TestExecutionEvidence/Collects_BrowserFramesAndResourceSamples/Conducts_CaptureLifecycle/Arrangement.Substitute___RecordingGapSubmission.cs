@@ -1,6 +1,6 @@
 // ◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
-//   hand-offs fail before custody transfers, and null answers establish no durable outcome. No media is requested,
-//   so window and still submission are unexpected.
+//   hand-offs fail before custody transfers. Registration/gap/Flush answer Done; the producer fence is deliberately
+//   Uncertain, keeping this Unit claim before the foreign buffer's Finish. No media, window or still is requested.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         // [Constraint] every RecordGap call in order, those that threw included.
         internal ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> Gaps { get { lock (_gate) return ImmutableArray.CreateRange(_gaps); } }
 
-        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { return null; }
+        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { return new SubmissionAnswer(SubmissionStatus.Done, null, 0, 0); }
 
         public void Begin(SubmissionScope scope) { }
 
@@ -56,7 +56,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     throw new InvalidOperationException("the scripted gap hand-off failed");
                 }
             }
-            return null;
+            return new SubmissionAnswer(SubmissionStatus.Done, null, 0, 0);
         }
 
         public void QueueSamples(ImmutableArray<MachineSample> samples) { }
@@ -66,13 +66,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public SubmissionAnswer Flush(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate) _flushes++;
-            return null;
+            return new SubmissionAnswer(SubmissionStatus.Done, null, 0, 0);
         }
 
         public ProducerRetirement RetireProducer(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate) _retirements++;
-            return null;
+            return new ProducerRetirement(ProducerRetirementStatus.Uncertain, 0);
         }
     }
 }

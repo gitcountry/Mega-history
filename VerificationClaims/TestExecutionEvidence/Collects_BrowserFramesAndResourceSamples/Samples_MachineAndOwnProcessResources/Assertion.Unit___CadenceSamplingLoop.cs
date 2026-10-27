@@ -59,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private MonotonicCut ExecutionCut(TimeSpan bound) { return new MonotonicCut(_clock.GetTimestamp(), bound); }
 
-        private void Start(MonotonicCut cut) { _loop.Start(Cadence, Root, ScriptedOwnedMembers.Scope, cut); }
+        private SeriesStartAnswer Start(MonotonicCut cut) { return _loop.Start(Cadence, Root, ScriptedOwnedMembers.Scope, cut); }
 
         private void AwaitWaiting(int arms) { Assert.True(_clock.AwaitArms(arms), "the loop never waited for due time " + arms); }
 
@@ -334,6 +334,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
+        // [Constraint] the actual first start fails before admission, then the same original cut lapses. The retry
+        //   answers Closed rather than certifying a thread, admits no work, and never reopens under a later cut.
+        [Fact]
+        public void Start_AnswersClosedWithoutActivity_WhenTheOriginalCutLapsesAfterAFailedStart()
+        {
+            MonotonicCut original = ExecutionCut(TimeSpan.FromSeconds(1));
+            _clock.ThrowOnNextTimestamp = true;
+            Assert.Throws<InvalidOperationException>(() => Start(original));
+            _clock.Advance(TimeSpan.FromSeconds(2));
+
+            Assert.Equal(SeriesStartAnswer.Closed, Start(original));
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Equal(SeriesStartAnswer.Closed, Start(ExecutionCut(TimeSpan.FromMinutes(1))));
+            Assert.Empty(_host.Requests);
+            Assert.Empty(_submission.Samples);
+            Assert.Empty(_submission.Gaps);
+            Assert.Equal(0, _clock.LiveTimers);
+        }
+
         // [Constraint] a members read answering no member list (not a throw) also keeps the machine sample with no
         //   claimed process and discloses SelfUnestablished for that due time.
         [Fact]
@@ -484,7 +503,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Throws<InvalidOperationException>(() => Start(cut));
             Assert.Empty(_host.Requests);
-            Start(cut);
+            Assert.Equal(SeriesStartAnswer.Started, Start(cut));
             AwaitWaiting(1);
             Join();
 
@@ -492,6 +511,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
             Assert.Empty(_submission.Gaps);
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Equal(SeriesStartAnswer.Started, Start(cut));
+            Assert.Single(_host.Requests);
         }
 
         // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
@@ -506,7 +527,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Join();
-            Start(cut);
+            Assert.Equal(SeriesStartAnswer.Closed, Start(cut));
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
 
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
@@ -519,7 +540,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void StopBeforeStart_AnswersStopped_AndStartStartsNothing()
         {
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
-            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            Assert.Equal(SeriesStartAnswer.Closed, Start(ExecutionCut(TimeSpan.FromMinutes(1))));
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Empty(_host.Requests);

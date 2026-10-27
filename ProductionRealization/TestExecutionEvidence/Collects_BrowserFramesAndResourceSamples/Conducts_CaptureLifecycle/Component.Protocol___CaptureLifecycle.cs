@@ -221,7 +221,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             string owed = Continue(facts, request.Cut, cancellation, out stale);
             if (stale) return new CaptureAnswer(CaptureStatus.StaleAuthority, null, null);
             if (owed != null) return new CaptureAnswer(CaptureStatus.Degraded, facts.FrameProducer, owed);
-            if (_standing.Phase == CapturePhase.Starting) _standing.Move(CapturePhase.Started, CaptureOwedStage.None);
+            if (!_standing.TryPublishStarted()) return new CaptureAnswer(CaptureStatus.Degraded, facts.FrameProducer, "cutoff");
             return new CaptureAnswer(CaptureStatus.Started, facts.FrameProducer, null);
         }
 
@@ -347,8 +347,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         // [Constraint] performs every owed start step this caller can reserve, each its own step and only before the
         //   latch: Begin first (it needs no registration), then each applicable producer's Register, then (with media)
         //   the buffer's Begin and StartFrames, then the series start with the held execution cut. A step that throws
-        //   or is not established stays owed (evidence never fails startup). Answers the first owed stage's name, or
-        //   null once every applicable step is established; `stale` when a registration answered StaleAuthority.
+        //   or is not established stays owed (evidence never fails startup). Closed series admission is resolved
+        //   separately from actual SeriesStarted and is never retried. Answers the first owed stage's name, or the
+        //   resolved series-closed degradation, or null once all steps started; `stale` on StaleAuthority registration.
         private string Continue(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation, out bool stale)
         {
             stale = false;
@@ -429,8 +430,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 bool reached = false;
                 try
                 {
-                    _series.Start(terms.Capture.SampleCadence, _sampleRoot, facts.Scope, _standing.ExecutionCut);
-                    reached = true;
+                    SeriesStartAnswer started = _series.Start(terms.Capture.SampleCadence, _sampleRoot, facts.Scope, _standing.ExecutionCut);
+                    reached = started == SeriesStartAnswer.Started;
+                    if (started == SeriesStartAnswer.Closed) _standing.Reached(CaptureStartSteps.SeriesClosed);
                 }
                 catch (Exception)
                 {
@@ -446,6 +448,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             CaptureStartSteps established = _standing.Established;
             if ((established & CaptureStartSteps.Registered) == 0) return "registration";
             if (media && (established & CaptureStartSteps.FramesStarted) == 0) return "frames";
+            if ((established & CaptureStartSteps.SeriesClosed) != 0) return "series-closed";
             if ((established & CaptureStartSteps.SeriesStarted) == 0) return "series";
             return null;
         }

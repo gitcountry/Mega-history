@@ -40,7 +40,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class SubmissionAnswer
     {
-        internal SubmissionAnswer(SubmissionStatus status, JobRef job, int pending, int dropped) { Status = status; Job = job; Pending = pending; Dropped = dropped; }
+        public SubmissionAnswer(SubmissionStatus status, JobRef job, int pending, int dropped) { Status = status; Job = job; Pending = pending; Dropped = dropped; }
         public SubmissionStatus Status { get; }
         public JobRef Job { get; }
         public int Pending { get; }
@@ -51,7 +51,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class WindowDelivery
     {
-        internal WindowDelivery(WindowDeliveryStatus status, JobRef job, EvidenceRefusal refusal, ImmutableArray<FrameWindow> missing) { Status = status; Job = job; Refusal = refusal; Missing = missing; }
+        public WindowDelivery(WindowDeliveryStatus status, JobRef job, EvidenceRefusal refusal, ImmutableArray<FrameWindow> missing) { Status = status; Job = job; Refusal = refusal; Missing = missing; }
         public WindowDeliveryStatus Status { get; }
         public JobRef Job { get; }
         public EvidenceRefusal Refusal { get; }
@@ -62,7 +62,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class ProducerRetirement
     {
-        internal ProducerRetirement(ProducerRetirementStatus status, int finalGaps) { Status = status; FinalGaps = finalGaps; }
+        public ProducerRetirement(ProducerRetirementStatus status, int finalGaps) { Status = status; FinalGaps = finalGaps; }
         public ProducerRetirementStatus Status { get; }
         public int FinalGaps { get; }
     }

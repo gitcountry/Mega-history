@@ -12,7 +12,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     // [Constraint] one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
     //   capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
-    //   host readers controlled. The temporary root is this arrangement's own directory under the process TEMP;
+    //   host readers controlled. Start deliberately uses a lapsed execution cut, so resource admission is Closed and
+    //   startup is Degraded(series-closed); no tick or host reading is admitted. The temporary root is owned under TEMP;
     //   Dispose deletes only it. A construction that fails after creating the root deletes it itself (no caller
     //   holds the arrangement to Dispose), rethrowing the primary failure unchanged or with the root's own cleanup
     //   failure, primary first.

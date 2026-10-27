@@ -12,7 +12,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   through StartCapture: never StartCapture's operation cut and never a duration stamped here. Tick admission
         //   closes at the earlier of Stop and that cut's lapse; nothing reopens it, restamps the cut or opens another
         //   series (a delayed durable terminal or a retried StartCapture or RetireCapture included).
-        void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut);
+        //   Answers the actual admission outcome: Started only after the exact Thread.Start succeeded (also on an
+        //   idempotent later call); Closed only with no admitted activity and definitive closure; Owed while another
+        //   start is still admitting. A throwing start before admission leaves the instance retryable while open.
+        SeriesStartAnswer Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut);
         // [Constraint] a nonblocking request and status. Stop, like the execution cut's lapse, first closes tick
         //   admission, at once, also while a tick or its sample read or hand-off is still acting; it then returns
         //   current standing and never waits, and no cut or token can skip or cancel the stop. The loop's own lifetime

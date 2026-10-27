@@ -10,6 +10,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
@@ -126,7 +127,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         // [Constraint] retirement's own hand-off can fail before submission owns the gap. No producer is fenced and
         //   no Flush runs until a later retirement hands over that same frozen gap; after hand-off, further
-        //   retirements never submit it again. The controlled producer's unanswered fence remains owed separately.
+        //   retirements never submit it again. The controlled producer's uncertain fence remains owed separately.
         [Fact]
         public void RetireCapture_RetriesTheSameLateStartGapBeforeFencing_WhenRetirementsOwnHandOffThrew()
         {
@@ -155,6 +156,86 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Retire(lifecycle);
             Assert.Equal(4, LateStartCalls().Length);
+        }
+
+        // [Constraint] definitive producer closure after a failed start resolves that step without claiming activity:
+        //   no late-start gap is formed and no later call retries it. Producer fencing remains deliberately uncertain.
+        [Fact]
+        public void StartCapture_ResolvesClosedAdmissionWithoutALateStartGap_AndNeverRetriesThatStep()
+        {
+            var series = new ScriptedSeriesStart(1, SeriesStartAnswer.Closed);
+            CaptureLifecycle lifecycle = Lifecycle(series);
+
+            Assert.Equal(CaptureStatus.Degraded, Start(lifecycle).Status);
+            CaptureAnswer closed = Start(lifecycle);
+            Assert.Equal(CaptureStatus.Degraded, closed.Status);
+            Assert.Equal("series-closed", closed.DegradedStage);
+            Assert.Equal("series-closed", Start(lifecycle).DegradedStage);
+            Retire(lifecycle);
+            Assert.Equal(2, series.Attempts);
+            Assert.Equal(0, series.Started);
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] an unestablished/in-flight answer is not closure or a failed-start fact. The later admitted
+        //   answer makes healthy startup progress, and no missing-start gap is invented for a mere pending reply.
+        [Fact]
+        public void StartCapture_RetriesOwedAdmissionToStarted_WithoutInventingAFailedStartGap()
+        {
+            var series = new ScriptedSeriesStart(0, SeriesStartAnswer.Owed);
+            CaptureLifecycle lifecycle = Lifecycle(series);
+            Assert.Equal(CaptureStatus.Degraded, Start(lifecycle).Status);
+            series.Answer = SeriesStartAnswer.Started;
+            Assert.Equal(CaptureStatus.Started, Start(lifecycle).Status);
+            Assert.Equal(CaptureStatus.Started, Start(lifecycle).Status);
+            Assert.Equal(2, series.Attempts);
+            Assert.Equal(1, series.Started);
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] activity was admitted but its successful return is still held while Stop latches cutoff. All
+        //   other startup steps genuinely answer Done, so Degraded(cutoff) cannot be hidden by an unrelated owed step.
+        [Fact]
+        public void StartCapture_NeverPublishesStarted_WhenItsAdmittedSeriesReturnCrossesTheSourceCutoff()
+        {
+            var series = new ScriptedSeriesStart(0);
+            series.HoldSuccessfulReturn();
+            CaptureLifecycle lifecycle = Lifecycle(series);
+            CaptureAnswer answer = null;
+            Exception startFailure = null;
+            var caller = new Thread(() =>
+            {
+                try { answer = Start(lifecycle); }
+                catch (Exception failure) { startFailure = failure; }
+            }) { IsBackground = true };
+            caller.Start();
+            bool held = false, joined = false;
+            CaptureStopAnswer stopped = null;
+            Exception stopFailure = null;
+            try
+            {
+                held = series.AwaitHeldReturn();
+                if (held) stopped = lifecycle.StopCaptureSources(new StopCaptureSourcesRequest(Binding, At(20)));
+            }
+            catch (Exception failure) { stopFailure = failure; }
+            finally
+            {
+                series.ReleaseReturn();
+                joined = caller.Join(TimeSpan.FromSeconds(30));
+            }
+            var failures = new List<Exception>();
+            if (startFailure != null) failures.Add(startFailure);
+            if (stopFailure != null) failures.Add(stopFailure);
+            if (!joined) failures.Add(new TimeoutException("the held Start caller did not end"));
+            if (failures.Count > 0) throw new AggregateException(failures);
+            Assert.True(held, "the admitted series return was not held");
+            Assert.Equal(CaptureStopStatus.Stopped, stopped.Status);
+            Assert.Equal(CaptureStatus.Degraded, answer.Status);
+            Assert.Equal("cutoff", answer.DegradedStage);
+            Assert.Equal(CaptureStatus.Degraded, Start(lifecycle).Status);
+            Assert.Equal(1, series.Started);
+            Assert.Equal(1, series.Attempts);
+            Retire(lifecycle);
         }
 
         // [Constraint] a Stop before any retry: the cutoff is latched, so no later attempt starts the series and no
