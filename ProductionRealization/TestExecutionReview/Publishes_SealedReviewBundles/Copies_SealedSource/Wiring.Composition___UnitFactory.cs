@@ -1,5 +1,5 @@
 // ◆ Construction surface of unit Copies_SealedSource (box Publishes_SealedReviewBundles): inert wiring of its own
-//   components and Adapters.
+//   components.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -11,7 +11,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the verified source copy with its publication store Adapter, offered as publication and read.
+        // [Constraint] the verified source copy with its publication store, offered as publication and read.
         public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time, out IReviewPublication publish, out IPublicationRead read)
         {
             VerifiedSourceCopy copy = new VerifiedSourceCopy(evidence, projection, new PublicationStore(publicationRoot, writeTail, time));
