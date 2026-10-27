@@ -77,12 +77,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal PerformRequest Action(SessionRef session, CommandIntent intent, string target, string value, string attempt, TimeSpan bound)
         {
-            return new PerformRequest(session, intent, target, value, ImmutableArray<string>.Empty, Attempt(attempt), TimeSpan.FromMilliseconds(100), Cut(bound));
+            return new PerformRequest(session, intent, target, value, ImmutableArray<string>.Empty, Attempt(attempt), TimeSpan.FromMilliseconds(100), Cut(bound), BrowserReadSelection.None);
         }
 
         internal PerformRequest Read(SessionRef session, CommandIntent intent, string target, ImmutableArray<string> expected, TimeSpan interval, TimeSpan bound)
         {
-            return new PerformRequest(session, intent, target, null, expected, null, interval, Cut(bound));
+            return new PerformRequest(session, intent, target, null, expected, null, interval, Cut(bound), intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "row", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         internal RetireBrowserRequest Retire(TimeSpan bound)

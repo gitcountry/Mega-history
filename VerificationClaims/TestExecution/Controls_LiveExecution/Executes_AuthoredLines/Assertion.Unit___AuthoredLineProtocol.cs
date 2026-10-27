@@ -20,10 +20,30 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     public sealed class AuthoredLineProtocolUnitTest
     {
         [Fact]
+        public void ReadSelection_SurvivesAdmissionAndDispatch_WhenTheOperationExpiresWithZeroObservations()
+        {
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextContent, BrowserReadKind.ControlValue })
+            {
+                var arrangement = new LineArrangement();
+                var read = new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
+                var line = new AuthoredLine("same-id", 1, "same command", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#target", "same qualifier", ImmutableArray.Create("expected"), "g", "p", ImmutableArray.Create("same", "raw"), "", read);
+                arrangement.Browser.OnPerform = request => new EffectFacts(EffectStatus.Concluded, ObjectiveResultKind.Failed, false, false, "expired-before-observation",
+                    ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty,
+                    null, LineInputs.At(6000), BrowserRefusal.None, null, null, 0);
+                Assert.Equal(LineStatus.FailedContinue, arrangement.Run(line).Status);
+                Assert.Same(read, Assert.Single(arrangement.Record.Admits).Meaning.ReadSelection);
+                Assert.Same(read, Assert.Single(arrangement.Browser.Performs).ReadSelection);
+                ResultRequest result = Assert.Single(arrangement.Record.Results);
+                Assert.Empty(result.Result.Observations.Polls);
+                Assert.Empty(result.Result.Observations.Details);
+                Assert.False(result.Result.Observations.CompletionObserved);
+            }
+        }
+        [Fact]
         public void Run_RefusesAMalformedLine_BeforeAdmissionWithNoCall()
         {
             var arrangement = new LineArrangement();
-            var malformed = new AuthoredLine("a-1", 1, "click", CommandIntent.ActivateTarget, WaitIntent.Neutral, null, "#go", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("click"), "");
+            var malformed = new AuthoredLine("a-1", 1, "click", CommandIntent.ActivateTarget, WaitIntent.Neutral, null, "#go", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("click"), "", BrowserReadSelection.None);
 
             LineAnswer answer = arrangement.Run(malformed);
 
@@ -1793,7 +1813,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 bool bound = string.Equals(request.AuthoredTarget, admitted.OriginalTarget) && admitted.ProtectedInputDigest == empty;
                 return LineInputs.Ended(bound ? SessionEndStatus.Ended : SessionEndStatus.NotStarted, bound ? IssueStatus.FreshIssued : IssueStatus.Refused);
             };
-            changed.Record.OnAdmit = request => ScriptedRecord.Accepted(new AdmitRequest(request.Grant, new ProtectedCommandMeaning(request.Meaning.AuthoredId, request.Meaning.Row, request.Meaning.Intent, request.Meaning.OriginalCommand, " #other ", request.Meaning.Group, request.Meaning.SessionId, request.Meaning.ProtectedInputDigest, request.Meaning.WaitIntent, request.Meaning.Page, request.Meaning.OriginalFields, request.Meaning.CollectionRowKey, request.Meaning.EffectiveTimeout, request.Meaning.TimeoutSource), request.Started, request.Cut), 2);
+            changed.Record.OnAdmit = request => ScriptedRecord.Accepted(new AdmitRequest(request.Grant, new ProtectedCommandMeaning(request.Meaning.AuthoredId, request.Meaning.Row, request.Meaning.Intent, request.Meaning.OriginalCommand, " #other ", request.Meaning.Group, request.Meaning.SessionId, request.Meaning.ProtectedInputDigest, request.Meaning.WaitIntent, request.Meaning.Page, request.Meaning.OriginalFields, request.Meaning.CollectionRowKey, request.Meaning.EffectiveTimeout, request.Meaning.TimeoutSource, request.Meaning.ReadSelection), request.Started, request.Cut), 2);
             LineAnswer refused = changed.Run(end);
             Assert.Equal(LineStatus.Refused, refused.Status);
             Assert.Empty(changed.Record.Uncertainties);

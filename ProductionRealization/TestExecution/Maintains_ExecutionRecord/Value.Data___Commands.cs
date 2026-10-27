@@ -15,8 +15,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public sealed class ProtectedCommandMeaning
     {
-        public ProtectedCommandMeaning(string authoredId, int row, CommandIntent intent, string originalCommand, string originalTarget, string group, string sessionId, string protectedInputDigest, WaitIntent waitIntent, string page, ImmutableArray<string> originalFields, string collectionRowKey, TimeSpan effectiveTimeout, string timeoutSource)
-        { AuthoredId = authoredId; Row = row; Intent = intent; OriginalCommand = originalCommand; OriginalTarget = originalTarget; Group = group; SessionId = sessionId; ProtectedInputDigest = protectedInputDigest; WaitIntent = waitIntent; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; EffectiveTimeout = effectiveTimeout; TimeoutSource = timeoutSource; }
+        public ProtectedCommandMeaning(string authoredId, int row, CommandIntent intent, string originalCommand, string originalTarget, string group, string sessionId, string protectedInputDigest, WaitIntent waitIntent, string page, ImmutableArray<string> originalFields, string collectionRowKey, TimeSpan effectiveTimeout, string timeoutSource, BrowserReadSelection readSelection)
+        { AuthoredId = authoredId; Row = row; Intent = intent; OriginalCommand = originalCommand; OriginalTarget = originalTarget; Group = group; SessionId = sessionId; ProtectedInputDigest = protectedInputDigest; WaitIntent = waitIntent; Page = page; OriginalFields = originalFields; CollectionRowKey = collectionRowKey; EffectiveTimeout = effectiveTimeout; TimeoutSource = timeoutSource; ReadSelection = readSelection; }
         public string AuthoredId { get; }
         public int Row { get; }
         public CommandIntent Intent { get; }
@@ -37,6 +37,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string CollectionRowKey { get; }
         public TimeSpan EffectiveTimeout { get; }
         public string TimeoutSource { get; }
+        // [Constraint] The actual requested observation, independent of raw authored fields and of later results.
+        //   Null means it was not retained by an earlier format; no reader reconstructs it from those fields.
+        public BrowserReadSelection ReadSelection { get; }
     }
 
     // [Constraint] a browser session as the record and evidence know it, mapped at the boundary from the browser's own

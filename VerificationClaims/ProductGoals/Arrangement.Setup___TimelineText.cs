@@ -12,7 +12,8 @@ namespace Mega.Tests.ProductGoals
     //   token outside double quotes ends at a space; a quoted string decodes \" \\ \t \n \r and \u{HEX} (one code
     //   point, or the lone unit of an unpaired surrogate); none is an absent value; ( ) is a group of key/value
     //   pairs; [ ] a list; the values of started, effect-started and observed are none or nine time tokens. Anything
-    //   else throws FormatException naming the position, so a malformed line never reads as a value.
+    //   else throws FormatException naming the position, so a malformed line never reads as a value. Meaning version
+    //   2 includes read-selection (UNESTABLISHED or the complete typed descriptor); raw grammar is never inferred.
     internal static class TimelineText
     {
         private static readonly HashSet<string> TimeKeys = new HashSet<string> { "started", "effect-started", "observed", "source", "own-closure-began" };
@@ -51,6 +52,20 @@ namespace Mega.Tests.ProductGoals
                 int at = 10;
                 TimelineNode fact = Pairs(tokens, ref at, null);
                 if (at != tokens.Count) throw new FormatException("trailing tokens at " + at + ": " + line);
+                TimelineNode meaning = fact["meaning"];
+                if (!meaning.IsNone)
+                {
+                    if (meaning["version"].Value != "2") throw new FormatException("unsupported meaning version: " + line);
+                    TimelineNode selection = meaning["read-selection"];
+                    if (selection.Kind != "group" && selection.Value != "UNESTABLISHED")
+                        throw new FormatException("missing read selection: " + line);
+                    if (selection.Kind == "group")
+                    {
+                        TimelineNode kind = selection["kind"], key = selection["key-column"], row = selection["row-key"], columns = selection["columns"];
+                        if (kind.Kind != "bare" || columns.Kind != "list" || !(key.IsNone || key.Kind == "text")
+                            || !(row.IsNone || row.Kind == "text")) throw new FormatException("malformed read selection: " + line);
+                    }
+                }
                 commands.Add(new TimelineCommand(long.Parse(tokens[2].Text, CultureInfo.InvariantCulture), tokens[3].Text, tokens[5].Text, tokens[7].Text, fact, line));
             }
             return commands;

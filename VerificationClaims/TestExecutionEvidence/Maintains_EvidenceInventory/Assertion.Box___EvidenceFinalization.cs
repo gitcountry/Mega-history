@@ -209,7 +209,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         private static CommandFact BlockingFailure()
         {
-            var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-1", 1), meaning, EffectiveClassification.Blocking, MaintainsEvidenceInventorySetup.Time(20), 2);
             var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
                 ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(21), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(22)));
@@ -465,7 +465,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         private static CommandFact SoftFailure(int n, ContinuationKind continuation, int count)
         {
-            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-" + n, n), meaning, EffectiveClassification.ContinuationPermitted, MaintainsEvidenceInventorySetup.Time(20 + n), n);
             var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
                 ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n)));
@@ -578,7 +578,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         public void TheSeal_KeepsAnUncertainCommandsObservations_ThroughOpenSource_FromAFreshComposition()
         {
             Terminated();
-            var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-1", 1), meaning, EffectiveClassification.Blocking, MaintainsEvidenceInventorySetup.Time(20), 2);
             var returned = new CommandObservations("lost-reply", default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Interrupted,
                 ImmutableArray.Create(new ResultPoll(0, false, MaintainsEvidenceInventorySetup.Time(23))), null, MaintainsEvidenceInventorySetup.Time(21), true, false, TimeSpan.FromSeconds(2), MaintainsEvidenceInventorySetup.Time(24));

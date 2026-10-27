@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             ImmutableArray<string> fields = field == null ? ImmutableArray<string>.Empty : ImmutableArray.Create(field);
             return new ProtectedCommandMeaning(authoredId, row, intent, command, target, group, session, digest, wait,
-                page, fields, rowKey, TimeSpan.FromSeconds(timeoutSeconds), timeoutSource);
+                page, fields, rowKey, TimeSpan.FromSeconds(timeoutSeconds), timeoutSource, intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", rowKey, ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         internal static CommandReference Reference() { return new CommandReference(ExecutionId, AdmissionId, 7); }

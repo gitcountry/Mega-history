@@ -195,6 +195,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             f.Add("m=" + T(m.AuthoredId) + "|" + N(m.Row) + "|" + m.Intent + "|" + T(m.OriginalCommand) + "|" + T(m.OriginalTarget) + "|" + T(m.Group) + "|"
                 + T(m.SessionId) + "|" + T(m.ProtectedInputDigest) + "|" + m.WaitIntent + "|" + T(m.Page) + "|" + T(m.CollectionRowKey) + "|"
                 + N(m.EffectiveTimeout.Ticks) + "|" + T(m.TimeoutSource));
+            BrowserReadSelection read = m.ReadSelection;
+            if (read == null) f.Add("m.selection=UNESTABLISHED");
+            else
+            {
+                f.Add("m.selection=" + read.Kind + "|" + T(read.KeyColumn) + "|" + T(read.RowKey));
+                if (read.Columns.IsDefault) f.Add("m.selection.columns=default");
+                else
+                {
+                    f.Add("m.selection.columns.count=" + N(read.Columns.Length));
+                    foreach (string column in read.Columns) f.Add("m.selection.column=" + T(column));
+                }
+            }
             if (m.OriginalFields.IsDefault) { f.Add("m.fields=default"); return; }
             f.Add("m.fields.count=" + N(m.OriginalFields.Length));
             foreach (string field in m.OriginalFields) f.Add("m.field=" + T(field));

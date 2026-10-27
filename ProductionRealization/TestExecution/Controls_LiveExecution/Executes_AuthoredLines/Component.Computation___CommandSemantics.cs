@@ -22,7 +22,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   Verification and every other intent with NotAWait (no classification override exists); OperationTimeout
         //   exactly on a SetOperationTimeout line, in whole milliseconds and not negative; a set or reset line with an
         //   empty ProtectedValue and no ExpectedValues; every other line with a non-null Target (the operation's or
-        //   session's exact authored target: an empty one is a target, null is none). Anything else is malformed and
+        //   session's exact authored target). Required-target intents also reject empty; EndSession and viewport may
+        //   be genuinely targetless. ReadSelection is explicit and consistent with intent, expected count and exact
+        //   table addressing; no qualifier or original-field parsing occurs here. Anything else is malformed and
         //   refused, never resolved by reading Command. A setting outside the product range is well-formed
         //   (InSettableRange decides it).
         internal static bool IsWellFormed(AuthoredLine line)
@@ -30,6 +32,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line == null || line.Command == null || line.OriginalFields.IsDefault || line.ExpectedValues.IsDefault) return false;
             if (!Supported(line.Intent)) return false;
             if (line.Target == null && !IsLocalSetting(line.Intent)) return false;
+            if (RequiresTarget(line.Intent) && string.IsNullOrEmpty(line.Target)) return false;
+            if (!ValidRead(line)) return false;
             if (line.Intent == CommandIntent.WaitCondition)
             {
                 if (line.WaitIntent != WaitIntent.Neutral && line.WaitIntent != WaitIntent.Verification) return false;
@@ -54,15 +58,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   collection row key unchanged, the typed intent and wait intent, the session the line acts in (empty for an
         //   establish line), the budget and its winning source the line arrived under, and ProtectedInputDigest =
         //   ValueDigest.Of(ConsumedValues(line)) (SharedPrimitives/Computes_ValueDigests), the same function the
-        //   browser applies to the values it receives, so a substituted value is detectable without the record keeping
-        //   it.
+        //   browser applies for an issued action. Read-only inputs additionally bind the typed selector and explicit
+        //   partition counts, while the descriptor remains an actual stored fact independent of its digest.
         internal static ProtectedCommandMeaning Meaning(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, string sessionId, TimeSpan effectiveTimeout, string timeoutSource)
         {
-            return new ProtectedCommandMeaning(line.AuthoredId, line.Row, line.Intent, line.Command, line.Target, line.Group, sessionId, ValueDigest.Of(ConsumedValues(line)), line.WaitIntent, line.Page, line.OriginalFields, line.CollectionRowKey, effectiveTimeout, timeoutSource);
+            return new ProtectedCommandMeaning(line.AuthoredId, line.Row, line.Intent, line.Command, line.Target, line.Group, sessionId, ValueDigest.Of(ConsumedValues(line)), line.WaitIntent, line.Page, line.OriginalFields, line.CollectionRowKey, effectiveTimeout, timeoutSource, line.ReadSelection);
         }
 
         // [Constraint] Precondition: IsWellFormed(line). The values the operation consumes, in the ValueDigest order:
-        //   ProtectedValue, then ExpectedValues. A SetOperationTimeout line's one consumed value is its setting, as
+        //   actions keep ProtectedValue, then ExpectedValues. Read-only values start with browser-read/v1, kind,
+        //   key-column, row-key, column count and ordered columns, then ProtectedValue, expected count and values.
+        //   A SetOperationTimeout line's one consumed value is its setting, as
         //   invariant whole milliseconds, so request and retry identity follow the setting actually applied, never a
         //   second unsynchronized field. An establish- or end-session line consumes no value payload (its
         //   provider is given the session request, not ProtectedValue or ExpectedValues): its consumed values are the
@@ -74,6 +80,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 long milliseconds = line.OperationTimeout.Value.Ticks / TimeSpan.TicksPerMillisecond;
                 return ImmutableArray.Create(milliseconds.ToString(CultureInfo.InvariantCulture));
+            }
+            if (line.ReadSelection.Kind != BrowserReadKind.None)
+            {
+                BrowserReadSelection read = line.ReadSelection;
+                var inputs = new string[7 + read.Columns.Length + line.ExpectedValues.Length];
+                int at = 0;
+                inputs[at++] = "browser-read/v1";
+                inputs[at++] = ((int)read.Kind).ToString(CultureInfo.InvariantCulture);
+                inputs[at++] = read.KeyColumn;
+                inputs[at++] = read.RowKey;
+                inputs[at++] = read.Columns.Length.ToString(CultureInfo.InvariantCulture);
+                for (int column = 0; column < read.Columns.Length; column++) inputs[at++] = read.Columns[column];
+                inputs[at++] = line.ProtectedValue;
+                inputs[at++] = line.ExpectedValues.Length.ToString(CultureInfo.InvariantCulture);
+                for (int value = 0; value < line.ExpectedValues.Length; value++) inputs[at++] = line.ExpectedValues[value];
+                return ImmutableArray.Create(inputs);
             }
             var values = new string[line.ExpectedValues.Length + 1];
             values[0] = line.ProtectedValue;
@@ -110,6 +132,50 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static bool IsLocalSetting(CommandIntent intent)
         {
             return intent == CommandIntent.SetOperationTimeout || intent == CommandIntent.ResetOperationTimeout;
+        }
+
+        private static bool RequiresTarget(CommandIntent intent)
+        {
+            return intent == CommandIntent.EstablishSession || intent == CommandIntent.Navigate
+                || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText
+                || intent == CommandIntent.SelectOption || intent == CommandIntent.VerifyProperty
+                || intent == CommandIntent.VerifyCollection || intent == CommandIntent.WaitCondition;
+        }
+
+        private static bool ValidRead(AuthoredLine line)
+        {
+            BrowserReadSelection read = line.ReadSelection;
+            if (read == null || read.Columns.IsDefault) return false;
+            if (read.Kind == BrowserReadKind.TableRow)
+            {
+                if (line.Intent != CommandIntent.VerifyCollection || string.IsNullOrEmpty(read.KeyColumn)
+                    || read.RowKey == null || !string.Equals(read.RowKey, line.CollectionRowKey)
+                    || read.Columns.Length == 0 || read.Columns.Length != line.ExpectedValues.Length) return false;
+                for (int at = 0; at < read.Columns.Length; at++)
+                {
+                    if (string.IsNullOrEmpty(read.Columns[at])) return false;
+                    for (int prior = 0; prior < at; prior++)
+                        if (string.Equals(read.Columns[prior], read.Columns[at])) return false;
+                }
+            }
+            else
+            {
+                if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                if (line.Intent == CommandIntent.VerifyProperty)
+                {
+                    if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        || line.ExpectedValues.Length != 1) return false;
+                }
+                else if (line.Intent == CommandIntent.WaitCondition)
+                {
+                    if (!(read.Kind == BrowserReadKind.Visibility && line.ExpectedValues.Length == 0
+                        || read.Kind == BrowserReadKind.TextContent && line.ExpectedValues.Length == 1)) return false;
+                }
+                else if (read.Kind != BrowserReadKind.None || line.Intent == CommandIntent.VerifyCollection) return false;
+            }
+            if (read.Kind != BrowserReadKind.None)
+                for (int at = 0; at < line.ExpectedValues.Length; at++) if (line.ExpectedValues[at] == null) return false;
+            return true;
         }
 
         // [Constraint] REQ-022 verification intent: a property or collection verification, or a verification wait.

@@ -13,6 +13,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     public sealed class FitSharpVocabularyUnitTest
     {
+        [Fact]
+        public void BrowserReads_RefuseUnknownOrEmptyQualifiers_InsteadOfReadingUnrelatedValues()
+        {
+            Refused("VerifyProperty", "#field", "not-a-property", "actual value");
+            Refused("VerifyProperty", "#field", "", "actual value");
+            Refused("WaitCondition", "#field", "Neutral", "hidden");
+            Refused("WaitCondition", "#field", "Neutral", "");
+            Crosses("VerifyProperty", "#field", "text", "");
+            Crosses("VerifyProperty", "#field", "value", "actual value");
+        }
+
         private static ScriptRowRequest Row(params string[] cells)
         {
             return new ScriptRowRequest(7, ImmutableArray.Create(cells), "group-g", "page-p", TimeSpan.FromSeconds(5));
@@ -103,29 +114,43 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(CommandIntent.VerifyProperty, property.Intent);
             Assert.Equal("text", property.ProtectedValue);
             Assert.Equal(new[] { "42" }, property.ExpectedValues.ToArray());
-            AuthoredLine collection = Crosses("VerifyCollection", "#grid", "row-3", "a", "b", "c");
+            AuthoredLine collection = Crosses("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "Total", "b", "Kind", "c");
             Assert.Equal(CommandIntent.VerifyCollection, collection.Intent);
             Assert.Equal("row-3", collection.ProtectedValue);
             Assert.Equal("row-3", collection.CollectionRowKey);
             Assert.Equal(new[] { "a", "b", "c" }, collection.ExpectedValues.ToArray());
+            Assert.Equal(BrowserReadKind.TableRow, collection.ReadSelection.Kind);
+            Assert.Equal("Id", collection.ReadSelection.KeyColumn);
+            Assert.Equal("row-3", collection.ReadSelection.RowKey);
+            Assert.Equal(new[] { "Name", "Total", "Kind" }, collection.ReadSelection.Columns.ToArray());
+            Assert.Equal("", Crosses("VerifyCollection", "#grid", "Id", "", "Name", "").ReadSelection.RowKey);
             Refused("VerifyProperty", "#total", "text");
             Refused("VerifyProperty", "#total", "text", "42", "43");
             Refused("VerifyProperty", "", "text", "42");
             Refused("VerifyCollection", "#grid", "row-3");
             Refused("VerifyCollection", "", "row-3", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "orphan");
+            Refused("VerifyCollection", "#grid", "", "row-3", "Name", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "Name", "b");
         }
 
         [Fact]
         public void WaitCondition_TakesExactlyNeutralOrVerification_ThenItsCondition_AndRefusesAnyOtherKind()
         {
-            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "hidden");
+            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "visible/v1");
             Assert.Equal(CommandIntent.WaitCondition, neutral.Intent);
             Assert.Equal(WaitIntent.Neutral, neutral.WaitIntent);
-            Assert.Equal("hidden", neutral.ProtectedValue);
+            Assert.Equal("visible/v1", neutral.ProtectedValue);
+            Assert.Equal(BrowserReadKind.Visibility, neutral.ReadSelection.Kind);
             Assert.Empty(neutral.ExpectedValues);
-            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text", "Done");
+            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text_equals/v1", "Done");
             Assert.Equal(WaitIntent.Verification, verification.WaitIntent);
             Assert.Equal(new[] { "Done" }, verification.ExpectedValues.ToArray());
+            Assert.Equal(BrowserReadKind.TextContent, verification.ReadSelection.Kind);
+            Refused("WaitCondition", "#status", "Verification", "visible/v1", "extra");
+            Refused("WaitCondition", "#status", "Verification", "text_equals/v1");
+            Refused("WaitCondition", "#status", "Verification", "text_equals/v1", "a", "extra");
             Refused("WaitCondition", "#spinner", "neutral", "hidden");
             Refused("WaitCondition", "#spinner", "NotAWait", "hidden");
             Refused("WaitCondition", "#spinner", "1", "hidden");

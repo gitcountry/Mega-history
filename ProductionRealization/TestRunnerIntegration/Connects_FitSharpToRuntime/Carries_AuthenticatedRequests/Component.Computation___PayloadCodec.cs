@@ -1,4 +1,4 @@
-// ◆ The typed payload codec's version-1 encodings of channel requests and replies (IPayloadCodec states the wire).
+// ◆ The typed payload codec's version-2 encodings of channel requests and replies (IPayloadCodec states the wire).
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -12,12 +12,12 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Each field is written in IPayloadCodec's fixed version-1 order by its own statement here, never by
+    // [Constraint] Each field is written in IPayloadCodec's fixed version-2 order by its own statement here, never by
     //   reflection or constructor order; every write first checks that the payload stays within the ceiling, and
     //   every enum write that its value is a declared member.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 1;
+        private const byte Version = 2;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -114,6 +114,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.Page);
                         WriteTexts(s, w, line.OriginalFields);
                         WriteText(s, w, line.CollectionRowKey);
+                        WriteReadSelection(s, w, line.ReadSelection);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -149,7 +150,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string page = ReadText(s, r);
                         ImmutableArray<string> original = ReadTexts(s, r);
                         string rowKey = ReadText(s, r);
-                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey);
+                        BrowserReadSelection selection = ReadReadSelection(s, r);
+                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection);
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);
@@ -477,6 +479,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             Need(s, 1);
             w.Write(value ? (byte)1 : (byte)0);
+        }
+
+        private void WriteReadSelection(MemoryStream s, BinaryWriter w, BrowserReadSelection value)
+        {
+            WriteFlag(s, w, value != null);
+            if (value == null) return;
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.TableRow);
+            WriteText(s, w, value.KeyColumn);
+            WriteText(s, w, value.RowKey);
+            WriteTexts(s, w, value.Columns);
+        }
+
+        private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.TableRow);
+            string keyColumn = ReadText(s, r);
+            string rowKey = ReadText(s, r);
+            return new BrowserReadSelection(kind, keyColumn, rowKey, ReadTexts(s, r));
         }
 
         private void WriteInt(MemoryStream s, BinaryWriter w, int value)

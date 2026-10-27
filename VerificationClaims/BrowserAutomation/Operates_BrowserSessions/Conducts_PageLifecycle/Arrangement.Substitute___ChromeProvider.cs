@@ -50,6 +50,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
     internal sealed class PageCall
     {
+        internal PageCall(BrowserReadSelection selection, string target, MonotonicCut cut, CancellationToken token, int index)
+            : this(default(CommandIntent), target, null, cut, token, index) { ReadSelection = selection; }
+        internal BrowserReadSelection ReadSelection { get; }
         internal PageCall(CommandIntent intent, string target, string value, MonotonicCut cut, CancellationToken token, int index)
         {
             Intent = intent;
@@ -185,7 +188,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var cells = new ComparisonCell[observed.Length];
             for (int at = 0; at < observed.Length; at++) cells[at] = new ComparisonCell(0, "c" + at, null, Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed, observed[at], null, false);
             var detail = new CommandDetail("target", null, "observe", Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed, null, ImmutableArray.Create(cells));
-            return new ProviderObservation(status, ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed);
+            return new ProviderObservation(status, ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
         public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
@@ -194,10 +197,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation, Interlocked.Increment(ref _executes)));
         }
 
-        public ProviderObservation Observe(CommandIntent intent, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
+        public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
         {
-            Log.Add(Name + ".Observe:" + intent);
-            return OnObserve(new PageCall(intent, authoredTarget, null, cut, cancellation, Interlocked.Increment(ref _observes)));
+            Log.Add(Name + ".Observe:" + selection.Kind);
+            return OnObserve(new PageCall(selection, authoredTarget, cut, cancellation, Interlocked.Increment(ref _observes)));
         }
 
         public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)

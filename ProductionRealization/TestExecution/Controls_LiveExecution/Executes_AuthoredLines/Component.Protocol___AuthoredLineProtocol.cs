@@ -243,7 +243,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 EffectAttempt asked = attempt == null ? null : Attempt(context, command, attempt);
                 _custody.Acting(unanswered);
-                EffectFacts facts = _effects.Perform(new PerformRequest(current, line.Intent, line.Target, line.ProtectedValue, line.ExpectedValues, asked, PollInterval, cut), cancellation);
+                EffectFacts facts = _effects.Perform(new PerformRequest(current, line.Intent, line.Target, line.ProtectedValue, line.ExpectedValues, asked, PollInterval, cut, line.ReadSelection), cancellation);
                 if (facts == null) return null;
                 conclusion = LineOutcomeRules.OfEffect(line, facts, attempt, context.Arrival);
                 end = facts.Ended;
