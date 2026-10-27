@@ -108,8 +108,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(1, portable.SeriesChangedFiles);
                 Assert.Equal(1, portable.SeriesChangedBytes);
 
-                // Invalid-media arrangements must observe their distinct decoder failure markers, not success on
-                // page load or metadata. All browser verification commands still use the supported public grammar.
+                // [Constraint] Invalid-media arrangements must observe distinct decoder failure markers. DOM load
+                //   or metadata alone cannot establish decoded media; verification uses the public text grammar.
                 AssertPortableDecoder(portable.Decode(still.Path, video.Path, false), portable.RuntimeImage);
                 AssertPortableDecoder(portable.Decode(still.Path, video.Path, true), portable.RuntimeImage);
                 PortableReviewSnapshot reloaded = portable.ReadReceiving();

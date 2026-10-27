@@ -163,9 +163,9 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The complete environment the Slim child receives, which the runner, the fixture, the private
         //   host and Chrome inherit: the platform's SystemRoot, windir and SystemDrive, this case's TEMP and TMP, every
-        //   fixture-entry setting and every live RuntimeDeployment setting. The host image is the shipping EXE copied
-        //   beside this test assembly; the browser is the pinned image. Nothing else of the test host's environment
-        //   reaches the child.
+        //   fixture-entry setting and every live RuntimeDeployment setting. RuntimeImage is the shipping EXE beside
+        //   this assembly for the ordinary constructor, or the explicit staged EXE for the deployment profile. The
+        //   browser is the pinned image. Nothing else of the test host's environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");

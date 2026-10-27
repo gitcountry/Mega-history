@@ -35,9 +35,10 @@ namespace Mega.Tests.ProductGoals
         private PortableReviewCase()
         {
             _root = ShippingRuntimeCommand.NewDirectory(Path.GetTempPath().TrimEnd('\\'), 45, "mega-portable-");
-            Console.WriteLine("portable-case-root: " + _root);
+            _roots.Add(_root);
             try
             {
+                Console.WriteLine("portable-case-root: " + _root);
                 _stage = RequiredDirectory("MEGA_TEST_STAGE_ROOT");
                 _manifest = Environment.GetEnvironmentVariable("MEGA_TEST_STAGE_MANIFEST_SHA256");
                 if (_manifest == null || !Regex.IsMatch(_manifest, "^[0-9a-f]{64}$") ||
@@ -227,6 +228,7 @@ namespace Mega.Tests.ProductGoals
         {
             var watchdog = Stopwatch.StartNew();
             CommandRun overview = Review(environment, "overview");
+            RequirePublished(overview, "overview");
             var pages = new List<CommandRun>();
             var lines = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -239,6 +241,7 @@ namespace Mega.Tests.ProductGoals
                 if (after != null) args.AddRange(new[] { "--after", after });
                 CommandRun page = Command(environment, args.ToArray());
                 pages.Add(page);
+                RequirePublished(page, "rows");
                 foreach (string line in Lines(page.Output))
                     if (line.StartsWith("timeline ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
                         line.StartsWith("job ", StringComparison.Ordinal) || line.StartsWith("trigger ", StringComparison.Ordinal) || line.StartsWith("gap ", StringComparison.Ordinal)) lines.Add(line);
@@ -256,6 +259,8 @@ namespace Mega.Tests.ProductGoals
                     WithinReadWatchdog(watchdog);
                     CommandRun page = Series(environment, snapshot.SeriesFlags, from);
                     snapshot.SeriesPages.Add(page);
+                    if (page.Launch.ExitCode != 0 || !page.Output.StartsWith("series: Read\r\n", StringComparison.Ordinal))
+                        throw new InvalidDataException("a positive series read failed before another child: " + page.Describe());
                     Match header = Regex.Match(page.Output, @"(?m)^total: ([0-9]+), exhausted: (true|false), returned: ([0-9]+)\r?$");
                     if (!header.Success) throw new InvalidDataException("the series page has no exact total/end header: " + page.Describe());
                     long total = long.Parse(header.Groups[1].Value, CultureInfo.InvariantCulture);
@@ -279,6 +284,12 @@ namespace Mega.Tests.ProductGoals
         private static void WithinReadWatchdog(Stopwatch watchdog)
         {
             if (watchdog.ElapsedMilliseconds >= CommandBoundMs) throw new TimeoutException("portable whole-read fixture watchdog ended between joined public commands");
+        }
+
+        private static void RequirePublished(CommandRun run, string view)
+        {
+            if (run.Launch.ExitCode != 0 || !run.Output.StartsWith(view + ": Found\r\nfinal: true\r\n", StringComparison.Ordinal))
+                throw new InvalidDataException("a positive published read failed before another child: " + run.Describe());
         }
 
         private List<string> Binding(string view) { return new List<string> { "--mega-review", view, "--execution", _execution.ExecutionId, _execution.ActivationId }; }
@@ -307,7 +318,8 @@ namespace Mega.Tests.ProductGoals
                     long count = Math.Min(PageBytes, reference.Length - offset);
                     string part = output + ".part-" + offset.ToString(CultureInfo.InvariantCulture);
                     last = Evidence(environment, reference, offset, count, part);
-                    if (!last.Launch.NormalCompletion || last.Launch.ExitCode != 0 || !File.Exists(part) || new FileInfo(part).Length != count)
+                    if (last.Launch.ExitCode != 0 || !last.Output.StartsWith("evidence: Bytes\r\n", StringComparison.Ordinal) ||
+                        !File.Exists(part) || new FileInfo(part).Length != count)
                         throw new InvalidDataException("whole extraction stopped at a failed part: " + last.Describe());
                     using (var input = File.OpenRead(part)) input.CopyTo(destination);
                     offset += count;
@@ -375,7 +387,7 @@ namespace Mega.Tests.ProductGoals
             string fault = CopyOwned(_publication, "series-");
             var before = Tree(fault);
             SaveMap("series-fault-before.map", fault, before);
-            // This is the independently pinned current publication layout's series file; no private codec is used.
+            // [Constraint] This is the pinned current publication layout's series file; no private codec is used.
             string file = Directory.GetFiles(fault, "series", SearchOption.AllDirectories).Single();
             SeriesChangedBytes = ChangeByte(file);
             SeriesChangedFiles = Changed(before, Tree(fault));
@@ -433,10 +445,25 @@ namespace Mega.Tests.ProductGoals
                 string.Join(Environment.NewLine, Directory.GetFileSystemEntries(_data)), new UTF8Encoding(false));
         }
 
+        // [Constraint] Register the actual result before reporting. Adverse identity/normal/cleanup facts stop the
+        //   case before another child, even if diagnostic I/O also fails. Normally joined exit1 controls stay legal.
         private void Track(JobLaunchResult job)
         {
+            if (job == null) throw new InvalidOperationException("the owned process answered no result; no next child is admitted");
             _jobs.Add(job);
-            File.AppendAllText(Path.Combine(_root, "actual-jobs.txt"), job.Describe() + Environment.NewLine, new UTF8Encoding(false));
+            bool safe = job.NormalCompletion && job.LauncherConsoleAttached && !job.MembershipChanged &&
+                job.ChildPid > 0 && job.ChildCreatedUtc.HasValue && job.ChildExitedUtc != default(DateTime);
+            string actual = job.Describe();
+            Exception diagnostic = null;
+            try { File.AppendAllText(Path.Combine(_root, "actual-jobs.txt"), actual + Environment.NewLine, new UTF8Encoding(false)); }
+            catch (Exception reporting) { diagnostic = reporting; }
+            if (!safe)
+            {
+                var adverse = new InvalidOperationException("owned process did not establish normal cleanup/identity; no next child is admitted: " + actual);
+                if (diagnostic != null) throw new AggregateException("adverse owned process and diagnostic reporting failed", adverse, diagnostic);
+                throw adverse;
+            }
+            if (diagnostic != null) ExceptionDispatchInfo.Capture(diagnostic).Throw();
         }
 
         private void SavePointers() { File.WriteAllLines(Path.Combine(_root, "retained-roots.txt"), _roots, new UTF8Encoding(false)); }
@@ -456,10 +483,12 @@ namespace Mega.Tests.ProductGoals
         private string NewOutput(string name) { return Path.Combine(_root, name + "-" + (++_files).ToString(CultureInfo.InvariantCulture)); }
         private string NewOwned(string prefix)
         {
-            // A 24-character leaf at the required short TEMP fits this profile's publication and stage budgets.
+            // [Constraint] A 24-character leaf at required short TEMP fits this profile's publication/stage budgets.
             string root = ShippingRuntimeCommand.NewDirectory(Path.GetTempPath().TrimEnd('\\'), 24, prefix);
-            Console.WriteLine("portable-retained-root: " + root);
-            _roots.Add(root); SavePointers(); return root;
+            _roots.Add(root);
+            try { Console.WriteLine("portable-retained-root: " + root); SavePointers(); }
+            catch (Exception failure) { failure.Data["PortableReviewRetainedRoot"] = root; throw; }
+            return root;
         }
         private string CopyOwned(string source, string prefix)
         {
