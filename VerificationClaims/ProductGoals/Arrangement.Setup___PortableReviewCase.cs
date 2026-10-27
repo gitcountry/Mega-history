@@ -2,6 +2,7 @@
 //   stock Slim/public read mechanics, whole copies and isolated faults. The Product assertion owns every oracle.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -216,6 +217,7 @@ namespace Mega.Tests.ProductGoals
 
         private PortableReviewSnapshot Snapshot(IDictionary<string, string> environment)
         {
+            var watchdog = Stopwatch.StartNew();
             CommandRun overview = Review(environment, "overview");
             var pages = new List<CommandRun>();
             var lines = new List<string>();
@@ -223,6 +225,7 @@ namespace Mega.Tests.ProductGoals
             string after = null;
             do
             {
+                WithinReadWatchdog(watchdog);
                 var args = Binding("rows");
                 args.AddRange(new[] { "--max-items", "7" });
                 if (after != null) args.AddRange(new[] { "--after", after });
@@ -242,6 +245,7 @@ namespace Mega.Tests.ProductGoals
                 bool exhausted;
                 do
                 {
+                    WithinReadWatchdog(watchdog);
                     CommandRun page = Series(environment, snapshot.SeriesFlags, from);
                     snapshot.SeriesPages.Add(page);
                     Match header = Regex.Match(page.Output, @"(?m)^total: ([0-9]+), exhausted: (true|false), returned: ([0-9]+)\r?$");
@@ -258,7 +262,15 @@ namespace Mega.Tests.ProductGoals
                     from += returned;
                 } while (!exhausted);
             }
+            WithinReadWatchdog(watchdog);
             return snapshot;
+        }
+
+        // [Constraint] A test-owned whole-read watchdog, separate from every product read cut. It is checked only
+        //   between synchronous, already-joined Jobs; timeout cannot strand an in-flight public read or claim expiry.
+        private static void WithinReadWatchdog(Stopwatch watchdog)
+        {
+            if (watchdog.ElapsedMilliseconds >= CommandBoundMs) throw new TimeoutException("portable whole-read fixture watchdog ended between joined public commands");
         }
 
         private List<string> Binding(string view) { return new List<string> { "--mega-review", view, "--execution", _execution.ExecutionId, _execution.ActivationId }; }
@@ -441,7 +453,14 @@ namespace Mega.Tests.ProductGoals
             Console.WriteLine("portable-retained-root: " + root);
             _roots.Add(root); SavePointers(); return root;
         }
-        private string CopyOwned(string source, string prefix) { string copy = NewOwned(prefix); Copy(source, copy); return copy; }
+        private string CopyOwned(string source, string prefix)
+        {
+            string copy = NewOwned(prefix);
+            var before = Tree(source);
+            Copy(source, copy);
+            if (!Same(before, Tree(copy))) throw new IOException("the complete owned copy does not match its source: " + source + " -> " + copy);
+            return copy;
+        }
         private static void Copy(string source, string target)
         {
             foreach (string entry in Directory.GetFileSystemEntries(source))
