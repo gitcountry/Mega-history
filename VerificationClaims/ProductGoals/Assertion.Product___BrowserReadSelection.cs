@@ -52,9 +52,13 @@ namespace Mega.Tests.ProductGoals
             steps.Add(StockRunnerCase.Step("call", "Dispose"));
             SlimRun run = live.Run(steps.ToArray());
             Assert.True(run.Launch.NormalCompletion && run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == steps.Count - 1, run.Describe());
-            for (int i = 0; i < rows.Length; i++) Assert.StartsWith(rows[i][2] + ": ", run.Answers[i + 2]);
-            Assert.Contains("Mega row refused:", run.Answers[rows.Length + 2]);
-            Assert.Contains("Mega row refused:", run.Answers[rows.Length + 3]);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (rows[i][2] == "Passed") Assert.StartsWith("Passed: ", run.Answers[i + 2]);
+                else Assert.Equal(rows[i][2] + ": ", ArgumentMessage(run.Answers[i + 2]));
+            }
+            Assert.Equal("Refused: unsupported Property field", ArgumentMessage(run.Answers[rows.Length + 2]));
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", ArgumentMessage(run.Answers[rows.Length + 3]));
             Assert.StartsWith("Released: Failed", run.Answers[rows.Length + 4]);
             SlimObservation open = Assert.Single(run.Observations);
             Assert.Contains(open.Members, member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
@@ -103,6 +107,36 @@ namespace Mega.Tests.ProductGoals
             Assert.All(Cells(commands[10]), cell => Assert.Equal("false", cell["matched"].Value));
             Assert.Equal("Succeeded", commands[14].Fact["result"]["kind"].Value);
             Assert.Equal("Succeeded", commands[15].Fact["result"]["kind"].Value);
+
+            // The unsupported qualifier stopped its fixture. Reach the malformed required Target on a fresh one;
+            // it creates no command fact or invented objective failure, and still releases its owned host normally.
+            SlimRun target = live.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-target", "", "invocation-target", "runner-target", "script-target", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Core", "1", "group", "Navigate", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+            Assert.True(target.Launch.NormalCompletion && target.Transport == null && target.RunnerExit == "0" && target.Drained && target.Answers.Length == 5, target.Describe());
+            Assert.Equal("Refused: missing Target field for Navigate", ArgumentMessage(target.Answers[2]));
+            Assert.StartsWith("Released: Succeeded", target.Answers[3]);
+            Assert.Equal("/__VOID__/", target.Answers[4]);
+            LocatedExecution targetExecution = live.Locate().ByReferences("run runner-target, test script-target, attempt attempt-target");
+            Assert.NotNull(targetExecution);
+            CommandRun targetRows = live.Command("--mega-review", "rows", "--execution", targetExecution.ExecutionId, targetExecution.ActivationId, "--max-items", "100");
+            Assert.True(targetRows.Launch.NormalCompletion && targetRows.Launch.ExitCode == 0, targetRows.Describe());
+            Assert.Empty(TimelineText.Commands(targetRows.Output));
+        }
+
+        // [Constraint] The real entry throws ArgumentException for every nonpassing row. Stock Slim wraps that in
+        //   its exception answer. Require both layers and preserve the exact message, including trailing spaces.
+        private static string ArgumentMessage(string answer)
+        {
+            Assert.StartsWith("__EXCEPTION__:", answer);
+            const string marker = "System.ArgumentException: ";
+            int at = answer.IndexOf(marker, StringComparison.Ordinal);
+            Assert.True(at >= 0, answer);
+            string message = answer.Substring(at + marker.Length);
+            return message.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)[0];
         }
 
         private static IEnumerable<TimelineNode> Details(TimelineCommand command) { return command.Fact["result"]["observations"]["details"].Items; }
