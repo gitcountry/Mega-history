@@ -1204,7 +1204,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     primary = thrown;
                     ObserveUnavailable(thrown);
                     failure = _operationFault.Failure;
-                    result = Composed.Unavailable;
+                    result = Composed.Failed;
                 }
                 ReleaseFrameDrawing();
                 ThrowCleanup(primary);
