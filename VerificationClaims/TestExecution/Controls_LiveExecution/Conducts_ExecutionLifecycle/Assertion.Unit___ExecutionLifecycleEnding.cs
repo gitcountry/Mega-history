@@ -2,6 +2,7 @@
 //   the deadline course (D1 to D4) against End and a line in progress, loss ordering, refused line facts and runner
 //   loss, each with its healthy twin, over scripted collaborators and the WakeClock.
 using System;
+using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -9,6 +10,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -21,6 +23,38 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   wait (RetireBrowser) or a held store call.
     public sealed class ExecutionLifecycleEndingUnitTest
     {
+        [Fact]
+        public void End_KeepsTheKnownExitedMember_ThroughAnUncertainRecordRetry()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                var member = new ProcessRef(7002, new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.FromHours(2)),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                BrowserLoss source = rig.Browser.Publish(BrowserLossKind.MemberExited,
+                    new SessionRef(rig.Binding.ExecutionId, "session-1", 3), participant: member);
+                rig.Record.Fail("loss:1", LifecycleStatus.Unavailable);
+
+                Assert.Equal(EndStatus.Owed, rig.End().Status);
+                rig.Wake();
+                Assert.Equal(EndStatus.TerminalReported, rig.End().Status);
+
+                LifecycleRequest[] retries = rig.Record.LifecycleRequests.Where(request => request.Fact.Identity == "loss:1").ToArray();
+                Assert.Equal(2, retries.Length);
+                Assert.Same(retries[0].Fact, retries[1].Fact);
+                LifecycleFact stored = rig.Record.Fact("loss:1");
+                Assert.Equal(member.Pid, stored.Participant.Pid);
+                Assert.Equal(member.StartTime, stored.Participant.StartTime);
+                Assert.Equal(member.StartTime.Offset, stored.Participant.StartTime.Offset);
+                Assert.Equal("BrowserMember", stored.Participant.Role);
+                Assert.Same(source.Received, stored.Observed);
+                Assert.False(stored.Source.SourceKnown);
+                Assert.Equal(Disposition.Unavailable, stored.Source.UtcDisposition);
+                Assert.Equal(3, stored.Session.Occurrence);
+                Assert.Equal(TerminalOutcome.Succeeded, rig.Record.Terminal.Outcome);
+            }
+        }
+
         private static readonly string[] StopOrder = { "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned" };
 
         // [Constraint] The healthy normal end: the receipt is End's first act, every stop is requested before the

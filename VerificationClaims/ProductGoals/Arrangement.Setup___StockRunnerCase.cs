@@ -326,7 +326,7 @@ namespace Mega.Tests.ProductGoals
         internal string RunnerExit { get; }
         internal bool Drained { get; }
 
-        // [Constraint] The last kill-host step's outcome; null when no kill-host step ran.
+        // [Constraint] The last explicit kill step's outcome; null when no such step ran.
         internal SlimKill Killed { get; }
 
         internal string Describe()
@@ -352,7 +352,7 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Mapped { get; } = new List<string>();
     }
 
-    // [Constraint] One kill-host outcome: the killed host's pid, creation UTC ticks and exit code (null when its exit
+    // [Constraint] One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its exit
     //   was not observed), or Refusal (why nothing was killed) with Pid 0.
     internal sealed class SlimKill
     {

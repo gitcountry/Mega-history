@@ -77,7 +77,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ObservedEffect Effect { get; }
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }
-        // [Constraint] the exact process a Participant fact names; null for every other kind.
+        // [Constraint] the exact process a Participant fact names, or the established process association supplied
+        //   by a BoundaryObservation's source. A boundary association grants no ownership or cleanup authority.
+        //   Null when that source established no process, and for every other kind.
         public ParticipantIdentity Participant { get; }
         // [Constraint] for a BoundaryObservation, the command whose operation's completion this loss made unknown, as
         //   its owning box attributed it (the box's operation answer names the loss that ended its provider call, and

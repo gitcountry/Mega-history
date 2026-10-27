@@ -16,6 +16,32 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private static readonly ExecutionBinding Binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
 
         [Fact]
+        public void Fold_KeepsAKnownBoundaryProcess_AndMeasuresItsExistingRepresentationExactly()
+        {
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var fact = new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                new ParticipantIdentity(7002, birth, "BrowserMember"), null, HistorySpecimen.Time(20),
+                HistorySpecimen.Time(7), null, OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 2);
+            var delta = new HistoryDelta(null, null, 0, fact, null, null);
+            byte[] frame = HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest);
+            Assert.Equal(frame.Length - (long)HistoryFormat.ChunkHeaderBytes, HistoryFormat.MeasureRevision(Binding, delta));
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), delta }, out head);
+
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            LifecycleFact found = Assert.Single(fold.Record.Events);
+            Assert.Equal(7002, found.Participant.Pid);
+            Assert.Equal(birth.Ticks, found.Participant.StartTime.Ticks);
+            Assert.Equal(birth.Offset, found.Participant.StartTime.Offset);
+            Assert.Equal("BrowserMember", found.Participant.Role);
+            Assert.Equal(HistoryFieldView.Of(new HistoryRecord(Binding, 2, fold.Record.Activation,
+                ImmutableArray<CommandFact>.Empty, 0, ImmutableArray.Create(fact), null, null)), HistoryFieldView.Of(fold.Record));
+        }
+
+        [Fact]
         public void Fold_RebuildsEveryFieldUnchanged_FromChainedRevisions()
         {
             HistoryHead head;
@@ -220,6 +246,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal("main", loss.ClosureTarget.SessionId);
             Assert.Equal(1, loss.ClosureTarget.Occurrence);
             Assert.Null(loss.Session);
+            Assert.Null(loss.Participant);
             HeadDecoding head = HistoryFormat.DecodeHead(Convert.FromBase64String(V1Head), binding);
             Assert.Equal(HistoryFrameStatus.Valid, head.Status);
             Assert.True(HistoryFormat.SameHead(new HistoryHead(2, first.Length + second.Length, V1Digest2), head.Head));
