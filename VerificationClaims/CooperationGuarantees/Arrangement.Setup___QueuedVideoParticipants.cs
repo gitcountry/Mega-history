@@ -30,6 +30,7 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly string _root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "qv" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-')));
         private readonly List<QueuedVideoHost> _hosts = new List<QueuedVideoHost>();
         private readonly bool _timeoutFootage;
+        private readonly VideoSpecification _video;
 
         internal QueuedVideoParticipants() : this(false)
         {
@@ -38,9 +39,17 @@ namespace Mega.Tests.CooperationGuarantees
         // [Constraint] timeoutFootage adds the required failure video for an execution timeout to the settings, so a
         //   command still running at the deadline is windowed; without it the only footage owed is for a blocking
         //   failure.
-        internal QueuedVideoParticipants(bool timeoutFootage)
+        internal QueuedVideoParticipants(bool timeoutFootage) : this(timeoutFootage, null)
+        {
+        }
+
+        // [Constraint] An instance-only immutable profile, selected before Prepare/activation. Null preserves all
+        //   eight historical defaults; no shared settings or another execution's frozen terms are changed.
+        internal QueuedVideoParticipants(bool timeoutFootage, VideoSpecification video)
         {
             _timeoutFootage = timeoutFootage;
+            _video = video ?? new VideoSpecification(QueuedVideoImages.Width, QueuedVideoImages.Height,
+                4, 400000, 33554432, 8, 4194304, 4);
         }
 
         internal string Root { get { return _root; } }
@@ -112,13 +121,14 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         // [Constraint] Frames of 160x120 at 4 per second feed windows of up to 80 frames (the 10 s lead-in and a few
-        //   seconds of command); the video is 160x120 at 4 frames per second. The footage owed is a required failure
+        //   seconds of command); the DEFAULT video is 160x120 at 4 frames per second. An explicit profile replaces
+        //   only its eight video terms. The footage owed is a required failure
         //   video for a blocking failure, so a failed command is the one whose window becomes an accepted job; with
         //   timeoutFootage a required failure video for an execution timeout is owed as well, so a command still
         //   running at the deadline is windowed too. Admission thresholds are100 percent (observed100 may defer/pause);
         //   the worker
         //   lingers 1.5 s once idle.
-        private byte[] SettingsBytes()
+        internal byte[] SettingsBytes()
         {
             var lines = new List<string>
             {
@@ -138,14 +148,14 @@ namespace Mega.Tests.CooperationGuarantees
                 "required-reserve-bytes=0",
                 "sample-cadence-ms=1000",
                 "max-owed-records=64",
-                "video-width=" + QueuedVideoImages.Width,
-                "video-height=" + QueuedVideoImages.Height,
-                "video-fps=4",
-                "video-target-bits-per-second=400000",
-                "max-video-bytes=33554432",
-                "video-queue-frames=8",
-                "video-queue-bytes=4194304",
-                "max-video-jobs=4",
+                "video-width=" + _video.Width,
+                "video-height=" + _video.Height,
+                "video-fps=" + _video.FramesPerSecond,
+                "video-target-bits-per-second=" + _video.TargetBitsPerSecond,
+                "max-video-bytes=" + _video.MaxVideoBytes,
+                "video-queue-frames=" + _video.QueueFrames,
+                "video-queue-bytes=" + _video.QueueBytes,
+                "max-video-jobs=" + _video.MaxVideoJobs,
                 "admission-start-below-cpu-percent=100",
                 "admission-pause-at-cpu-percent=100",
                 "admission-exclusion-scope=queued-video-cooperation",

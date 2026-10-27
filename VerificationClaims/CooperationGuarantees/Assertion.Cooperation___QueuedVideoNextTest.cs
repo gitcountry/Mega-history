@@ -30,6 +30,112 @@ namespace Mega.Tests.CooperationGuarantees
             _output = output;
         }
 
+        // [Constraint] One exact frozen profile and real accepted JPEG inputs reach actual durable Irrecoverable
+        //   through the public composition. The Unit's actual native pair is separate, linked by producer DLLs;
+        //   no public reason string supplies that pair, and the declared frame/runner/stop/kick stand-ins remain.
+        [Fact]
+        public void InitialConfiguredRepresentationRejection_IsDurablyIrrecoverable_AndRetainsAcceptedInputs()
+        {
+            var profile = new VideoSpecification(960, 600, int.MaxValue, 700000, 100663296, 64, 64000000, 4);
+            var participants = new QueuedVideoParticipants(false, profile);
+            Exception primary = null;
+            try
+            {
+                // Pure generation creates no root: compare BOTH existing defaults with their frozen byte hashes.
+                Assert.Equal("a104af17f6e4ffcc2c1f7cbfcf00cc2f972a98f343f6cbb5f0ec51dd30bd5db9",
+                    BytesDigest(new QueuedVideoParticipants(false).SettingsBytes()));
+                Assert.Equal("2dd3bfddf1d13cac27d96cf2aa803b7bee4a7dbfeb1d6417a2b505bc7453e4be",
+                    BytesDigest(new QueuedVideoParticipants(true).SettingsBytes()));
+                participants.Prepare();
+                FirstTest first = RunFirstTest(participants, false);
+                JobSummary pending = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Pending, pending.Disposition);
+                Assert.Equal(PendingReason.NotStarted, pending.Pending);
+                AssertVideoProfile(profile, pending.Specification);
+                JobFrame[] frames = pending.Windows.SelectMany(window => window.Frames).ToArray();
+                Assert.NotEmpty(frames);
+                byte[][] original = frames.Select(frame => ReadInput(first.Host, first.Binding, frame.Item)).ToArray();
+
+                QueuedVideoHost worker = participants.NewHost("representation-worker");
+                DispatchSummary dispatched;
+                using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                    dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0,
+                    "the representation refusal did not settle: " + DispatchState(first, dispatched));
+                JobSummary failed = OnlyJob(first.Host, first.Binding);
+                Assert.Equal(JobDisposition.Irrecoverable, failed.Disposition);
+                Assert.Null(failed.VerifiedOutput);
+                Assert.NotNull(failed.Failure);
+                Assert.NotNull(failed.Failure.Observed);
+                AssertVideoProfile(profile, failed.Specification);
+                Assert.Equal(pending.Job.ExecutionId, failed.Job.ExecutionId);
+                Assert.Equal(pending.Job.JobId, failed.Job.JobId);
+                Assert.Equal(pending.Job.TriggerId, failed.Job.TriggerId);
+                Assert.Equal(pending.Job.AcceptedRevision, failed.Job.AcceptedRevision);
+
+                QueuedVideoHost rereader = participants.NewHost("representation-fresh-reader");
+                JobSummary reread = OnlyJob(rereader, first.Binding);
+                Assert.Equal(JobDisposition.Irrecoverable, reread.Disposition);
+                Assert.Null(reread.VerifiedOutput);
+                Assert.Equal(failed.Failure.Reason, reread.Failure.Reason);
+                Assert.Equal(failed.Failure.Observed.ClockDomain, reread.Failure.Observed.ClockDomain);
+                Assert.Equal(failed.Failure.Observed.ReceiptTick, reread.Failure.Observed.ReceiptTick);
+                JobFrame[] kept = reread.Windows.SelectMany(window => window.Frames).ToArray();
+                Assert.Equal(frames.Length, kept.Length);
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    AssertSameInput(frames[i].Item, kept[i].Item);
+                    Assert.Equal(original[i], ReadInput(rereader, first.Binding, kept[i].Item));
+                }
+                _output.WriteLine("durable representation refusal: " + first.Binding.ExecutionId + "/" + first.Binding.ActivationId
+                    + "; job " + failed.Job.JobId + "; accepted inputs " + kept.Length + "; first failure " + failed.Failure.Reason);
+            }
+            catch (Exception failure) { primary = failure; }
+            Conclude(primary, participants, true);
+        }
+
+        private static void AssertVideoProfile(VideoSpecification expected, VideoSpecification actual)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expected.Width, actual.Width);
+            Assert.Equal(expected.Height, actual.Height);
+            Assert.Equal(expected.FramesPerSecond, actual.FramesPerSecond);
+            Assert.Equal(expected.TargetBitsPerSecond, actual.TargetBitsPerSecond);
+            Assert.Equal(expected.MaxVideoBytes, actual.MaxVideoBytes);
+            Assert.Equal(expected.QueueFrames, actual.QueueFrames);
+            Assert.Equal(expected.QueueBytes, actual.QueueBytes);
+            Assert.Equal(expected.MaxVideoJobs, actual.MaxVideoJobs);
+        }
+
+        private static void AssertSameInput(EvidenceReference expected, EvidenceReference actual)
+        {
+            Assert.Equal(expected.ExecutionId, actual.ExecutionId);
+            Assert.Equal(expected.ItemId, actual.ItemId);
+            Assert.Equal(expected.InventoryRevision, actual.InventoryRevision);
+            Assert.Equal(expected.Generation, actual.Generation);
+            Assert.Equal(expected.Length, actual.Length);
+            Assert.Equal(expected.Sha256, actual.Sha256);
+        }
+
+        private static byte[] ReadInput(QueuedVideoHost host, ExecutionBinding binding, EvidenceReference item)
+        {
+            PayloadAnswer read = host.Inventory.Read.ReadPayload(new PayloadRequest(binding, item, 0, item.Length,
+                host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+            Assert.Equal(PayloadStatus.Bytes, read.Status);
+            Assert.Equal(item.Length, read.TotalLength);
+            Assert.Equal(item.Sha256, read.Sha256);
+            byte[] bytes = read.Bytes.ToArray();
+            Assert.Equal(item.Length, bytes.LongLength);
+            Assert.Equal(item.Sha256, BytesDigest(bytes));
+            return bytes;
+        }
+
+        private static string BytesDigest(byte[] bytes)
+        {
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
         // [Constraint] The first test fails a command with real frames flowing and then runs to its execution timeout,
         //   so its window becomes one accepted video job (Pending, not started). Naming it as the unreleased
         //   predecessor is refused (PredecessorUnsettled) while its release is unconfirmed, which calibrates the gate.
@@ -496,10 +602,11 @@ namespace Mega.Tests.CooperationGuarantees
                 + "; handoff " + (snapshot.Handoff != null) + "; frames offered " + host.Frames.Offered + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
         }
 
-        private void Conclude(Exception primary, QueuedVideoParticipants participants)
+        private void Conclude(Exception primary, QueuedVideoParticipants participants, bool retainEvidence = false)
         {
-            Exception cleanup = participants.Cleanup(primary != null);
+            Exception cleanup = participants.Cleanup(primary != null || retainEvidence);
             if (primary != null || cleanup != null) _output.WriteLine("failed-case evidence root: " + participants.Root);
+            else if (retainEvidence) _output.WriteLine("retained-case evidence root: " + participants.Root);
             Exception failure = QueuedVideoParticipants.Combine(primary, cleanup);
             if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
