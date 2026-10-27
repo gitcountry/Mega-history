@@ -27,8 +27,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   before any native submission. With the longest key (MaxKeyLength 96) and the longest relative path a bundle
     //   stages (ReviewBundleFormat.LongestPath 73), every root of at most 259 - 44 - 96 - 73 = 46 characters fits:
     //   exactly the box's advertised PublicationRootBudget.MaxLength, which these private constants honour. This
-    //   refusal is the store's backstop: a longer root is kept from a producing runtime only once its startup enforces
-    //   that budget; until then the write is refused here and the publication answers Unavailable, recording nothing.
+    //   per-write refusal is the store's backstop. A root above the advertised budget loses the guarantee for every
+    //   legal bundle; individual writes whose calculated staged paths fit are still admitted here.
     // [Constraint] Admission: every native submission is preceded by a check of the original cut, elapsed first, and of
     //   cancellation; once either has ended nothing further is submitted, only removing this call's own staging
     //   directory still runs (A32 storage: an admitted call may return late, synchronously). The write tail is held
