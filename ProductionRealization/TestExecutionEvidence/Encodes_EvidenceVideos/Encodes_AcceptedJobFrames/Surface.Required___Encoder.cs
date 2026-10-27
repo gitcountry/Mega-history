@@ -21,7 +21,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
     internal interface IEncoder
     {
-        // [Constraint] Creates the native sink in scratch; the session is returned through `session` only when Started.
+        // [Constraint] Creates the native sink in scratch; the session is returned only when Started. One opening's
+        //   immutable result is retained through lapsed waits and consumed only by its admitted matching return.
+        //   Partial cleanup uncertainty keeps its actual owner and escaped failure; retirement remains Owed.
         EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
         DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] Removed: this call deleted the file and its absence was then established; AlreadyAbsent: a
@@ -77,8 +79,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal EncodeStatus Status { get; }
         internal string ScratchLocator { get; }
         internal string Failure { get; }
-        // [Constraint] Paired actual Native.Check observation only; absent for managed/unknown failures. Process-local
-        //   diagnosis, never a permanent-failure classification or public/durable inventory field.
+        // [Constraint] When present, paired actual Native.Check startup observation only; managed/unknown failures
+        //   leave both absent. Process-local diagnosis, not permanent failure or public/durable inventory data.
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }
