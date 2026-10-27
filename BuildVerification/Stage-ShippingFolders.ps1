@@ -224,6 +224,8 @@ if ($Prove) {
       name = $case[0]; arguments = @($case[1]); environmentNames = @($env_.Keys); exitCode = $job.ExitCode
       acceptedExit = @($case[3]); mustContain = @($case[4]); mustExist = $case[5]; ok = $ok
       job = [ordered]@{ normalCompletion = $job.NormalCompletion; rootExitEstablished = $job.RootExitEstablished; timedOut = $job.TimedOut; childPid = $job.ChildPid
+        childCreatedUtc = $(if ($null -ne $job.ChildCreatedUtc) { $job.ChildCreatedUtc.ToString('o') } else { $null })
+        childExitedUtc = $(if ($job.RootExitEstablished) { $job.ChildExitedUtc.ToString('o') } else { $null })
         totalProcesses = $job.TotalProcesses; accountedActive = $job.AccountedActive; liveMembers = $job.LiveMembers; forcedCleanup = $job.ForcedCleanup
         cleanupConfirmed = $job.CleanupConfirmed; membershipChanged = $job.MembershipChanged; unestablished = $job.Unestablished; elapsedMs = $job.ElapsedMs
         launcherConsoleAttached = $job.LauncherConsoleAttached }

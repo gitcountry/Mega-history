@@ -62,7 +62,7 @@ namespace Mega.Tests.ProductGoals
         //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
         //   .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
         //   directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
-        //   refuses a root longer than RuntimeDeployment.PublicationRootBudget. The closure copy is top-level
+        //   refuses a root longer than PublicationRootBudget.MaxLength. The closure copy is top-level
         //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
         //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
