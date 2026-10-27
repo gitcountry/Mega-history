@@ -18,6 +18,9 @@ namespace Mega.Tests.ProductGoals
     //   one exact browser root from the last observation, pinned through subsequent calls). After the last step: bye, the runner's exit,
     //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
     //   bye.
+    // [Constraint] make-as <instance> and call-as <instance> <method> <arguments...> use ordinary distinct Slim
+    //   instance names. next-release-checkpoint <phase> <report path> and next-release-end-workers <report path>
+    //   delegate only this REQ017 case's public reads and expected owned-worker exits to its per-run arrangement.
     // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
     //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
     //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
@@ -55,60 +58,88 @@ namespace Mega.Tests.ProductGoals
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
-                    Task<string> errors = runner.StandardError.ReadToEndAsync();
-                    report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
-                    Stream input = runner.StandardInput.BaseStream;
-                    Stream output = runner.StandardOutput.BaseStream;
-                    string fault = null;
-                    string handshake = Bounded(() => Handshake(output), Left(budget, AnswerBoundMs), out fault);
-                    report.Add("handshake " + ChildText.Encode(handshake));
-                    if (fault == null)
+                    using (var nextRelease = new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
                     {
-                        int id = 0;
-                        List<SlimMember> observed = null;
-                        foreach (string step in File.ReadAllLines(stepsPath))
+                        Task<string> errors = runner.StandardError.ReadToEndAsync();
+                        report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
+                        Stream input = runner.StandardInput.BaseStream;
+                        Stream output = runner.StandardOutput.BaseStream;
+                        string fault = null;
+                        string handshake = Bounded(() => Handshake(output), Left(budget, AnswerBoundMs), out fault);
+                        report.Add("handshake " + ChildText.Encode(handshake));
+                        if (fault == null)
                         {
-                            string[] parts = step.Split(' ');
-                            if (parts[0] == "observe")
+                            int id = 0;
+                            List<SlimMember> observed = null;
+                            foreach (string step in File.ReadAllLines(stepsPath))
                             {
-                                observed = Observe(runner, report);
-                                continue;
+                                string[] parts = step.Split(' ');
+                                if (parts[0] == "observe")
+                                {
+                                    observed = Observe(runner, report);
+                                    continue;
+                                }
+                                if (parts[0] == "pause")
+                                {
+                                    int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                    if (pause > Left(budget, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
+                                    System.Threading.Thread.Sleep(pause);
+                                    continue;
+                                }
+                                if (parts[0] == "kill-host")
+                                {
+                                    report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                    continue;
+                                }
+                                if (parts[0] == "kill-observed-browser")
+                                {
+                                    report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
+                                    continue;
+                                }
+                                if (parts[0] == "next-release-checkpoint")
+                                {
+                                    if (parts.Length != 3) throw new InvalidDataException("next-release-checkpoint needs a phase and owned report path");
+                                    nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
+                                    continue;
+                                }
+                                if (parts[0] == "next-release-end-workers")
+                                {
+                                    if (parts.Length != 2) throw new InvalidDataException("next-release-end-workers needs an owned report path");
+                                    nextRelease.EndWorkers(ChildText.Decode(parts[1]));
+                                    continue;
+                                }
+                                var instruction = new List<string> { "i" + Number(++id) };
+                                if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
+                                else if (parts[0] == "make-as")
+                                {
+                                    if (parts.Length != 2) throw new InvalidDataException("make-as needs one ordinary Slim instance name");
+                                    instruction.AddRange(new[] { "make", ChildText.Decode(parts[1]), FixtureType });
+                                    report.Add("next-make " + parts[1]);
+                                }
+                                else if (parts[0] == "call-as")
+                                {
+                                    if (parts.Length < 3) throw new InvalidDataException("call-as needs an instance and method");
+                                    instruction.AddRange(new[] { "call", ChildText.Decode(parts[1]) });
+                                    for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                    report.Add("next-call " + parts[1] + " " + parts[2]);
+                                }
+                                else
+                                {
+                                    instruction.AddRange(new[] { "call", Instance });
+                                    for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
+                                }
+                                string result = Bounded(() => Exchange(input, output, instruction), Left(budget, AnswerBoundMs), out fault);
+                                if (fault != null) break;
+                                report.Add("answer " + ChildText.Encode(result));
                             }
-                            if (parts[0] == "pause")
-                            {
-                                int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                if (pause > Left(budget, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
-                                System.Threading.Thread.Sleep(pause);
-                                continue;
-                            }
-                            if (parts[0] == "kill-host")
-                            {
-                                report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
-                                continue;
-                            }
-                            if (parts[0] == "kill-observed-browser")
-                            {
-                                report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
-                                continue;
-                            }
-                            var instruction = new List<string> { "i" + Number(++id) };
-                            if (parts[0] == "make") instruction.AddRange(new[] { "make", Instance, FixtureType });
-                            else
-                            {
-                                instruction.AddRange(new[] { "call", Instance });
-                                for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
-                            }
-                            string result = Bounded(() => Exchange(input, output, instruction), Left(budget, AnswerBoundMs), out fault);
-                            if (fault != null) break;
-                            report.Add("answer " + ChildText.Encode(result));
                         }
+                        if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
+                        else report.Add("transport " + ChildText.Encode(fault));
+                        input.Close();
+                        bool exited = runner.WaitForExit(RunnerExitBoundMs);
+                        report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
+                        report.Add("runner-exit " + (exited ? Number(runner.ExitCode) : "none"));
                     }
-                    if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
-                    else report.Add("transport " + ChildText.Encode(fault));
-                    input.Close();
-                    bool exited = runner.WaitForExit(RunnerExitBoundMs);
-                    report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
-                    report.Add("runner-exit " + (exited ? Number(runner.ExitCode) : "none"));
                 }
                 int left = Drain();
                 report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
@@ -438,7 +469,7 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The process ids of the Job this process belongs to (a NULL job handle names it), nested Jobs'
         //   members included.
-        private static List<int> Members()
+        internal static List<int> Members()
         {
             const int Capacity = 4096;
             int size = 8 + Capacity * IntPtr.Size;
@@ -458,13 +489,13 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        private static long CreatedTicks(IntPtr process)
+        internal static long CreatedTicks(IntPtr process)
         {
             long created, exited, kernel, user;
             return GetProcessTimes(process, out created, out exited, out kernel, out user) ? DateTime.FromFileTimeUtc(created).Ticks : -1;
         }
 
-        private static string Image(IntPtr process)
+        internal static string Image(IntPtr process)
         {
             var name = new StringBuilder(1024);
             int size = name.Capacity;
@@ -473,7 +504,7 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
         //   aligned to IntPtr.Size) followed by its text in the same buffer.
-        private static string CommandLine(IntPtr process)
+        internal static string CommandLine(IntPtr process)
         {
             const int Size = 65536;
             IntPtr buffer = Marshal.AllocHGlobal(Size);
@@ -510,17 +541,17 @@ namespace Mega.Tests.ProductGoals
         private const int ProcessCommandLineInformation = 60;
         private const uint QueryLimited = 0x1000;
         [DllImport("kernel32", SetLastError = true)] private static extern bool QueryInformationJobObject(IntPtr job, int cls, IntPtr info, uint size, IntPtr returned);
-        [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32", SetLastError = true)] internal static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
         [DllImport("kernel32", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
-        [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32")] internal static extern bool CloseHandle(IntPtr handle);
         [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
         private const uint Terminate = 0x0001;
         private const uint Synchronize = 0x100000;
         private const uint KilledExitCode = 9;
-        [DllImport("kernel32", SetLastError = true)] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
-        [DllImport("kernel32", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
-        [DllImport("kernel32", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+        [DllImport("kernel32", SetLastError = true)] internal static extern bool TerminateProcess(IntPtr process, uint exitCode);
+        [DllImport("kernel32", SetLastError = true)] internal static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+        [DllImport("kernel32", SetLastError = true)] internal static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
         private const uint MemCommit = 0x1000;
         private const uint MemImage = 0x1000000;
         private const uint MemMapped = 0x40000;

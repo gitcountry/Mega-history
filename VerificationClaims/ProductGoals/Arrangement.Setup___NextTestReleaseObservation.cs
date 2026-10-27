@@ -1,0 +1,402 @@
+// ◆ Captures this stock next-test case's real shipping reads and exact owned-worker exit facts in the Slim child;
+//   observation failures are retained for the final assertion while scripted fixture cleanup continues.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
+
+namespace Mega.Tests.ProductGoals
+{
+    // [Constraint] One inert instance per Slim run. Only explicit next-release actions acquire anything. All command
+    //   Jobs share the original remaining step budget; recorded mismatches never short-circuit End/Dispose. No
+    //   product effect, policy change, principal substitute or worker-stop endpoint is supplied here.
+    internal sealed class NextTestReleaseObservation : IDisposable
+    {
+        private readonly Func<int> _remaining;
+        private readonly Action<string> _report;
+        private readonly int _runnerPid;
+        private readonly string _runnerImage;
+        private readonly List<NextWorkerPin> _workers = new List<NextWorkerPin>();
+        private LocatedExecution _predecessor, _successor;
+        private NextInput _input;
+        private string _runtimeImage, _dataRoot;
+        private int _commands;
+
+        internal NextTestReleaseObservation(int runnerPid, string runnerImage, Func<int> remaining, Action<string> report)
+        {
+            _runnerPid = runnerPid;
+            _runnerImage = runnerImage;
+            _remaining = remaining;
+            _report = report;
+        }
+
+        internal void Checkpoint(string phase, string path)
+        {
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            fields.Add("phase", phase);
+            try
+            {
+                Inputs();
+                string root = Path.GetDirectoryName(path);
+                CommandRun located = Command(root, path, "--mega-review", "locate", "--max-items", "20", "--max-bytes", "1048576");
+                Capture(fields, "locate", located);
+                LocatedExecution a = Locate(located.Output, NextTestReleaseCase.PredecessorTest, NextTestReleaseCase.PredecessorAttempt);
+                if (a == null) throw new InvalidDataException("the public locate did not name predecessor A");
+                if (_predecessor != null && !Same(_predecessor, a)) throw new InvalidDataException("the observed predecessor binding changed");
+                _predecessor = a;
+                if (phase != "before")
+                {
+                    LocatedExecution c = Locate(located.Output, NextTestReleaseCase.SuccessorTest, NextTestReleaseCase.SuccessorAttempt);
+                    if (c == null) throw new InvalidDataException("the public locate did not name successor C");
+                    if (_successor != null && !Same(_successor, c)) throw new InvalidDataException("the observed successor binding changed");
+                    _successor = c;
+                    fields.Add("successor", c.ExecutionId);
+                    fields.Add("successor-activation", c.ActivationId);
+                }
+                fields.Add("execution", a.ExecutionId);
+                fields.Add("activation", a.ActivationId);
+                CommandRun overview = Command(root, path, "--mega-review", "overview", "--execution", a.ExecutionId, a.ActivationId);
+                Capture(fields, "overview", overview);
+                CommandRun rows = Command(root, path, "--mega-review", "rows", "--execution", a.ExecutionId, a.ActivationId, "--max-items", "4368");
+                Capture(fields, "rows", rows);
+                NextInput input = _input ?? NextInput.FromRows(rows.Output);
+                if (input == null) throw new InvalidDataException("no available public VideoInput reference/window was observed");
+                fields.Add("input-flags", input.Flags);
+                fields.Add("input-window", input.Window);
+                fields.Add("input-sha", input.Sha256);
+                fields.Add("input-length", Number(input.Length));
+                CommandRun selected = Command(root, path, "--mega-review", "rows", "--execution", a.ExecutionId, a.ActivationId, "--max-items", "4368", "--window", input.Window);
+                Capture(fields, "selected", selected);
+                string job = selected.Output.Split(new[] { "\r\n" }, StringSplitOptions.None)
+                    .FirstOrDefault(line => line.StartsWith("job " + a.ExecutionId + "/", StringComparison.Ordinal) && line.Contains(" Pending output none"));
+                if (job == null) throw new InvalidDataException("no Pending job pinned the selected public VideoInput/window");
+                fields.Add("job", job);
+                string payload = path + ".input.jpg";
+                var arguments = new List<string> { "--mega-review", "evidence", "--execution", a.ExecutionId, a.ActivationId };
+                arguments.AddRange(input.Tokens);
+                arguments.AddRange(new[] { "--offset", "0", "--max-bytes", Number(input.Length), "--out-file", payload });
+                CommandRun extracted = Command(root, path, arguments.ToArray());
+                Capture(fields, "evidence", extracted);
+                fields.Add("input-path", payload);
+                if (File.Exists(payload))
+                {
+                    fields.Add("actual-input-length", Number(new FileInfo(payload).Length));
+                    fields.Add("actual-input-sha", NextTestReleaseCase.Hash(payload));
+                }
+                _input = input;
+                PinWorkers(false);
+            }
+            catch (Exception failure)
+            {
+                fields.Add("fault", failure.ToString());
+            }
+            Write(path, fields);
+            _report("next-checkpoint " + phase + " " + ChildText.Encode(path));
+        }
+
+        private CommandRun Command(string root, string prefix, params string[] arguments)
+        {
+            int remaining = _remaining();
+            if (remaining <= 0) throw new TimeoutException("the original Slim steps budget ended before a public read");
+            int sequence = ++_commands;
+            string output = prefix + ".read-" + Number(sequence) + ".out";
+            string error = prefix + ".read-" + Number(sequence) + ".err";
+            var line = new StringBuilder(Quote(_runtimeImage));
+            foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) environment.Add((string)entry.Key, (string)entry.Value);
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line.ToString(), root, environment, output, error, Math.Min(60000, remaining));
+            return new CommandRun(launch, Read(output), Read(error));
+        }
+
+        private static void Capture(Dictionary<string, string> fields, string name, CommandRun run)
+        {
+            fields.Add(name + "-normal", run.Launch.NormalCompletion ? "true" : "false");
+            fields.Add(name + "-exit", Number(run.Launch.ExitCode));
+            fields.Add(name + "-launch", run.Launch.Describe());
+            fields.Add(name, run.Output);
+            fields.Add(name + "-error", run.Error);
+        }
+
+        private static LocatedExecution Locate(string output, string test, string attempt)
+        {
+            string expected = "  references: run " + NextTestReleaseCase.RunnerLabel + ", test " + test + ", attempt " + attempt;
+            string[] lines = output.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            for (int i = 0; i + 1 < lines.Length; i++)
+            {
+                string[] identity = lines[i].Split(' ');
+                if (identity.Length == 3 && identity[0] == "execution" && lines[i + 1] == expected)
+                    return new LocatedExecution(identity[1], identity[2], expected.Substring("  references: ".Length));
+            }
+            return null;
+        }
+
+        private static bool Same(LocatedExecution first, LocatedExecution second)
+        {
+            return first.ExecutionId == second.ExecutionId && first.ActivationId == second.ActivationId;
+        }
+
+        internal static Dictionary<string, string> ReadFields(string path)
+        {
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string line in File.ReadAllLines(path))
+            {
+                int space = line.IndexOf(' ');
+                if (space <= 0) throw new InvalidDataException("a next-test observation line has no field/value");
+                fields.Add(line.Substring(0, space), ChildText.Decode(line.Substring(space + 1)));
+            }
+            return fields;
+        }
+
+        private static void Write(string path, Dictionary<string, string> fields)
+        {
+            using (var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)))
+                foreach (KeyValuePair<string, string> field in fields) writer.WriteLine(field.Key + " " + ChildText.Encode(field.Value));
+        }
+
+        private static string Read(string path)
+        {
+            if (!File.Exists(path)) return "";
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
+        }
+
+        private static string Number(long number) { return number.ToString(CultureInfo.InvariantCulture); }
+
+        private static string Quote(string value)
+        {
+            var quoted = new StringBuilder("\"");
+            int slashes = 0;
+            foreach (char character in value)
+            {
+                if (character == '\\') { slashes++; continue; }
+                quoted.Append('\\', character == '"' ? slashes * 2 + 1 : slashes);
+                slashes = 0;
+                quoted.Append(character);
+            }
+            return quoted.Append('\\', slashes * 2).Append('"').ToString();
+        }
+
+        private void Inputs()
+        {
+            if (_runtimeImage != null) return;
+            string image = Environment.GetEnvironmentVariable("MEGA_RUNTIME_EXECUTABLE");
+            string root = Environment.GetEnvironmentVariable("MEGA_DATA_ROOT");
+            if (string.IsNullOrEmpty(image) || string.IsNullOrEmpty(root)) throw new InvalidDataException("the stock case environment has no exact runtime/data root");
+            _runtimeImage = image;
+            _dataRoot = root;
+        }
+
+        // [Constraint] Membership comes only from this child's actual Job. Pins are retained from the observation
+        //   through intervention and exit, so a reused numeric PID cannot replace an observed process identity.
+        private void PinWorkers(bool originsClosed)
+        {
+            int self;
+            using (Process process = Process.GetCurrentProcess()) self = process.Id;
+            foreach (int pid in SlimSteps.Members())
+            {
+                if (pid == self) continue;
+                NextWorkerPin retained = _workers.FirstOrDefault(worker => worker.Pid == pid);
+                if (retained != null)
+                {
+                    if (SlimSteps.WaitForSingleObject(retained.Handle, 0) == 0) continue;
+                    Validate(retained);
+                    continue;
+                }
+                IntPtr handle = SlimSteps.OpenProcess(QueryLimited | Synchronize | Terminate, false, pid);
+                if (handle == IntPtr.Zero) throw new InvalidOperationException("an own Job member could not be pinned: " + Number(pid));
+                try
+                {
+                    long birth = SlimSteps.CreatedTicks(handle);
+                    string image = SlimSteps.Image(handle);
+                    string command = SlimSteps.CommandLine(handle);
+                    if (birth <= 0 || image == null || command == null) throw new InvalidOperationException("an own Job member identity is unknown: " + Number(pid));
+                    if (pid == _runnerPid && SameImage(image, _runnerImage)) continue;
+                    if (SameImage(image, PinnedBrowserImage.Image))
+                    {
+                        if (originsClosed) throw new OriginsActing("a case browser is still live: " + Number(pid));
+                        continue;
+                    }
+                    if (!SameImage(image, _runtimeImage)) throw new InvalidOperationException("an unexpected own Job member remains: " + Number(pid) + " " + image);
+                    string[] arguments = Arguments(command);
+                    if (arguments.Length != 5 || !SameImage(arguments[0], _runtimeImage)) throw new InvalidOperationException("a runtime member has an unrecognized closed vector: " + Number(pid));
+                    if (arguments[1] != "--mega-shared-worker")
+                    {
+                        if (!arguments[1].StartsWith("Mega.Fixture.", StringComparison.Ordinal)) throw new InvalidOperationException("an own runtime member is neither the exact worker nor a fixture host");
+                        if (originsClosed) throw new OriginsActing("a fixture origin is still live: " + Number(pid));
+                        continue;
+                    }
+                    if (!ExpectedVector(arguments)) throw new InvalidOperationException("an own worker does not name the exact observed A/C binding");
+                    var worker = new NextWorkerPin { Handle = handle, Pid = pid, Birth = birth, Image = image, Command = command, Arguments = arguments };
+                    Validate(worker);
+                    _workers.Add(worker);
+                    handle = IntPtr.Zero;
+                    _report("next-worker-observed " + Number(pid) + " " + Number(birth) + " " + ChildText.Encode(command));
+                }
+                finally { if (handle != IntPtr.Zero) SlimSteps.CloseHandle(handle); }
+            }
+        }
+
+        private bool ExpectedVector(string[] arguments)
+        {
+            return arguments.Length == 5 && SameImage(arguments[0], _runtimeImage) && arguments[1] == "--mega-shared-worker" && arguments[2] == _dataRoot &&
+                (Names(arguments, _predecessor) || Names(arguments, _successor));
+        }
+
+        private static bool Names(string[] arguments, LocatedExecution execution)
+        {
+            return execution != null && arguments[3] == execution.ExecutionId && arguments[4] == execution.ActivationId;
+        }
+
+        private void Validate(NextWorkerPin worker)
+        {
+            if (SlimSteps.CreatedTicks(worker.Handle) != worker.Birth) throw new InvalidOperationException("the pinned worker birth changed");
+            if (SlimSteps.WaitForSingleObject(worker.Handle, 0) == 0) return;
+            if (!SameImage(SlimSteps.Image(worker.Handle), worker.Image) || !SameImage(worker.Image, _runtimeImage))
+                throw new InvalidOperationException("the pinned live worker image changed");
+            string[] arguments = Arguments(SlimSteps.CommandLine(worker.Handle));
+            if (!ExpectedVector(arguments) || !arguments.SequenceEqual(worker.Arguments, StringComparer.Ordinal) || !SlimSteps.Members().Contains(worker.Pid))
+                throw new InvalidOperationException("the pinned live worker vector/current own Job membership changed");
+        }
+
+        internal void EndWorkers(string path)
+        {
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            try
+            {
+                Inputs();
+                var waited = Stopwatch.StartNew();
+                while (true)
+                {
+                    try { PinWorkers(true); break; }
+                    catch (OriginsActing)
+                    {
+                        int left = Math.Min(_remaining(), 30000 - (int)Math.Min(30000, waited.ElapsedMilliseconds));
+                        if (left <= 0) throw;
+                        System.Threading.Thread.Sleep(Math.Min(50, left));
+                    }
+                }
+                fields.Add("origins-closed", "true");
+                foreach (NextWorkerPin worker in _workers)
+                {
+                    Validate(worker);
+                    uint state = SlimSteps.WaitForSingleObject(worker.Handle, 0);
+                    if (state == WaitTimeout)
+                    {
+                        if (SlimSteps.TerminateProcess(worker.Handle, ExpectedExit)) worker.Terminated = true;
+                        else if (SlimSteps.WaitForSingleObject(worker.Handle, 0) != 0) throw new InvalidOperationException("the exact live worker exit stimulus failed");
+                        int left = Math.Min(30000, _remaining());
+                        if (left <= 0 || SlimSteps.WaitForSingleObject(worker.Handle, (uint)left) != 0) throw new TimeoutException("the exact worker exit was not observed within the original remaining budget");
+                    }
+                    else if (state != 0) throw new InvalidOperationException("the pinned worker liveness is unknown");
+                    uint code;
+                    if (!SlimSteps.GetExitCodeProcess(worker.Handle, out code)) throw new InvalidOperationException("the pinned worker exit code is unknown");
+                    worker.ExitCode = code;
+                    worker.Exited = true;
+                    if (worker.Terminated && code != ExpectedExit) throw new InvalidOperationException("the worker did not report the expected exit code");
+                    _report("next-worker-exited " + Number(worker.Pid) + " " + Number(worker.Birth) + " " + Number(code) + " " + (worker.Terminated ? "stimulated" : "observed"));
+                }
+                PinWorkers(true);
+                foreach (NextWorkerPin worker in _workers)
+                    if (SlimSteps.WaitForSingleObject(worker.Handle, 0) != 0) throw new InvalidOperationException("a known own worker remains live after the exit stimulus");
+            }
+            catch (Exception failure) { fields.Add("fault", failure.ToString()); }
+            fields.Add("worker-count", Number(_workers.Count));
+            fields.Add("stimulated-count", Number(_workers.Count(worker => worker.Terminated)));
+            fields.Add("all-exited", _workers.All(worker => worker.Exited) ? "true" : "false");
+            for (int i = 0; i < _workers.Count; i++)
+            {
+                NextWorkerPin worker = _workers[i];
+                string key = "worker-" + Number(i) + "-";
+                fields.Add(key + "pid", Number(worker.Pid));
+                fields.Add(key + "birth", Number(worker.Birth));
+                fields.Add(key + "image", worker.Image);
+                fields.Add(key + "command", worker.Command);
+                fields.Add(key + "exited", worker.Exited ? "true" : "false");
+                fields.Add(key + "stimulated", worker.Terminated ? "true" : "false");
+                if (worker.Exited) fields.Add(key + "exit", Number(worker.ExitCode));
+            }
+            Write(path, fields);
+            _report("next-workers " + ChildText.Encode(path));
+        }
+
+        private static bool SameImage(string left, string right) { return string.Equals(left, right, StringComparison.OrdinalIgnoreCase); }
+
+        private static string[] Arguments(string command)
+        {
+            if (command == null) throw new InvalidDataException("the process command line is unknown");
+            int count;
+            IntPtr vector = CommandLineToArgvW(command, out count);
+            if (vector == IntPtr.Zero) throw new InvalidDataException("the actual worker command line could not be tokenized");
+            try
+            {
+                var arguments = new string[count];
+                for (int i = 0; i < count; i++) arguments[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(vector, i * IntPtr.Size));
+                return arguments;
+            }
+            finally { LocalFree(vector); }
+        }
+
+        private sealed class OriginsActing : Exception { internal OriginsActing(string message) : base(message) { } }
+        private const uint QueryLimited = 0x1000, Synchronize = 0x100000, Terminate = 1, WaitTimeout = 258, ExpectedExit = 9;
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CommandLineToArgvW(string command, out int count);
+        [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
+
+        public void Dispose()
+        {
+            foreach (NextWorkerPin worker in _workers) worker.Dispose();
+            _workers.Clear();
+        }
+
+        private sealed class NextInput
+        {
+            internal string[] Tokens;
+            internal string Flags;
+            internal string Window;
+            internal string Sha256;
+            internal long Length;
+
+            internal static NextInput FromRows(string rows)
+            {
+                foreach (string line in rows.Split(new[] { "\r\n" }, StringSplitOptions.None))
+                {
+                    if (!line.StartsWith("index --item-id ", StringComparison.Ordinal) || !line.Contains(" payload Present ")) continue;
+                    string[] tokens = line.Split(' ');
+                    int use = Array.FindIndex(tokens, token => token == "use");
+                    while (use >= 0)
+                    {
+                        if (use + 3 < tokens.Length && tokens[use + 1] == "VideoInput" && tokens[use + 2] == "window")
+                        {
+                            if (tokens.Length < 11 || tokens[3] != "--inventory-revision" || tokens[5] != "--generation" || tokens[7] != "--length" || tokens[9] != "--sha256")
+                                throw new InvalidDataException("the public VideoInput reference has an unexpected shape");
+                            long length = long.Parse(tokens[8], NumberStyles.None, CultureInfo.InvariantCulture);
+                            if (length <= 0 || length > 196608) throw new InvalidDataException("the observed frame length is outside this frozen profile");
+                            string[] reference = tokens.Skip(1).Take(10).ToArray();
+                            return new NextInput { Tokens = reference, Flags = string.Join(" ", reference), Window = tokens[use + 3], Sha256 = tokens[10], Length = length };
+                        }
+                        use = Array.FindIndex(tokens, use + 1, token => token == "use");
+                    }
+                }
+                return null;
+            }
+        }
+
+        private sealed class NextWorkerPin : IDisposable
+        {
+            internal IntPtr Handle;
+            internal int Pid;
+            internal long Birth;
+            internal string Image, Command;
+            internal string[] Arguments;
+            internal bool Terminated, Exited;
+            internal uint ExitCode;
+            public void Dispose() { if (Handle != IntPtr.Zero) SlimSteps.CloseHandle(Handle); Handle = IntPtr.Zero; }
+        }
+    }
+}
