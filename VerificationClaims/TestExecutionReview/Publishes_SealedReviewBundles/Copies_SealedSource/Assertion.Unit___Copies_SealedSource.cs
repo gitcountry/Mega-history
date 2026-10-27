@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -48,6 +49,58 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Empty(evidence.Calls);
             Assert.Empty(projection.Derived);
             Assert.Empty(tail.Begun);
+        }
+
+        // [Constraint] OpenSource keeps the seal's original spelling. A canonical ASCII alias must work on FIRST
+        //   publication, without rewriting the manifest or foundation bytes; a distinct execution remains refused.
+        [Fact]
+        public void PublishReview_FirstAliasCopiesTheUnchangedSeal_AndFreshReadsKeepItsBytes()
+        {
+            using (var s = new SourceCopy(true))
+            {
+                try
+                {
+                    var different = new ExecutionBinding(s.Binding.Root, "other-execution", s.Binding.ActivationId);
+                    var wrong = new WriterGrant(different, "holder", 3, "fence", GrantPurpose.Recovery);
+                    Assert.Equal(PublicationStatus.Unavailable, s.Copy.PublishReview(new PublishRequest(wrong, s.Manifest.ManifestDigest, s.Cut()), CancellationToken.None).Status);
+                    Assert.Empty(s.Root.Entries());
+                    Assert.Empty(s.Projection.Derived);
+
+                    var alias = new ExecutionBinding(s.Binding.Root, "EXEC-1", s.Binding.ActivationId);
+                    var grant = new WriterGrant(alias, "holder", 3, "fence", GrantPurpose.Recovery);
+                    byte[] expectedFoundation = ReviewBundleFormat.EncodeFoundation(SourceCopy.Derive(s.Manifest));
+                    PublicationResult published = s.Copy.PublishReview(new PublishRequest(grant, s.Manifest.ManifestDigest, s.Cut()), CancellationToken.None);
+
+                    Assert.Equal(PublicationStatus.Completed, published.Status);
+                    Assert.Equal("exec-1", s.Manifest.ExecutionId);
+                    Assert.Equal(SealedSourceValues.ManifestDigest, s.Manifest.ManifestDigest);
+                    Assert.Same(s.Manifest, Assert.Single(s.Projection.Derived));
+                    Assert.Equal("EXEC-1", s.Evidence.Opened[1].Binding.ExecutionId);
+                    Assert.Equal(expectedFoundation, File.ReadAllBytes(Path.Combine(s.Root.Namespace("exec-1"), "foundation")));
+                    Assert.Equal(SourceCopy.PayloadA, File.ReadAllBytes(Path.Combine(s.Root.Namespace("exec-1"), ReviewBundleFormat.PayloadPath(s.A))));
+
+                    s.Evidence.OnOpenSource = null;
+                    s.Evidence.OnReadPayload = null;
+                    s.Evidence.OnReadSeries = null;
+                    var fresh = new VerifiedSourceCopy(s.Evidence, s.Projection, new PublicationStore(s.Root.Path, s.Tail, s.Clock));
+                    foreach (ExecutionBinding binding in new[] { s.Binding, alias })
+                    {
+                        var read = new ReadPublicationRequest(binding, s.Cut());
+                        Assert.Equal(PublicationReadStatus.Found, fresh.ReadPublication(read, CancellationToken.None).Status);
+                        FoundationAnswer foundation = fresh.ReadFoundation(read, CancellationToken.None);
+                        Assert.Equal(PublicationReadStatus.Found, foundation.Status);
+                        Assert.Equal(s.Manifest.ManifestDigest, foundation.Foundation.SourceManifestDigest);
+                        Assert.Equal<byte>(SourceCopy.PayloadA, fresh.ReadPublishedPayload(new PayloadRequest(binding, s.A, 0, 100, s.Cut()), CancellationToken.None).Bytes);
+                    }
+                    Assert.Equal(PublicationStatus.Existing, fresh.PublishReview(new PublishRequest(grant, s.Manifest.ManifestDigest, s.Cut()), CancellationToken.None).Status);
+                    Assert.Equal(0, s.Tail.Open);
+                }
+                catch
+                {
+                    s.Root.Preserve();
+                    throw;
+                }
+            }
         }
 
         // [Constraint] Exactly the copied payloads are read, each asked for whole and paged from offset 0 only as the
