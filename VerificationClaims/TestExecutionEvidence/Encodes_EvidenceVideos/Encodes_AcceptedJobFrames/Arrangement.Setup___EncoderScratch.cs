@@ -146,8 +146,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), frameWidth, frameHeight, 55, maxJpegBytes, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
         }
 
-        // [Constraint] The product profile's video (PRODUCT "Video": 960 x 600, 4 fps, 700000 bit/s).
-        internal static VideoSpecification ProductVideo() { return new VideoSpecification(960, 600, 4, 700000, 100663296, 64, 64000000, 4); }
+        // [Constraint] The product size/bitrate (960x600,700000bit/s), default4fps or a case's accepted rate override.
+        internal static VideoSpecification ProductVideo(int fps = 4) { return new VideoSpecification(960, 600, fps, 700000, 100663296, 64, 64000000, 4); }
 
         // [Constraint] Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
         //   no Between segment is added and each window is exactly one sample.

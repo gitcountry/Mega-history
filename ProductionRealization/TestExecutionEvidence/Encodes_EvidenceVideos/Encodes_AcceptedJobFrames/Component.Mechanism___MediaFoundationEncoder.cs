@@ -133,7 +133,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 string pathRoot = Path.GetPathRoot(_scratchRoot);
                 if (string.IsNullOrEmpty(pathRoot) || pathRoot.Length < 3) return;
-                string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
+                string root = Path.GetFullPath(_scratchRoot);
+                if (root.Length > pathRoot.Length) root = root.TrimEnd('\\', '/');
                 if (Absent(root) && Admitted(cut, cancellation)) Native.CreateDirectoryW(root, IntPtr.Zero);
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException || failure is System.Security.SecurityException)

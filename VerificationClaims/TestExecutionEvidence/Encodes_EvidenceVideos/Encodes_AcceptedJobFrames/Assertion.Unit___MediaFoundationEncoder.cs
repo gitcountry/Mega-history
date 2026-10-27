@@ -596,7 +596,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             for (int i = 0; i < durations.Length; i++) durations[i] = 2500000 + ((i * 104729L + 20261027) % 330001);
             foreach (int fps in new[] { 1, 4, 7, 29 })
             {
-                VideoSpecification video = fps == 4 ? EncoderScratchSetup.ProductVideo() : Video(320, 200, fps);
+                VideoSpecification video = EncoderScratchSetup.ProductVideo(fps);
                 EncodeJob job = _setup.Job("profile-" + fps, video, EncoderScratchSetup.Durations(durations));
                 Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
                 DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, durations.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
