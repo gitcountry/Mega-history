@@ -20,7 +20,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(producer.Transport == null && producer.RunnerExit == "0" && producer.Drained,
                     producer.Describe());
                 Assert.Equal(9, producer.Answers.Length);
-                Assert.StartsWith("FailedContinue:", producer.Answers[5]);
+                Assert.StartsWith("__EXCEPTION__:", producer.Answers[5]);
+                Assert.Contains("System.ArgumentException: FailedContinue:", producer.Answers[5]);
+                Assert.StartsWith("Passed:", producer.Answers[6]);
                 Assert.StartsWith("Released: Failed", producer.Answers[7]);
                 Assert.Equal("/__VOID__/", producer.Answers[8]);
 
