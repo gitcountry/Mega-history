@@ -42,9 +42,27 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> workers = NextTestReleaseObservation.ReadFields(live.WorkerPath);
             Assert.False(workers.ContainsKey("fault"), workers.ContainsKey("fault") ? workers["fault"] : run.Describe());
             Assert.Equal("true", workers["tail-prerequisites-established"]);
-            Assert.Equal("true", workers["origins-closed"]);
+            Assert.Equal("true", workers["required-product-origins-closed"]);
             Assert.Equal("scripted-after-runner-exit", workers["intervention-scope"]);
-            Assert.Equal("true", workers["all-exited"]);
+            Assert.Equal("true", workers["known-workers-exited"]);
+            int unclassified = int.Parse(workers["unclassified-observation-count"], CultureInfo.InvariantCulture);
+            Assert.True(unclassified >= 0);
+            for (int i = 0; i < unclassified; i++)
+            {
+                string key = "unclassified-" + i.ToString(CultureInfo.InvariantCulture) + "-";
+                Assert.Equal("unclassified", workers[key + "role"]);
+                Assert.True(int.Parse(workers[key + "pid"], CultureInfo.InvariantCulture) > 0);
+                Assert.True(long.Parse(workers[key + "birth"], CultureInfo.InvariantCulture) > 0);
+                Assert.False(string.IsNullOrEmpty(workers[key + "image"]));
+                Assert.False(string.IsNullOrEmpty(workers[key + "command"]));
+                Assert.Contains(workers[key + "state"], new[] { "live-at-observation", "exited-at-observation" });
+                Assert.Equal("observed-current-own-job", workers[key + "membership"]);
+                Assert.Equal("false", workers[key + "targeted"]);
+                int arguments = int.Parse(workers[key + "argv-count"], CultureInfo.InvariantCulture);
+                Assert.True(arguments > 0);
+                for (int argument = 0; argument < arguments; argument++)
+                    Assert.NotNull(workers[key + "argv-" + argument.ToString(CultureInfo.InvariantCulture)]);
+            }
 
             Dictionary<string, string> before = Checkpoint(live.BeforePath, "before");
             Dictionary<string, string> during = Checkpoint(live.DuringPath, "during");
@@ -85,6 +103,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(armed >= 0 && armed < first && first < begin && begin < cRows[1] && cRows[1] < middle && middle < cRows[2] && cRows[2] < end && end < runnerExit && runnerExit < tail && tail < census && census < workersAt && workersAt < final && final < tailEnd && tailEnd < drain, run.Describe());
             Assert.All(run.Report.Select((line, index) => new { line, index }).Where(item => item.line.StartsWith("next-worker-", StringComparison.Ordinal)),
                 item => Assert.True(item.index >= census && item.index < workersAt, run.Describe()));
+            Assert.All(run.Report.Select((line, index) => new { line, index }).Where(item => item.line.StartsWith("next-contained-observed ", StringComparison.Ordinal)),
+                item => Assert.True(item.index > census && item.index < workersAt, run.Describe()));
 
             int count = int.Parse(workers["worker-count"], CultureInfo.InvariantCulture);
             Assert.True(count > 0 && int.Parse(workers["stimulated-count"], CultureInfo.InvariantCulture) > 0, run.Describe());
