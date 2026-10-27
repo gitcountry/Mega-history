@@ -201,7 +201,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         // [Constraint] Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
-        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt unchanged
+        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt
+        //   unchanged
         //   has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
         //   DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
         [Fact]
