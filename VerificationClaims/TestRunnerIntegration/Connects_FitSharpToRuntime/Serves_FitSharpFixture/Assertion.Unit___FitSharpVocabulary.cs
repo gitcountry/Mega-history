@@ -201,24 +201,73 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void Answer_IsPassedOnlyForPassed_ContinuesExactlyOnContinue_AndNamesTheExactStatus()
+        public void Answer_KeepsTypedStatusAndPassedMeaning_AndStopsUnestablished()
         {
             var statuses = new[] { LineStatus.Passed, LineStatus.FailedContinue, LineStatus.FailedStop, LineStatus.Neutral, LineStatus.Terminal, LineStatus.Refused, LineStatus.Expired, LineStatus.Cancelled, LineStatus.Unestablished };
+            var mapped = new[] { ScriptRowStatus.Passed, ScriptRowStatus.FailedContinue, ScriptRowStatus.FailedStop, ScriptRowStatus.Neutral, ScriptRowStatus.Terminal, ScriptRowStatus.Refused, ScriptRowStatus.Expired, ScriptRowStatus.Cancelled, ScriptRowStatus.Unestablished };
             var names = new[] { "Passed", "FailedContinue", "FailedStop", "Neutral", "Terminal", "Refused", "Expired", "Cancelled", "Unestablished" };
             for (int at = 0; at < statuses.Length; at++)
             {
                 foreach (ContinuationKind continuation in new[] { ContinuationKind.Continue, ContinuationKind.Stop })
                 {
                     ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(statuses[at], "why", continuation, null, TerminalPersistence.NotApplicable));
+                    Assert.Equal(mapped[at], answer.Status);
                     Assert.Equal(statuses[at] == LineStatus.Passed, answer.Passed);
-                    Assert.Equal(continuation == ContinuationKind.Continue, answer.ContinueScript);
+                    Assert.Equal(statuses[at] != LineStatus.Unestablished && continuation == ContinuationKind.Continue, answer.ContinueScript);
                     Assert.Equal(names[at] + ": why", answer.Message);
                 }
             }
             ScriptRowAnswer none = FitSharpVocabulary.Answer(null);
+            Assert.Equal(ScriptRowStatus.Unestablished, none.Status);
             Assert.False(none.Passed);
             Assert.False(none.ContinueScript);
             Assert.StartsWith("Unestablished: ", none.Message);
+        }
+
+        [Fact]
+        public void RowAnswer_UsesOneClosedStatus_AndUnknownOrUnestablishedCannotPassOrContinue()
+        {
+            Assert.Equal(ScriptRowStatus.Unestablished, default(ScriptRowStatus));
+            var known = new[] { ScriptRowStatus.Unestablished, ScriptRowStatus.Passed, ScriptRowStatus.FailedContinue, ScriptRowStatus.FailedStop, ScriptRowStatus.Neutral, ScriptRowStatus.Terminal, ScriptRowStatus.Refused, ScriptRowStatus.Expired, ScriptRowStatus.Cancelled };
+            foreach (ScriptRowStatus status in known)
+                foreach (bool continuation in new[] { false, true })
+                {
+                    var answer = new ScriptRowAnswer(status, continuation, "Passed: opaque diagnostic");
+                    Assert.Equal(status, answer.Status);
+                    Assert.Equal(status == ScriptRowStatus.Passed, answer.Passed);
+                    Assert.Equal(status != ScriptRowStatus.Unestablished && continuation, answer.ContinueScript);
+                    Assert.Equal("Passed: opaque diagnostic", answer.Message);
+                }
+            foreach (ScriptRowStatus unknown in new[] { (ScriptRowStatus)(-1), (ScriptRowStatus)9, (ScriptRowStatus)int.MaxValue })
+            {
+                var answer = new ScriptRowAnswer(unknown, true, "Neutral: opaque diagnostic");
+                Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+                Assert.False(answer.Passed);
+                Assert.False(answer.ContinueScript);
+            }
+        }
+
+        [Fact]
+        public void Answer_DoesNotInferStatusFromMessageOrContinuation_AndUnknownRuntimeKindsStop()
+        {
+            ScriptRowAnswer neutral = FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Neutral, "Passed: misleading", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Neutral, neutral.Status);
+            Assert.False(neutral.Passed);
+            Assert.True(neutral.ContinueScript);
+            Assert.Equal("Neutral: Passed: misleading", neutral.Message);
+            ScriptRowAnswer passed = FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Passed, "Refused: diagnostic", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Passed, passed.Status);
+            Assert.True(passed.Passed);
+            Assert.False(passed.ContinueScript);
+            Assert.Equal("Passed: Refused: diagnostic", passed.Message);
+            foreach (LineStatus unknown in new[] { (LineStatus)(-1), (LineStatus)9, (LineStatus)int.MaxValue })
+            {
+                ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(unknown, "Neutral: misleading", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+                Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+                Assert.False(answer.Passed);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("Unestablished: Neutral: misleading", answer.Message);
+            }
         }
     }
 }

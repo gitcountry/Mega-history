@@ -801,6 +801,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Execute_StopsAnExplicitUnestablishedAnswer_EvenWhenItsContinuationClaimsContinue()
+        {
+            var c = new Case();
+            c.Activated();
+            c.Answer(new LineAnswer(LineStatus.Unestablished, "unresolved", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+            Assert.False(answer.Passed);
+            Assert.False(answer.ContinueScript);
+            Assert.Equal("Unestablished: unresolved", answer.Message);
+            ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#later"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, later.Status);
+            Assert.False(later.Passed);
+            Assert.False(later.ContinueScript);
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+            c.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+        }
+
+        [Fact]
         public void Execute_AnsweredUndelivered_IsUnestablishedStop_AndNeitherItNorALaterRowIsSentAgain()
         {
             var c = new Case();

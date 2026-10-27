@@ -11,9 +11,68 @@ namespace Mega.Tests.ProductGoals
     public sealed class BrowserReadSelectionProductTest
     {
         [Fact]
+        public void StockRunner_NeutralWaitExpiresNormally_AndLaterProgressEndsSucceeded()
+        {
+            var live = new StockRunnerCase();
+            Console.WriteLine("neutral-only-case-root: " + Path.GetDirectoryName(live.DataRoot));
+            string page = live.NewFile("neutral-only.html");
+            File.WriteAllText(page, "<!doctype html><meta charset=utf-8><div id=hidden style='display:none'>hidden</div><p id=healthy>ready</p>", new UTF8Encoding(false));
+            var rows = new[]
+            {
+                new[] { "SetOperationTimeout", "\t60000" },
+                new[] { "EstablishSession", new Uri(page).AbsoluteUri },
+                new[] { "SetOperationTimeout", "\t1500" },
+                new[] { "WaitCondition", "#hidden\tNeutral\tvisible/v1" },
+                new[] { "SetOperationTimeout", "\t60000" },
+                new[] { "VerifyProperty", "#healthy\ttext\tready" },
+                new[] { "EndSession", "" },
+            };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-neutral", "", "invocation-neutral", "runner-neutral", "script-neutral", "", "", ""),
+            };
+            for (int i = 0; i < rows.Length; i++)
+            {
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Neutral", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "group", rows[i][0], rows[i][1]));
+                if (rows[i][0] == "EstablishSession") steps.Add(StockRunnerCase.Step("observe"));
+            }
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            SlimRun run = live.Run(steps.ToArray());
+            Assert.True(run.Launch.NormalCompletion && run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == steps.Count - 1, run.Describe());
+            Assert.All(run.Answers, answer => Assert.False(answer.StartsWith("__EXCEPTION__:", StringComparison.Ordinal), answer));
+            for (int i = 0; i < rows.Length; i++)
+                if (i == 3) Assert.Equal("Neutral: ", run.Answers[i + 2]);
+                else Assert.StartsWith("Passed: ", run.Answers[i + 2]);
+            Assert.StartsWith("Released: Succeeded", run.Answers[rows.Length + 2]);
+            Assert.Equal("/__VOID__/", run.Answers[rows.Length + 3]);
+            SlimObservation open = Assert.Single(run.Observations);
+            Assert.Contains(open.Members, member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(open.Members, member => string.Equals(member.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+            LocatedExecution execution = live.Locate().ByReferences("run runner-neutral, test script-neutral, attempt attempt-neutral");
+            Assert.NotNull(execution);
+            CommandRun view = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            Assert.True(view.Launch.NormalCompletion && view.Launch.ExitCode == 0, view.Describe());
+            var commands = TimelineText.Commands(view.Output);
+            Assert.Equal(rows.Length, commands.Count);
+            Assert.All(commands, command => Assert.Equal("0", command.Fact["soft-failures"].Value));
+            Assert.Equal("Neutral", commands[3].Fact["classification"].Value);
+            Assert.Equal("WaitExpired", commands[3].Fact["result"]["kind"].Value);
+            Assert.Equal("false", Cells(commands[3]).Single()["actual"].Value);
+            Assert.Equal("Succeeded", commands[5].Fact["result"]["kind"].Value);
+            Assert.Equal("ready", Cells(commands[5]).Single()["actual"].Value);
+            CommandRun overview = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());
+            Assert.Contains("overview: Found", overview.Output);
+            Assert.Contains(" Succeeded, completeness ", overview.Output);
+        }
+
+        [Fact]
         public void StockRunner_ReadsTheRequestedFieldsAndNamedRow_AndKeepsWaitClassificationAndLaterProgress()
         {
             var live = new StockRunnerCase();
+            Console.WriteLine("mixed-read-case-root: " + Path.GetDirectoryName(live.DataRoot));
             string page = live.NewFile("read-selection.html");
             const string raw = " raw Ω 𝄞 \n ";
             File.WriteAllText(page, "<!doctype html><meta charset=utf-8><input id=field value=' Value Ω 𝄞 '><p id=raw>" + raw + "</p><div id=hidden style='display:none'>ready</div><button id=show onclick=\"document.getElementById('hidden').style.display='block'\">show</button><table id=t><tr><th>Name</th><th>Id</th><th>Total</th></tr><tr><td>Beta</td><td>99</td><td>9</td></tr><tr><td> Alpha Ω </td><td>42</td><td>7</td></tr><tr><td>Empty key</td><td></td><td>0</td></tr></table>", new UTF8Encoding(false));
@@ -54,7 +113,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Launch.NormalCompletion && run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == steps.Count - 1, run.Describe());
             for (int i = 0; i < rows.Length; i++)
             {
-                if (rows[i][2] == "Passed") Assert.StartsWith("Passed: ", run.Answers[i + 2]);
+                if (rows[i][2] == "Passed" || rows[i][2] == "Neutral") Assert.StartsWith(rows[i][2] + ": ", run.Answers[i + 2]);
                 else Assert.Equal(rows[i][2] + ": ", ArgumentMessage(run.Answers[i + 2]));
             }
             Assert.Equal("Refused: unsupported Property field", ArgumentMessage(run.Answers[rows.Length + 2]));

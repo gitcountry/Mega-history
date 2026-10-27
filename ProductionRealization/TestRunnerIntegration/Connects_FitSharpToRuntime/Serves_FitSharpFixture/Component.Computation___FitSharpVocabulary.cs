@@ -36,11 +36,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
     //   and Page are the request's own. KeyColumn and Columns are nonempty exact names; Columns are unique, in authored
     //   order. RowKey may be empty but must be supplied. Qualifiers never default, alias or trim.
-    // [Constraint] Answer maps a runtime LineAnswer to FitSharp's row answer: Passed is true only for
-    //   LineStatus.Passed (false means not established passing, never an observed failure: FitSharp's external
-    //   verdict stays separate from Mega's objective outcome, REQ-042); ContinueScript is exactly Continuation
-    //   Continue; Message begins with the exact LineStatus name, then ": " and the runtime's message. No answer
-    //   (null) is Unestablished with Stop.
+    // [Constraint] Answer maps named runtime LineStatus values to the boundary's closed ScriptRowStatus. Passed is
+    //   true only for Passed; Neutral remains distinct from failure (REQ-041/042). Unestablished, no answer and an
+    //   unknown kind stop; every other known kind preserves actual Continue/Stop. Message begins with the mapped
+    //   status name, then ": " and the runtime's opaque message; it never determines status or continuation.
     internal static class FitSharpVocabulary
     {
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
@@ -143,26 +142,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
         {
-            if (answer == null) return new ScriptRowAnswer(false, false, "Unestablished: no line answer");
-            bool passed = answer.Status == LineStatus.Passed;
-            bool continueScript = answer.Continuation == ContinuationKind.Continue;
-            return new ScriptRowAnswer(passed, continueScript, Name(answer.Status) + ": " + (answer.Message ?? ""));
+            if (answer == null) return new ScriptRowAnswer(ScriptRowStatus.Unestablished, false, "Unestablished: no line answer");
+            ScriptRowStatus status = RowStatus(answer.Status);
+            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""));
         }
 
-        // [Constraint] the exact LineStatus member name.
-        internal static string Name(LineStatus status)
+        private static ScriptRowStatus RowStatus(LineStatus status)
         {
             switch (status)
             {
-                case LineStatus.Passed: return "Passed";
-                case LineStatus.FailedContinue: return "FailedContinue";
-                case LineStatus.FailedStop: return "FailedStop";
-                case LineStatus.Neutral: return "Neutral";
-                case LineStatus.Terminal: return "Terminal";
-                case LineStatus.Refused: return "Refused";
-                case LineStatus.Expired: return "Expired";
-                case LineStatus.Cancelled: return "Cancelled";
-                default: return "Unestablished";
+                case LineStatus.Passed: return ScriptRowStatus.Passed;
+                case LineStatus.FailedContinue: return ScriptRowStatus.FailedContinue;
+                case LineStatus.FailedStop: return ScriptRowStatus.FailedStop;
+                case LineStatus.Neutral: return ScriptRowStatus.Neutral;
+                case LineStatus.Terminal: return ScriptRowStatus.Terminal;
+                case LineStatus.Refused: return ScriptRowStatus.Refused;
+                case LineStatus.Expired: return ScriptRowStatus.Expired;
+                case LineStatus.Cancelled: return ScriptRowStatus.Cancelled;
+                case LineStatus.Unestablished: return ScriptRowStatus.Unestablished;
+                default: return ScriptRowStatus.Unestablished;
             }
         }
 

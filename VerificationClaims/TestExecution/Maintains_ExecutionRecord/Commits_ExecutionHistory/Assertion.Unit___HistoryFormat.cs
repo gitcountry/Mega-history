@@ -449,11 +449,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
 
-        // [Constraint] version 3 keeps an absent Elapsed (no duration from the retained coordinates) distinct from a
+        // [Constraint] The current writer keeps an absent Elapsed (no duration from the retained coordinates) distinct from a
         //   measured zero, in a Completed command's result and in an Uncertain command's own observations: each folds
         //   back as written, the two decoded records differ, and the measure stays exact.
         [Fact]
-        public void Fold_KeepsAnAbsentElapsedDistinctFromAMeasuredZero_InVersionThree()
+        public void Fold_CurrentWriterKeepsAbsentElapsedDistinctFromMeasuredZero_AndMeasuresExactly()
         {
             HistoryRecord full = HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision);
             CommandFact c = full.Commands[0];
