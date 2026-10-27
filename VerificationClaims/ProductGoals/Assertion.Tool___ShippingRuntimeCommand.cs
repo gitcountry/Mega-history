@@ -69,12 +69,13 @@ namespace Mega.Tests.ProductGoals
                 {
                     string path = Path.Combine(parent, name.ToString());
                     Assert.False(File.Exists(path) || Directory.Exists(path));
-                    using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    Directory.CreateDirectory(path);
+                    using (var file = new FileStream(Path.Combine(path, "sentinel"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
                         file.WriteByte((byte)name);
                 }
                 Assert.Throws<IOException>(() => ShippingRuntimeCommand.NewDirectory(parent, 1, ""));
                 foreach (char name in names)
-                    Assert.Equal(new[] { (byte)name }, File.ReadAllBytes(Path.Combine(parent, name.ToString())));
+                    Assert.Equal(new[] { (byte)name }, File.ReadAllBytes(Path.Combine(parent, name.ToString(), "sentinel")));
             });
         }
     }
