@@ -40,14 +40,14 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 WriterGrant foreign = s.Acquire(foreignActivation, "foreign-activation", GrantPurpose.Recovery);
                 Assert.Equal(SourceStatus.Refused, inventory.Read.OpenSource(new OpenSourceRequest(foreignActivation, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
                 Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(foreign, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
-                Assert.False(Directory.Exists(s.PublicationRoot));
+                Assert.Empty(Directory.GetFileSystemEntries(s.PublicationRoot));
                 s.Release(foreign);
 
                 ExecutionBinding different = s.Binding("other-execution");
                 WriterGrant other = s.Acquire(different, "different-execution", GrantPurpose.Recovery);
                 Assert.Equal(SourceStatus.NotSealed, inventory.Read.OpenSource(new OpenSourceRequest(different, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
                 Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(other, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
-                Assert.False(Directory.Exists(s.PublicationRoot));
+                Assert.Empty(Directory.GetFileSystemEntries(s.PublicationRoot));
                 s.Release(other);
 
                 ExecutionBinding alias = s.Binding("EXEC-ALIAS");
@@ -82,7 +82,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 Assert.Equal("exec-alias", reopened.Manifest.ExecutionId);
                 Assert.Equal(source.ManifestDigest, reopened.Manifest.ManifestDigest);
                 SortedDictionary<string, byte[]> after = s.SourceFiles();
-                Assert.Equal(before.Keys, after.Keys);
+                Assert.Equal<string>(before.Keys, after.Keys);
                 foreach (KeyValuePair<string, byte[]> file in before) Assert.Equal(file.Value, after[file.Key]);
                 _output.WriteLine("Fresh lower/alias readback and unchanged whole source files: " + before.Count);
                 s.Release(recovery);

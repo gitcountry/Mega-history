@@ -49,6 +49,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 Directory.CreateDirectory(setup.CaseRoot);
                 setup._ownsRoot = true;
                 Directory.CreateDirectory(setup.Root.Identity);
+                Directory.CreateDirectory(setup.PublicationRoot);
                 setup.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(setup.Root, TimeProvider.System));
                 body(setup);
             }
