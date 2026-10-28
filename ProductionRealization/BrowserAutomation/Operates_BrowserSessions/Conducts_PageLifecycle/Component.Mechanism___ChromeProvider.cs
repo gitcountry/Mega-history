@@ -255,10 +255,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             string profile;
             try
             {
-                if (!PrepareProfileParent(launch.ProfileRoot))
-                { providerCode = "profile-parent-refused"; return ProviderStatus.Failed; }
+                if (!PrepareProfileParent(launch.ProfileRoot, cut, cancellation))
+                {
+                    admitted = Admitted(cut, cancellation);
+                    if (admitted != Ended.Completed) return Unsettled(admitted, "profile-parent-not-admitted", ref providerCode);
+                    providerCode = "profile-parent-refused";
+                    return ProviderStatus.Failed;
+                }
+                admitted = Admitted(cut, cancellation);
+                if (admitted != Ended.Completed) return Unsettled(admitted, "profile-not-admitted", ref providerCode);
                 string leaf = "mega-profile-" + Guid.NewGuid().ToString("N");
                 profile = Path.Combine(launch.ProfileRoot, leaf);
+                admitted = Admitted(cut, cancellation);
+                if (admitted != Ended.Completed) return Unsettled(admitted, "profile-not-admitted", ref providerCode);
                 if (!CreateDirectory(profile, IntPtr.Zero))
                 {
                     providerCode = Marshal.GetLastWin32Error() == 183 ? "profile-not-fresh" : "profile-create-refused";
@@ -360,21 +369,39 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static BrowserProfileCleanup ProfileFact(Profile profile, BrowserProfileCleanupStatus status, string reason)
         { return new BrowserProfileCleanup(profile.Leaf, status, reason); }
 
-        private static bool PrepareProfileParent(string root)
+        private bool PrepareProfileParent(string root, MonotonicCut cut, CancellationToken cancellation)
         {
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
             if (string.IsNullOrEmpty(root) || !Path.IsPathRooted(root) || !string.Equals(Path.GetFullPath(root).TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
             string volume = Path.GetPathRoot(root);
             if (volume == null || volume.Length != 3 || volume[1] != ':') return false;
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
             DriveType kind = new DriveInfo(volume).DriveType;
             if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram) return false;
             string parent = Path.GetDirectoryName(root.TrimEnd('\\'));
-            if (!PlainChain(parent)) return false;
+            if (!SetupPlainChain(parent, cut, cancellation)) return false;
             FileAttributes attributes;
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
             if (AbsentBelow(root, out attributes))
             {
+                if (Admitted(cut, cancellation) != Ended.Completed) return false;
                 if (!CreateDirectory(root, IntPtr.Zero) && Marshal.GetLastWin32Error() != 183) return false;
             }
-            return PlainChain(root);
+            return SetupPlainChain(root, cut, cancellation);
+        }
+
+        // [Constraint] Each setup query has the same original cut/token. A prior admitted call may finish late;
+        //   that return never authorizes a subsequent query or mutation. Cleanup uses its own separate course.
+        private bool SetupPlainChain(string path, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (string.IsNullOrEmpty(path) || Admitted(cut, cancellation) != Ended.Completed) return false;
+            for (string at = Path.GetFullPath(path); !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+            {
+                if (Admitted(cut, cancellation) != Ended.Completed) return false;
+                FileAttributes attributes = File.GetAttributes(at);
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
         }
 
         private static bool PlainChain(string path)
@@ -472,7 +499,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 string[] lines = null;
                 try
                 {
-                    if (File.Exists(file)) lines = File.ReadAllLines(file);
+                    if (File.Exists(file))
+                    {
+                        Ended admitted = Admitted(cut, cancellation);
+                        if (admitted != Ended.Completed) return Unsettled(admitted, "endpoint-not-admitted", ref providerCode);
+                        lines = File.ReadAllLines(file);
+                    }
                 }
                 catch (IOException)
                 {
@@ -674,6 +706,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
+                // [Constraint] With no acquired SDK/transport object there is no disposal task to schedule;
+                //   synchronous setup remains a separate quiet predicate, never a fabricated callback count.
+                if (_browser == null && late == null && _transport == null && _socket == null) return;
                 bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(_transport, _cutTransport) || !ReferenceEquals(_socket, _cutSocket);
                 if (!_cut.TryBegin(fresh)) return;
                 IBrowser browser = _browser;
@@ -759,7 +794,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             lock (_gate)
             {
-                int acting = _opens + _pending.Count + _callbacks;
+                int acting = _pending.Count + _callbacks;
                 if (_cut.Faulted) acting++;
                 if (_receive != null && !_receive.IsCompleted) acting++;
                 if (_transport != null && !_transport.Disposed) acting++;
@@ -768,6 +803,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 foreach (SdkPage page in _pages) acting += page.ActingLocked();
                 return acting;
             }
+        }
+
+        private int SetupsActing()
+        {
+            lock (_gate) return _opens;
         }
 
         // [Constraint] Retire drives every page's subscription end itself (no Unsubscribe or Close need come first):
@@ -779,7 +819,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 SdkPage[] pages;
                 lock (_gate) pages = _pages.ToArray();
                 foreach (SdkPage page in pages) page.TryEndCast();
-                if (Acting() == 0) return Ended.Completed;
+                if (Acting() == 0 && SetupsActing() == 0) return Ended.Completed;
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (end == CutEnd.Expired) return Ended.Expired;
                 if (end == CutEnd.Withdrawn) return Ended.Cancelled;

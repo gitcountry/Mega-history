@@ -124,14 +124,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   Construction is inert: no native context or acquisition activity exists until a decode, encode, launch or
     //   adoption runs. The entry first retires the work its root offered (the live host: Server.Retire until Retired,
     //   then Browser.Retire, joining all admitted setup/provider/profile duties even if no prior browser request
-    //   succeeded, then Kick.Retire, which waits only for its own launch attempt; the shared worker: its dispatch has returned),
+    //   succeeded, then Kick.Retire, which waits only for its own launch attempt; the shared worker: its dispatch
+    //   has returned),
     //   then Processes.Retire, then Video.Retire and then Qualification.Retire, each again while it answers Owed
     //   within the entry's bounded retirement budget; Owed turns into Retired once the held call returned and its
     //   context was torn down or its activity joined. Processes.Retire closes the owned-process box's acquisitions and
     //   joins the tail a bounded launch, adoption or independent launch answer left there (a held Create or Pin, the
     //   settlement of its late result); it never waits for a launched or adopted process. It lets the process exit
     //   only when every retirement it holds answered Retired. Settled retained browser leaf/reason is reported once
-    //   before exit; this operational report is not durable per-leaf history. At the budget an Owed answer is reported (with Video's
+    //   before exit; this operational report is not durable per-leaf history. At the budget an Owed answer is
+    //   reported (with Video's
     //   acting job) and the process stays alive: a held native call keeps the host, and in the live host that codec
     //   answers Busy to the next test's work, so that acceptance stays Pending or Uncertain. The caller's Unfinished
     //   or Busy, the native tail (Owed), the actual Retired and the scratch cleanup duty remain separate facts; no

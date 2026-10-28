@@ -1,6 +1,7 @@
 // ◆ Real filesystem profile ownership/removal cases over the actual Mechanism/Lifetime and a refusing process port.
 using System.Collections.Immutable;
 using System.IO;
+using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Xunit;
@@ -10,6 +11,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     // [Constraint] Native-slot only. These cases never launch Chrome; fake process retirement is not B1 proof.
     public sealed class ProfileStorageUnitTest
     {
+        [Fact]
+        public void Profile_AdmitsNoLeafCreation_WhenTheCutLapsesAfterParentCreation() { StopAfterParentCreation(true); }
+
+        [Fact]
+        public void Profile_AdmitsNoLeafCreation_WhenTheCallerWithdrawsAfterParentCreation() { StopAfterParentCreation(false); }
+
+        private static void StopAfterParentCreation(bool expire)
+        {
+            var clock = new ParentCreationClock();
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                ProfileStorage.With(storage =>
+                {
+                    Directory.Delete(storage.Parent);
+                    clock.Arm(storage.Parent, expire, withdrawn);
+                    Assert.Equal(expire ? ProviderStatus.Expired : ProviderStatus.Unknown, storage.Open(withdrawn.Token));
+                    Assert.True(clock.ParentCreated);
+                    Assert.True(Directory.Exists(storage.Parent));
+                    Assert.Empty(storage.Provider.ReadProfiles());
+                    Assert.Empty(Directory.GetFileSystemEntries(storage.Parent));
+                    Assert.Equal(0, storage.Launches);
+                }, clock);
+            }
+        }
+
         [Fact]
         public void Profile_RemovesItsExactLeafAfterRefusedLaunch_AndPreservesParentSiblingAndAcceptedInput()
         {

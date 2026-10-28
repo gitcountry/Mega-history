@@ -147,7 +147,7 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
-                // The arrangement supplies the unique parent. Snapshot the actual child, without a private name
+                // [Constraint] Snapshot the actual child from the arrangement's unique parent, without a private name
                 // pattern or locator port; establish absence before any subsequent browser retirement call.
                 string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));
                 string sibling = Path.Combine(participants.Profiles, "sibling-sentinel");

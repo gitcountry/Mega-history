@@ -546,8 +546,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
         //   withdrawn, still passes B1's Retire the caller's original cut and token, once on that caller thread with no
-        //   substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 still owes the scope the answer is Expired or
-        //   Cancelled, never Retired. The clock moves between each request and its call, so a substitute cut would differ.
+        //   substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 owes the
+        //   scope the answer is Expired or Cancelled, never Retired. The clock moves between each request and its
+        //   call, so a substitute cut would differ.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
@@ -777,7 +778,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
-                // This fault spends only the public caller's supplied close cut, not an independent cleanup
+                // [Constraint] This fault spends only the public caller's close cut, not an independent cleanup
                 // attempt's own budget. A nonzero caller close would still lapse its later B1 request.
                 if (Thread.CurrentThread.ManagedThreadId == caller)
                     world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));

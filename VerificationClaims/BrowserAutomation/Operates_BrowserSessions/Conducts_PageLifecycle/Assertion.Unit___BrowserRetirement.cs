@@ -95,11 +95,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 processesQuiet.Set();
                 providerQuiet.Set();
                 use.Release();
-                // The real operation's cancellation tail still acts even after its provider use can return.
+                // [Constraint] The cancellation tail remains a blocker after the provider use can return.
                 Assert.Equal(0, world.Log.Count("RemoveProfiles"));
                 cancellation.Release();
                 action.Result();
-                // Advance only the owner's named pause; no second retirement call can enable this progress.
+                // [Constraint] Advance only the owner's named pause; no second retirement call enables progress.
                 world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
                 world.Clock.Advance(TimeSpan.FromMilliseconds(100));
                 deletion.AwaitEntered();
@@ -189,7 +189,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     ProviderCloseOutcome pending = provider.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
                     Assert.Equal(ProviderStatus.Expired, pending.Status);
-                    Assert.True(pending.CallbacksStillRunning > 0);
+                    Assert.Equal(0, pending.CallbacksStillRunning);
                     Assert.False(open.Finished);
                 }
                 catch (Exception primary) { failure = primary; }
@@ -208,6 +208,61 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderStatus.Unknown, opened);
                 Assert.Empty(provider.ReadProfiles());
             }
+        }
+
+        [Fact]
+        public void RetireBrowser_KeepsJoinedTerminalFacts_WhenAnEarlierB1SnapshotArrivesAfterRootJoin()
+        {
+            var world = World();
+            world.Established();
+            var response = new Hold();
+            var removal = new Hold();
+            int caller = 0;
+            var member = new ProcessRef(4242, new DateTimeOffset(2026, 10, 28, 0, 0, 0, TimeSpan.Zero), world.Scope);
+            world.Processes.OnRetire = (request, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == Volatile.Read(ref caller))
+                {
+                    var earlier = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(member));
+                    response.Enter(CancellationToken.None, false);
+                    return earlier;
+                }
+                return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            };
+            world.Chrome.OnRemoveProfiles = () =>
+            {
+                removal.Enter(CancellationToken.None, false);
+                return ImmutableArray<BrowserProfileCleanup>.Empty;
+            };
+            var publicCall = new Background<BrowserRetireAnswer>(() =>
+            {
+                Volatile.Write(ref caller, Thread.CurrentThread.ManagedThreadId);
+                return world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None);
+            });
+            Exception failure = null;
+            try
+            {
+                response.AwaitEntered();
+                removal.AwaitEntered();
+                removal.Release();
+                Assert.Equal(BrowserRetireStatus.Retired, world.Cleanup.Retire(world.Cut(PageLifecycleWorld.Budget), CancellationToken.None).Status);
+                response.Release();
+                BrowserRetireAnswer answer = publicCall.Result();
+                Assert.Equal(BrowserRetireStatus.Retired, answer.Status);
+                Assert.False(answer.StillOwned.IsDefault);
+                Assert.Empty(answer.StillOwned);
+                Assert.Equal(0, answer.PageUsesActing);
+                Assert.Equal(0, answer.OutstandingOperations);
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                response.Release();
+                removal.Release();
+                try { publicCall.Result(); }
+                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("snapshot assertion and cleanup failed", failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 }

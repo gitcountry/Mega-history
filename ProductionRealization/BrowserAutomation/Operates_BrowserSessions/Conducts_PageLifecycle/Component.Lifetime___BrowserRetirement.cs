@@ -31,11 +31,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool _closed;
         private bool _requested;
         private bool _starting;
-        private bool _finished;
+        private BrowserRetireAnswer _terminal;
         private Thread _activity;
         private CancellationTokenSource _pause;
         private ImmutableArray<ProcessRef> _owned;
-        private ImmutableArray<BrowserProfileCleanup> _profiles;
         private int _outstanding;
         private long _attemptsStarted;
         private long _attemptsFinished;
@@ -64,7 +63,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _closed = true;
                 _requested = true;
                 _wakes++;
-                ticket = _finished ? _attemptsFinished : Math.Max(_attemptsStarted, _attemptsFinished + 1);
+                ticket = _terminal != null ? _attemptsFinished : Math.Max(_attemptsStarted, _attemptsFinished + 1);
             }
             _pages.CloseAdmission();
             RequestStops(binding);
@@ -72,10 +71,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             try
             {
                 _operations.Retire(binding, new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero), CancellationToken.None, out outstanding);
-                lock (_gate) _outstanding = outstanding;
+                lock (_gate) if (_terminal == null) _outstanding = outstanding;
             }
             catch (Exception) { }
-            // A failed activity start cannot omit this caller's subsequent original-cut B1 request.
+            // [Constraint] A failed activity start cannot omit the subsequent original-cut B1 request.
             try { Start(); }
             catch (Exception) { }
             WakePause();
@@ -107,7 +106,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             try
             {
                 RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
-                if (owned != null) { lock (_gate) _owned = owned.StillOwned; }
+                if (owned != null) { lock (_gate) if (_terminal == null) _owned = owned.StillOwned; }
             }
             catch (Exception) { }
             Start();
@@ -116,7 +115,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Thread activity;
                 bool finished, starting;
                 long attempts;
-                lock (_gate) { activity = _activity; finished = _finished; starting = _starting; attempts = _attemptsFinished; }
+                lock (_gate) { activity = _activity; finished = _terminal != null; starting = _starting; attempts = _attemptsFinished; }
                 if (finished && !starting && (activity == null || activity.Join(TimeSpan.Zero)))
                     return Answer(BrowserRetireStatus.Retired);
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -130,9 +129,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private BrowserRetireAnswer Answer(BrowserRetireStatus status)
         {
+            BrowserRetireAnswer terminal;
+            lock (_gate) terminal = _terminal;
+            if (terminal != null)
+                return status == BrowserRetireStatus.Retired ? terminal :
+                    new BrowserRetireAnswer(status, terminal.StillOwned, 0, 0, terminal.Profiles);
             ImmutableArray<BrowserProfileCleanup> profiles = _chrome.ReadProfiles();
             int uses = _pages.UsesActing();
-            lock (_gate) return new BrowserRetireAnswer(status, _owned, uses, _outstanding, _finished ? _profiles : profiles);
+            lock (_gate) return new BrowserRetireAnswer(status, _owned, uses, _outstanding, profiles);
         }
 
         private void Start()
@@ -140,13 +144,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Thread previous;
             lock (_gate)
             {
-                if (!_requested || _finished || _starting || (_activity != null && _activity.IsAlive)) return;
+                if (!_requested || _terminal != null || _starting || (_activity != null && _activity.IsAlive)) return;
                 _starting = true;
                 previous = _activity;
             }
             try
             {
-                // An exceptional prior activity is retained through its actual join before replacement.
+                // [Constraint] An exceptional prior activity stays retained through Join before replacement.
                 if (previous != null) previous.Join();
                 var activity = new Thread(Run) { IsBackground = true, Name = "Mega browser retirement" };
                 lock (_gate) _activity = activity;
@@ -180,7 +184,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) settled = false;
                     if (settled)
                     {
-                        lock (_gate) { _profiles = profiles; _finished = true; _attemptsFinished++; }
+                        lock (_gate)
+                        {
+                            // [Constraint] Pass established present-empty ownership and zero uses/operations.
+                            //   Publish that terminal tuple once; an earlier caller snapshot cannot replace it.
+                            _terminal = new BrowserRetireAnswer(BrowserRetireStatus.Retired,
+                                ImmutableArray<ProcessRef>.Empty, 0, 0, profiles);
+                            _attemptsFinished++;
+                        }
                         return;
                     }
                 }
@@ -211,8 +222,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             int uses = _pages.UsesActing();
             lock (_gate)
             {
-                _owned = owned == null ? default(ImmutableArray<ProcessRef>) : owned.StillOwned;
-                _outstanding = outstanding;
+                if (_terminal == null)
+                {
+                    _owned = owned == null ? default(ImmutableArray<ProcessRef>) : owned.StillOwned;
+                    _outstanding = outstanding;
+                }
             }
             return provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0 &&
                 owned != null && owned.Status == RetireOwnedStatus.Retired && !owned.StillOwned.IsDefault && owned.StillOwned.Length == 0 &&

@@ -1340,7 +1340,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   itself gates nothing on RetireBrowser: an active browser/provider/profile tail remains reported honestly
         //   (BrowserOwed, Cleanup Unknown) and is re-driven each attempt. Browser Retired includes joined profile
         //   attempts; a settled Retained directory is separately disclosed operational residue, not running work.
-        //   Cleanup Observed establishes this physical-end conjunction, never profile absence. Release is still held: ILiveHandoff binds
+        //   Cleanup Observed establishes this physical-end conjunction, never profile absence. Release is still
+        //   held: ILiveHandoff binds
         //   only once cleanup is observed from durable facts, so while Cleanup is Unknown the handoff owner answers
         //   Owed (CleanupNotObserved) and release waits until the browser retirement is established or Root changes
         //   that rule.

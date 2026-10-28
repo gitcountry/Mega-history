@@ -13,7 +13,7 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Owners are retired one at a time in the fixed order Server, Browser, Kick, Processes, Video, Qualification,
+    // [Constraint] Owners retire one at a time in order Server, Browser, Kick, Processes, Video, Qualification,
     //   Output; an owner this root does not hold (null) is skipped, and a later owner is never asked before an earlier
     //   one answered Retired. Every attempt runs on the calling thread; between attempts the only held resource is
     //   one Delay on the supplied clock, waited to completion, so nothing of this activity outlives AwaitRetired.
