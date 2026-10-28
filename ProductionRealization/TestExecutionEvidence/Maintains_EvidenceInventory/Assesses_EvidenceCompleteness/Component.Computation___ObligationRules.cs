@@ -396,7 +396,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             for (int i = 0; i < Count(view.Jobs); i++)
             {
                 JobSummary j = view.Jobs[i];
-                jobs = Append(jobs, new SealedJob(j.Job, j.Producer, j.TriggerClass, j.Disposition, j.VerifiedOutput, j.Failure, j.Windows));
+                jobs = Append(jobs, new SealedJob(j.Job, j.Producer, j.TriggerClass, j.Disposition, j.VerifiedOutput, j.Failure, j.Windows, j.Attempts));
             }
             var proposal = new SourceManifest(view.ExecutionId, null, 0, ImmutableArray.Create(entries), ImmutableArray.Create(jobs), Triggers(policy, history, view), policy,
                 view.Series, completeness, ImmutableArray.Create(gaps), execution);

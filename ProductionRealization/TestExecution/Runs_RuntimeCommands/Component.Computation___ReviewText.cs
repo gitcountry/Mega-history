@@ -69,6 +69,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 {
                     SealedJob job = slice.Jobs[i];
                     text += "job " + (job == null ? "none" : Job(job.Job) + " " + job.TriggerClass + " " + job.Disposition + " output " + Reference(job.VerifiedOutput)) + Line;
+                    text += "job-attempts " + (job == null ? "none" : Attempts(job.Attempts)) + Line;
                 }
             if (!slice.Triggers.IsDefault)
                 for (int i = 0; i < slice.Triggers.Length; i++)
@@ -183,6 +184,27 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Job(JobRef job)
         {
             return job == null ? "none" : Text(job.ExecutionId) + "/" + Text(job.JobId) + " trigger " + Text(job.TriggerId);
+        }
+
+        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: counts, then the latest
+        //   attempt and the last found-unclosed one. "unavailable" is the whole summary not being available, which is
+        //   not zero attempts, and an absent attempt or instant prints none rather than a substituted value.
+        private static string Attempts(AttemptSummary attempts)
+        {
+            if (attempts == null) return "unavailable";
+            return "opened " + Number(attempts.AttemptsOpened) + " found-open " + Number(attempts.FoundUnclosedCount) +
+                " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) +
+                " latest " + Attempt(attempts.Latest) + " last-found-open " + Attempt(attempts.LastFoundUnclosed);
+        }
+
+        // [Constraint] FoundOpen is printed as the instant a later opener found this attempt still open; it is never
+        //   an exit, a stop time or a cause, and it is unavailable except for a found-open attempt.
+        private static string Attempt(AttemptFact attempt)
+        {
+            if (attempt == null) return "none";
+            return "number " + Number(attempt.Number) + " id " + Text(attempt.AttemptId) + " pid " + Number(attempt.ProcessId) +
+                " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State +
+                " opened " + ObservationTimeText.Format(attempt.Opened) + " found-open " + ObservationTimeText.Format(attempt.FoundAt);
         }
 
         private static string Series(SampleSeriesReference series)

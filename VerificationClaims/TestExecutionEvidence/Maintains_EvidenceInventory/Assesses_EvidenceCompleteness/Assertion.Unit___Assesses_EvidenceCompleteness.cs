@@ -636,6 +636,37 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Equal(Completeness.Complete, healthy.Completeness);
         }
 
+        // [Constraint] IObligationRules.SealReadiness copies each job's own bounded attempt summary into its SealedJob
+        //   once, by reference and field for field, and a job whose snapshot had none seals none: the seal never
+        //   substitutes a zero summary for an unavailable one, and it reads attempts from nowhere but that snapshot.
+        [Fact]
+        public void SealReadiness_CopiesEachJobsOwnAttemptSummary_AndSealsNoneForAJobWithout()
+        {
+            ObligationHistoryView history = BlockingHistory();
+            var found = new AttemptFact(2, "attempt-2", 1717, new DateTimeOffset(2026, 10, 27, 21, 1, 2, 3, TimeSpan.FromHours(2)), Time(72), AttemptState.FoundUnclosed, Time(73));
+            var attempts = new AttemptSummary(3, 2, 1, new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), Time(71), AttemptState.Open, null), found);
+            JobSummary carried = WithAttempts(Verified("job-1", Blocking, Window("w-1")), attempts);
+            JobSummary bare = Verified("job-2", Blocking, Window("w-1"));
+
+            SourceManifest m = rules.SealReadiness(View(handoff: Bound(), series: Series(1), jobs: ImmutableArray.Create(carried, bare)), ImmutableArray<PayloadCheck>.Empty,
+                SeriesAssessment.Present, Sealed(history), history.Settings, FootagePolicy()).Proposal;
+
+            SealedJob first = m.Jobs.Single(j => j.Job.JobId == "job-1");
+            Assert.Same(attempts, first.Attempts);
+            Assert.Equal(new[] { 3, 2, 1 }, new[] { first.Attempts.AttemptsOpened, first.Attempts.FoundUnclosedCount, first.Attempts.DeferralsBeforeFirstAttempt });
+            Assert.Equal(AttemptState.Open, first.Attempts.Latest.State);
+            Assert.Null(first.Attempts.Latest.FoundAt);
+            Assert.Same(found, first.Attempts.LastFoundUnclosed);
+            Assert.Equal(1717, first.Attempts.LastFoundUnclosed.ProcessId);
+            Assert.Equal(found.ProcessStart, first.Attempts.LastFoundUnclosed.ProcessStart);
+            Assert.Null(m.Jobs.Single(j => j.Job.JobId == "job-2").Attempts);
+        }
+
+        private static JobSummary WithAttempts(JobSummary j, AttemptSummary attempts)
+        {
+            return new JobSummary(j.Job, j.Producer, j.TriggerClass, j.Disposition, j.Pending, j.VerifiedOutput, j.Failure, j.Windows, j.Specification, attempts);
+        }
+
         [Fact]
         public void HandoffWork_FreezesJobSealPublishAndTemporaryFramesCleanup_AndIsOwedWhileAProducerIsUnretired()
         {

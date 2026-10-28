@@ -95,6 +95,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 commands++;
             }
             Assert.Equal(4, commands);
+            // [Constraint] these real Version 1 bytes carry no attempt summary, so every sealed job in them reads it
+            //   unavailable; a decode that invented a zero summary would fail here, and the bytes are never rewritten.
+            Assert.All(foundation.Jobs, job => Assert.True(job == null || job.Attempts == null));
             Assert.Equal(2, ReviewBundleFormat.DecodeSeries(PriorReadSelectionBytes.Series()).Length);
             Assert.Equal(bytes, PriorReadSelectionBytes.Foundation());
         }
@@ -385,6 +388,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Members(typeof(GapKind), ReviewBundleFormat.GapKindMembers, "GapKind");
             Members(typeof(OwnedScopeKind), ReviewBundleFormat.OwnedScopeKindMembers, "OwnedScopeKind");
             Members(typeof(TimeShape), ReviewBundleFormat.TimeShapeMembers, "TimeShape");
+            Members(typeof(AttemptState), ReviewBundleFormat.AttemptStateMembers, "AttemptState");
         }
 
         // [Constraint] the path digests the item id, inventory revision, generation and sealed digest: another
@@ -437,13 +441,13 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Null(ReviewBundleFormat.DecodeFoundation(bytes));
         }
 
-        // [Constraint] These three vectors have no command meaning. Version 2 changes only their declared header;
-        //   the original literal Version 1 vectors above remain independent read controls.
+        // [Constraint] These three vectors have no command meaning and no sealed job, so Versions 2 and 3 change only
+        //   their declared header; the original literal Version 1 vectors above remain independent read controls.
         private static byte[] VersionTwoVector(string hex)
         {
             byte[] bytes = Bytes(hex);
             Assert.Equal(1, bytes[5]);
-            bytes[5] = 2;
+            bytes[5] = ReviewBundleFormat.Version;
             return bytes;
         }
 
@@ -696,6 +700,27 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 });
                 Each(x.Missing, y.Missing, SameGap);
             });
+            SameAttempts(e.Attempts, a.Attempts);
+        }
+
+        // [Constraint] a null summary and a present one stay distinct, and each attempt's counts, identity, opening
+        //   process pid and birth, state and both instants compare on their own.
+        private static void SameAttempts(AttemptSummary e, AttemptSummary a)
+        {
+            if (Nulls(e, a)) return;
+            Assert.Equal(new[] { e.AttemptsOpened, e.FoundUnclosedCount, e.DeferralsBeforeFirstAttempt },
+                new[] { a.AttemptsOpened, a.FoundUnclosedCount, a.DeferralsBeforeFirstAttempt });
+            SameAttempt(e.Latest, a.Latest);
+            SameAttempt(e.LastFoundUnclosed, a.LastFoundUnclosed);
+        }
+
+        private static void SameAttempt(AttemptFact e, AttemptFact a)
+        {
+            if (Nulls(e, a)) return;
+            Assert.Equal(new object[] { e.Number, e.AttemptId, e.ProcessId, e.ProcessStart, e.State },
+                new object[] { a.Number, a.AttemptId, a.ProcessId, a.ProcessStart, a.State });
+            SameTime(e.Opened, a.Opened);
+            SameTime(e.FoundAt, a.FoundAt);
         }
 
         private static void SameTrigger(TriggerFact e, TriggerFact a)

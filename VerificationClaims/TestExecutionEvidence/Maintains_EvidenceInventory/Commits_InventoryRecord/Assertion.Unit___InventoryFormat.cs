@@ -70,6 +70,54 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             }
         }
 
+        // [Constraint] a sealed job's bounded attempt summary survives a Version 6 frame field by field (the nested
+        //   field view above compares every one, instants and the opening process's pid and birth included), and a job
+        //   that carried no summary stays null rather than becoming a zero summary. Manifest encodings 1 to 4 write no
+        //   summary at all: changing only the attempts leaves each of their digests exactly as it was, while encoding
+        //   5's digest does change, so an earlier seal keeps the digest it was stored with.
+        [Fact]
+        public void SealedJobAttempts_SurviveAVersion6Frame_WhileEarlierEncodingsNeitherWriteNorInventThem()
+        {
+            SourceManifest carried = SealSpecimen.Manifest();
+            SourceManifest stripped = WithoutAttempts(carried);
+            InventoryFold folded = FoldAll(Frames(Binding, SealSequence(carried)));
+
+            Assert.Equal(InventoryFrameStatus.Valid, folded.Status);
+            Assert.Equal(SealFieldView.Of(carried), SealFieldView.Of(folded.Record.Seal));
+            SealedJob first = folded.Record.Seal.Jobs[0];
+            Assert.Equal(SealSpecimen.Attempts().AttemptsOpened, first.Attempts.AttemptsOpened);
+            Assert.Equal(SealSpecimen.Attempts().LastFoundUnclosed.ProcessId, first.Attempts.LastFoundUnclosed.ProcessId);
+            Assert.Equal(SealSpecimen.Attempts().LastFoundUnclosed.ProcessStart, first.Attempts.LastFoundUnclosed.ProcessStart);
+            Assert.Equal(AttemptState.Open, first.Attempts.Latest.State);
+            Assert.Null(first.Attempts.Latest.FoundAt);
+            Assert.Null(folded.Record.Seal.Jobs[1].Attempts);
+
+            InventoryFold strippedFold = FoldAll(Frames(Binding, SealSequence(stripped)));
+            Assert.Equal(InventoryFrameStatus.Valid, strippedFold.Status);
+            Assert.All(strippedFold.Record.Seal.Jobs, job => Assert.True(job == null || job.Attempts == null));
+
+            for (int encoding = 1; encoding <= 4; encoding++)
+            {
+                if (encoding == 3) continue;
+                Assert.Equal(InventoryFormat.ManifestDigestOf(stripped, encoding), InventoryFormat.ManifestDigestOf(carried, encoding));
+            }
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(stripped, 5), InventoryFormat.ManifestDigestOf(carried, 5));
+            Assert.Equal(5, InventoryFormat.ManifestEncodingOf(InventoryFormat.Version));
+            Assert.Equal(4, InventoryFormat.ManifestEncodingOf(5));
+            Assert.Equal(3, InventoryFormat.ManifestEncodingOf(4));
+        }
+
+        private static SourceManifest WithoutAttempts(SourceManifest m)
+        {
+            var jobs = new SealedJob[m.Jobs.Length];
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                SealedJob j = m.Jobs[i];
+                jobs[i] = j == null ? null : new SealedJob(j.Job, j.Producer, j.TriggerClass, j.Disposition, j.VerifiedOutput, j.Failure, j.Windows, null);
+            }
+            return new SourceManifest(m.ExecutionId, m.ManifestDigest, m.InventoryRevision, m.Entries, ImmutableArray.Create(jobs), m.Triggers, m.Policy, m.Series, m.Completeness, m.Gaps, m.Execution);
+        }
+
         [Fact]
         public void PriorVersion4Seal_StaysInItsOriginalBytesAndDigest_WhenVersion5AppendsCleanup()
         {
