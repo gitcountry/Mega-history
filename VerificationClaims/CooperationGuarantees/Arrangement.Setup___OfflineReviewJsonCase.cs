@@ -139,7 +139,7 @@ namespace Mega.Tests.CooperationGuarantees
                 throw new InvalidOperationException("public writer acquisition failed: " + acquired.Status);
             var duration = TimeSpan.FromMinutes(20);
             ActivateResult activated = Record.Activation.Activate(new ActivateRequest(acquired.Grant, invocation, references,
-                new LifecycleSettings(duration, true, 7, true),
+                new LifecycleSettings(duration, true, 3, true),
                 resolvedPolicy ? Policy : new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                 new DeadlineCoordinates(BaseTick, "export-corpus-clock", duration), At(BaseTick), Cut()), CancellationToken.None);
             if (activated.Status != ActivateStatus.Accepted) throw new InvalidOperationException("public activation failed: " + activated.Status);

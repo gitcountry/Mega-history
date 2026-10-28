@@ -377,7 +377,10 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewCommand text = owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "text");
                 Assert.True(text.Launch.NormalCompletion && text.Launch.ExitCode == 0, text.Describe());
                 Assert.Contains("overview: Found", text.Output);
-                CommandReceipt failed = owner.Command(grant, "retained live failure", failed: true);
+                CommandReceipt failed = owner.Command(grant, "retained live failure", failed: true, missing: true);
+                Assert.Equal(CommandIntent.SetOperationTimeout, failed.Fact.Admission.Meaning.Intent);
+                Assert.Equal(EffectiveClassification.Blocking, failed.Fact.Admission.Classification);
+                Assert.Equal(ObjectiveResultKind.Failed, failed.Fact.Result.Kind);
                 Assert.NotNull(failed.Terminal);
                 using (JsonDocument live = Json(owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "json")))
                 {
