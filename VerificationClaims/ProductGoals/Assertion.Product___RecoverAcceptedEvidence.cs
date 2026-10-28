@@ -81,9 +81,9 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain("Released", run.Answers[5]);
             SlimMember host = run.Observations.Single().Members.Single(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
             Assert.True(run.Killed != null && run.Killed.Refusal == null && run.Killed.Pid == host.Pid && run.Killed.CreatedTicks == host.CreatedTicks && run.Killed.ExitCode == 9, run.Describe());
-            var physical = SlimSteps.ClosedIdentityWitness.Read(host.Pid, host.CreatedTicks);
             Exception primary = null;
             var failures = new List<Exception>();
+            var physical = SlimSteps.ClosedIdentityWitness.Read(host.Pid, host.CreatedTicks);
             try
             {
                 string branch = physical.Refusal != null ? "Unknown" : physical.IsAbsent ? "NotPresent" : "Exited";
