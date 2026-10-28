@@ -718,7 +718,7 @@ namespace Mega.Tests.ProductGoals
                     {
                         JsonElement terminal = json.RootElement.GetProperty("answer").GetProperty("overview").GetProperty("spine").GetProperty("terminal");
                         Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
-                        Assert.Equal("Deadline", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                        Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
                         Assert.Equal(deadline.Identity, terminal.GetProperty("basis").GetProperty("factId").GetString());
                         Assert.NotEqual(exited.Identity, terminal.GetProperty("basis").GetProperty("factId").GetString());
                     }
