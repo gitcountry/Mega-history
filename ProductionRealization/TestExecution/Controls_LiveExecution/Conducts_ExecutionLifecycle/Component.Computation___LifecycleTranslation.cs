@@ -64,7 +64,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 case BoundaryObservationKind.ProcessIdentityObserved: return "ProcessIdentityObserved";
                 case BoundaryObservationKind.ProcessExitObserved: return "ProcessExitObserved";
                 case BoundaryObservationKind.ProcessNotPresent: return "ProcessNotPresent";
-                default: throw new ArgumentOutOfRangeException(nameof(kind));
+                default: throw new ArgumentException("Unsupported neutral process observation", nameof(kind));
             }
         }
 
