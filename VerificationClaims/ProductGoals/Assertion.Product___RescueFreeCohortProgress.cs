@@ -16,7 +16,7 @@ using Xunit;
 namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Composition: five stock FitSharp runners whose own private hosts each accept one real
-    //   ContinuedFailure FailureVideo job (ConcurrentEvidenceProgressSettings/Scripts). ConcurrentRunnerIsolationCase
+    //   ContinuedFailure FailureVideo job (RescueFreeCohortProgressSettings/Scripts). ConcurrentRunnerIsolationCase
     //   (6, sharedPublicationRoot: true) replaces both MEGA_DATA_ROOT and MEGA_PUBLICATION_ROOT in each runner's
     //   own copy of its environment; every other root (case, TEMP, settings file bytes, page, browser profile,
     //   owned Job) stays each runner's own, exactly as the existing two Facts in
@@ -29,10 +29,6 @@ namespace Mega.Tests.ProductGoals
     //   coalesce onto earlier owed work (a real, separately supported product behavior), so that kick is never
     //   issued until after the cohort's own settlement is independently read; crediting a later kick as the
     //   cohort's own automatic progress is exactly the claim this ordering forecloses, not merely disclaims.
-    // [Constraint] Replaces unaccepted source02's ConcurrentEvidenceProgressProductTest. That case took its only
-    //   settlement read after starting a sixth runner, so it could not tell the cohort's own automatic progress
-    //   apart from a later kick's rescue (review19, ROOT-OWN-REVIEW02.md finding 1); this renamed case removes
-    //   that ambiguity by construction instead of arguing it away.
     public sealed class RescueFreeCohortProgressProductTest
     {
         private const int VideoRunners = 5;
@@ -46,9 +42,9 @@ namespace Mega.Tests.ProductGoals
         {
             var campaign = new ConcurrentRunnerIsolationCase(VideoRunners + 1, true);
             Assert.NotNull(campaign.SharedPublicationRoot);
-            for (int i = 0; i < VideoRunners; i++) ConcurrentEvidenceProgressSettings.ApplyFailureVideoTerms(campaign.Runner(i));
+            for (int i = 0; i < VideoRunners; i++) RescueFreeCohortProgressSettings.ApplyFailureVideoTerms(campaign.Runner(i));
 
-            ConcurrentRun[] runs = campaign.RunAll(VideoRunners, index => ConcurrentEvidenceProgressScripts.FailingVideoScript(campaign, index));
+            ConcurrentRun[] runs = campaign.RunAll(VideoRunners, index => RescueFreeCohortProgressScripts.FailingVideoScript(campaign, index));
             foreach (ConcurrentRun run in runs) AssertFailedWithAcceptedVideo(run);
 
             string[] executions = runs.Select(Execution).ToArray();
@@ -58,7 +54,7 @@ namespace Mega.Tests.ProductGoals
             {
                 located[i] = campaign.Locate(i, executions[i]);
                 Assert.True(located[i].CompletedTraversal(executions[i]), located[i].Describe());
-                Assert.Equal(ConcurrentEvidenceProgressScripts.References(i, ConcurrentEvidenceProgressScripts.VideoTest), located[i].References);
+                Assert.Equal(RescueFreeCohortProgressScripts.References(i, RescueFreeCohortProgressScripts.VideoTest), located[i].References);
                 Assert.True(Directory.Exists(Path.Combine(campaign.SharedDataRoot, executions[i].ToLowerInvariant())), located[i].Describe());
                 Assert.False(Directory.Exists(Path.Combine(campaign.Runner(i).DataRoot, ".catalog")), campaign.Runner(i).DataRoot);
             }
@@ -83,10 +79,11 @@ namespace Mega.Tests.ProductGoals
             // Every full immutable frame/window/job/output join, per execution, still before any sixth execution:
             // the scenario's own exact job set (exactly one ContinuedFailure job — a second would be a real finding,
             // never silently dropped), its trigger ledger row, the index's own independent record of that same
-            // output item (cross-checked field for field against the job's claim), the window that output item's
-            // own use names, at least one raw frame indexed against that same window, and one shipping evidence
-            // export whose returned bytes' length and SHA-256 equal the published reference. Exported-byte digest
-            // equality is established; independently decoding or playing the MP4 is a distinct, unmade claim.
+            // output item under its own VideoOutput use (cross-checked field for field against the job's claim),
+            // the job's own real admitted input frames pinned back through a real shipping --window read
+            // (SliceRules.JobStates/Pins), and one shipping evidence export whose returned bytes' length and
+            // SHA-256 equal the published reference. Exported-byte digest equality is established; independently
+            // decoding or playing the MP4 is a distinct, unmade claim.
             var beforeRows = new string[VideoRunners];
             var qualifiedJobIds = new string[VideoRunners];
             var qualifiedItemIds = new string[VideoRunners];
@@ -113,13 +110,36 @@ namespace Mega.Tests.ProductGoals
                 List<IndexItemRow> outputIndex = IndexItemRow.Parse(rowsRun.Output).Where(x => x.ItemId == job.ItemId).ToList();
                 Assert.True(outputIndex.Count == 1, "execution " + executions[i] + " index does not list exactly one entry for item " + job.ItemId + ": " + rowsRun.Output);
                 IndexItemRow output = outputIndex[0];
+                Assert.True(output.IsVideoOutputUse, "execution " + executions[i] + "'s own output item is not indexed under a VideoOutput use: " + rowsRun.Output);
                 Assert.Equal(job.InventoryRevision, output.InventoryRevision);
                 Assert.Equal(job.Generation, output.Generation);
                 Assert.Equal(job.Length, output.Length);
                 Assert.Equal(job.Sha256, output.Sha256);
-                Assert.True(output.Windows.Count > 0, "execution " + executions[i] + " output item names no window: " + rowsRun.Output);
-                bool framed = IndexItemRow.Parse(rowsRun.Output).Any(x => x.ItemId != job.ItemId && x.IsVideoInputUse && x.Windows.Intersect(output.Windows, StringComparer.Ordinal).Any());
-                Assert.True(framed, "execution " + executions[i] + "'s own output window names no raw input frame in the same read: " + rowsRun.Output);
+
+                // The output item's own VideoOutput use carries no window id (JobRules.Completion:189 — no capture
+                // produced the output item itself), so the real frame/window relation is read from the job's own
+                // admitted VideoInput frames instead, then confirmed through the one existing public --window
+                // filter: SliceRules.JobStates relates a job to the filtered index only via Pins, which walks the
+                // job's own Windows/Frames, not the output item's empty WindowId. A job genuinely pinned by its
+                // own real window must appear in that filtered read's own job list.
+                List<IndexItemRow> inputFrames = IndexItemRow.Parse(rowsRun.Output).Where(x => x.IsVideoInputUse && x.Windows.Count > 0).ToList();
+                Assert.True(inputFrames.Count > 0, "execution " + executions[i] + " admits no VideoInput frame with a real window id: " + rowsRun.Output);
+                List<string> candidateWindows = inputFrames.SelectMany(x => x.Windows).Distinct(StringComparer.Ordinal).ToList();
+
+                bool pinned = false;
+                var windowEvidence = new List<string>();
+                foreach (string windowId in candidateWindows)
+                {
+                    CommandRun windowRun = campaign.Read(i, "--mega-review", "rows", "--execution", executions[i], located[i].ActivationId,
+                        "--window", windowId, "--max-items", "500");
+                    Assert.True(windowRun.Launch.NormalCompletion && windowRun.Launch.ExitCode == 0, windowRun.Describe());
+                    bool jobPinned = VideoJobRow.Parse(windowRun.Output).Any(j => j.QualifiedJobId == job.QualifiedJobId);
+                    bool framePresent = IndexItemRow.Parse(windowRun.Output).Any(x => x.IsVideoInputUse && inputFrames.Any(f => f.ItemId == x.ItemId));
+                    windowEvidence.Add("window " + windowId + " job-pinned=" + jobPinned + " frame-present=" + framePresent);
+                    if (jobPinned && framePresent) { pinned = true; break; }
+                }
+                Assert.True(pinned, "execution " + executions[i] + "'s own job is not pinned back by any real --window read of its admitted input frames: " +
+                    string.Join("; ", windowEvidence) + " | " + rowsRun.Output);
 
                 string outFile = campaign.Runner(i).NewFile("exported-video.mp4");
                 CommandRun evidence = campaign.Read(i, "--mega-review", "evidence", "--execution", executions[i], located[i].ActivationId,
@@ -148,7 +168,7 @@ namespace Mega.Tests.ProductGoals
             // after every cohort job is already Published. This is finite release and ordinary isolation, not a
             // claim that a next test progressed while evidence was owed — that overlap belongs to the existing
             // NextTestRelease Fact's own separate, genuinely-Pending-video course.
-            ConcurrentRun next = campaign.RunLater(VideoRunners, ConcurrentEvidenceProgressScripts.HealthyNextScript(campaign, VideoRunners));
+            ConcurrentRun next = campaign.RunLater(VideoRunners, RescueFreeCohortProgressScripts.HealthyNextScript(campaign, VideoRunners));
             AssertHealthyNextRunner(next);
             string nextExecution = Execution(next);
             Assert.DoesNotContain(nextExecution, executions);
@@ -165,7 +185,7 @@ namespace Mega.Tests.ProductGoals
                 CommandRun overview = campaign.Read(i, "--mega-review", "overview", "--execution", executions[i], located[i].ActivationId);
                 Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());
                 Assert.Contains("final: true", overview.Output);
-                Assert.Contains("spine: execution " + executions[i] + ", references " + ConcurrentEvidenceProgressScripts.References(i, ConcurrentEvidenceProgressScripts.VideoTest), overview.Output);
+                Assert.Contains("spine: execution " + executions[i] + ", references " + RescueFreeCohortProgressScripts.References(i, RescueFreeCohortProgressScripts.VideoTest), overview.Output);
                 Assert.Contains(" Failed, completeness ", overview.Output);
             }
         }

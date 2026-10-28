@@ -1,7 +1,6 @@
-// ◆ Scenario-local mechanics for one shared-root campaign that also shares its publication root: a genuine
-//   FailureVideo settings profile, the deliberately-failing and healthy scripts, and strict parsers for the
-//   shipping rows/evidence/final-wait text this scenario reads. No expected application outcome lives here; the
-//   Fact owns every oracle.
+// ◆ Scenario-local mechanics for the rescue-free cohort case: a genuine FailureVideo settings profile, the
+//   deliberately-failing and healthy scripts, and strict parsers for the shipping rows/evidence/final-wait text
+//   this scenario reads. No expected application outcome lives here; the Fact owns every oracle.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,7 +15,7 @@ namespace Mega.Tests.ProductGoals
     //   does for VerificationStills; the shared default array and its file are never written here. ContinuedFailure
     //   is PolicyTermsGrammar's own trigger-class spelling for a continuation-permitted authored-row failure
     //   (REQ-020/023); FailureVideo scoped to it is a valid obligation (PolicyTermsGrammar.Obligation).
-    internal static class ConcurrentEvidenceProgressSettings
+    internal static class RescueFreeCohortProgressSettings
     {
         internal const string FailureVideoObligation = "obligation=FailureVideo,Required,ContinuedFailure";
 
@@ -34,7 +33,7 @@ namespace Mega.Tests.ProductGoals
     //   case already exercises, substituting FailureVideo for VerificationStills. Each script carries exactly one
     //   authored row capable of failing, so exactly one accepted job is the scenario's own exact expected set; the
     //   Fact proves that set exactly rather than taking whichever job a lookup finds first.
-    internal static class ConcurrentEvidenceProgressScripts
+    internal static class RescueFreeCohortProgressScripts
     {
         internal const string VideoTest = "script-shared-evidence-video";
         internal const string NextTest = "script-shared-evidence-next";
@@ -186,10 +185,11 @@ namespace Mega.Tests.ProductGoals
 
     // [Constraint] One parsed "index " line of ReviewText.Slice: the item's own exact EvidenceReference (the same
     //   fixed --item-id.. token shape as a job's output reference, read up to the first " producer ") and every
-    //   distinct WindowId named by a " window " use token on that same line. The captured-time tail between them,
-    //   when present, is never tokenized: it is irrelevant to the frame/window association this scenario traces and
-    //   a strict parser does not guess through it. A line whose reference prefix does not match the exact shape is
-    //   skipped, never guessed.
+    //   distinct WindowId named by a " window " use token on that same line, deduplicated. The scan for " window "
+    //   tokens runs over the whole remaining line text, including the captured-time segment when Occurrence is
+    //   present; that segment's own ObservationTime fields are never decoded or tokenized, only passed over like
+    //   any other characters, and in practice they contain no " window " substring because they are digits and a
+    //   clock-domain name. A line whose reference prefix does not match the exact shape is skipped, never guessed.
     internal sealed class IndexItemRow
     {
         private IndexItemRow(string itemId, string inventoryRevision, string generation, string length, string sha256, bool videoOutput, bool videoInput, List<string> windows)
@@ -203,7 +203,15 @@ namespace Mega.Tests.ProductGoals
         internal string Generation { get; }
         internal string Length { get; }
         internal string Sha256 { get; }
+
+        // [Constraint] true when this item carries a VideoOutput use (JobRules.Completion's own sealed output use).
+        //   That use's own WindowId is always empty by production design (no capture produced the output item
+        //   itself), so this item's own Windows list never carries a real id for that use; it is never joined
+        //   against another item's window on that basis.
         internal bool IsVideoOutputUse { get; }
+
+        // [Constraint] true when this item carries a VideoInput use. IntakeRules refuses an empty WindowId for that
+        //   role, so every such item's own Windows list holds at least one real, nonempty window id.
         internal bool IsVideoInputUse { get; }
         internal List<string> Windows { get; }
 
@@ -227,7 +235,8 @@ namespace Mega.Tests.ProductGoals
                     if (w < 0) break;
                     int tokenStart = w + " window ".Length;
                     int tokenEnd = rest.IndexOf(' ', tokenStart);
-                    windows.Add(tokenEnd < 0 ? rest.Substring(tokenStart) : rest.Substring(tokenStart, tokenEnd - tokenStart));
+                    string token = tokenEnd < 0 ? rest.Substring(tokenStart) : rest.Substring(tokenStart, tokenEnd - tokenStart);
+                    if (!windows.Contains(token)) windows.Add(token);
                     at = tokenStart;
                 }
                 items.Add(new IndexItemRow(reference[1], reference[3], reference[5], reference[7], reference[9],
@@ -239,9 +248,12 @@ namespace Mega.Tests.ProductGoals
 
     // [Constraint] One parsed Component.Computation___FinalWaitReport.cs report: the overall exit and the exact
     //   returned (execution, activation) set matched, by identity and not by position or count, against the exact
-    //   requested tuples. Every requested tuple must appear exactly once with a readable readiness line; any
-    //   duplicate, foreign (unrequested) or malformed row, or any requested tuple missing one, is recorded as a
-    //   problem and never silently absorbed. A small local parser over this one report shape, not a mapping ledger.
+    //   requested tuples. A header line (execution/activation) begins a pending tuple that only a following
+    //   readiness line completes; a second header arriving while one is still pending (no readiness yet), a
+    //   readiness line with no pending header (orphan), a duplicate completed header, a malformed header line, a
+    //   trailing pending header at report end, a requested tuple never completed, and a completed tuple outside
+    //   the requested set are each recorded as an explicit problem, never silently absorbed or overwritten. A
+    //   small local parser over this one fixed report shape, not a general parser framework.
     internal sealed class FinalWaitRows
     {
         private FinalWaitRows(string exit, string[] readinessByRequest, List<string> problems)
@@ -261,7 +273,9 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] requestedExecutions/requestedActivations are the exact tuples asked for, in the exact order
         //   passed to --mega-final-wait; the returned array is indexed the same way for the caller's convenience
-        //   only, never because the report's own line order was trusted.
+        //   only, never because the report's own line order was trusted. A legitimately reordered but otherwise
+        //   complete report (every requested tuple present exactly once, each immediately followed by its own
+        //   readiness line) parses with no problem regardless of that order.
         internal static FinalWaitRows Parse(string report, string[] requestedExecutions, string[] requestedActivations)
         {
             var problems = new List<string>();
@@ -281,21 +295,25 @@ namespace Mega.Tests.ProductGoals
                     string[] parts = line.Split(' ');
                     if (parts.Length != 4 || parts[2] != "activation")
                     {
+                        if (pendingKey != null) { problems.Add("pending header with no readiness before the next line: " + Readable(pendingKey)); pendingKey = null; }
                         problems.Add("malformed execution line: " + line);
-                        pendingKey = null;
                         continue;
                     }
+                    if (pendingKey != null) problems.Add("pending header with no readiness before the next header: " + Readable(pendingKey));
                     string key = parts[1] + "\n" + parts[3];
-                    if (seen.ContainsKey(key)) problems.Add("duplicate execution/activation row: " + key);
+                    if (seen.ContainsKey(key)) problems.Add("duplicate execution/activation header: " + Readable(key));
                     pendingKey = key;
                     continue;
                 }
-                if (pendingKey != null && line.StartsWith("  readiness: ", StringComparison.Ordinal))
+                if (line.StartsWith("  readiness: ", StringComparison.Ordinal))
                 {
+                    if (pendingKey == null) { problems.Add("orphan readiness with no preceding header: " + line); continue; }
                     seen[pendingKey] = line.Substring("  readiness: ".Length);
                     pendingKey = null;
                 }
             }
+            if (pendingKey != null) problems.Add("pending header with no readiness at end of report: " + Readable(pendingKey));
+
             var ordered = new string[requestedExecutions.Length];
             for (int i = 0; i < requestedExecutions.Length; i++)
             {
@@ -305,8 +323,13 @@ namespace Mega.Tests.ProductGoals
                 ordered[i] = readiness;
                 seen.Remove(key);
             }
-            foreach (string leftover in seen.Keys) problems.Add("foreign readiness row not among the requested set: " + leftover.Replace('\n', ' '));
+            foreach (string leftover in seen.Keys) problems.Add("foreign readiness row not among the requested set: " + Readable(leftover));
             return new FinalWaitRows(exit, ordered, problems);
+        }
+
+        private static string Readable(string key)
+        {
+            return key.Replace('\n', ' ');
         }
 
         internal string Describe()
