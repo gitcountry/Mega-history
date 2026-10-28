@@ -129,7 +129,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ExecutionReadCursor Continuation { get; }
     }
 
-    // [Constraint] exact identity selects one full fact; pages retain committed append order. ParticipantsPage is
+    // [Constraint] LifecycleIdentity selects the full LAST exact Identity match in committed append order; repetition
+    //   alone never causes AmbiguousKey/SelectionUnknown. Pages retain committed append order. ParticipantsPage is
     //   limited to Kind=Participant and keeps its full ownership provenance; neutral associations use LifecyclePage.
     //   Empty is present and empty, default is missing; End/Continuation obey CommandReadPage's completion meaning.
     public sealed class LifecycleReadPage
