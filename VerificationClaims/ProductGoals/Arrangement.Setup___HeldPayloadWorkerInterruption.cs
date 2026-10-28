@@ -179,6 +179,10 @@ namespace Mega.Tests.ProductGoals
             if (!SlimSteps.GetExitCodeProcess(_worker, out code)) throw new InvalidOperationException("the interrupted worker's exit code is unknown");
             fields.Add("worker-exit-observed", "true");
             fields.Add("worker-exit", Number(code));
+            long exitTicks;
+            if (SlimSteps.CreatedTicks(_worker, out exitTicks) != _workerBirth || exitTicks <= 0)
+                throw new InvalidOperationException("the pinned worker's exit occurrence was not independently established");
+            fields.Add("worker-exit-utc-ticks", Number(exitTicks));
             _report("held-payload interrupted " + Number(_workerPid) + " " + Number(_workerBirth) + " " + Number(code));
         }
 

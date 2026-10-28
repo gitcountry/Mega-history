@@ -1,13 +1,18 @@
-// ◆ The stock-runner release path with retained Pending video, and the two separate real channel-loss cases: a
-//   declared channel end during an in-flight S1, and a physical channel loss during an ending store commit.
+// ◆ The stock-runner release path with retained Pending video, real channel loss during startup or ending, and
+//   the exact killed runner's independently observed exit while its private host ends by its existing deadline.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
@@ -537,6 +542,9 @@ namespace Mega.Tests.ProductGoals
                 order = "" + normalEndAgainstLoss;
                 Assert.Equal(OccurrenceOrder.Unordered, normalEndAgainstLoss);
                 Assert.Equal("live", aliveAtRead);
+                Assert.DoesNotContain(TimelineText.Lifecycles(rows.Output), fact => fact.Kind == "BoundaryObservation" &&
+                    fact.Fact["boundary"].Value == "Runner" &&
+                    (fact.Fact["observation"].Value == "ProcessExitObserved" || fact.Fact["observation"].Value == "ProcessNotPresent"));
                 Assert.Equal(NextTestChannelLossObservation.Established, bracket);
 
                 CommandRun overview = live.Review("--mega-review", "overview", "--execution", subject.ExecutionId, subject.ActivationId);
@@ -587,6 +595,141 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Unordered", order);
             Assert.False(string.IsNullOrEmpty(timeline));
             Assert.Contains("Mega activation PredecessorUnsettled", refused);
+        }
+
+        // [Constraint] The driver retains its existing runner Process handle at the marker, so the live private
+        //   host can independently find that exact exited process. PrivateHostLaunch uses ProcessContainment.None;
+        //   the surviving driver's outer Job still owns the host. No dead owner is asked to write its own finding.
+        //   The existing 20-second duration elects Deadline; channel loss remains Undeliverable independently of the
+        //   neutral OS finding. Releasing the marker precedes joining the script and its ordinary Job drain.
+        [global::Xunit.Fact]
+        public void RunnerProcessLoss_PersistsExactExit_WhileItsLiveHostEndsByTheExistingDeadline()
+        {
+            var live = new StockRunnerCase();
+            string marker = live.NewFile("runner-pin-release.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            var announced = new TaskCompletionSource<string>();
+            Task<SlimRun> running = Task.Run(() => live.Run(live.CompleteEnvironment(), path => announced.SetResult(path),
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", BeginWithDurationMember, "attempt-runner-exit", "", "invocation-runner-exit",
+                    "runner-exit", "script-runner-exit", "", "", "", "20"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("kill-runner"),
+                StockRunnerCase.Step("observe-clock", "runner-pin-ready"),
+                StockRunnerCase.Step("await-marker", marker, nonce, "90000")));
+            SlimRun run = null;
+            TimelineLifecycle exited = null;
+            LocatedExecution execution = null;
+            StockRunnerProgress progress = null;
+            Exception primary = null;
+            var failures = new List<Exception>();
+            try
+            {
+                Assert.True(announced.Task.Wait(30000), "the owned Slim launch did not announce its report");
+                var ready = Stopwatch.StartNew();
+                do
+                {
+                    progress = StockRunnerProgress.Read(announced.Task.Result);
+                    if (progress.ClockLabels.Contains("runner-pin-ready")) break;
+                    if (running.IsCompleted) Assert.True(false, "the script ended before retaining its killed runner: " + running.Result.Describe());
+                    Thread.Sleep(100);
+                } while (ready.ElapsedMilliseconds < 90000);
+                Assert.Contains("runner-pin-ready", progress.ClockLabels);
+                Assert.True(progress.RunnerPid > 0 && progress.RunnerCreatedTicks > 0);
+                Assert.Single(progress.Observations.Single().Members.Where(member =>
+                    string.Equals(member.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase)));
+                execution = live.Locate().ByReferences("run runner-exit, test script-runner-exit, attempt attempt-runner-exit");
+                Assert.NotNull(execution);
+                ShippingRuntimeCommand.WithRoots("runner-reads", reads =>
+                {
+                    var finding = Stopwatch.StartNew();
+                    string last = "";
+                    do
+                    {
+                        int remaining = 90000 - (int)finding.ElapsedMilliseconds;
+                        if (remaining <= 0) break;
+                        CommandRun rows = reads.Run(live.CompleteEnvironment(), Math.Min(30000, remaining), "--mega-review", "rows",
+                            "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                        Assert.True(rows.Launch.NormalCompletion && rows.Launch.ExitCode == 0, rows.Describe());
+                        last = rows.Output;
+                        TimelineLifecycle[] facts = TimelineText.Lifecycles(last).ToArray();
+                        exited = facts.SingleOrDefault(fact => fact.Kind == "BoundaryObservation" &&
+                            fact.Fact["boundary"].Value == "Runner" && fact.Fact["observation"].Value == "ProcessExitObserved");
+                        if (exited != null && facts.Any(fact => fact.Kind == "Deadline") && facts.Any(fact =>
+                            fact.Kind == "TerminalDelivery" && fact.Fact["delivery"].Value == "Undeliverable")) break;
+                        Thread.Sleep(100);
+                    } while (finding.ElapsedMilliseconds < 90000);
+                    Assert.NotNull(exited);
+                    TimelineLifecycle[] found = TimelineText.Lifecycles(last).ToArray();
+                    TimelineLifecycle deadline = Assert.Single(found.Where(fact => fact.Kind == "Deadline"));
+                    Assert.Contains(found, fact => fact.Kind == "TerminalDelivery" && fact.Fact["delivery"].Value == "Undeliverable");
+                    Assert.DoesNotContain(found, fact => fact.Kind == "Participant" && !fact.Fact["participant"].IsNone &&
+                        fact.Fact["participant"]["pid"].Value == progress.RunnerPid.ToString(CultureInfo.InvariantCulture) &&
+                        long.Parse(fact.Fact["participant"]["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                        long.Parse(fact.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture) == progress.RunnerCreatedTicks);
+                    TimelineNode process = exited.Fact["participant"];
+                    Assert.Equal(progress.RunnerPid.ToString(CultureInfo.InvariantCulture), process["pid"].Value);
+                    Assert.Equal(progress.RunnerCreatedTicks, long.Parse(process["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                        long.Parse(process["start-offset-ticks"].Value, CultureInfo.InvariantCulture));
+                    Assert.Equal("Runner", process["role"].Value);
+                    Assert.Equal("None", exited.Fact["effect"].Value);
+                    Assert.Equal("None", exited.Fact["delivery"].Value);
+                    Assert.Equal("None", exited.Fact["closure-scope"].Value);
+                    Assert.True(exited.Fact["participant-id"].IsNone && exited.Fact["command"].IsNone && exited.Fact["authority-end"].IsNone);
+                    Assert.Equal(ValueDigest.Of(ImmutableArray.Create(execution.ExecutionId.ToLowerInvariant(), "process-observation", "Runner",
+                        process["pid"].Value, progress.RunnerCreatedTicks.ToString(CultureInfo.InvariantCulture), "ProcessExitObserved")), exited.Identity);
+                    Assert.Equal(9, exited.Fact["source"].TimeFields.Length);
+                    Assert.Equal(9, exited.Fact["observed"].TimeFields.Length);
+                    Assert.Equal("Observed", exited.Fact["source"].TimeFields[4]);
+                    Assert.Equal("false", exited.Fact["source"].TimeFields[1]);
+                    Assert.Equal("Interval", exited.Fact["source"].TimeFields[7]);
+                    Assert.Equal(exited.Fact["observed"].TimeFields[0], exited.Fact["source"].TimeFields[0]);
+                    Assert.Equal(exited.Fact["observed"].TimeFields[3], exited.Fact["source"].TimeFields[3]);
+                    CommandRun overview = reads.Run(live.CompleteEnvironment(), 30000, "--mega-review", "overview", "--format", "json",
+                        "--execution", execution.ExecutionId, execution.ActivationId);
+                    Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());
+                    using (JsonDocument json = JsonDocument.Parse(overview.Output))
+                    {
+                        JsonElement terminal = json.RootElement.GetProperty("answer").GetProperty("overview").GetProperty("spine").GetProperty("terminal");
+                        Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
+                        Assert.Equal("Deadline", terminal.GetProperty("basis").GetProperty("kind").GetString());
+                        Assert.Equal(deadline.Identity, terminal.GetProperty("basis").GetProperty("factId").GetString());
+                        Assert.NotEqual(exited.Identity, terminal.GetProperty("basis").GetProperty("factId").GetString());
+                    }
+                });
+            }
+            catch (Exception failure) { primary = failure; }
+            // [Constraint] Release first, then join even when a prerequisite failed. Neither task completion nor a
+            //   forced Job cleanup substitutes for the positive artifact and native-exit checks below.
+            try { File.WriteAllText(marker, nonce, new UTF8Encoding(false)); } catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                run = running.GetAwaiter().GetResult();
+                Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed && run.Drained, run.Describe());
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (primary != null) failures.Insert(0, primary);
+            if (failures.Count != 0) throw new AggregateException("runner-exit course or owned cleanup failed", failures);
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed && run.Drained, run.Describe());
+            Assert.Null(run.Transport);
+            Assert.Equal("9", run.RunnerExit);
+            Assert.Equal(2, run.Answers.Length);
+            Assert.Equal("OK", run.Answers[0]);
+            Assert.Equal("Mega " + execution.ExecutionId, run.Answers[1]);
+            Assert.NotNull(run.Killed);
+            Assert.Equal(progress.RunnerPid, run.Killed.Pid);
+            Assert.Equal(progress.RunnerCreatedTicks, run.Killed.CreatedTicks);
+            Assert.Null(run.Killed.Refusal);
+            Assert.Equal(9, run.Killed.ExitCode);
+            long occurrence = long.Parse(Assert.Single(run.Report.Where(line => line.StartsWith("runner-exit-occurrence ", StringComparison.Ordinal)))
+                .Substring("runner-exit-occurrence ".Length), CultureInfo.InvariantCulture);
+            Assert.Equal(occurrence, DateTimeOffset.ParseExact(exited.Fact["source"].TimeFields[5],
+                "yyyy-MM-dd\\THH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture).UtcTicks);
+            Assert.True(DateTimeOffset.ParseExact(exited.Fact["source"].TimeFields[6],
+                "yyyy-MM-dd\\THH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture).UtcTicks > occurrence);
+            CommandRun repeated = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            Assert.True(repeated.Launch.NormalCompletion && repeated.Launch.ExitCode == 0, repeated.Describe());
+            Assert.Equal(exited.Line, TimelineText.Lifecycles(repeated.Output).Single(fact => fact.Identity == exited.Identity).Line);
         }
 
         // [Constraint] The public fixture members these cases drive, resolved from the shipping type instead of
