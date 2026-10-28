@@ -285,7 +285,8 @@ namespace Mega.Tests.ProductGoals
                 RequirePublished(page, "rows");
                 foreach (string line in Lines(page.Output))
                     if (line.StartsWith("timeline ", StringComparison.Ordinal) || line.StartsWith("index ", StringComparison.Ordinal) ||
-                        line.StartsWith("job ", StringComparison.Ordinal) || line.StartsWith("trigger ", StringComparison.Ordinal) || line.StartsWith("gap ", StringComparison.Ordinal)) lines.Add(line);
+                        line.StartsWith("job ", StringComparison.Ordinal) || line.StartsWith("job-attempts ", StringComparison.Ordinal) ||
+                        line.StartsWith("trigger ", StringComparison.Ordinal) || line.StartsWith("gap ", StringComparison.Ordinal)) lines.Add(line);
                 after = Lines(page.Output).Where(line => line.StartsWith("continuation: --after ", StringComparison.Ordinal)).Select(line => line.Substring("continuation: --after ".Length)).SingleOrDefault();
                 if (after != null && !seen.Add(after)) throw new InvalidDataException("a rows continuation repeated: " + page.Describe());
             } while (after != null);

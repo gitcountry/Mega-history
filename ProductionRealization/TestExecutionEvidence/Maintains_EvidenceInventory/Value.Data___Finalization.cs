@@ -191,8 +191,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     //   order.
     public sealed class SealedJob
     {
-        public SealedJob(JobRef job, ProducerRef producer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, JobDisposition disposition, EvidenceReference verifiedOutput, JobFailure failure, ImmutableArray<JobWindow> windows)
-        { Job = job; Producer = producer; TriggerClass = triggerClass; Disposition = disposition; VerifiedOutput = verifiedOutput; Failure = failure; Windows = windows; }
+        public SealedJob(JobRef job, ProducerRef producer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass triggerClass, JobDisposition disposition, EvidenceReference verifiedOutput, JobFailure failure, ImmutableArray<JobWindow> windows, AttemptSummary attempts)
+        { Job = job; Producer = producer; TriggerClass = triggerClass; Disposition = disposition; VerifiedOutput = verifiedOutput; Failure = failure; Windows = windows; Attempts = attempts; }
         public JobRef Job { get; }
         public ProducerRef Producer { get; }
         public Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass TriggerClass { get; }
@@ -201,6 +201,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         // [Constraint] the job's Irrecoverable fact (reason and time) as accepted; null unless Irrecoverable.
         public JobFailure Failure { get; }
         public ImmutableArray<JobWindow> Windows { get; }
+        // [Constraint] the job's bounded attempt facts (REQ-015 review) exactly as its JobSummary carried them when the
+        //   seal was taken: counts, the latest attempt and the last found-unclosed one, copied once and never reread
+        //   from live history afterwards. Null means the summary was not available, never zero attempts; a seal written
+        //   before this field was encoded reads null for the same reason. A found-open attempt's FoundAt stays the
+        //   finding, never a death or stop time.
+        public AttemptSummary Attempts { get; }
     }
 
     // [Constraint] the execution facts frozen into the seal, read once through IExecutionRead at the history revision

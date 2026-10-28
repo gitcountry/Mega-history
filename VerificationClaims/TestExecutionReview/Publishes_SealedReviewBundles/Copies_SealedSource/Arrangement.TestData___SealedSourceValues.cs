@@ -93,12 +93,22 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             var job = new JobRef(ExecutionId, "job-1", "trigger-1", 13);
             var windows = ImmutableArray.Create(new JobWindow("window-1", Time(12), Time(13), true, ImmutableArray.Create(new JobFrame(frameItem, occurrence), new JobFrame(null, null)),
                 ImmutableArray.Create(gap)), null);
-            var jobs = ImmutableArray.Create(new SealedJob(job, producer, TriggerClass.ExecutionTimeout, JobDisposition.Irrecoverable, null, new JobFailure("reason", 7, Time(14)), windows),
-                new SealedJob(null, null, TriggerClass.ContinuedFailure, JobDisposition.Completed, frameItem, null, default(ImmutableArray<JobWindow>)));
+            var jobs = ImmutableArray.Create(new SealedJob(job, producer, TriggerClass.ExecutionTimeout, JobDisposition.Irrecoverable, null, new JobFailure("reason", 7, Time(14)), windows, Attempts()),
+                new SealedJob(null, null, TriggerClass.ContinuedFailure, JobDisposition.Completed, frameItem, null, default(ImmutableArray<JobWindow>), null));
             var triggers = ImmutableArray.Create(new TriggerFact("trigger-1", TriggerClass.BlockingFailure, new TriggerSource(TriggerSourceKind.VideoJob, "job-1"), command, Time(15),
                 ContinuationKind.Continue, true, EvidenceRequirement.Optional, ImmutableArray.Create(job), "footage-gap", null),
                 new TriggerFact("trigger-2", TriggerClass.EvidenceDegradation, null, null, null, null, false, null, ImmutableArray<JobRef>.Empty, null, "coverage-gap"));
             return new ReviewFoundation(ContentKind.FailureOrInterruption, spine, timeline, index, jobs, triggers, ImmutableArray.Create(gap, null), manifestDigest);
+        }
+
+        // [Constraint] a nontrivial bounded summary whose every field differs, so a codec that drops, reorders or
+        //   shares a field cannot round-trip it: distinct counts, a latest Open attempt with no finding, and a
+        //   different last found-unclosed one whose FoundAt is present.
+        internal static AttemptSummary Attempts()
+        {
+            return new AttemptSummary(3, 2, 1,
+                new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), Time(71), AttemptState.Open, null),
+                new AttemptFact(2, "attempt-2", 1717, new DateTimeOffset(2026, 10, 27, 21, 1, 2, 3, TimeSpan.FromHours(2)), Time(72), AttemptState.FoundUnclosed, Time(73)));
         }
 
         internal static IndexEntry Entry(EvidenceReference item, SealedPayload payload, bool reviewCopy)

@@ -105,7 +105,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
 
         internal static SealedJob Job(string jobId, string triggerId, JobDisposition disposition, EvidenceReference verifiedOutput, JobFailure failure, params JobWindow[] windows)
         {
-            return new SealedJob(JobReference(jobId, triggerId), Producer(EvidenceSourceKind.FailureVideo), TriggerClass.BlockingFailure, disposition, verifiedOutput, failure, ImmutableArray.Create(windows));
+            return new SealedJob(JobReference(jobId, triggerId), Producer(EvidenceSourceKind.FailureVideo), TriggerClass.BlockingFailure, disposition, verifiedOutput, failure, ImmutableArray.Create(windows), Attempts());
+        }
+
+        // [Constraint] a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
+        //   with no finding, and a different last found-unclosed one whose FoundAt is present.
+        internal static AttemptSummary Attempts()
+        {
+            return new AttemptSummary(3, 2, 1,
+                new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), At(71, 710), AttemptState.Open, null),
+                new AttemptFact(2, "attempt-2", 1717, new DateTimeOffset(2026, 10, 27, 21, 1, 2, 3, TimeSpan.FromHours(2)), At(72, 720), AttemptState.FoundUnclosed, At(73, 730)));
         }
 
         internal static JobWindow Window(string windowId, ObservationTime from, ObservationTime to, bool clamped, ImmutableArray<JobFrame> frames, ImmutableArray<EvidenceGap> missing)

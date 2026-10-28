@@ -170,8 +170,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public ImmutableArray<TimelineEntry> Timeline { get; }
         public ImmutableArray<IndexEntry> Index { get; }
         // [Constraint] the sealed jobs unchanged (trigger, disposition, verified output, windows with their frames in
-        //   capture order, original producer/class and Missing facts): the job-to-trigger-to-window-to-frame links, by
-        //   the same EvidenceReference the index uses. Not a second copy of any payload.
+        //   capture order, original producer/class, Missing facts and the bounded attempt summary the seal copied):
+        //   the job-to-trigger-to-window-to-frame links, by
+        //   the same EvidenceReference the index uses. Not a second copy of any payload, and no reread of live
+        //   history: a seal with no summary projects none.
         public ImmutableArray<SealedJob> Jobs { get; }
         // [Constraint] the sealed trigger ledger unchanged: every qualifying trigger with its identity, type, time,
         //   command, effect and the jobs (or the footage gap) for it, including triggers no footage was ever accepted

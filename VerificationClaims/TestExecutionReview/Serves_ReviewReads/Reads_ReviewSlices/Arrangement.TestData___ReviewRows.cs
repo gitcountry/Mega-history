@@ -82,7 +82,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             var jobFrames = new JobFrame[frames.Length];
             for (int i = 0; i < frames.Length; i++) jobFrames[i] = new JobFrame(frames[i], null);
             var window = new JobWindow("window-" + jobId, At(150), At(250), false, ImmutableArray.Create(jobFrames), ImmutableArray<EvidenceGap>.Empty);
-            return new SealedJob(new JobRef(ExecutionId, jobId, triggerId, 9), Producer("producer-frames"), TriggerClass.BlockingFailure, output == null ? JobDisposition.Pending : JobDisposition.Completed, output, null, ImmutableArray.Create(window));
+            return new SealedJob(new JobRef(ExecutionId, jobId, triggerId, 9), Producer("producer-frames"), TriggerClass.BlockingFailure, output == null ? JobDisposition.Pending : JobDisposition.Completed, output, null, ImmutableArray.Create(window), null);
         }
 
         internal static TriggerFact Trigger(string triggerId, long? commandSequence = null, long? observedTick = 400, string footageGapId = null, params string[] jobIds)
