@@ -642,6 +642,43 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        // [Constraint] One exact-identity absence prerequisite, after the caller has joined its victim's owners.
+        //   A positive pid refused with ERROR_INVALID_PARAMETER (87) names no process; a successfully read different
+        //   birth also establishes nonpresence. An exited object still pinned elsewhere resolves at its same birth
+        //   and is NOT absent. Denied, unreadable or malformed is unknown; no enumeration, retry or death inference.
+        //   This query owns and closes its only handle before returning, including every unknown/refusal path.
+        internal static bool ExactIdentityIsAbsent(int pid, long birthUtcTicks, out string finding)
+        {
+            long epoch = DateTime.FromFileTimeUtc(0).Ticks;
+            if (pid <= 0 || birthUtcTicks <= epoch || birthUtcTicks > DateTime.MaxValue.Ticks)
+            { finding = "Unknown: malformed exact identity"; return false; }
+            IntPtr process = OpenProcess(QueryLimited | Synchronize, false, pid);
+            int error = Marshal.GetLastWin32Error();
+            if (process == IntPtr.Zero)
+            {
+                finding = error == 87 ? "KnownAbsent: no such PID (87)" : "Unknown: OpenProcess refused, Win32 " + Number(error);
+                return error == 87;
+            }
+            try
+            {
+                long created, exited, kernel, user;
+                bool read = GetProcessTimes(process, out created, out exited, out kernel, out user);
+                int timeError = Marshal.GetLastWin32Error();
+                if (!read || created <= 0 || created > DateTime.MaxValue.Ticks - epoch)
+                {
+                    finding = "Unknown: creation time unreadable, Win32 " + Number(timeError);
+                    return false;
+                }
+                bool absent = created != birthUtcTicks - epoch;
+                finding = absent ? "KnownAbsent: different birth FILETIME " + Number(created) : "NotAbsent: exact identity still resolves";
+                return absent;
+            }
+            finally
+            {
+                if (!CloseHandle(process)) throw new InvalidOperationException("the exact-identity prerequisite handle could not be closed");
+            }
+        }
+
         internal static long CreatedTicks(IntPtr process)
         {
             long exited;

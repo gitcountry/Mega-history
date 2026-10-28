@@ -76,6 +76,12 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain("Released", run.Answers[5]);
             SlimMember host = run.Observations.Single().Members.Single(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
             Assert.True(run.Killed != null && run.Killed.Refusal == null && run.Killed.Pid == host.Pid && run.Killed.CreatedTicks == host.CreatedTicks && run.Killed.ExitCode == 9, run.Describe());
+            // [Constraint] The completed driver/runner and their fixture pins have drained, but another machine
+            //   holder could retain this exited object. Establish exact absence once before recovery; unknown or
+            //   still-resolvable is a failed lane prerequisite, never an Exited finding mislabeled by this oracle.
+            string absence;
+            Assert.True(SlimSteps.ExactIdentityIsAbsent(host.Pid, host.CreatedTicks, out absence),
+                "the unpinned host absence prerequisite was not established: " + absence + "; " + run.Describe());
 
             LocatedExecution execution = live.Locate().ByReferences("run runner-K, test script-K, attempt attempt-K");
             Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
