@@ -3,7 +3,7 @@ param(
   [Parameter(Mandatory = $true)][string]$OutputDirectory,
   [string]$OwnedRoot = 'C:\MW\t\j28',
   [string]$JobName = 'cx28-route-probe',
-  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '07',
+  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '08',
   [ValidateRange(30,300)][int]$ServeSeconds = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -126,7 +126,7 @@ Thread.startDaemon('cx28-jenkins-route-probe') {
   int serverExit = 0
   try {
     long initCut = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-    while (j.getInitLevel().toString() != 'COMPLETED') {
+    while (j.getInitLevel() != hudson.init.InitMilestone.COMPLETED) {
       if (System.nanoTime() >= initCut) { throw new IllegalStateException('controller initialization deadline') }
       Thread.sleep(100)
     }
