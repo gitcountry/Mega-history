@@ -1,9 +1,12 @@
 // ◆ Box cases for ExecutionRecoveryRecord through the public box factory with the real decision units: controlled box
 //   evidence with the scripted write authority, not the M1 join.
 using System;
+using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Xunit;
@@ -73,7 +76,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             foreach (var row in rows)
             foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent })
             {
-                LifecycleFact fact = ProcessFact(row.Role + observation, observation, row.Boundary, row.Role);
+                LifecycleFact fact = ProcessFact(binding.ExecutionId, observation, row.Boundary, row.Role);
                 LifecycleAnswer appended = box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None);
                 Assert.Equal(LifecycleStatus.AppendedAfterTerminal, appended.Status);
                 Assert.Equal(terminal.Identity, appended.Terminal.Identity);
@@ -101,17 +104,18 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             ExecutionBinding binding = box.Activation.BindInvocation("process-refusals");
             WriterGrant live = _setup.Grant(binding, 2, GrantPurpose.Live);
             box.Activation.Activate(ExecutionRecordSpecimen.Activation(live, "process-refusals", _setup.Cut()), CancellationToken.None);
-            LifecycleFact fact = ProcessFact("exit", BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost");
+            LifecycleFact fact = ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost");
             WriterGrant recovery = _setup.Grant(binding, 3, GrantPurpose.Recovery);
             Assert.Equal(LifecycleStatus.Refused, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None).Status);
             Assert.Null(box.Read.ReadExecution(new ReadExecutionRequest(binding, 0, null, _setup.Cut()), CancellationToken.None).Snapshot.Terminal);
             box.Recovery.RecordBoundaryLoss(new BoundaryLossRequest(recovery, ExecutionRecordSpecimen.Time(9000), _setup.Cut()), CancellationToken.None);
             foreach (LifecycleFact invalid in new[] {
                 ExecutionRecordSpecimen.Fact("normal", LifecycleFactKind.NormalEnd, ObservedEffect.None, 9001),
-                ProcessFact("control", BoundaryObservationKind.StopObserved, BoundaryKind.RuntimeHost, "RuntimeHost"),
-                ProcessFact("foreign", BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "Runner"),
-                ProcessFact("undefined", (BoundaryObservationKind)9, BoundaryKind.RuntimeHost, "RuntimeHost"),
-                ProcessFact("absence-time", BoundaryObservationKind.ProcessNotPresent, BoundaryKind.RuntimeHost, "RuntimeHost", knownSource: true) })
+                ProcessFact(binding.ExecutionId, BoundaryObservationKind.StopObserved, BoundaryKind.RuntimeHost, "RuntimeHost"),
+                ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "Runner"),
+                ProcessFact(binding.ExecutionId, (BoundaryObservationKind)9, BoundaryKind.RuntimeHost, "RuntimeHost"),
+                ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost", includePollTimeInIdentity: true),
+                ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessNotPresent, BoundaryKind.RuntimeHost, "RuntimeHost", knownSource: true) })
                 Assert.Equal(LifecycleStatus.Refused, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, invalid, _setup.Cut()), CancellationToken.None).Status);
             Assert.Equal(LifecycleStatus.Refused, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(live, fact, _setup.Cut()), CancellationToken.None).Status);
             WriterGrant stale = new WriterGrant(binding, recovery.Holder, recovery.Epoch, "wrong-fence", GrantPurpose.Recovery);
@@ -120,21 +124,48 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(LifecycleStatus.Refused, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(sameEpoch, fact, _setup.Cut()), CancellationToken.None).Status);
             _setup.Authority.Current = recovery;
             Assert.Equal(LifecycleStatus.AppendedAfterTerminal, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None).Status);
-            LifecycleFact changed = ProcessFact("exit", BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost", observedTick: 9600);
+            LifecycleFact changed = ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost", observedTick: 9600);
             LifecycleAnswer conflict = box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, changed, _setup.Cut()), CancellationToken.None);
             Assert.Equal(LifecycleStatus.Refused, conflict.Status);
             Assert.Equal(RefusalExplanation.Conflict, conflict.Refusal);
         }
 
-        private static LifecycleFact ProcessFact(string id, BoundaryObservationKind observation, BoundaryKind boundary, string role, bool? knownSource = null, long observedTick = 9500)
+        // [Constraint] independently known identity/exit survives an unavailable clock. Unknown occurrence is not
+        //   substituted with the finding, and an unavailable finding object is retained rather than dropping state.
+        [Fact]
+        public void RecoveryRecord_KeepsKnownProcessState_WithUnavailableTimeObjects()
+        {
+            ExecutionRecordOffer box = _setup.Compose();
+            ExecutionBinding binding = box.Activation.BindInvocation("unknown-process-clock");
+            WriterGrant live = _setup.Grant(binding, 2, GrantPurpose.Live);
+            box.Activation.Activate(ExecutionRecordSpecimen.Activation(live, "unknown-process-clock", _setup.Cut()), CancellationToken.None);
+            TerminalSnapshot terminal = box.History.RecordLifecycle(new LifecycleRequest(live, ExecutionRecordSpecimen.Fact("normal", LifecycleFactKind.NormalEnd, ObservedEffect.None, 8000), _setup.Cut()), CancellationToken.None).Terminal;
+            WriterGrant recovery = _setup.Grant(binding, 3, GrantPurpose.Recovery);
+            LifecycleFact fact = ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost", knownSource: false, unavailableClock: true);
+            LifecycleAnswer appended = box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(LifecycleStatus.AppendedAfterTerminal, appended.Status);
+            LifecycleFact found = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, terminal.Identity, _setup.Cut()), CancellationToken.None).Snapshot.Events.Single(f => f.Identity == fact.Identity);
+            Assert.Equal(BoundaryObservationKind.ProcessExitObserved, found.Observation);
+            Assert.Equal(fact.Participant.Pid, found.Participant.Pid);
+            Assert.Equal(TimeFields(fact.Observed), TimeFields(found.Observed));
+            Assert.Equal(TimeFields(fact.Source), TimeFields(found.Source));
+        }
+
+        private static LifecycleFact ProcessFact(string executionId, BoundaryObservationKind observation, BoundaryKind boundary, string role, bool? knownSource = null, long observedTick = 9500, bool includePollTimeInIdentity = false, bool unavailableClock = false)
         {
             ObservationTime observed = ExecutionRecordSpecimen.Time(observedTick);
+            if (unavailableClock) observed = new ObservationTime("", false, 0, 0, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(7));
             bool known = knownSource ?? observation == BoundaryObservationKind.ProcessExitObserved;
             var source = new ObservationTime(observed.ClockDomain, known, known ? 7000 : 0, observed.ReceiptTick,
                 known ? Disposition.Observed : Disposition.Unavailable, known ? observed.UtcBefore.AddSeconds(-2) : default(DateTimeOffset),
                 known ? observed.UtcAfter.AddSeconds(-2) : default(DateTimeOffset), TimeShape.Interval, TimeSpan.FromTicks(7));
+            var process = new ParticipantIdentity(7002, new DateTimeOffset(2026, 10, 28, 9, 0, 0, TimeSpan.Zero), role);
+            ImmutableArray<string> inputs = ImmutableArray.Create(executionId.ToLowerInvariant(), "process-observation", role,
+                "7002", process.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture), observation.ToString());
+            if (includePollTimeInIdentity) inputs = inputs.Add(observedTick.ToString(CultureInfo.InvariantCulture));
+            string id = ValueDigest.Of(inputs);
             return new LifecycleFact(id, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.None, TerminalDeliveryStanding.None,
-                null, new ParticipantIdentity(7002, new DateTimeOffset(2026, 10, 28, 9, 0, 0, TimeSpan.Zero), role), null, observed, source, null, OwnClosureScope.None, null, null, null, 0);
+                null, process, null, observed, source, null, OwnClosureScope.None, null, null, null, 0);
         }
 
         private static object[] TimeFields(ObservationTime time)

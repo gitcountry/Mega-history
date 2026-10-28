@@ -33,10 +33,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   grant above frozen LiveEpoch and after a durable terminal. Admit BoundaryObservation with exactly
         //   ProcessIdentityObserved, ProcessExitObserved or ProcessNotPresent, an exact positive PID/established birth,
         //   and Runner/Runner, RuntimeHost/RuntimeHost or Encoder/SharedVideoWorker boundary/role. Observed and Source
-        //   are present; NotPresent has no source occurrence. Effect/Delivery are None; command, session, participant
+        //   objects are supplied and may carry Unavailable: known identity/state is not discarded for an unknown clock.
+        //   Source retains the complete independent SourceTime, otherwise Unavailable; NotPresent has no occurrence.
+        //   Effect/Delivery are None; command, session, participant
         //   id, authority-end and own-closure claims are absent. The producer establishes association from its actual
         //   Self/committed association/durable attempt and matches an actual OS standing; role/shape is no attestation.
-        //   Preserve complete first finding/source through uncertain retries. Reuse lifecycle identity/idempotency;
+        //   Identity is ValueDigest.Of([ASCII-lower ExecutionId, "process-observation", canonical role, invariant PID,
+        //   UTC birth ticks, exact neutral-kind identifier]); numeric values use invariant decimal strings. No poll
+        //   time or job id enters. Preserve first finding/source through uncertain retries and full-fact idempotency;
         //   never elect, assert cleanup ownership, admit an established control loss or replace an existing terminal.
         LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation);
     }

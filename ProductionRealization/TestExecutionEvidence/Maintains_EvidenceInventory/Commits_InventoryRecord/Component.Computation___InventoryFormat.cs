@@ -1735,6 +1735,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new ObservedSession(id, r.ReadInt32());
         }
 
+        // [Constraint] the observation is written as a bare integer, without enum admission here. Production frames
+        //   use the current manifest encoding; ReadLifecycle bounds by its manifest encoding. Historical digest
+        //   recomputation keeps its stored encoding. Neither this writer nor History promises unknown-value refusal.
         private static void WriteLifecycle(BinaryWriter w, LifecycleFact f, int version)
         {
             WriteFlag(w, f != null);
@@ -1769,23 +1772,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             w.Write(f.Revision);
         }
 
-        private static ImmutableArray<LifecycleFact> ReadLifecycles(MemoryStream s, BinaryReader r, int version)
+        private static ImmutableArray<LifecycleFact> ReadLifecycles(MemoryStream s, BinaryReader r, int manifestVersion)
         {
             int count = ReadArrayCount(s, r);
             if (count < 0) return default(ImmutableArray<LifecycleFact>);
             LifecycleFact[] values = new LifecycleFact[count];
-            for (int i = 0; i < count; i++) values[i] = ReadLifecycle(s, r, version);
+            for (int i = 0; i < count; i++) values[i] = ReadLifecycle(s, r, manifestVersion);
             return ImmutableArray.Create(values);
         }
 
         // [Constraint] a Version 1 fact has no Session in its bytes: it reads as null (unknown).
-        private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r, int version)
+        private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r, int manifestVersion)
         {
             if (!ReadFlag(r)) return null;
             string identity = ReadText(s, r);
             LifecycleFactKind kind = (LifecycleFactKind)ReadEnum(r, (int)LifecycleFactKind.Participant);
             BoundaryKind boundary = (BoundaryKind)ReadEnum(r, (int)BoundaryKind.Encoder);
-            BoundaryObservationKind observation = (BoundaryObservationKind)ReadEnum(r, version >= 6 ? (int)BoundaryObservationKind.ProcessNotPresent : (int)BoundaryObservationKind.LiveAuthorityEnded);
+            BoundaryObservationKind observation = (BoundaryObservationKind)ReadEnum(r, manifestVersion >= 6 ? (int)BoundaryObservationKind.ProcessNotPresent : (int)BoundaryObservationKind.LiveAuthorityEnded);
             ObservedEffect effect = (ObservedEffect)ReadEnum(r, (int)ObservedEffect.Unknown);
             TerminalDeliveryStanding delivery = (TerminalDeliveryStanding)ReadEnum(r, (int)TerminalDeliveryStanding.Undeliverable);
             string participantId = ReadText(s, r);
@@ -1796,7 +1799,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ObservationTime began = ReadTime(s, r);
             OwnClosureScope scope = (OwnClosureScope)ReadEnum(r, (int)OwnClosureScope.Execution);
             ObservedSession target = ReadSession(s, r);
-            ObservedSession session = version >= 2 ? ReadSession(s, r) : null;
+            ObservedSession session = manifestVersion >= 2 ? ReadSession(s, r) : null;
             LiveAuthorityEnd end = ReadAuthorityEnd(r);
             return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, began, scope, target, session, end, r.ReadInt64());
         }
