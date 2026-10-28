@@ -29,6 +29,11 @@ namespace Mega.Tests.ProductGoals
         //   the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
         //   The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
         //   the host's owned Job ends its Chrome with it.
+        // [Constraint] After the driver/runner owners drain, one independent exact native query fixes this course's
+        //   physical branch before recovery: valid87/different birth means NotPresent; same birth needs signalled
+        //   exit with known UTC/code, then the fixture retains that own query pin through the product finding.
+        //   Alive/unknown refuses. No sleep/retry or product-output choice; only the branch actually selected can
+        //   establish its shipping coverage. The other branch remains owed. Both keep the host-killed scenario.
         // [Constraint] Validated pre-encoding boundary: after the kill and before recovery, the shipping rows read is
         //   not final and holds exactly one job, of the failed verification's ContinuedFailure trigger, Pending with
         //   no output. The work was accepted and nothing encoded it.
@@ -76,69 +81,117 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain("Released", run.Answers[5]);
             SlimMember host = run.Observations.Single().Members.Single(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
             Assert.True(run.Killed != null && run.Killed.Refusal == null && run.Killed.Pid == host.Pid && run.Killed.CreatedTicks == host.CreatedTicks && run.Killed.ExitCode == 9, run.Describe());
-            // [Constraint] The completed driver/runner and their fixture pins have drained, but another machine
-            //   holder could retain this exited object. Establish exact absence once before recovery; unknown or
-            //   still-resolvable is a failed lane prerequisite, never an Exited finding mislabeled by this oracle.
-            string absence;
-            Assert.True(SlimSteps.ExactIdentityIsAbsent(host.Pid, host.CreatedTicks, out absence),
-                "the unpinned host absence prerequisite was not established: " + absence + "; " + run.Describe());
-
-            LocatedExecution execution = live.Locate().ByReferences("run runner-K, test script-K, attempt attempt-K");
-            Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
-            CommandRun before = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-            string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
-            AssertCompleted(before);
-            Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
-            TimelineLifecycle association = HostProcess(before.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessIdentityObserved");
-
-            // [Constraint] The recovery and every later read run under one publication root short enough for the
-            //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
-            string publication = live.NewRetainedPublicationRoot();
-            Dictionary<string, string> recovering = live.CompleteEnvironment();
-            recovering["MEGA_PUBLICATION_ROOT"] = publication;
-            ShippingRuntimeCommand.WithRoots("reads", reads =>
+            var physical = SlimSteps.ClosedIdentityWitness.Read(host.Pid, host.CreatedTicks);
+            Exception primary = null;
+            var failures = new List<Exception>();
+            try
             {
-                WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-                Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
-                Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", recovery.Output);
-                WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
-                Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
-                Assert.True(CompleteProcessObservation(recovery), recovery.Describe());
-                Assert.DoesNotContain(recovery.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+                string branch = physical.Refusal != null ? "Unknown" : physical.IsAbsent ? "NotPresent" : "Exited";
+                string witness = "branch=" + branch + "\npid=" + host.Pid.ToString(CultureInfo.InvariantCulture) +
+                    "\nbirth=" + host.CreatedTicks.ToString(CultureInfo.InvariantCulture) + "\nwitness=" + physical.Describe() +
+                    "\nNotPresent shipping coverage=" + (physical.Refusal == null && physical.IsAbsent ? "selected; assertion pending" : "OWED; branch not selected") + "\n";
+                File.WriteAllText(live.NewFile("host-physical-witness.txt"), witness, new UTF8Encoding(false));
+                Console.Error.WriteLine("host physical witness: " + witness.Replace("\n", "; "));
+                Assert.True(physical.Refusal == null, "the host physical prerequisite was not established: " + physical.Describe());
+                string expectedObservation = physical.IsAbsent ? "ProcessNotPresent" : "ProcessExitObserved";
+                if (!physical.IsAbsent) Assert.Equal((uint?)9, physical.ExitCode);
 
-                string report = live.NewFile("final-wait.txt");
-                CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
-                string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
-                Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
-                CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-                AssertCompleted(rows);
-                string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
-                Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
-                // [Constraint] All original owners have drained: this is the unpinned nonpresence lane, no exit claim.
-                TimelineLifecycle absent = HostProcess(rows.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessNotPresent");
-                Assert.Equal("false", absent.Fact["source"].TimeFields[1]);
-                Assert.Equal("Unavailable", absent.Fact["source"].TimeFields[4]);
-                Assert.Equal(association.Line, TimelineText.Lifecycles(rows.Output).Single(f => f.Identity == association.Identity).Line);
-                Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
-                CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-                AssertCompleted(overview);
-                Assert.Contains("final: true", overview.Output);
-                Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
-                Assert.DoesNotContain(", terminal none,", overview.Output);
+                LocatedExecution execution = live.Locate().ByReferences("run runner-K, test script-K, attempt attempt-K");
+                Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
+                CommandRun before = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
+                AssertCompleted(before);
+                Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
+                TimelineLifecycle association = HostProcess(before.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessIdentityObserved");
 
-                WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-                Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
-                WatchedMember repeated = again.Members.Single(m => m.StartedImage);
-                Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
-                Assert.True(CompleteProcessObservation(again), again.Describe());
-                Assert.DoesNotContain(again.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
-                CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-                AssertCompleted(repeatedRows);
-                Assert.Equal(rows.Output, repeatedRows.Output);
-                CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-                AssertCompleted(repeatedOverview);
-                Assert.Equal(overview.Output, repeatedOverview.Output);
-            });
+                // [Constraint] The recovery and every later read run under one publication root short enough for the
+                //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
+                string publication = live.NewRetainedPublicationRoot();
+                Dictionary<string, string> recovering = live.CompleteEnvironment();
+                recovering["MEGA_PUBLICATION_ROOT"] = publication;
+                ShippingRuntimeCommand.WithRoots("reads", reads =>
+                {
+                    WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                    Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
+                    Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", recovery.Output);
+                    WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
+                    Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
+                    Assert.True(CompleteProcessObservation(recovery), recovery.Describe());
+                    Assert.DoesNotContain(recovery.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+
+                    string report = live.NewFile("final-wait.txt");
+                    CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+                    string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
+                    Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+                    CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                    AssertCompleted(rows);
+                    string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                    Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+                    // [Constraint] The expectation was fixed by the independent witness before recovery, never by rows.
+                    TimelineLifecycle found = HostProcess(rows.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, expectedObservation);
+                    string[] source = found.Fact["source"].TimeFields;
+                    Assert.Equal("false", source[1]);
+                    if (physical.IsAbsent) Assert.Equal("Unavailable", source[4]);
+                    else
+                    {
+                        Assert.Equal("Observed", source[4]);
+                        Assert.Equal("Interval", source[7]);
+                        long lower = DateTimeOffset.ParseExact(source[5], "yyyy-MM-dd\\THH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture).UtcTicks;
+                        long upper = DateTimeOffset.ParseExact(source[6], "yyyy-MM-dd\\THH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture).UtcTicks;
+                        Assert.Equal(physical.ExitUtcTicks, lower);
+                        Assert.True(upper > lower);
+                    }
+                    Assert.Equal(association.Line, TimelineText.Lifecycles(rows.Output).Single(f => f.Identity == association.Identity).Line);
+                    Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
+                    CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                    AssertCompleted(overview);
+                    Assert.Contains("final: true", overview.Output);
+                    Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
+                    Assert.DoesNotContain(", terminal none,", overview.Output);
+
+                    WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                    Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
+                    WatchedMember repeated = again.Members.Single(m => m.StartedImage);
+                    Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
+                    Assert.True(CompleteProcessObservation(again), again.Describe());
+                    Assert.DoesNotContain(again.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+                    CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                    AssertCompleted(repeatedRows);
+                    Assert.Equal(rows.Output, repeatedRows.Output);
+                    CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                    AssertCompleted(repeatedOverview);
+                    Assert.Equal(overview.Output, repeatedOverview.Output);
+                });
+            }
+            catch (Exception failure) { primary = failure; }
+            // [Constraint] The fixture pin closes after every assertion/setup path; preserve its release error with
+            //   the original failure. An absent witness owns no pin; neither disposal nor own drain claims absence.
+            try { physical.Dispose(); } catch (Exception failure) { failures.Add(failure); }
+            if (primary != null) failures.Insert(0, primary);
+            if (failures.Count != 0) throw new AggregateException("host recovery course or physical-witness cleanup failed", failures);
+        }
+
+        // [Constraint] Managed fixture boundary control only: malformed input must not turn OpenProcess error87 into
+        //   a known-absence claim or supply an exit. These arguments stop before a native query; no physical branch,
+        //   product principal or shipping coverage is established by this control.
+        [Fact]
+        public void ClosedHostWitnessControl_RefusesMalformedIdentity_WithoutClaimingAbsenceOrExit()
+        {
+            var inputs = new[]
+            {
+                new KeyValuePair<int, long>(0, 639288202508091145L),
+                new KeyValuePair<int, long>(-1, 639288202508091145L),
+                new KeyValuePair<int, long>(1, 0),
+                new KeyValuePair<int, long>(1, long.MaxValue),
+            };
+            foreach (var input in inputs)
+                using (var witness = SlimSteps.ClosedIdentityWitness.Read(input.Key, input.Value))
+                {
+                    Assert.NotNull(witness.Refusal);
+                    Assert.False(witness.IsAbsent);
+                    Assert.Null(witness.ExitCode);
+                    Assert.Equal(0, witness.ExitUtcTicks);
+                }
         }
 
         private static TimelineLifecycle HostProcess(string rows, string execution, int pid, long birth, string observation)

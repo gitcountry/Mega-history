@@ -642,40 +642,71 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] One exact-identity absence prerequisite, after the caller has joined its victim's owners.
-        //   A positive pid refused with ERROR_INVALID_PARAMETER (87) names no process; a successfully read different
-        //   birth also establishes nonpresence. An exited object still pinned elsewhere resolves at its same birth
-        //   and is NOT absent. Denied, unreadable or malformed is unknown; no enumeration, retry or death inference.
-        //   This query owns and closes its only handle before returning, including every unknown/refusal path.
-        internal static bool ExactIdentityIsAbsent(int pid, long birthUtcTicks, out string finding)
+        // [Constraint] One independent physical witness before recovery: valid87/different birth establishes absence;
+        //   same birth needs a signalled native exit, readable code and known exit UTC, then retains this own pin.
+        //   No product output chooses the branch. Alive/denied/unreadable/malformed refuses without retry or sleep.
+        //   Unknown/absent setup closes its query; an exited witness owns its exact handle until Dispose, so the
+        //   replacement reader can observe that same exited object. It acts on no process and grants no cleanup authority.
+        internal sealed class ClosedIdentityWitness : IDisposable
         {
-            long epoch = DateTime.FromFileTimeUtc(0).Ticks;
-            if (pid <= 0 || birthUtcTicks <= epoch || birthUtcTicks > DateTime.MaxValue.Ticks)
-            { finding = "Unknown: malformed exact identity"; return false; }
-            IntPtr process = OpenProcess(QueryLimited | Synchronize, false, pid);
-            int error = Marshal.GetLastWin32Error();
-            if (process == IntPtr.Zero)
+            private IntPtr _process;
+            private ClosedIdentityWitness(bool absent, long exitUtcTicks, uint? exitCode, IntPtr process, string refusal, string detail)
+            { IsAbsent = absent; ExitUtcTicks = exitUtcTicks; ExitCode = exitCode; _process = process; Refusal = refusal; Detail = detail; }
+            internal bool IsAbsent { get; }
+            internal long ExitUtcTicks { get; }
+            internal uint? ExitCode { get; }
+            internal string Refusal { get; }
+            private string Detail { get; }
+
+            internal string Describe()
             {
-                finding = error == 87 ? "KnownAbsent: no such PID (87)" : "Unknown: OpenProcess refused, Win32 " + Number(error);
-                return error == 87;
+                return Refusal != null ? "Unknown: " + Refusal : IsAbsent ? "NotPresent: " + Detail :
+                    "Exited: " + Detail + "; code " + Number(ExitCode.Value) + "; exit UTC ticks " + Number(ExitUtcTicks);
             }
-            try
+
+            internal static ClosedIdentityWitness Read(int pid, long birthUtcTicks)
             {
-                long created, exited, kernel, user;
-                bool read = GetProcessTimes(process, out created, out exited, out kernel, out user);
-                int timeError = Marshal.GetLastWin32Error();
-                if (!read || created <= 0 || created > DateTime.MaxValue.Ticks - epoch)
+                long epoch = DateTime.FromFileTimeUtc(0).Ticks;
+                if (pid <= 0 || birthUtcTicks <= epoch || birthUtcTicks > DateTime.MaxValue.Ticks)
+                    return Unknown("malformed exact identity");
+                IntPtr process = OpenProcess(QueryLimited | Synchronize, false, pid);
+                int error = Marshal.GetLastWin32Error();
+                if (process == IntPtr.Zero)
+                    return error == 87 ? new ClosedIdentityWitness(true, 0, null, IntPtr.Zero, null, "no such PID (87)") :
+                        Unknown("OpenProcess refused, Win32 " + Number(error));
+                try
                 {
-                    finding = "Unknown: creation time unreadable, Win32 " + Number(timeError);
-                    return false;
+                    long created, exited, kernel, user;
+                    bool read = GetProcessTimes(process, out created, out exited, out kernel, out user);
+                    int timeError = Marshal.GetLastWin32Error();
+                    if (!read) return Unknown("GetProcessTimes refused, Win32 " + Number(timeError));
+                    if (created <= 0 || created > DateTime.MaxValue.Ticks - epoch) return Unknown("malformed creation time");
+                    if (created != birthUtcTicks - epoch)
+                        return new ClosedIdentityWitness(true, 0, null, IntPtr.Zero, null, "different birth FILETIME " + Number(created));
+                    uint state = WaitForSingleObject(process, 0);
+                    if (state != 0) return Unknown(state == 258 ? "the exact process is still alive" : "native exit state unreadable");
+                    uint code;
+                    if (!GetExitCodeProcess(process, out code)) return Unknown("exit code unreadable, Win32 " + Number(Marshal.GetLastWin32Error()));
+                    if (exited <= 0 || exited > DateTime.MaxValue.Ticks - epoch) return Unknown("exit UTC unavailable");
+                    var witness = new ClosedIdentityWitness(false, exited + epoch, code, process, null, "same birth and native signalled exit");
+                    process = IntPtr.Zero;
+                    return witness;
                 }
-                bool absent = created != birthUtcTicks - epoch;
-                finding = absent ? "KnownAbsent: different birth FILETIME " + Number(created) : "NotAbsent: exact identity still resolves";
-                return absent;
+                finally
+                {
+                    if (process != IntPtr.Zero && !CloseHandle(process))
+                        throw new InvalidOperationException("the closed-identity setup query could not be closed");
+                }
             }
-            finally
+
+            private static ClosedIdentityWitness Unknown(string refusal)
+            { return new ClosedIdentityWitness(false, 0, null, IntPtr.Zero, refusal, null); }
+
+            public void Dispose()
             {
-                if (!CloseHandle(process)) throw new InvalidOperationException("the exact-identity prerequisite handle could not be closed");
+                if (_process == IntPtr.Zero) return;
+                if (!CloseHandle(_process)) throw new InvalidOperationException("the closed-identity witness pin could not be closed");
+                _process = IntPtr.Zero;
             }
         }
 
