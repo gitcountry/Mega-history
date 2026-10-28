@@ -108,7 +108,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             ReadExecutionResult read = Read(committer, 0, "");
             Assert.Equal(ReadExecutionStatus.Found, read.Status);
             Assert.Equal(1, read.Snapshot.Revision);
-            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(first.Existing), HistoryFieldView.Of(read.Snapshot.Activation));
+            Assert.Equal(HistoryFieldView.Of(first.Existing), HistoryFieldView.Of(read.Snapshot.Activation));
             Assert.Empty(read.Snapshot.Commands);
             Assert.Empty(read.Snapshot.Events);
             Assert.Null(read.Snapshot.Terminal);

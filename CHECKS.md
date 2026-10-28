@@ -28,7 +28,7 @@ All of these are NotConfigurable: NoWarn, pragma and severity configuration do n
 | MEGA007 | a unit uses only the Contracts it receives or offers, including laundered casts |
 | MEGA008 | test markers agree with their arrangement |
 | MEGA009 | unit-test exports carry no private authority |
-| MEGA010 | no reuse of another assembly's assertion class |
+| MEGA010 | no reuse of another assertion class, within or across assemblies; a class's own helpers remain allowed |
 
 - **Facts:** LINK001 and EDGE001, collected by `build.ps1` into `links.json` and `edges.json`.
 - **Violations:** v01-v09, v13-v21, v31-v41, t01-t09, c13.

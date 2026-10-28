@@ -54,7 +54,7 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor UnreceivedContract = Rule("MEGA007", "Unit uses a Contract it neither receives nor offers", "{0} uses {1}, which {2} neither receives through its UnitFactory nor offers; a unit may use only the Contracts its construction and offer signatures declare");
         internal static readonly DiagnosticDescriptor TestMarker = Rule("MEGA008", "Test file marker disagrees with its arrangement", "{0}");
         internal static readonly DiagnosticDescriptor ExportLeak = Rule("MEGA009", "Unit-test export can carry private authority", "Public {0} in {1} exposes {2}; a unit test's exported helpers offer only box Contracts, Data and closed values to its box's tests");
-        internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another test assembly's assertion class used as a helper", "{0} uses {1} from {2}, an assertion class (it declares test methods); only Setup, Substitute and TestData exports are shared");
+        internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
 
         // Derived facts, not boundaries: Info results in the compiler's error log, collected by build.ps1. Their ids do not start
         // with MEGA, so the suppression checks (which look for MEGA and AD0001 results) keep treating every MEGA result as a failure.
@@ -199,13 +199,19 @@ namespace Mega.ArchitectureChecks
             return false;
         }
 
-        // Public assertion classes exist for the test framework; another test assembly never consumes them as helpers.
+        // Assertion classes exist for the test framework, never as another class's helper API, even in one compilation.
         private static void CheckAssertionReuse(SyntaxNodeAnalysisContext context, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
             INamedTypeSymbol type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
             Place owner;
-            if (type == null || type.ContainingAssembly == null || !places.TryGetValue(type.ContainingAssembly, out owner) || !owner.IsTest) return;
+            if (type == null || type.ContainingAssembly == null) return;
+            bool sameAssembly = SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, context.SemanticModel.Compilation.Assembly);
+            if (sameAssembly)
+            {
+                if (Within(context.ContainingSymbol, type.OriginalDefinition)) return;
+            }
+            else if (!places.TryGetValue(type.ContainingAssembly, out owner) || !owner.IsTest) return;
             if (DeclaresTestMethods(type.OriginalDefinition))
                 context.ReportDiagnostic(Diagnostic.Create(AssertionReuse, context.Node.GetLocation(), context.SemanticModel.Compilation.AssemblyName, type.ToDisplayString(), type.ContainingAssembly.Name));
         }

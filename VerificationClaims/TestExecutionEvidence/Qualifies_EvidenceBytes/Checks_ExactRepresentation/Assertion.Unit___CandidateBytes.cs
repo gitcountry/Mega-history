@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(Large, read.Length);
                 Assert.Equal(content, read.Bytes);
                 Assert.Equal(LargeReadings, clock.Readings);
-                AssertClosed(file);
+                root.RequireExclusiveOpen(file);
             }
         }
 
@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(CandidateReadStatus.OverBound, over.Status);
                 Assert.Null(over.Bytes);
                 Assert.Equal(1, clock.Readings);
-                AssertClosed(file);
+                root.RequireExclusiveOpen(file);
                 Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(ReadingClock.Never)).Read(Locator(file), Large, Cut, CancellationToken.None).Status);
             }
         }
@@ -87,7 +87,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(CandidateReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
                 Assert.Equal(0, read.Length);
-                AssertClosed(file);
+                root.RequireExclusiveOpen(file);
             }
         }
 
@@ -232,7 +232,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 {
                     CandidateRead read = new CandidateBytes(root.Path, new ReadingClock(lapseAfter)).Read(Locator(file), Large, Cut, CancellationToken.None);
                     Assert.True(read.Status == CandidateReadStatus.Expired && read.Bytes == null, "lapse after reading " + lapseAfter + " answered " + read.Status);
-                    AssertClosed(file);
+                    root.RequireExclusiveOpen(file);
                 }
                 Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(root.Path, new ReadingClock(LargeReadings)).Read(Locator(file), Large, Cut, CancellationToken.None).Status);
             }
@@ -258,7 +258,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     CandidateRead read = new CandidateBytes(root.Path, clock).Read(Locator(file), Large, Cut, midway.Token);
                     Assert.Equal(CandidateReadStatus.Unavailable, read.Status);
                     Assert.Null(read.Bytes);
-                    AssertClosed(file);
+                    root.RequireExclusiveOpen(file);
                 }
             }
         }
@@ -305,7 +305,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(CandidateReadStatus.Read, new CandidateBytes(null, new ReadingClock(4)).Read(Inline(Pattern(Large)), Large, Cut, CancellationToken.None).Status);
         }
 
-        internal static CandidateSource Locator(string locator)
+        private static CandidateSource Locator(string locator)
         {
             return new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), locator);
         }
@@ -322,11 +322,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return bytes;
         }
 
-        // [Constraint] an exclusive open succeeds only when no handle to the file remains.
-        internal static void AssertClosed(string file)
-        {
-            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
-        }
     }
 
     // [Constraint] cases that measure this application domain's allocations run alone, never beside another case.
@@ -354,15 +349,15 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var clock = new ReadingClock(ReadingClock.Never);
                 var reader = new CandidateBytes(root.Path, clock);
                 MonotonicCut cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
-                Assert.Equal(CandidateReadStatus.OverBound, reader.Read(CandidateBytesUnitTest.Locator(file), 1024, cut, CancellationToken.None).Status);
+                Assert.Equal(CandidateReadStatus.OverBound, reader.Read(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), file), 1024, cut, CancellationToken.None).Status);
                 long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
-                CandidateRead read = reader.Read(CandidateBytesUnitTest.Locator(file), 1024, cut, CancellationToken.None);
+                CandidateRead read = reader.Read(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), file), 1024, cut, CancellationToken.None);
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(CandidateReadStatus.OverBound, read.Status);
                 Assert.Null(read.Bytes);
                 Assert.Equal(2, clock.Readings);
                 Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
-                CandidateBytesUnitTest.AssertClosed(file);
+                root.RequireExclusiveOpen(file);
             }
         }
     }

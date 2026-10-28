@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
                 string space = s.Root.Namespace(SealedSourceValues.ExecutionId);
                 Assert.Equal(SourceCopy.PayloadA, File.ReadAllBytes(Path.Combine(space, "payloads", ReviewBundleFormat.PayloadPath(s.A).Substring(9))));
-                ReviewBundleFormatUnitTest.SameFoundation(SourceCopy.Derive(s.Manifest), ReviewBundleFormat.DecodeFoundation(File.ReadAllBytes(Path.Combine(space, "foundation"))));
+                SameFoundation(SourceCopy.Derive(s.Manifest), ReviewBundleFormat.DecodeFoundation(File.ReadAllBytes(Path.Combine(space, "foundation"))));
                 Assert.Equal(1, s.Tail.Disposed);
             }
         }
@@ -164,7 +164,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(SealedSourceValues.ManifestDigest, standing.Publication.ManifestDigest);
                 Assert.Equal(Paths(published.Files), Paths(standing.Publication.Files));
                 Assert.Equal(PublicationReadStatus.Found, foundation.Status);
-                ReviewBundleFormatUnitTest.SameFoundation(SourceCopy.Derive(s.Manifest), foundation.Foundation);
+                SameFoundation(SourceCopy.Derive(s.Manifest), foundation.Foundation);
                 Assert.Equal(Mega.TestExecution.Maintains_ExecutionRecord.OwnClosureScope.Execution, foundation.Foundation.Timeline[1].Lifecycle.ClosureScope);
                 Assert.Equal("session-1", foundation.Foundation.Timeline[1].Lifecycle.ClosureTarget.SessionId);
                 Assert.Null(foundation.Foundation.Timeline[1].Lifecycle.OwnClosureBegan);
@@ -173,10 +173,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(5, first.Total);
                 Assert.False(first.Exhausted);
                 Assert.Equal(3, first.Samples.Length);
-                for (int i = 0; i < 3; i++) ReviewBundleFormatUnitTest.SameSample(s.Samples[i], first.Samples[i]);
+                for (int i = 0; i < 3; i++) SameSample(s.Samples[i], first.Samples[i]);
                 Assert.True(last.Exhausted);
                 Assert.Equal(2, last.Samples.Length);
-                ReviewBundleFormatUnitTest.SameSample(s.Samples[4], last.Samples[1]);
+                SameSample(s.Samples[4], last.Samples[1]);
                 Assert.Equal(SeriesReadStatus.Read, beyond.Status);
                 Assert.Empty(beyond.Samples);
                 Assert.True(beyond.Exhausted);
@@ -302,7 +302,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     Assert.Null(failed.Publication);
                     Assert.Equal(reasons[i], failed.Failure.Reason);
                     Assert.Equal(SealedSourceValues.ManifestDigest, failed.Failure.ManifestDigest);
-                    ReviewBundleFormatUnitTest.SameReference(s.A, Assert.Single(failed.Failure.Items));
+                    SameReference(s.A, Assert.Single(failed.Failure.Items));
                     Assert.Equal(PublicationStatus.Failed, retry.Status);
                     Assert.Equal(reasons[i], retry.Failure.Reason);
                     Assert.Equal(sourceCalls, s.Evidence.Calls.Count);
@@ -329,7 +329,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 PublicationResult failed = s.Copy.PublishReview(s.Request(), CancellationToken.None);
 
                 Assert.Equal(PublicationStatus.Failed, failed.Status);
-                ReviewBundleFormatUnitTest.SameReference(s.A, Assert.Single(failed.Failure.Items));
+                SameReference(s.A, Assert.Single(failed.Failure.Items));
             }
         }
 
@@ -396,8 +396,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(PublicationStatus.Failed, failed.Status);
                 Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, failed.Failure.Reason);
                 Assert.Equal(2, failed.Failure.Items.Length);
-                ReviewBundleFormatUnitTest.SameReference(s.A, failed.Failure.Items[0]);
-                ReviewBundleFormatUnitTest.SameReference(s.E, failed.Failure.Items[1]);
+                SameReference(s.A, failed.Failure.Items[0]);
+                SameReference(s.E, failed.Failure.Items[1]);
                 Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, standing.Failure.Reason);
                 Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, first.Unavailable);
                 Assert.Equal(PayloadStatus.Unavailable, second.Status);
@@ -587,7 +587,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         Assert.Null(result.Publication);
                         Assert.Equal("Read", s.Store.Calls[s.Store.Calls.Count - 1]);
                     }
-                    if (c.Reason != null) ReviewBundleFormatUnitTest.SameReference(s.E, Assert.Single(result.Failure.Items));
+                    if (c.Reason != null) SameReference(s.E, Assert.Single(result.Failure.Items));
                 }
             }
             var record = new[]
@@ -878,7 +878,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 SeriesAnswer exact = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, same, 4, 1, s.Cut()), CancellationToken.None);
                 Assert.Equal(SeriesReadStatus.Read, exact.Status);
                 Assert.True(exact.Exhausted);
-                ReviewBundleFormatUnitTest.SameSample(s.Samples[4], Assert.Single(exact.Samples));
+                SameSample(s.Samples[4], Assert.Single(exact.Samples));
                 SeriesAnswer other = s.Copy.ReadPublishedSeries(new ReadSeriesRequest(s.Binding, new SampleSeriesReference(5, new string('5', 64), 32), 0, 1, s.Cut()), CancellationToken.None);
                 Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, other.Unavailable);
 
@@ -960,6 +960,20 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         private static byte[] Failure(string manifestDigest, PublicationFailureReason reason, params EvidenceReference[] items)
         {
             return ReviewBundleFormat.EncodeFailure(new PublicationFailure(reason, ImmutableArray.Create(items), manifestDigest));
+        }
+        private static void SameFoundation(ReviewFoundation expected, ReviewFoundation actual)
+        {
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
+        }
+
+        private static void SameReference(EvidenceReference expected, EvidenceReference actual)
+        {
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
+        }
+
+        private static void SameSample(MachineSample expected, MachineSample actual)
+        {
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
         }
     }
 }
