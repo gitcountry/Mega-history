@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeFailure(failure);
             PublicationFailure decoded = ReviewBundleFormat.DecodeFailure(Bytes(FailureVector));
 
-            Assert.Equal(VersionTwoVector(FailureVector), encoded);
+            Assert.Equal(CurrentVersionVector(FailureVector), encoded);
             Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, decoded.Reason);
             Assert.Equal("d", decoded.ManifestDigest);
             SameReference(failure.Items[0], Assert.Single(decoded.Items));
@@ -168,7 +168,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeSeries(ImmutableArray.Create(sample));
             ImmutableArray<MachineSample> decoded = ReviewBundleFormat.DecodeSeries(Bytes(SeriesVector));
 
-            Assert.Equal(VersionTwoVector(SeriesVector), encoded);
+            Assert.Equal(CurrentVersionVector(SeriesVector), encoded);
             SameSample(sample, Assert.Single(decoded));
         }
 
@@ -183,10 +183,44 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeFoundation(foundation);
             ReviewFoundation decoded = ReviewBundleFormat.DecodeFoundation(Bytes(FoundationVector));
 
-            Assert.Equal(VersionTwoVector(FoundationVector), encoded);
+            Assert.Equal(CurrentVersionVector(FoundationVector), encoded);
             SameFoundation(foundation, decoded);
             Assert.True(decoded.Jobs.IsDefault);
             Assert.False(decoded.Triggers.IsDefault);
+        }
+
+        // [Constraint] a sealed job whose Windows array is missing (not set) or present and empty still writes every
+        //   later field, so the reader stays aligned: each of those jobs round-trips with a present summary and with
+        //   none, missing stays distinguishable from empty, and the triggers row after the jobs survives intact. A
+        //   writer that skipped the summary for such a job would desynchronise the whole foundation, which is what
+        //   this case discriminates.
+        [Fact]
+        public void Foundation_RoundTripsAJobWithMissingOrEmptyWindows_WithAndWithoutAnAttemptSummary()
+        {
+            var job = new JobRef(SealedSourceValues.ExecutionId, "job-w", "trigger-w", 13);
+            var producer = new ProducerRef(SealedSourceValues.ExecutionId, "producer-w", EvidenceSourceKind.FailureVideo, 6);
+            var shapes = new[]
+            {
+                new SealedJob(job, producer, TriggerClass.BlockingFailure, JobDisposition.Pending, null, null, default(ImmutableArray<JobWindow>), SealedSourceValues.Attempts()),
+                new SealedJob(job, producer, TriggerClass.BlockingFailure, JobDisposition.Pending, null, null, default(ImmutableArray<JobWindow>), null),
+                new SealedJob(job, producer, TriggerClass.BlockingFailure, JobDisposition.Completed, null, null, ImmutableArray<JobWindow>.Empty, SealedSourceValues.Attempts()),
+                new SealedJob(job, producer, TriggerClass.BlockingFailure, JobDisposition.Completed, null, null, ImmutableArray<JobWindow>.Empty, null),
+            };
+            foreach (SealedJob shape in shapes)
+            {
+                ReviewFoundation source = SealedSourceValues.Foundation("manifest-w", null, ImmutableArray<IndexEntry>.Empty);
+                var one = new ReviewFoundation(source.Content, source.Spine, source.Timeline, source.Index, ImmutableArray.Create(shape), source.Triggers, source.Gaps, source.SourceManifestDigest);
+
+                byte[] encoded = ReviewBundleFormat.EncodeFoundation(one);
+                ReviewFoundation decoded = ReviewBundleFormat.DecodeFoundation(encoded);
+
+                Assert.NotNull(decoded);
+                SameFoundation(one, decoded);
+                Assert.Equal(shape.Windows.IsDefault, decoded.Jobs[0].Windows.IsDefault);
+                Assert.Equal(shape.Attempts == null, decoded.Jobs[0].Attempts == null);
+                Assert.Equal(source.Triggers.Length, decoded.Triggers.Length);
+                Assert.Equal(encoded, ReviewBundleFormat.EncodeFoundation(decoded));
+            }
         }
 
         // [Constraint] every field of every shape the foundation carries is set apart from its neighbours, so a field
@@ -274,8 +308,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             byte[] magic = Bytes(FailureVector);
             magic[3] = (byte)'E';
+            // [Constraint] one past the highest written version, so this refusal names whatever is actually
+            //   unsupported and cannot become a successful decode when the writer advances.
             byte[] version = Bytes(FailureVector);
-            version[5] = 3;
+            version[5] = (byte)(ReviewBundleFormat.Version + 1);
 
             Assert.Null(ReviewBundleFormat.DecodeFailure(magic));
             Assert.Null(ReviewBundleFormat.DecodeFailure(version));
@@ -441,13 +477,15 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Null(ReviewBundleFormat.DecodeFoundation(bytes));
         }
 
-        // [Constraint] These three vectors have no command meaning and no sealed job, so Versions 2 and 3 change only
-        //   their declared header; the original literal Version 1 vectors above remain independent read controls.
-        private static byte[] VersionTwoVector(string hex)
+        // [Constraint] These three vectors have no command meaning and no sealed job, so Versions 2 and 3 changed only
+        //   their declared header. The current version is pinned here as a literal, not taken from the encoder's own
+        //   constant, so a later version must be written here deliberately; the original literal Version 1 vectors
+        //   above remain independent read controls.
+        private static byte[] CurrentVersionVector(string hex)
         {
             byte[] bytes = Bytes(hex);
             Assert.Equal(1, bytes[5]);
-            bytes[5] = ReviewBundleFormat.Version;
+            bytes[5] = 3;
             return bytes;
         }
 

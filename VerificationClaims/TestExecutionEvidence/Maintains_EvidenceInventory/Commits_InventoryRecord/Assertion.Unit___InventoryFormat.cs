@@ -107,6 +107,29 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(3, InventoryFormat.ManifestEncodingOf(4));
         }
 
+        // [Constraint] where manifest encoding 5 puts the new field: inside the sealed jobs, after the first job's
+        //   windows and before the second job begins, so the triggers and everything after them keep their exact
+        //   bytes. A job without a summary adds exactly its one absent flag there, which is how a missing summary
+        //   stays distinguishable from an empty one. The inserted block's own fields are pinned by the exact round
+        //   trip and the field view, not restated here.
+        [Fact]
+        public void SealedJobAttempts_AreInsertedInsideTheSealedJobs_LeavingEveryLaterByteWhereItWas()
+        {
+            SourceManifest carrying = SealSpecimen.Manifest();
+            byte[] bare = SealBody(SealFrame(WithoutAttempts(carrying)));
+            byte[] carried = SealBody(SealFrame(carrying));
+            byte[] secondJob = Concat(Flag(true), Flag(false), Flag(false), Int32Bytes((int)Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.ContinuedFailure),
+                Int32Bytes((int)JobDisposition.Pending), Flag(false), Flag(false), Flag(false));
+            int bareAt = OnlyIndex(bare, secondJob), carriedAt = OnlyIndex(carried, secondJob);
+
+            Assert.True(carriedAt > bareAt, "the carried body inserts the first job's summary before the second job");
+            Assert.Equal(Slice(bare, 0, bareAt), Slice(carried, 0, bareAt));
+            Assert.Equal(Flag(false), Slice(carried, carriedAt + secondJob.Length, carriedAt + secondJob.Length + 1));
+            Assert.Equal(Slice(bare, bareAt + secondJob.Length, bare.Length), Slice(carried, carriedAt + secondJob.Length + 1, carried.Length));
+            Assert.Equal(carried.Length, bare.Length + (carriedAt - bareAt) + 1);
+            Assert.Equal(InventoryFrameStatus.Valid, FoldOne(SealFrame(carrying)).Status);
+        }
+
         private static SourceManifest WithoutAttempts(SourceManifest m)
         {
             var jobs = new SealedJob[m.Jobs.Length];
@@ -135,7 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.All(prior.Record.Seal.Execution.Commands, command => Assert.Null(command.Admission.Meaning.ReadSelection));
             var delta = InventorySpecimen.Delta(cleanup: ImmutableArray.Create(InventorySpecimen.Duty(true)));
             byte[] added = InventoryFormat.EncodeFrame(binding, oldHead.Head.Revision + 1, delta, oldHead.Head.TailDigest);
-            Assert.Equal(5, BitConverter.ToInt32(added, 8));
+            Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(added, 8));
             var nextHead = new InventoryHead(oldHead.Head.Revision + 1, old.Length + added.Length, InventoryFormat.FrameDigest(added));
             InventoryFold continued = InventoryFormat.Fold(prior.Record, oldHead.Head, added, nextHead, binding);
             byte[] all = Join(new[] { old, added });
@@ -519,7 +542,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(OldSealFrame.ManifestDigest, seal.ManifestDigest);
             Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 1));
             Assert.NotEqual(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(seal, 2));
-            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1)), SealFieldView.Of(seal));
+            Assert.Equal(SealFieldView.Of(WithoutAttempts(SealSpecimen.PreVersion3Manifest(digest: OldSealFrame.ManifestDigest, inventoryRevision: 1))), SealFieldView.Of(seal));
             Assert.All(seal.Execution.Events.Where(e => e != null), e => Assert.Null(e.Session));
             Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(next, 8));
             Assert.Equal(InventoryFrameStatus.Valid, FoldAll(both).Status);
@@ -543,7 +566,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(2, BitConverter.ToInt32(frame, 8));
             Assert.Equal(Version2SealFrame.FrameDigest, InventoryFormat.FrameDigest(frame));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
-            Assert.Equal(SealFieldView.Of(SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4))), SealFieldView.Of(seal));
+            Assert.Equal(SealFieldView.Of(WithoutAttempts(SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4)))), SealFieldView.Of(seal));
             Assert.Equal("session-9", kept.SessionId);
             Assert.Equal(4, kept.Occurrence);
             Assert.Null(seal.Execution.Events[1].Session);
@@ -571,7 +594,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryFold fold = FoldOne(frame);
             InventoryFold mixed = FoldAll(new List<byte[]> { old, next });
 
-            Assert.Equal(5, BitConverter.ToInt32(frame, 8));
+            Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(frame, 8));
             Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
             Assert.Equal(SealFieldView.Of(seal), SealFieldView.Of(fold.Record.Seal));
             Assert.Null(fold.Record.Seal.Execution.Commands[0].Observations);
@@ -778,12 +801,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal4 = WithDigest(Hex("454E56494E46524D 04000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
 
             byte[] literal5 = WithDigest(Hex("454E56494E46524D 05000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+            // [Constraint] the writer's own current bytes, pinned as a literal rather than derived from the production
+            //   constant, so a version change must be written here deliberately. Versions 1 to 5 stay valid reads of
+            //   the identical body.
+            byte[] literal6 = WithDigest(Hex("454E56494E46524D 06000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal5, encoded);
-            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal, new InventoryHead(1, literal.Length, InventoryFormat.FrameDigest(literal)), binding).Status);
-            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal2, new InventoryHead(1, literal2.Length, InventoryFormat.FrameDigest(literal2)), binding).Status);
-            Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, literal3, new InventoryHead(1, literal3.Length, InventoryFormat.FrameDigest(literal3)), binding).Status);
+            Assert.Equal(literal6, encoded);
+            foreach (byte[] prior in new[] { literal, literal2, literal3, literal4, literal5 })
+                Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, prior, new InventoryHead(1, prior.Length, InventoryFormat.FrameDigest(prior)), binding).Status);
         }
 
         [Fact]
@@ -797,17 +823,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] literal4 = WithDigest(Hex("454E564948454144 04000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
 
             byte[] literal5 = WithDigest(Hex("454E564948454144 05000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            // [Constraint] the writer's own current head bytes, pinned as a literal rather than derived from the
+            //   production constant. Versions 1 to 5 stay valid reads of the identical body.
+            byte[] literal6 = WithDigest(Hex("454E564948454144 06000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            byte[] beyond = Hex("454E564948454144 00000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail);
+            PutInt32(beyond, 8, InventoryFormat.Version + 1);
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
-            HeadDecoding decoded2 = InventoryFormat.DecodeHead(literal2, binding);
-            HeadDecoding decoded3 = InventoryFormat.DecodeHead(literal3, binding);
 
-            Assert.Equal(literal5, encoded);
+            Assert.Equal(literal6, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
-            Assert.Equal(InventoryFrameStatus.Valid, decoded2.Status);
-            Assert.Equal(InventoryFrameStatus.Valid, decoded3.Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(Hex("454E564948454144 06000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail)), binding).Status);
+            foreach (byte[] prior in new[] { literal2, literal3, literal4, literal5 })
+                Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.DecodeHead(prior, binding).Status);
+            // [Constraint] one past the highest written version is unsupported whatever that version is, so this
+            //   control cannot go stale into a Valid read when the writer advances.
+            Assert.Equal(InventoryFrameStatus.Incompatible, InventoryFormat.DecodeHead(WithDigest(beyond), binding).Status);
         }
 
         [Fact]
@@ -872,7 +903,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         public void AVersion3SealFrame_IsDerivedFromTheVersion2FrameBytes_WithTheElapsedFlagAndCommandBlocksAtTheirPlaces()
         {
             byte[] old = SealBody(Version2SealFrame.Bytes());
-            SourceManifest manifest = SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4));
+            // [Constraint] the derivation is of the command section, so it uses the sealed-job shape those Version 2
+            //   bytes actually hold: no attempt summary. Where the Version 6 field is inserted instead has its own
+            //   case below (SealedJobAttempts_AreInsertedInsideTheSealedJobs_...).
+            SourceManifest manifest = WithoutAttempts(SealSpecimen.PreVersion3Manifest(digest: Version2SealFrame.ManifestDigest, inventoryRevision: 1, session: new ObservedSession("session-9", 4)));
             CommandFact tuple = manifest.Execution.Commands[0];
             CommandFact sparse = manifest.Execution.Commands[1];
             // Version 4 adds an explicit absent selector after the old meaning's timeout source.
@@ -917,7 +951,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             };
             foreach (Tuple<byte[], int> presence in presences)
             {
-                Assert.Equal(5, BitConverter.ToInt32(presence.Item1, 8));
+                Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(presence.Item1, 8));
                 Assert.Equal(InventoryFrameStatus.Valid, FoldOne(presence.Item1).Status);
                 Assert.True(presence.Item1[FrameHeader + presence.Item2] <= 1, "a presence byte sits at " + presence.Item2);
                 byte[] damaged = (byte[])presence.Item1.Clone();
@@ -1079,7 +1113,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFrameStatus.Valid, first.Status);
             Assert.Equal(JobsView(new InventoryRecord(Binding, 1, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<ItemQualification>.Empty,
                 ImmutableArray<EvidenceGap>.Empty, 0, ImmutableArray.Create(JobSpecimen.Job(AttemptState.Open)), null, null, ImmutableArray<CleanupDuty>.Empty)), JobsView(first.Record));
-            Assert.Equal(5, BitConverter.ToInt32(next, 8));
+            Assert.Equal(InventoryFormat.Version, BitConverter.ToInt32(next, 8));
             Assert.Equal(InventoryFrameStatus.Valid, both.Status);
             AttemptSummary attempts = both.Record.Jobs.Single().Attempts;
             Assert.Equal(AttemptState.Deferred, attempts.Latest.State);
@@ -1101,9 +1135,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] asVersion3 = (byte[])frame.Clone();
             PutInt32(asVersion3, 8, 3);
             asVersion3 = Redigest(asVersion3);
-            byte[] asVersion6 = (byte[])frame.Clone();
-            PutInt32(asVersion6, 8, 6);
-            asVersion6 = Redigest(asVersion6);
+            // [Constraint] one past the highest written version, so this control names whatever is actually
+            //   unsupported and cannot become a Valid read when the writer advances.
+            byte[] beyondWritten = (byte[])frame.Clone();
+            PutInt32(beyondWritten, 8, InventoryFormat.Version + 1);
+            beyondWritten = Redigest(beyondWritten);
             byte[] open = InventoryFormat.EncodeFrame(Binding, 1, JobSpecimen.Delta(JobSpecimen.Job(AttemptState.Open)), InventoryFormat.GenesisDigest);
             byte[] openAsVersion3 = (byte[])open.Clone();
             PutInt32(openAsVersion3, 8, 3);
@@ -1112,7 +1148,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(frame).Status);
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(asVersion4).Status);
             Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(asVersion3).Status);
-            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(asVersion6).Status);
+            Assert.Equal(InventoryFrameStatus.Incompatible, FoldOne(beyondWritten).Status);
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(openAsVersion3).Status);
             Assert.Equal(Version3JobFrame.Bytes(), openAsVersion3);
         }

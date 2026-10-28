@@ -895,25 +895,30 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 Time(w, v.Failure.Observed);
             }
             Array(w, v.Windows.IsDefault, v.Windows.IsDefault ? 0 : v.Windows.Length);
-            if (v.Windows.IsDefault) return;
-            foreach (JobWindow window in v.Windows)
+            // [Constraint] a missing (not set) or empty window array writes its count and no window, and every later
+            //   field of the job is still written: this guards the loop and never returns, so the reader's own
+            //   unconditional later reads stay aligned with the writer.
+            if (!v.Windows.IsDefault)
             {
-                if (!Present(w, window != null)) continue;
-                Text(w, window.WindowId);
-                Time(w, window.From);
-                Time(w, window.To);
-                Bool(w, window.Clamped);
-                Array(w, window.Frames.IsDefault, window.Frames.IsDefault ? 0 : window.Frames.Length);
-                if (!window.Frames.IsDefault)
+                foreach (JobWindow window in v.Windows)
                 {
-                    foreach (JobFrame frame in window.Frames)
+                    if (!Present(w, window != null)) continue;
+                    Text(w, window.WindowId);
+                    Time(w, window.From);
+                    Time(w, window.To);
+                    Bool(w, window.Clamped);
+                    Array(w, window.Frames.IsDefault, window.Frames.IsDefault ? 0 : window.Frames.Length);
+                    if (!window.Frames.IsDefault)
                     {
-                        if (!Present(w, frame != null)) continue;
-                        Reference(w, frame.Item);
-                        Occurrence(w, frame.Occurrence);
+                        foreach (JobFrame frame in window.Frames)
+                        {
+                            if (!Present(w, frame != null)) continue;
+                            Reference(w, frame.Item);
+                            Occurrence(w, frame.Occurrence);
+                        }
                     }
+                    Gaps(w, window.Missing);
                 }
-                Gaps(w, window.Missing);
             }
             Attempts(w, v.Attempts);
         }

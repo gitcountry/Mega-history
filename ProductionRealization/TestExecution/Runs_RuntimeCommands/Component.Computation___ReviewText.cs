@@ -69,7 +69,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 {
                     SealedJob job = slice.Jobs[i];
                     text += "job " + (job == null ? "none" : Job(job.Job) + " " + job.TriggerClass + " " + job.Disposition + " output " + Reference(job.VerifiedOutput)) + Line;
-                    text += "job-attempts " + (job == null ? "none" : Attempts(job.Attempts)) + Line;
+                    text += "job-attempts " + (job == null ? "none unavailable" : Job(job.Job) + " " + Attempts(job.Attempts)) + Line;
                 }
             if (!slice.Triggers.IsDefault)
                 for (int i = 0; i < slice.Triggers.Length; i++)
@@ -186,13 +186,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return job == null ? "none" : Text(job.ExecutionId) + "/" + Text(job.JobId) + " trigger " + Text(job.TriggerId);
         }
 
-        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: counts, then the latest
-        //   attempt and the last found-unclosed one. "unavailable" is the whole summary not being available, which is
-        //   not zero attempts, and an absent attempt or instant prints none rather than a substituted value.
+        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: the same qualified job
+        //   identity its "job " line carries, then counts, the latest attempt and the last found-unclosed one, so the
+        //   line is read on its own and no consumer infers the job from an adjacent line. A job the reading did not
+        //   name, and a null row, print none and never a made-up identity. "unavailable" is the whole summary not
+        //   being available, which is not zero attempts; an absent attempt or instant prints none.
         private static string Attempts(AttemptSummary attempts)
         {
             if (attempts == null) return "unavailable";
-            return "opened " + Number(attempts.AttemptsOpened) + " found-open " + Number(attempts.FoundUnclosedCount) +
+            return "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) +
                 " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) +
                 " latest " + Attempt(attempts.Latest) + " last-found-open " + Attempt(attempts.LastFoundUnclosed);
         }
