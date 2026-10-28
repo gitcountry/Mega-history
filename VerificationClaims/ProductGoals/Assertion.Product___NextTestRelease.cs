@@ -623,6 +623,38 @@ namespace Mega.Tests.ProductGoals
             Assert.Throws<KeyNotFoundException>(() => parsed.Fact["observed"]);
         }
 
+        // [Constraint] Managed parser control over the actual LiveAuthorityEnded producer shape. Empty domain is a
+        //   canonical raw prefix field; opaque nonempty "false" must remain a domain, never a boolean-field guess.
+        //   Preserve all nine finding/source values, complete line and strict fact identity; start no principal.
+        [global::Xunit.Fact]
+        public void LifecycleRowsParserControl_PreservesEmptyAndOpaqueDomains_InLiveAuthorityEndedPrefix()
+        {
+            foreach (string domain in new[] { "", "mega-clock-literal", "false" })
+            {
+                string[] finding = { domain, "false", "0", "0", "Observed", "2026-10-28T22:32:03.1891022+00:00",
+                    "2026-10-28T22:32:03.1891022+00:00", "Interval", "1" };
+                string[] source = { "", "false", "0", "0", "Unavailable", "0001-01-01T00:00:00.0000000+00:00",
+                    "0001-01-01T00:00:00.0000000+00:00", "Point", "1" };
+                string time = "\"\" " + string.Join(" ", source.Skip(1));
+                string line = "timeline lifecycle live-authority-ended:1:2 BoundaryObservation revision 11 observed " +
+                    string.Join(" ", finding) + " identity \"live-authority-ended:1:2\" boundary RuntimeHost observation LiveAuthorityEnded" +
+                    " effect Unknown delivery None participant-id none participant none command none source " + time +
+                    " own-closure-began " + time + " closure-scope None closure-target none session none" +
+                    " authority-end ( original-epoch 1 superseding-epoch 2 )";
+                TimelineLifecycle parsed = Assert.Single(TimelineText.Lifecycles(line));
+                Assert.Equal("live-authority-ended:1:2", parsed.Identity);
+                Assert.Equal(parsed.Identity, parsed.Fact["identity"].Value);
+                Assert.Equal("LiveAuthorityEnded", parsed.Fact["observation"].Value);
+                Assert.Equal(finding, parsed.Observed.TimeFields);
+                Assert.Equal(source, parsed.Fact["source"].TimeFields);
+                Assert.Equal(source, parsed.Fact["own-closure-began"].TimeFields);
+                Assert.Equal("2", parsed.Fact["authority-end"]["superseding-epoch"].Value);
+                Assert.Equal(line, parsed.Line);
+                Assert.False(parsed.Fact.Pairs.ContainsKey("observed"));
+                Assert.Throws<FormatException>(() => TimelineText.Lifecycles(line.Replace(" identity ", " wrong-identity ")));
+            }
+        }
+
         // [Constraint] The driver retains its existing runner Process handle at the marker, so the live private
         //   host can independently find that exact exited process. PrivateHostLaunch uses ProcessContainment.None;
         //   the surviving driver's outer Job still owns the host. No dead owner is asked to write its own finding.
