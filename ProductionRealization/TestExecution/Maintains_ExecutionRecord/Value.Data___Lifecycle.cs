@@ -15,7 +15,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     // [Constraint] LiveAuthorityEnded: the original live authority of this execution is established as ended by a
     //   validated later Recovery grant; it says nothing about the host process (death, stop or disconnect stay Unknown
     //   unless observed). Only RecordBoundaryLoss records it; a caller-supplied fact with it is refused.
-    public enum BoundaryObservationKind { None, Disconnected, StopObserved, Unknown, Ambiguous, LiveAuthorityEnded }
+    // [Constraint] the appended process observations are neutral facts, not established live-control losses:
+    //   association alone asserts no health or death; an exit needs an actual exact-identity Exited standing;
+    //   NotPresent asserts no prior exit, occurrence or cause. None grants ownership or elects an outcome/trigger.
+    public enum BoundaryObservationKind { None, Disconnected, StopObserved, Unknown, Ambiguous, LiveAuthorityEnded, ProcessIdentityObserved, ProcessExitObserved, ProcessNotPresent }
 
     // [Constraint] the ownership evidence of a LiveAuthorityEnded fact: the activation's frozen LiveEpoch and the epoch
     //   of the validated Recovery grant that superseded it.
@@ -31,8 +34,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     public enum TerminalDeliveryStanding { None, Delivered, Undeliverable }
     public enum TerminalOutcome { Succeeded, Failed, Interrupted }
 
-    // [Constraint] an owned process's exact identity as neutral record data: PID and start time (PID reuse is excluded
-    //   by the start time), and its role (Chrome, BrowserMember, RuntimeHost).
+    // [Constraint] neutral exact process identity: PID and start time exclude PID reuse; the closed role spellings
+    //   are Chrome, BrowserMember, RuntimeHost, Runner and SharedVideoWorker. Only Kind=Participant asserts owned
+    //   cleanup/adoption; a BoundaryObservation association grants neither, including for the originating host/runner.
     public sealed class ParticipantIdentity
     {
         public ParticipantIdentity(int pid, DateTimeOffset startTime, string role) { Pid = pid; StartTime = startTime; Role = role; }
@@ -50,8 +54,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public LifecycleFact(string identity, LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation, ObservedEffect effect, TerminalDeliveryStanding delivery, string participantId, ParticipantIdentity participant, CommandReference command, ObservationTime observed, ObservationTime source, ObservationTime ownClosureBegan, OwnClosureScope closureScope, ObservedSession closureTarget, ObservedSession session, LiveAuthorityEnd authorityEnd, long revision)
         { Identity = identity; Kind = kind; Boundary = boundary; Observation = observation; Effect = effect; Delivery = delivery; ParticipantId = participantId; Participant = participant; Command = command; Observed = observed; Source = source; OwnClosureBegan = ownClosureBegan; ClosureScope = closureScope; ClosureTarget = closureTarget; Session = session; AuthorityEnd = authorityEnd; Revision = revision; }
         // [Constraint] for BoundaryObservation, the source event time when the observer established it (a process's own
-        //   exit time), otherwise Unavailable; never the receipt time. A found-exited recovery records Source
-        //   Unavailable.
+        //   exit time), otherwise Unavailable; never the receipt time. A later finding of exited state alone supplies
+        //   no occurrence; preserve an independently supplied SourceTime in full, otherwise Unavailable. NotPresent
+        //   carries no occurrence.
         public ObservationTime Source { get; }
         // [Constraint] when Mega had itself begun closing what this fact concerns, or Unavailable. Context for review
         //   ordering (SharedPrimitives ObservedOrder); it grants or removes no outcome authority and suppresses no

@@ -28,5 +28,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   observed exited (exact PID and start time). An equal effect to the last recorded Cleanup is ExistingFact,
         //   so retries never repeat identical facts; any other request kind is Refused(Invalid).
         LifecycleAnswer RecordRecoveredCleanup(LifecycleRequest request, CancellationToken cancellation);
+
+        // [Constraint] RecordRecoveredProcessObservation [REQ-003, REQ-019]: Append only, under a current Recovery
+        //   grant above frozen LiveEpoch and after a durable terminal. Admit BoundaryObservation with exactly
+        //   ProcessIdentityObserved, ProcessExitObserved or ProcessNotPresent, an exact positive PID/established birth,
+        //   and Runner/Runner, RuntimeHost/RuntimeHost or Encoder/SharedVideoWorker boundary/role. Observed and Source
+        //   are present; NotPresent has no source occurrence. Effect/Delivery are None; command, session, participant
+        //   id, authority-end and own-closure claims are absent. The producer establishes association from its actual
+        //   Self/committed association/durable attempt and matches an actual OS standing; role/shape is no attestation.
+        //   Preserve complete first finding/source through uncertain retries. Reuse lifecycle identity/idempotency;
+        //   never elect, assert cleanup ownership, admit an established control loss or replace an existing terminal.
+        LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation);
     }
 }
