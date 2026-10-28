@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory = $true)][string]$OutputDirectory,
   [string]$OwnedRoot = 'C:\MW\t\j28',
   [string]$JobName = 'cx28-route-probe',
+  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '07',
   [ValidateRange(30,300)][int]$ServeSeconds = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -13,8 +14,9 @@ if (Test-Path -LiteralPath $out) { throw 'output directory already exists; refus
 [IO.Directory]::CreateDirectory($out) | Out-Null
 $source = Split-Path $PSScriptRoot -Parent
 $probe = Join-Path $PSScriptRoot 'Invoke-JenkinsRouteProbe.ps1'
-$workspace = Join-Path $OwnedRoot 'workspaces\route-probe'
-$controllerHome = Join-Path $OwnedRoot 'home'
+$workspace = Join-Path $OwnedRoot ('workspaces\route-probe' + $RunId)
+$controllerHome = Join-Path $OwnedRoot ('home' + $RunId)
+$runnerId = 'route-probe' + $RunId
 $report = Join-Path $out 'controller-results.json'
 foreach ($path in @($probe,$workspace,$controllerHome,$out)) {
   if ($path -match '["\r\n]') { throw 'unsupported path quoting' }
@@ -22,7 +24,7 @@ foreach ($path in @($probe,$workspace,$controllerHome,$out)) {
 function Xml([string]$Text) { return [Security.SecurityElement]::Escape($Text) }
 function Groovy([string]$Text) { return "'" + $Text.Replace('\','/').Replace("'","\'") + "'" }
 function Save([string]$Leaf, [string]$Text) { [IO.File]::WriteAllText((Join-Path $out $Leaf), $Text, (New-Object Text.UTF8Encoding($false))) }
-$command = '@echo off' + "`r`n" + '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "' + $probe + '" -ExpectedExit %ExpectedExit% -OwnedRoot "' + $OwnedRoot + '"' + "`r`n" + 'exit /b %ERRORLEVEL%'
+$command = '@echo off' + "`r`n" + '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "' + $probe + '" -ExpectedExit %ExpectedExit% -OwnedRoot "' + $OwnedRoot + '" -RunnerId ' + $runnerId + "`r`n" + 'exit /b %ERRORLEVEL%'
 $xml = @'
 <?xml version="1.0" encoding="UTF-8"?>
 <project>
@@ -58,8 +60,11 @@ import jenkins.model.Jenkins
 import jenkins.model.JenkinsLocationConfiguration
 import hudson.model.*
 import hudson.security.SecurityRealm
+import hudson.security.HudsonPrivateSecurityRealm
 import hudson.security.FullControlOnceLoggedInAuthorizationStrategy
 import hudson.security.ACL
+import jenkins.security.ApiTokenProperty
+import jenkins.security.apitoken.ApiTokenPropertyConfiguration
 import groovy.json.JsonOutput
 import java.util.concurrent.TimeUnit
 import java.nio.file.Files
@@ -70,8 +75,33 @@ def j = Jenkins.get()
 def expectedHome = new File(__HOME__).canonicalFile
 if (j.rootDir.canonicalFile != expectedHome) { throw new IllegalStateException('foreign Jenkins home') }
 if (!j.items.empty || !j.getAllItems().empty) { throw new IllegalStateException('nonempty controller') }
-if (!User.getAll().empty) { throw new IllegalStateException('users already exist; refusing account change') }
 if (j.securityRealm != SecurityRealm.NO_AUTHENTICATION || !(j.authorizationStrategy instanceof FullControlOnceLoggedInAuthorizationStrategy)) { throw new IllegalStateException('restrictive config was not preseeded') }
+// User.getAll includes inert in-memory metadata. Only credential/token presence is an account refusal.
+def accountSnapshot = {
+  def config = ApiTokenPropertyConfiguration.get()
+  if (config == null || config.isTokenGenerationOnCreationEnabled() || config.isCreationOfLegacyTokenEnabled()) { throw new IllegalStateException('token creation configuration is unavailable or enabled') }
+  def snapshot = [metadataCount:0, privateCredentialCount:0, legacyTokenCount:0, storedTokenCount:0, metadata:[]]
+  for (def user : User.getAll()) {
+    boolean credential = user.getProperty(HudsonPrivateSecurityRealm.Details.class) != null
+    def tokens = user.getProperty(ApiTokenProperty.class)
+    boolean legacy = tokens != null && tokens.hasLegacyToken()
+    int stored = 0
+    if (tokens != null) {
+      def store = tokens.getTokenStore()
+      if (store == null) { throw new IllegalStateException('token state unavailable for metadata ' + user.id) }
+      stored = store.getTokenListSortedByName().size()
+    }
+    snapshot.metadata.add([id:user.id, privateCredential:credential, legacyToken:legacy, storedTokenCount:stored])
+    snapshot.metadataCount++
+    if (credential) { snapshot.privateCredentialCount++ }
+    if (legacy) { snapshot.legacyTokenCount++ }
+    snapshot.storedTokenCount += stored
+  }
+  println('CX28_ACCOUNT_METADATA ' + JsonOutput.toJson(snapshot))
+  if (snapshot.privateCredentialCount != 0 || snapshot.legacyTokenCount != 0 || snapshot.storedTokenCount != 0) { throw new IllegalStateException('credential or API-token account state is present') }
+  return snapshot
+}
+def accounts = accountSnapshot()
 j.setSecurityRealm(SecurityRealm.NO_AUTHENTICATION)
 def strategy = new FullControlOnceLoggedInAuthorizationStrategy()
 strategy.setAllowAnonymousRead(true)
@@ -80,8 +110,8 @@ def security = [useSecurity:j.isUseSecurity(), realm:j.securityRealm.class.name,
   anonymousRead:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.READ),
   anonymousAdmin:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.ADMINISTER),
   anonymousConfigure:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Item.CONFIGURE),
-  csrf:j.isUseCrumbs(), defaultCsp:System.getProperty('hudson.model.DirectoryBrowserSupport.CSP') == null, users:User.getAll().size()]
-if (!security.useSecurity || !security.anonymousRead || security.anonymousAdmin || security.anonymousConfigure || !security.csrf || !security.defaultCsp || security.users != 0) { throw new IllegalStateException('unexpected security profile: ' + security) }
+  csrf:j.isUseCrumbs(), defaultCsp:System.getProperty('hudson.model.DirectoryBrowserSupport.CSP') == null, signup:j.securityRealm.allowsSignup(), accounts:accounts]
+if (!security.useSecurity || !security.anonymousRead || security.anonymousAdmin || security.anonymousConfigure || !security.csrf || !security.defaultCsp || security.signup) { throw new IllegalStateException('unexpected security profile: ' + security) }
 j.setNumExecutors(1)
 JenkinsLocationConfiguration.get().setUrl('http://127.0.0.1:4179/')
 def config = new File(__CONFIG__)
@@ -112,6 +142,7 @@ Thread.startDaemon('cx28-jenkins-route-probe') {
       report.builds.add([number:build.number, url:build.absoluteUrl, requestedChildExit:expected, result:observed, archive:build.artifacts.collect { it.relativePath }])
       if (observed != (expected == 0 ? 'SUCCESS' : 'FAILURE')) { throw new IllegalStateException('unexpected build result ' + observed) }
     }
+    report.accountsAfterBuilds = accountSnapshot()
     Files.write(resultPath, JsonOutput.prettyPrint(JsonOutput.toJson(report)).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
     println('CX28_ROUTE_PROBE_BUILDS_COMPLETE ' + resultPath)
     // Finite read window for direct URL/hash checks; the same owned thread ends the controller afterward.
@@ -145,7 +176,7 @@ Thread.startDaemon('cx28-jenkins-route-probe') {
 '@
 $groovy = $groovy.Replace('__HOME__',(Groovy $controllerHome)).Replace('__CONFIG__',(Groovy (Join-Path $out 'job-config.xml'))).Replace('__JOB__',(Groovy $JobName)).Replace('__REPORT__',(Groovy $report)).Replace('__EXIT_REPORT__',(Groovy (Join-Path $out 'controller-exit.json'))).Replace('__SERVE__',[string]$ServeSeconds)
 Save 'startup.groovy' $groovy
-$meta = [ordered]@{ schema = 'mega-jenkins-prepared-control/v1'; preparedOnly = $true; sourceRoot = $source; home = $controllerHome; workspace = $workspace; jobName = $JobName; listen = '127.0.0.1:4179'; serveSeconds = $ServeSeconds
+$meta = [ordered]@{ schema = 'mega-jenkins-prepared-control/v1'; preparedOnly = $true; sourceRoot = $source; home = $controllerHome; workspace = $workspace; runnerId = $runnerId; runId = $RunId; jobName = $JobName; listen = '127.0.0.1:4179'; serveSeconds = $ServeSeconds
   jobConfigSha256 = (Get-FileHash -LiteralPath (Join-Path $out 'job-config.xml') -Algorithm SHA256).Hash.ToLowerInvariant()
   startupSha256 = (Get-FileHash -LiteralPath (Join-Path $out 'startup.groovy') -Algorithm SHA256).Hash.ToLowerInvariant()
   controllerConfigSha256 = (Get-FileHash -LiteralPath (Join-Path $out 'controller-config.xml') -Algorithm SHA256).Hash.ToLowerInvariant()
