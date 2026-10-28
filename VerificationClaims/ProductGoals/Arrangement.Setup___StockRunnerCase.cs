@@ -220,10 +220,19 @@ namespace Mega.Tests.ProductGoals
         //   its own unchanged values and numbering.
         internal SlimRun Run(IDictionary<string, string> environment, params string[] steps)
         {
+            return Run(environment, null, steps);
+        }
+
+        // [Constraint] The course receives this owned machine-report path before launch, so it can observe flushed
+        //   complete protocol records while the child is held at an existing nonce barrier. No Job completion is
+        //   invented, no product state is inspected and this does not alter the ordinary Run route or its bounds.
+        internal SlimRun Run(IDictionary<string, string> environment, Action<string> reportReady, params string[] steps)
+        {
             int run = ++_runs;
             string stepsPath = Path.Combine(_root, "slim-" + run + ".txt");
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
+            if (reportReady != null) reportReady(report);
             string line = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(Path.Combine(Deployment, "Runner.exe")) + " " + Quoted(Path.Combine(Deployment, FixtureAssembly)) + " " + Quoted(stepsPath) + " " + Quoted(report);
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), SlimRunBoundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
@@ -316,6 +325,43 @@ namespace Mega.Tests.ProductGoals
             return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
+    }
+
+    // [Constraint] A partial typed report observation, not a completed SlimRun. Only newline-terminated records and
+    //   complete observe/observed blocks are returned. The final real SlimRun/Job remains the completion authority.
+    internal sealed class StockRunnerProgress
+    {
+        internal int RunnerPid;
+        internal long RunnerCreatedTicks;
+        internal readonly List<SlimObservation> Observations = new List<SlimObservation>();
+        internal readonly List<string> ClockLabels = new List<string>();
+
+        internal static StockRunnerProgress Read(string reportPath)
+        {
+            var progress = new StockRunnerProgress();
+            if (reportPath == null || !File.Exists(reportPath)) return progress;
+            string text;
+            try
+            {
+                using (var stream = new FileStream(reportPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+            }
+            catch (IOException) { return progress; }
+            int complete = text.LastIndexOf('\n');
+            if (complete < 0) return progress;
+            SlimObservation current = null;
+            foreach (string line in text.Substring(0, complete + 1).Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = line.Split(' ');
+                if (parts[0] == "runner") { progress.RunnerPid = int.Parse(parts[1], CultureInfo.InvariantCulture); progress.RunnerCreatedTicks = long.Parse(parts[2], CultureInfo.InvariantCulture); }
+                else if (parts[0] == "observe") current = new SlimObservation();
+                else if (parts[0] == "member" && current != null) current.Members.Add(new SlimMember(int.Parse(parts[1], CultureInfo.InvariantCulture), long.Parse(parts[2], CultureInfo.InvariantCulture), ChildText.Decode(parts[3]), ChildText.Decode(parts[4])));
+                else if (parts[0] == "mapped" && current != null) current.Mapped.Add(ChildText.Decode(parts[1]));
+                else if (parts[0] == "observed" && current != null) { progress.Observations.Add(current); current = null; }
+                else if (parts[0] == "driver-clock") progress.ClockLabels.Add(ChildText.Decode(parts[1]));
+            }
+            return progress;
+        }
     }
 
     // [Constraint] One Slim child run as observed: the owned Job's facts and SlimSteps' report, parsed.
