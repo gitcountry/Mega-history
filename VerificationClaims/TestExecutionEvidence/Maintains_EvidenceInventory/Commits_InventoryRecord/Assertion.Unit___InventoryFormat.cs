@@ -101,32 +101,56 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 if (encoding == 3) continue;
                 Assert.Equal(InventoryFormat.ManifestDigestOf(stripped, encoding), InventoryFormat.ManifestDigestOf(carried, encoding));
             }
-            Assert.NotEqual(InventoryFormat.ManifestDigestOf(stripped, 5), InventoryFormat.ManifestDigestOf(carried, 5));
+            // [Constraint] the subject here is the current encoding, so it is named rather than written as the literal
+            //   that happens to be current: a later bump must not silently turn this into a prior-encoding claim.
+            Assert.NotEqual(InventoryFormat.ManifestDigestOf(stripped, InventoryFormat.ManifestVersion), InventoryFormat.ManifestDigestOf(carried, InventoryFormat.ManifestVersion));
             Assert.Equal(5, InventoryFormat.ManifestEncodingOf(InventoryFormat.Version));
             Assert.Equal(4, InventoryFormat.ManifestEncodingOf(5));
             Assert.Equal(3, InventoryFormat.ManifestEncodingOf(4));
         }
 
-        // [Constraint] where manifest encoding 5 puts the new field: inside the sealed jobs, after the first job's
-        //   windows and before the second job begins, so the triggers and everything after them keep their exact
-        //   bytes. A job without a summary adds exactly its one absent flag there, which is how a missing summary
-        //   stays distinguishable from an empty one. The inserted block's own fields are pinned by the exact round
-        //   trip and the field view, not restated here.
+        // [Constraint] SealSpecimen's second sealed job exactly as the format writes it, every byte a declared value
+        //   of that sparse job: present, with no JobRef, producer, verified output or failure, its own class and
+        //   disposition, and a missing window array (one flag, no window).
+        private static byte[] SparseSealedJob()
+        {
+            return Concat(Flag(true), Flag(false), Flag(false), Int32Bytes((int)Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.ContinuedFailure),
+                Int32Bytes((int)JobDisposition.Pending), Flag(false), Flag(false), Flag(false));
+        }
+
+        // [Constraint] the one offset where SealSpecimen's sealed jobs end: its sparse job, that job's own absent
+        //   attempt-summary flag when the body is at manifest encoding 5 (withAttemptSummaryField) and not before it,
+        //   the null job's absent flag, then the trigger array of three with the first trigger's own declared id and
+        //   class. A short run of zero bytes recurs in a body, so the boundary is pinned by this whole distinctive
+        //   sequence through OnlyIndex, never by a first match.
+        private static int SparseSealedJobAt(byte[] body, bool withAttemptSummaryField)
+        {
+            byte[] afterSparse = withAttemptSummaryField ? Concat(Flag(false), Flag(false)) : Flag(false);
+            return OnlyIndex(body, Concat(SparseSealedJob(), afterSparse, Flag(true), Int32Bytes(3), Flag(true), Text("trig-1"),
+                Int32Bytes((int)Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.EvidenceDegradation)));
+        }
+
+        // [Constraint] where manifest encoding 5 puts the new field: each present sealed job carries its attempt
+        //   summary immediately after its windows. The full job's present block and the same job's absent flag sit at
+        //   the identical offset, everything before them is byte-identical, every byte from the sparse job onward
+        //   (its own absent flag, the null job and all the triggers) is unmoved, and the whole body grows by exactly
+        //   that one block. The block's own fields are pinned by the exact round trip and the field view, not restated
+        //   here.
         [Fact]
         public void SealedJobAttempts_AreInsertedInsideTheSealedJobs_LeavingEveryLaterByteWhereItWas()
         {
             SourceManifest carrying = SealSpecimen.Manifest();
             byte[] bare = SealBody(SealFrame(WithoutAttempts(carrying)));
             byte[] carried = SealBody(SealFrame(carrying));
-            byte[] secondJob = Concat(Flag(true), Flag(false), Flag(false), Int32Bytes((int)Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass.ContinuedFailure),
-                Int32Bytes((int)JobDisposition.Pending), Flag(false), Flag(false), Flag(false));
-            int bareAt = OnlyIndex(bare, secondJob), carriedAt = OnlyIndex(carried, secondJob);
+            int bareAt = SparseSealedJobAt(bare, true), carriedAt = SparseSealedJobAt(carried, true);
+            int field = bareAt - 1;
 
-            Assert.True(carriedAt > bareAt, "the carried body inserts the first job's summary before the second job");
-            Assert.Equal(Slice(bare, 0, bareAt), Slice(carried, 0, bareAt));
-            Assert.Equal(Flag(false), Slice(carried, carriedAt + secondJob.Length, carriedAt + secondJob.Length + 1));
-            Assert.Equal(Slice(bare, bareAt + secondJob.Length, bare.Length), Slice(carried, carriedAt + secondJob.Length + 1, carried.Length));
-            Assert.Equal(carried.Length, bare.Length + (carriedAt - bareAt) + 1);
+            Assert.True(carriedAt > bareAt, "the present summary is longer than the one absent flag it replaces");
+            Assert.Equal(Slice(bare, 0, field), Slice(carried, 0, field));
+            Assert.Equal(Flag(false), Slice(bare, field, bareAt));
+            Assert.Equal(Flag(true), Slice(carried, field, field + 1));
+            Assert.Equal(Slice(bare, bareAt, bare.Length), Slice(carried, carriedAt, carried.Length));
+            Assert.Equal(carried.Length - bare.Length, carriedAt - bareAt);
             Assert.Equal(InventoryFrameStatus.Valid, FoldOne(SealFrame(carrying)).Status);
         }
 
@@ -605,7 +629,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(fold.Record.Seal.Execution.Commands[1].Observations.Elapsed);
             Assert.False(fold.Record.Seal.Execution.Commands[1].Observations.Details.IsDefault);
             Assert.Null(fold.Record.Seal.Execution.Commands[2].Observations);
-            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, 4));
+            // [Constraint] this seal was written by this writer, so "the version it was sealed with" is the current
+            //   manifest encoding, not the literal that was current when the case was written.
+            Assert.Equal(seal.ManifestDigest, InventoryFormat.ManifestDigestOf(fold.Record.Seal, InventoryFormat.ManifestVersion));
             Assert.Equal(InventoryFrameStatus.Valid, mixed.Status);
             Assert.Equal(Version2SealFrame.ManifestDigest, mixed.Record.Seal.ManifestDigest);
         }
@@ -912,6 +938,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             // Version 4 adds an explicit absent selector after the old meaning's timeout source.
             int selector = OnlyIndex(old, Text(tuple.Admission.Meaning.TimeoutSource)) + Text(tuple.Admission.Meaning.TimeoutSource).Length;
             old = Concat(Slice(old, 0, selector), Flag(false), Slice(old, selector, old.Length));
+            // Version 6's manifest encoding 5 adds one attempt-summary field to each present sealed job, after its
+            // windows. These Version 2 bytes have none and this manifest's jobs carry none, so the derivation inserts
+            // the absent flag for the full job and for the sparse job; the null job writes only its own flag.
+            int sparse2 = SparseSealedJobAt(old, false), sparseEnd = sparse2 + SparseSealedJob().Length;
+            old = Concat(Slice(old, 0, sparse2), Flag(false), Slice(old, sparse2, sparseEnd), Flag(false), Slice(old, sparseEnd, old.Length));
             CommandObservations kept = tuple.Result.Observations;
             int stage = OnlyIndex(old, Concat(Int32Bytes((int)tuple.Stage), Flag(true), Text(tuple.Issuance.AttemptId)));
             int elapsed = OnlyIndex(old, Int64Bytes(kept.Elapsed.Value.Ticks));
