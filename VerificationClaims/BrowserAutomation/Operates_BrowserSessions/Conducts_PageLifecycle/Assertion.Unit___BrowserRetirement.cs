@@ -302,6 +302,86 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void RetireBrowser_KeepsUnknownClosureTime_WhenConcurrentRootStopsBeforeTheHeldReadingReturns()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "late-page-loss");
+            world.Chrome.Prepare(page);
+            world.Established();
+            var reading = new Hold();
+            var removed = new ManualResetEventSlim(false);
+            Thread activity = null;
+            int observed = 0, published = 0;
+            world.Host.Unreadable = call =>
+            {
+                if (Interlocked.Increment(ref observed) == 1) reading.Enter(CancellationToken.None, false);
+                return false;
+            };
+            world.Chrome.OnRetire = (cut, token) =>
+            {
+                if (Interlocked.Exchange(ref published, 1) == 0) world.Chrome.Disconnect(world.Host.Now());
+                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            };
+            world.Chrome.OnRemoveProfiles = () =>
+            {
+                Volatile.Write(ref activity, Thread.CurrentThread);
+                removed.Set();
+                return ImmutableArray<BrowserProfileCleanup>.Empty;
+            };
+            var original = new Background<BrowserRetireAnswer>(() =>
+                world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None));
+            Exception failure = null;
+            try
+            {
+                reading.AwaitEntered();
+                BrowserRetireAnswer pending = world.Cleanup.Retire(world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                Assert.Equal(BrowserRetireStatus.Owed, pending.Status);
+                Assert.False(original.Finished);
+                Assert.Equal(1, Volatile.Read(ref published));
+                Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+                var before = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+                BrowserLoss loss = Assert.Single(before.Losses);
+                Assert.Equal(ClosureScope.Execution, loss.ClosureScope);
+                Assert.Null(loss.ClosureBegan);
+                Assert.NotNull(loss.Received);
+                world.Clock.Advance(TimeSpan.FromSeconds(1));
+                Assert.True(world.Host.Now().ReceiptTick > loss.Received.ReceiptTick);
+                reading.Release();
+                // [Constraint] Observe the actual activity through the received provider call, then join that thread.
+                //   No later retirement request drives progress; the original caller may have ended its wait as Owed.
+                Assert.True(removed.Wait(ArmedTimerClock.Watchdog));
+                Thread cleanup = Volatile.Read(ref activity);
+                Assert.NotNull(cleanup);
+                Assert.True(cleanup.Join(ArmedTimerClock.Watchdog));
+                BrowserRetireAnswer retired = original.Result();
+                Assert.True(retired.Status == BrowserRetireStatus.Retired || retired.Status == BrowserRetireStatus.Owed);
+                Assert.Equal(1, world.Log.Count("RemoveProfiles"));
+                var after = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+                BrowserLoss kept = Assert.Single(after.Losses);
+                Assert.Equal(loss.Sequence, kept.Sequence);
+                Assert.Equal(ClosureScope.Execution, kept.ClosureScope);
+                Assert.Null(kept.ClosureBegan);
+                // [Constraint] A fresh later loss tests the owner's current closure context, beyond the kept object.
+                world.Clock.Advance(TimeSpan.FromSeconds(1));
+                page.Closure = new ProviderPageClosure(true, world.Host.Now());
+                var fresh = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, kept.Sequence, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+                BrowserLoss later = Assert.Single(fresh.Losses);
+                Assert.True(later.Sequence > kept.Sequence);
+                Assert.Equal(BrowserLossKind.PageClosed, later.Kind);
+                Assert.Equal(ClosureScope.Execution, later.ClosureScope);
+                Assert.Null(later.ClosureBegan);
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                reading.Release();
+                try { original.Result(); }
+                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("clock assertion and cleanup failed", failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        [Fact]
         public void RetireBrowser_KeepsAnEarlierObservedLossOutsideTheLaterRetirement()
         {
             var world = World();
