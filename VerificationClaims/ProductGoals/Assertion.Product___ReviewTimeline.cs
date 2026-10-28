@@ -193,6 +193,25 @@ namespace Mega.Tests.ProductGoals
             Assert.All(snapshot.RowPages, page => { AssertPortableCommand(page, 0); Assert.Contains("rows: Found", page.Output); Assert.Contains("final: true", page.Output); });
             Assert.All(snapshot.SeriesPages, page => { AssertPortableCommand(page, 0); Assert.Contains("series: Read", page.Output); });
             Assert.Equal(snapshot.SeriesCount, (long)snapshot.Samples.Count);
+            // [Constraint] every recorded sample declares its own-process count through the shipping read, and this
+            //   real series records at least one own process (the loop samples Self first), so the projection carries
+            //   actual recorded data and not only count rows. The shape pins the sample index, the ordinal, the
+            //   recorded identity and each value's own disposition; no identity or number is accepted in place of
+            //   none or a disposition.
+            Assert.Equal(snapshot.SeriesCount, (long)snapshot.OwnProcesses.Count(line => line.StartsWith("own-processes ", StringComparison.Ordinal)));
+            string[] entries = snapshot.OwnProcesses.Where(line => line.StartsWith("own-process ", StringComparison.Ordinal)).ToArray();
+            Assert.NotEmpty(entries);
+            Assert.All(entries, line => Assert.Matches(
+                @"^own-process [0-9]+ [0-9]+ identity (none|\( pid [0-9]+ start-ticks [0-9]+ start-offset-ticks -?[0-9]+ scope (none|""[^""]*"") scope-kind (none|[A-Za-z]+) \))"
+                + @" cpu-permille (-?[0-9]+|Observed|Absent|Unavailable) processor-time-ticks (-?[0-9]+|Observed|Absent|Unavailable)"
+                + @" private-bytes (-?[0-9]+|Observed|Absent|Unavailable) io-read-bytes (-?[0-9]+|Observed|Absent|Unavailable)"
+                + @" io-write-bytes (-?[0-9]+|Observed|Absent|Unavailable)$", line));
+            Assert.All(snapshot.OwnProcesses.Where(line => line.StartsWith("own-processes ", StringComparison.Ordinal)),
+                line => Assert.Matches(@"^own-processes [0-9]+ (missing|count [0-9]+)$", line));
+            // [Constraint] the distinct prefixes keep the existing consumers honest: no own row is counted as a
+            //   sample row, and the sample rows carry no own-process field.
+            Assert.DoesNotContain(snapshot.OwnProcesses, line => line.StartsWith("sample ", StringComparison.Ordinal));
+            Assert.All(snapshot.Samples, line => Assert.DoesNotContain("own-process", line));
             Assert.NotNull(snapshot.Still);
             Assert.NotNull(snapshot.Video);
             string completedJob = snapshot.Lines.Single(line => line.StartsWith("job ", StringComparison.Ordinal) && line.Contains(" ContinuedFailure Completed output " + snapshot.Video.Flags));
@@ -230,6 +249,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(expected.Lines.ToArray(), actual.Lines.ToArray());
             Assert.Equal(expected.SeriesFlags, actual.SeriesFlags);
             Assert.Equal(expected.Samples.ToArray(), actual.Samples.ToArray());
+            // [Constraint] the recorded own-process projection survives source, copy and reload exactly: same rows,
+            //   same order, same sample indexes and ordinals, same recorded identities and the same Measured
+            //   dispositions. The whole page text is not compared here, so this is its own named promise.
+            Assert.Equal(expected.OwnProcesses.ToArray(), actual.OwnProcesses.ToArray());
             Assert.Equal(expected.Still.Flags, actual.Still.Flags);
             Assert.Equal(expected.Video.Flags, actual.Video.Flags);
             // [Constraint] Exact source/receiving equality for the job-attempts line, qualified by each side's own
