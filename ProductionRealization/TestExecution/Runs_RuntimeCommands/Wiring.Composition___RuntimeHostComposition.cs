@@ -193,6 +193,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new OfflineReviewOffer(reads.Locate, reads.Review);
         }
 
+        // [Constraint] Inert, method-local JSON technology only. No filesystem, activity or retained resource owner.
+        internal static IReviewJson CreateReviewJson()
+        {
+            return new ReviewJson();
+        }
+
         // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains
         //   separately retired even though the read root holds no native box retirement.
         internal static IOperatorOutputFile CreateOperatorOutput(ReadEntryOptions options)
