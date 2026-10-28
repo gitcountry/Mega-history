@@ -18,6 +18,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly object _gate = new object();
         private readonly List<RetireOwnedRequest> _retires = new List<RetireOwnedRequest>();
         private readonly List<bool> _live = new List<bool>();
+        private readonly List<int> _threads = new List<int>();
+        private readonly List<CancellationToken> _tokens = new List<CancellationToken>();
         private readonly TimeProvider _clock;
 
         internal ScriptedOwnedProcessControl(TimeProvider clock)
@@ -27,6 +29,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         internal RetireOwnedResult RetireResult { get; set; }
+        internal Func<RetireOwnedRequest, CancellationToken, RetireOwnedResult> OnRetire { get; set; }
+        internal Func<LaunchRequest, CancellationToken, LaunchResult> OnLaunch { get; set; }
+
+        internal RetireOwnedRequest[] RetiresOn(int thread)
+        {
+            var found = new List<RetireOwnedRequest>();
+            lock (_gate)
+                for (int at = 0; at < _retires.Count; at++)
+                    if (_threads[at] == thread) found.Add(_retires[at]);
+            return found.ToArray();
+        }
+
+        internal CancellationToken[] TokensOn(int thread)
+        {
+            var found = new List<CancellationToken>();
+            lock (_gate)
+                for (int at = 0; at < _tokens.Count; at++)
+                    if (_threads[at] == thread) found.Add(_tokens[at]);
+            return found.ToArray();
+        }
+
+        internal bool[] LiveOn(int thread)
+        {
+            var found = new List<bool>();
+            lock (_gate)
+                for (int at = 0; at < _live.Count; at++)
+                    if (_threads[at] == thread) found.Add(_live[at]);
+            return found.ToArray();
+        }
 
         internal RetireOwnedRequest[] Retires()
         {
@@ -46,12 +77,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 _retires.Add(request);
                 _live.Add(live);
+                _threads.Add(Thread.CurrentThread.ManagedThreadId);
+                _tokens.Add(cancellation);
             }
-            return RetireResult;
+            return OnRetire == null ? RetireResult : OnRetire(request, cancellation);
         }
 
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
+            if (OnLaunch != null) return OnLaunch(request, cancellation);
             throw new NotSupportedException("the Protocol never launches");
         }
 

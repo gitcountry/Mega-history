@@ -2,6 +2,7 @@
 //   one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
 using System;
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading;
@@ -16,7 +17,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     // [Constraint] each case builds its own world: no state is shared between cases.
-    internal sealed class PageLifecycleWorld
+    internal sealed class PageLifecycleWorld : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
         internal static readonly BrowserLaunchTerms Launch = new BrowserLaunchTerms(@"C:\scripted\chrome.exe", @"C:\scripted\profiles", 1280, 720);
@@ -33,7 +34,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Operations = new OutstandingOperations(Clock);
             Binding = new ExecutionBinding(new StorageRoot("root-1"), "exec-1", "activation-1");
             Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
-            Pages = new PageLifecycle(Processes, Host, Frames, Chrome, Record, Operations, Launch, Clock);
+            var table = new PageTable();
+            var losses = new BoundaryLosses();
+            Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
+            Pages = new PageLifecycle(Host, Frames, Chrome, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }
@@ -45,6 +49,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ScriptedFrameStream Frames { get; }
         internal OutstandingOperations Operations { get; }
         internal PageLifecycle Pages { get; }
+        internal BrowserRetirement Cleanup { get; }
         internal ExecutionBinding Binding { get; }
         internal OwnedScope Scope { get; }
 
@@ -88,6 +93,46 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal RetireBrowserRequest Retire(TimeSpan bound)
         {
             return new RetireBrowserRequest(Binding, Scope, Cut(bound));
+        }
+
+        public void Dispose()
+        {
+            Chrome.OnRetire = null;
+            Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            Chrome.Membership = ProcessMembership.Contained;
+            Processes.OnRetire = null;
+            Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
+            do
+            {
+                Clock.Advance(TimeSpan.FromMilliseconds(100));
+                BrowserRetireAnswer retired = Cleanup.Retire(Cut(Budget), CancellationToken.None);
+                if (retired.Status == BrowserRetireStatus.Retired) return;
+            } while (DateTime.UtcNow < deadline);
+            throw new InvalidOperationException("controlled browser activity did not join at arrangement cleanup");
+        }
+    }
+
+    // [Constraint] One arrangement list per xUnit case instance. This owns teardown only; no assertion reuse,
+    //   shared mutable world or fixture deletion can satisfy a retirement assertion.
+    internal sealed class PageLifecycleCaseResources : IDisposable
+    {
+        private readonly List<PageLifecycleWorld> _worlds = new List<PageLifecycleWorld>();
+        internal PageLifecycleWorld World()
+        {
+            var world = new PageLifecycleWorld();
+            _worlds.Add(world);
+            return world;
+        }
+        public void Dispose()
+        {
+            var failures = new List<Exception>();
+            foreach (PageLifecycleWorld world in _worlds)
+            {
+                try { world.Dispose(); }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count != 0) throw new AggregateException("controlled browser arrangement cleanup failed", failures);
         }
     }
 

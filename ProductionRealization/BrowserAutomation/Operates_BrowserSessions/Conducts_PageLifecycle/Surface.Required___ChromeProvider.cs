@@ -28,6 +28,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   late setup.
         ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] Nonblocking reading of this provider's owned leaves, including failed/late setup. No path
+        //   escapes. Successful exclusive creation alone grants ownership; refused existing candidates never do.
+        ImmutableArray<BrowserProfileCleanup> ReadProfiles();
+        // [Constraint] Called only by the retirement activity after provider, B1 scope, operations and page uses
+        //   actually joined with membership None/Contained. Synchronous filesystem work stays on that activity,
+        //   separate from SDK/callback accounting. Each owned leaf is attempted once. Retained means returned
+        //   refusal/partial/unknown result with no active disk tail, never absence. Refuse observed reparse storage;
+        //   like TemporaryFrames, a check/native-call directory swap is a protected-storage platform limit.
+        ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles();
+
         // [Constraint] Non-blocking: the first control-connection loss of the browser this provider launched or
         //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
         //   before or without a page is kept. The page shares that one connection. Only a disconnect the provider

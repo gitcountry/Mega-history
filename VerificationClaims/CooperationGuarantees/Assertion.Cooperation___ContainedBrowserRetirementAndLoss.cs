@@ -3,6 +3,7 @@
 //   Cases preserve primary failures beside independently attempted owner retirement and held-pin cleanup.
 using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -137,7 +138,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         // [Constraint] F2(b) settled across the owners: a RetireBrowser whose caller had already lapsed answers
         //   Expired, yet the B1 cleanup request it made still stops the browser: the root's exit is observed for real
-        //   with no further call, and a later re-drive answers Retired.
+        //   with no further call. Its exact profile must also disappear autonomously beneath the reachable parent,
+        //   preserving a sibling and evidence sentinel, before a later root reading or fixture teardown can help it.
         [Fact]
         public void ContainedBrowser_IsStoppedByB1_WhenTheRetiringCallerHadAlreadyLapsed()
         {
@@ -145,11 +147,43 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
+                // [Constraint] Snapshot the actual child from the arrangement's unique parent, without a private name
+                //   pattern or locator port; establish absence before any subsequent browser retirement call.
+                string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));
+                string sibling = Path.Combine(participants.Profiles, "sibling-sentinel");
+                Directory.CreateDirectory(sibling);
+                string siblingFile = Path.Combine(sibling, "past-profile.txt");
+                File.WriteAllText(siblingFile, "past profile sentinel");
+                string evidence = Path.Combine(participants.Profiles, "accepted-input-sentinel.txt");
+                File.WriteAllText(evidence, "accepted input sentinel");
                 BrowserRetireAnswer lapsed = participants.Browser.Sessions.RetireBrowser(new RetireBrowserRequest(participants.Binding, participants.Scope, participants.Cut(TimeSpan.Zero)), CancellationToken.None);
                 Assert.Equal(BrowserRetireStatus.Expired, lapsed.Status);
                 Assert.True(participants.ObservedExit(root));
-                Assert.Equal(BrowserRetireStatus.Retired, participants.RetireUntilSettled().Status);
+                DateTime deadline = DateTime.UtcNow + ContainedBrowserParticipants.Watchdog;
+                while (!ProfileAbsentBelowReachableParent(profile, participants.Profiles))
+                {
+                    Assert.True(DateTime.UtcNow < deadline, "the exact profile did not disappear without another retirement call");
+                    Thread.Sleep(50);
+                }
+                Assert.Equal("past profile sentinel", File.ReadAllText(siblingFile));
+                Assert.Equal("accepted input sentinel", File.ReadAllText(evidence));
+                BrowserRetireAnswer joined = participants.Browser.Retirement.Retire(participants.Cut(Budget), CancellationToken.None);
+                Assert.Equal(BrowserRetireStatus.Retired, joined.Status);
+                BrowserProfileCleanup removed = Assert.Single(joined.Profiles);
+                Assert.Equal(Path.GetFileName(profile), removed.LeafId);
+                Assert.Equal(BrowserProfileCleanupStatus.Removed, removed.Status);
             });
+        }
+
+        private static bool ProfileAbsentBelowReachableParent(string profile, string parent)
+        {
+            try { File.GetAttributes(profile); return false; }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            FileAttributes attributes = File.GetAttributes(parent);
+            Assert.True((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0);
+            Directory.GetFileSystemEntries(parent);
+            return true;
         }
     }
 }

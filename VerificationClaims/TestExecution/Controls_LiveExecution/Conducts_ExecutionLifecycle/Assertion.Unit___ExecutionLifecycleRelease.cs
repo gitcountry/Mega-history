@@ -22,6 +22,35 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   over substitutes that answered Released or HandoffBound; it proves no real authority or handoff join.
     public sealed class ExecutionLifecycleReleaseUnitTest
     {
+        // [Constraint] These are actual consumed browser answers. Pending activity retains the existing blocker;
+        //   a settled Retained directory permits physical release without claiming the profile was removed.
+        [Fact]
+        public void Cleanup_ReleasesAfterSettledProfileRefusal_WhileActiveProfileWorkKeepsTheBrowserBlocker()
+        {
+            using (var retired = new LifecycleRig())
+            using (var active = new LifecycleRig())
+            {
+                retired.Admit();
+                active.Admit();
+                retired.Browser.Profiles = ImmutableArray.Create(new BrowserProfileCleanup("owned-leaf", BrowserProfileCleanupStatus.Retained, "filesystem-refused"));
+                active.Browser.Profiles = ImmutableArray.Create(new BrowserProfileCleanup("acting-leaf", BrowserProfileCleanupStatus.Pending, null));
+                active.Browser.QueueRetire(BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed, BrowserRetireStatus.Owed);
+                active.Obligations.QueueHandoff(new LiveHandoffAnswer(LiveHandoffStatus.Owed, null, ImmutableArray.Create(HandoffBlocker.CleanupNotObserved)));
+                EndAnswer ended = retired.End();
+                Assert.Equal(ReleaseStatus.Released, retired.AwaitRelease(ended.Terminal.Identity).Status);
+                Assert.Equal(BrowserProfileCleanupStatus.Retained, Assert.Single(retired.Browser.LastRetirement.Profiles).Status);
+                Assert.Equal(ObservedEffect.Observed, retired.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                EndAnswer stillEnding = active.End();
+                ReleaseAnswer owed = active.AwaitRelease(stillEnding.Terminal.Identity);
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Contains(ReleaseBlocker.BrowserOwed, owed.Blockers);
+                Assert.Contains(ReleaseBlocker.CleanupNotObserved, owed.Blockers);
+                Assert.Equal(BrowserProfileCleanupStatus.Pending, Assert.Single(active.Browser.LastRetirement.Profiles).Status);
+                Assert.Equal(ObservedEffect.Unknown, active.Record.Fact(LifecycleTranslation.CleanupIdentity(1)).Effect);
+                Assert.Empty(active.Authority.ReleaseRequests);
+            }
+        }
+
         // [Constraint] The healthy course: after the terminal report, AwaitRelease records Delivered (observed at its
         //   own arrival reading) and runs, in order, capture retirement, one Observed Cleanup, delivery, the
         //   recording's closure, the handoff (temporary frames removed), the timer retired before Release, Release
@@ -205,7 +234,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it and the
         //   record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. No
-        //   lifecycle step waits on the browser (Root's B1 containment course (c)): delivery and closure proceed and it
+        //   lifecycle step waits on the browser: delivery and closure proceed and it
         //   is reported as BrowserOwed, while release is held by the handoff owner, which answers Owed
         //   (CleanupNotObserved) as its contract says while cleanup is unobserved. Twin: a browser that never retires
         //   keeps release held by that same contract-valid answer, with its Cleanup recorded Unknown.

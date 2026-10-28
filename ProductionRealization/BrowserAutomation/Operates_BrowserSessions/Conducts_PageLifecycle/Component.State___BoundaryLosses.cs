@@ -28,6 +28,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private long _disconnectSequence;
         private bool _retiring;
         private ObservationTime _retirementBegan;
+        private bool _retirementTimeChosen;
+        private bool _retirementStopsRequested;
 
         // [Constraint] keeps the first control-connection loss once; a later report of it returns the kept sequence.
         internal long RecordDisconnect(SessionRef session, ObservationTime received)
@@ -97,14 +99,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the first call latches when retirement began (null when its reading failed).
-        internal void BeginRetirement(ObservationTime began)
+        // [Constraint] Retirement intent is known in memory before any callback-capable stop fanout. Until a
+        //   pre-stop reading is established its time is unknown; kept losses are never rewritten afterward.
+        internal void BeginRetirement()
         {
             lock (_gate)
             {
                 if (_retiring) return;
                 _retiring = true;
+            }
+        }
+
+        // [Constraint] Select the first optional reading only before stops began. A concurrent request may already
+        //   have started them; its unknown time remains unknown, never replaced by a later observation.
+        internal void ObserveRetirementBeforeStops(ObservationTime began)
+        {
+            lock (_gate)
+            {
+                if (_retirementTimeChosen || _retirementStopsRequested) return;
+                _retirementTimeChosen = true;
                 _retirementBegan = began;
+            }
+        }
+
+        internal void BeginRetirementStops()
+        {
+            lock (_gate)
+            {
+                _retirementStopsRequested = true;
+                _retirementTimeChosen = true;
             }
         }
 
