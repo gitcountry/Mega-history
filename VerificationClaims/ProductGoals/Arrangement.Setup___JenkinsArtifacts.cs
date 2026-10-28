@@ -106,6 +106,10 @@ namespace Mega.Tests.ProductGoals
             Write(file, rows);
             Occurrence(index)["reads"][1]["sha256"] = Hash(Path.Combine(_root, file));
         }
+        internal void AddRowsPage(int index, string file, JsonObject rows)
+        {
+            Write(file, rows); Occurrence(index)["reads"].AsArray().Add(ReadInput(file));
+        }
         internal void SetRowsText(int index, string body)
         {
             string file = "rows-" + index + ".json";

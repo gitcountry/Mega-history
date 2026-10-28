@@ -19,7 +19,7 @@ namespace Mega.Tests.ProductGoals
         {
             var live = new JenkinsArtifactCase();
             string name = "Exact <script>alert(1)</script> <&> \"" + '\u96ea' + '\ud83d' + '\ude42' + "\"";
-            live.Add("first", JsonValue.Create(name)); live.Add("second", JsonValue.Create(name));
+            live.Add("first", JsonValue.Create(name), "Failed"); live.Add("second", JsonValue.Create(name));
             live.Add("unpaired", new JsonObject { ["encoding"] = "utf16le-base64", ["data"] = "ANg=" });
             live.Add("composed", JsonValue.Create("caf\u00e9")); live.Add("decomposed", JsonValue.Create("cafe\u0301"));
             live.Add("fragment", JsonValue.Create("uncertain fragment"));
@@ -41,6 +41,15 @@ namespace Mega.Tests.ProductGoals
             repeatedDiagnostics[4]["message"] = repeatedEnd.ToJsonString();
             repeatedCommand["result"]["observations"]["session"] = null;
             repeatedCommand["admission"]["meaning"] = new JsonObject { ["sessionId"] = "session-1" }; live.SetRows(7, repeatedRows);
+            JsonObject overlap = live.Rows(0);
+            JsonNode originalCommand = overlap["answer"]["timeline"][0]["command"];
+            var reorderedCommand = new JsonObject();
+            foreach (var property in originalCommand.AsObject().Reverse()) reorderedCommand[property.Key] = property.Value?.DeepClone();
+            var reorderedReference = new JsonObject();
+            foreach (var property in originalCommand["admission"]["reference"].AsObject().Reverse()) reorderedReference[property.Key] = property.Value?.DeepClone();
+            reorderedCommand["admission"]["reference"] = reorderedReference;
+            overlap["answer"]["timeline"] = new JsonArray(new JsonObject { ["kind"] = "Command", ["command"] = reorderedCommand, ["lifecycle"] = null });
+            live.AddRowsPage(0, "rows-overlap.json", overlap);
             CommandRun beforeReport = live.QueryInput("-TestName", name, "-HttpStatus", "500"); Completed(beforeReport, 0, "Query");
             JsonNode rawAnswer = JsonNode.Parse(beforeReport.Output)["result"];
             Assert.Equal("VersionedPublicExportInput", rawAnswer["source"]["kind"].GetValue<string>());
@@ -69,6 +78,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("9223372036854775807", command["admission"]["reference"]["sequence"].GetValue<string>());
             Assert.Null(command["observations"]);
             Assert.Equal("-9223372036854775808", command["result"]["observations"]["elapsedTicks"].GetValue<string>());
+            Assert.Single(facts["occurrences"][0]["http"]["commands"].AsArray());
+            JsonArray commandSources = facts["occurrences"][0]["http"]["commands"][0]["sources"].AsArray();
+            Assert.Equal(2, commandSources.Count);
+            Assert.Equal(2, commandSources.Select(source => source["exportPath"].GetValue<string>()).Distinct().Count());
+            Assert.All(commandSources, source => { Assert.Equal(64, source["exportSha256"].GetValue<string>().Length); Assert.Equal(0, source["timelineIndex"].GetValue<int>()); });
+            Assert.Equal(2, facts["occurrences"][0]["http"]["responses"][0]["sources"].AsArray().Count);
+            Assert.Contains("Exact recorded row</a>", html);
+            Assert.DoesNotContain("recorded row link unavailable or ambiguous", html);
             JsonNode review = facts["occurrences"][0]["review"];
             Assert.Equal(1234, review["lifecycle"][0]["fact"]["participant"]["pid"].GetValue<int>());
             Assert.Equal("2026-01-02T03:04:05.0000000+03:00", review["lifecycle"][0]["fact"]["participant"]["startTime"].GetValue<string>());
@@ -80,6 +97,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("percent-of-machine", unavailable["unit"].GetValue<string>());
             Assert.Equal("9007199254740993", review["resourceSeries"][0]["answer"]["samples"][0]["own"][0]["privateBytes"]["recordedValue"].GetValue<string>());
             Assert.Equal("controlled-gap", review["gaps"][0]["gap"]["gapId"].GetValue<string>());
+            Assert.NotNull(review["aroundFailures"][0]["failureObservation"]);
+            Assert.DoesNotContain(review["aroundFailures"][0]["limits"].AsArray(), limit => limit.GetValue<string>() == "failure-row-missing-or-ambiguous");
             Assert.Contains("Process, loss and own-closure observations", html);
             Assert.Contains("Resource series and observation gaps", html);
             CommandRun query = live.Query("report", "-TestName", name, "-HttpStatus", "500"); Completed(query, 0, "Query");
@@ -156,16 +175,24 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void ChangedHashDuplicatePropertyBindingAndTraversal_AreRefusedBeforeAFrontDoorCanClaimTheRun()
         {
-            for (int fault = 0; fault < 4; fault++)
+            for (int fault = 0; fault < 6; fault++)
             {
                 var live = new JenkinsArtifactCase(); live.Add("one", JsonValue.Create("integrity"));
                 if (fault == 0) live.Occurrence(0)["reads"][1]["sha256"] = new string('0', 64);
                 if (fault == 1) live.SetRowsText(0, live.Rows(0).ToJsonString().Replace("\"schemaVersion\":1", "\"schemaVersion\":1,\"schemaVersion\":1"));
                 if (fault == 2) { JsonObject rows = live.Rows(0); rows["request"]["binding"]["activationId"] = "wrong-activation"; live.SetRows(0, rows); }
                 if (fault == 3) live.Occurrence(0)["reads"][1]["path"] = "../foreign.json";
+                if (fault == 4 || fault == 5)
+                {
+                    JsonObject changed = live.Rows(0);
+                    if (fault == 4) changed["answer"]["timeline"][0]["command"]["revision"] = "3";
+                    else changed["answer"]["timeline"][0]["command"]["result"]["observations"]["elapsedTicks"] = "123";
+                    live.AddRowsPage(0, "rows-conflict.json", changed);
+                }
                 CommandRun refused = live.Report("refused"); Completed(refused, 2);
                 Assert.False(File.Exists(Path.Combine(live.Root, "refused", "mega-run.json")));
                 Assert.Contains("refused:", refused.Error);
+                if (fault == 4 || fault == 5) Assert.Contains("conflicting-command-reference", refused.Error);
             }
         }
 

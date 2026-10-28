@@ -67,6 +67,21 @@ function Display-Text($Value) {
  return ('[exact UTF16LE code units: '+$Value['data']+']')
 }
 function Html($Value) { [Net.WebUtility]::HtmlEncode([string]$Value) }
+function Same-JsonValue($First,$Second) {
+ if($null -eq $First -or $null -eq $Second){return $null -eq $First -and $null -eq $Second}
+ if($First -is [Collections.IDictionary]){
+  if($Second -isnot [Collections.IDictionary] -or $First.Count -ne $Second.Count){return $false}
+  foreach($key in $First.Keys){if(-not $Second.ContainsKey($key) -or -not (Same-JsonValue $First[$key] $Second[$key])){return $false}}
+  return $true
+ }
+ if($First -is [object[]]){
+  if($Second -isnot [object[]] -or $First.Length -ne $Second.Length){return $false}
+  for($i=0;$i -lt $First.Length;$i++){if(-not (Same-JsonValue $First[$i] $Second[$i])){return $false}}
+  return $true
+ }
+ if($First -is [string]){return $Second -is [string] -and [string]::Equals($First,$Second,[StringComparison]::Ordinal)}
+ return $First.GetType() -eq $Second.GetType() -and $First -ceq $Second
+}
 
 function Convert-Element($Element) {
  switch($Element.ValueKind.ToString()){
@@ -322,7 +337,7 @@ function Copy-Checked([string]$From,[string]$To,[string]$Expected) {
 function Http-Projection($Reads,$Occurrence) {
  $responses=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $markers=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
- $raw=[Collections.Generic.List[object]]::new();$rejected=[Collections.Generic.List[object]]::new();$rows=[Collections.Generic.List[object]]::new();$hasRows=$false;$unreadRows=$false
+ $raw=[Collections.Generic.List[object]]::new();$rejected=[Collections.Generic.List[object]]::new();$rows=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);$hasRows=$false;$unreadRows=$false
  foreach($read in $Reads){
   if($read['envelope']['view'] -cne 'rows'){continue}
   if(-not $read['qualified']){$unreadRows=$true;continue};$hasRows=$true
@@ -332,10 +347,15 @@ function Http-Projection($Reads,$Occurrence) {
   foreach($entry in $slice['timeline']){
    $index++;if($null -eq $entry -or $null -eq $entry['command']){continue}
    $command=$entry['command'];$reference=$command['admission']['reference']
+   Keys $reference @('executionId','admissionId','sequence')
    if(-not (Same-Text $reference['executionId'] $Occurrence['executionId'])){Fail 'command-execution-mismatch'}
    [void](Decimal-Text $reference['sequence'])
-   $rowKey=Name-Key (Json-Text $reference)
-   $rows.Add([ordered]@{key=$rowKey;command=$command;sourcePath=$read['path'];timelineIndex=[long]$index})
+   $rowKey=Name-Key (Json-Text @((Name-Key $reference['executionId']),(Name-Key $reference['admissionId']),$reference['sequence']))
+   $rowSource=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index}
+   if($rows.Contains($rowKey)){
+    if(-not (Same-JsonValue $rows[$rowKey]['command'] $command)){Fail 'conflicting-command-reference'}
+    $rows[$rowKey]['sources']+=@($rowSource)
+   }else{$rows.Add($rowKey,[ordered]@{key=$rowKey;command=$command;sources=@($rowSource)})}
    foreach($slot in (Observation-Slots $command)){
     $observations=$slot['value'];if($null -eq $observations['diagnostics']){continue}
     $diagnosticIndex=-1
@@ -396,7 +416,7 @@ function Http-Projection($Reads,$Occurrence) {
  $standing='NotCollected'
  if($windowKeys.Count -gt 0){$standing='ObservedWindows';if($rejected.Count -gt 0 -or @($windows.ToArray()|Where-Object{$_['standing'] -ceq 'Partial'}).Length -gt 0){$standing='Partial'}}elseif($rejected.Count -gt 0){$standing='Unknown'}
  if(-not $hasRows -or $unreadRows){if($windowKeys.Count -gt 0){$standing='Partial'}else{$standing='Unknown'}}
- return [ordered]@{standing=$standing;scope='Retained response notifications in exported windows only; final unpersisted idle/crash/unanswered tail unknown';responses=@($responses.Values|Sort-Object identity);windows=$windows.ToArray();rejections=$rejected.ToArray();rawDiagnostics=$raw.ToArray();commands=$rows.ToArray()}
+ return [ordered]@{standing=$standing;scope='Retained response notifications in exported windows only; final unpersisted idle/crash/unanswered tail unknown';responses=@($responses.Values|Sort-Object identity);windows=$windows.ToArray();rejections=$rejected.ToArray();rawDiagnostics=$raw.ToArray();commands=@($rows.Values)}
 }
 
 function Source-Order($First,$Second) {
@@ -633,7 +653,9 @@ function Render($Model,[string]$Root) {
   $rowIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach($row in $occurrence['http']['commands']){
    if(-not $rowIds.Add($row['key'])){continue}
-   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><pre>'+(Html (Json-Text $row['command']))+'</pre><p><a href="../../'+(Html $row['sourcePath'])+'">Original public rows export</a></p>')
+   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><pre>'+(Html (Json-Text $row['command']))+'</pre><ul>')
+   foreach($source in $row['sources']){[void]$body.Append('<li><a href="../../'+(Html $source['exportPath'])+'">Original public rows export</a>; timeline index '+(Html $source['timelineIndex'])+'; SHA256 '+(Html $source['exportSha256'])+'</li>')}
+   [void]$body.Append('</ul>')
   }
   [void]$body.Append('<h2 id="lifecycle">Process, loss and own-closure observations</h2><p>'+(Html $occurrence['review']['limits'])+'</p><pre>'+(Html (Json-Text $occurrence['review']['lifecycle']))+'</pre><h2 id="resources">Resource series and observation gaps</h2><pre>'+(Html (Json-Text ([ordered]@{series=$occurrence['review']['resourceSeries'];aroundFailures=$occurrence['review']['aroundFailures'];gaps=$occurrence['review']['gaps']})))+'</pre>')
   [void]$body.Append('<h2>Public source exports</h2><ul>')

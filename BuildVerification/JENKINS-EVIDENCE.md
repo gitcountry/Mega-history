@@ -126,6 +126,42 @@ A partial export, absent file or guessed local path is never usable evidence.
 
 ## HTTP and resource meaning
 
+The exact admitted HTTP V1 profile is the implemented producer adopted in Main
+`dd5dd4020219baf762420ab755c7a3c314faf3b0`, originally frozen at HTTP source
+`161ae368e6bd052a0b699f064ae8f553c1880b49`. Its source-owned definition is
+`ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs`
+(SHA256 `e51aefdbf58ba5dd564a5cce197cc023e6d0e0b1af36b2f0d4dc029978f894eb`)
+and `Component.Mechanism___ChromeProvider.cs` in that same directory
+(SHA256 `b727e62ec1dd6c348b335d54c1b1f0eb0c60b5a963f4c76dab237cf9527532c2`).
+The earlier HTTP-SEAM02 proposal is historical, not this contract's authority.
+The accepted native02 exported-byte Query replay exercises this actual producer
+format; it does not establish shipping-entry, Jenkins or whole-run coverage.
+
+| V1 admission field or bound | Required value |
+| --- | --- |
+| Reserved kinds | `mega.http.response.v1`, `mega.http.collection.v1` |
+| Payload `version`; response status | `1`; integer `500` through `599` |
+| `limitResponses` | `128` per logical window |
+| `limitBytes`; `byteUnit` | `131072` (128 KiB); exact `utf8` |
+| `reservedMarkerBytes` | `8192` (8 KiB), reserved before response admission |
+| Retained response capacity | `122880` bytes, with at most 128 responses |
+| Outer diagnostic omission; message encoding | zero omitted bytes; ASCII JSON |
+| Tool message byte caps | response 2048; collection marker 4096 |
+| Field code-unit caps | endpoint 160, method/resourceType 16 each, requestId 32 |
+
+The tool recomputes the end marker's `retainedBytes` exactly as
+`sum(UTF8ByteCount("mega.http.response.v1") + UTF8ByteCount(diagnostic.message))`
+over distinct retained response identities in that window. Begin/end markers
+are excluded from this response sum and use the separate marker reservation.
+`ChromeProvider.OnResponse` passes `HttpResponseKind.Length + message.Length`
+to `BrowserDiagnosticWindow.Admit`; its default `Utf8JsonWriter` writes ASCII
+JSON, so that source calculation equals the UTF8 kind-plus-message formula.
+The producer's response and collection writers each cap a payload at 2048
+bytes; the tool's existing 4096-byte collection admission cap remains bounded
+inside the reservation and does not enlarge producer output. Polling does not
+replenish either quota. Unknown bounds/units fail closed; this V1 tool does not
+negotiate a new producer profile or infer HTTP from older diagnostic kinds.
+
 Only exact ordinal known reserved HTTP kinds and validated V1 payloads can yield
 HTTP rows. A console message with an unchanged, otherwise valid response payload
 stays console. Missing/unknown versions, malformed JSON, duplicate fields,
@@ -144,6 +180,19 @@ status, message or time never suffices. Ordinary effect observations have no
 ObservedSession by contract. When present it is checked; otherwise the original
 meaning.sessionId is checked when available, without inventing an occurrence or
 rewriting the carrier. Payload session/window identity remains its own fact.
+
+Command identity is the public `CommandReference` tuple: exact executionId,
+exact admissionId and Int64 sequence, as defined in
+`ProductionRealization/TestExecution/Maintains_ExecutionRecord/Value.Data___Commands.cs`
+and exported by `Runs_RuntimeCommands/Component.Mechanism___ReviewJson.cs`.
+Repeated/overlapping pages of the same pinned state yield one logical command
+with every original export path/hash/timeline locator in `commands[].sources`.
+Object property order does not change content; array order and every value do.
+If any command content, including a revision, differs for the same reference,
+the operation refuses with `conflicting-command-reference`. Supply coherent
+same-pinned-state pages; there is no latest-wins merge of mixed revisions.
+Diagnostics still retain every actual source locator, and distinct HTTP response
+ordinals remain distinct even when endpoint/status/time coincide.
 
 Lifecycle panels preserve PID+birth+role, boundary/session/command and own-closure
 coordinates. Resource panels retain full original samples, own identities and
