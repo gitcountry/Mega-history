@@ -72,15 +72,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new CommandObservations(facts.ProviderCode, facts.Details, Diagnostics(facts.Diagnostics), facts.DiagnosticsCollection, Polls(facts.Polls), null, facts.Started, facts.DeliveryObserved, facts.CompletionObserved, Elapsed(arrival, facts.Ended), facts.Ended);
         }
 
-        // [Constraint] a session line's protocol collects no diagnostics, polls nothing and reports no detail tree.
+        // [Constraint] a session answer carries its actual diagnostics/collection; it polls nothing and reports no detail tree.
         internal static CommandObservations OfEstablish(SessionAnswer answer, ObservationTime arrival)
         {
-            return new CommandObservations(answer.ProviderCode, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, Session(answer.Session), answer.Started, answer.DeliveryObserved, answer.CompletionObserved, Elapsed(arrival, answer.Observed), answer.Observed);
+            return new CommandObservations(answer.ProviderCode, ImmutableArray<CommandDetail>.Empty, Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection, ImmutableArray<ResultPoll>.Empty, Session(answer.Session), answer.Started, answer.DeliveryObserved, answer.CompletionObserved, Elapsed(arrival, answer.Observed), answer.Observed);
         }
 
         internal static CommandObservations OfEnd(SessionEndAnswer answer, SessionRef ended, ObservationTime arrival)
         {
-            return new CommandObservations(answer.ProviderCode, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, Session(ended), answer.Started, answer.DeliveryObserved, answer.CompletionObserved, Elapsed(arrival, answer.Observed), answer.Observed);
+            return new CommandObservations(answer.ProviderCode, ImmutableArray<CommandDetail>.Empty, Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection, ImmutableArray<ResultPoll>.Empty, Session(ended), answer.Started, answer.DeliveryObserved, answer.CompletionObserved, Elapsed(arrival, answer.Observed), answer.Observed);
         }
 
         // [Constraint] no provider operation ran and no closing reading exists: no start, delivery, completion,

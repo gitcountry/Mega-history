@@ -19,6 +19,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     public sealed class AuthoredLineProtocolUnitTest
     {
+        // [Constraint] session protocol facts cross the same lossless line mapping as effects, including missing
+        //   arrays, null entries/text, omission bytes and original time objects; success never manufactures coverage.
+        [Fact]
+        public void SessionDiagnosticMapping_PreservesActualFieldsAndEveryCollectionState()
+        {
+            foreach (DiagnosticsCollection collection in new[] { DiagnosticsCollection.NotCollected, DiagnosticsCollection.Interrupted, DiagnosticsCollection.Observed })
+            foreach (ImmutableArray<DiagnosticEntry> entries in new[] { default(ImmutableArray<DiagnosticEntry>), ImmutableArray<DiagnosticEntry>.Empty,
+                ImmutableArray.Create<DiagnosticEntry>(null, new DiagnosticEntry("mega.http.response.v1", "", 0, LineInputs.At(31)), new DiagnosticEntry(null, null, 19, null)) })
+            {
+                SessionAnswer original = LineInputs.Established(LineInputs.Session(2), ImmutableArray<ProcessRef>.Empty, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
+                var answer = new SessionAnswer(original.Status, original.Session, original.Members, original.Capture, original.ProviderCode, original.Started, original.DeliveryObserved, original.CompletionObserved, original.Observed, original.Refusal, original.Issuance, original.Issued, original.EndedByLoss, entries, collection);
+                var end = new SessionEndAnswer(SessionEndStatus.Ended, "closed", original.Started, true, true, original.Observed, BrowserRefusal.None, IssueStatus.FreshIssued, null, 0, entries, collection);
+                CommandObservations establish = LineOutcomeRules.OfEstablish(answer, LineInputs.At(1));
+                CommandObservations ending = LineOutcomeRules.OfEnd(end, original.Session, LineInputs.At(1));
+                foreach (CommandObservations mapped in new[] { establish, ending })
+                {
+                    Assert.Equal(collection, mapped.DiagnosticsCollection);
+                    Assert.Equal(entries.IsDefault, mapped.Diagnostics.IsDefault);
+                    if (entries.IsDefault) continue;
+                    Assert.Equal(entries.Length, mapped.Diagnostics.Length);
+                    for (int at = 0; at < entries.Length; at++)
+                    {
+                        if (entries[at] == null) { Assert.Null(mapped.Diagnostics[at]); continue; }
+                        Assert.Equal(entries[at].Kind, mapped.Diagnostics[at].Kind);
+                        Assert.Equal(entries[at].Message, mapped.Diagnostics[at].Message);
+                        Assert.Equal(entries[at].OmittedBytes, mapped.Diagnostics[at].OmittedBytes);
+                        Assert.Same(entries[at].Observed, mapped.Diagnostics[at].Observed);
+                    }
+                    Assert.Equal("session-2", mapped.Session.SessionId);
+                    Assert.Equal(2, mapped.Session.Occurrence);
+                    Assert.Same(original.Observed, mapped.Observed);
+                    Assert.Same(original.Started, mapped.EffectStarted);
+                }
+            }
+        }
+
         [Fact]
         public void ReadSelection_SurvivesAdmissionAndDispatch_WhenTheOperationExpiresWithZeroObservations()
         {

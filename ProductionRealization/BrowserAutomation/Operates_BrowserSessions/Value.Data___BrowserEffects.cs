@@ -49,6 +49,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   another reason (Issuance names it) and nothing was performed. Refused: Refusal says why; nothing was performed.
     public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
 
+    // [Constraint] open provider facts stay opaque to durable consumers. Chrome's version1 HTTP kinds are
+    //   mega.http.response.v1 (actual HTTP/S500..599 metadata) and mega.http.collection.v1 (begin/end window).
+    //   Their complete ASCII JSON is at most2048 bytes with OmittedBytes0; body/headers are never read. Reserved
+    //   markers identify exact session occurrence/window/response ordinals and retain their own ObservationTime;
+    //   statuses excluded by admission, drops, malformed/unresolved notifications and limits are disclosed at end.
+    //   Endpoint selects scheme/authority/path without user-info/query/fragment; omissions prevent exact matching.
+    //   A preceding idle window is carried by a later answer, not caused by its command; the final unpersisted tail
+    //   remains unknown. Console overflow uses one mega.diagnostics.omitted.v1 final snapshot (or explicitly unknown
+    //   totals with pending callbacks), separate from per-entry UTF8 OmittedBytes. It grants no outcome authority.
     public sealed class DiagnosticEntry
     {
         public DiagnosticEntry(string kind, string message, int omittedBytes, ObservationTime observed) { Kind = kind; Message = message; OmittedBytes = omittedBytes; Observed = observed; }

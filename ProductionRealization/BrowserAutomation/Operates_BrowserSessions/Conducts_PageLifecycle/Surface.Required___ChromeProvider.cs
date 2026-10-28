@@ -21,7 +21,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   never infer no other process from an empty or partial list. Each expected start comes from the actual
         //   creation/pinned-handle route, not a PID re-query. Partial/late setup stays this provider's work, cannot
         //   publish a page after retirement, and is joined by Retire.
-        ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode);
+        // [Constraint] diagnostics is a nonnull observation of this returned Open span: explicit NotCollected only
+        //   when registration was never reached, Interrupted after late/partial page attachment. A snapshot never
+        //   certifies an unreturned native tail. Missing observation means an incomplete answer, not never-attached.
+        ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics);
         // [Constraint] first call closes Open admission; request stop/cleanup of every admitted Open and subscription
         //   even if none returned a page. Done only when all setup, SDK objects, callbacks and disposal actually
         //   joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
@@ -78,10 +81,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
         //   assigned before Open.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] marks the start of one Perform on this page: the Adapter discards its cursor's earlier entries
-        //   (idle-time diagnostics belong to no command) and starts the first span there; non-blocking, no provider
-        //   call.
-        void BeginOperationSpan();
+        // [Constraint] seals and returns only the preceding provider-window facts (never idle console text), then
+        //   starts one operation span and its cumulative independent quotas. Non-blocking, no provider mutation.
+        ImmutableArray<DiagnosticEntry> BeginOperationSpan();
+        // [Constraint] seals this operation once, returning its undrained entries/final omission marker and actual
+        //   whole/partial/never-attached collection. Starts bounded idle admission; no response/body wait or effect.
+        ProviderDiagnostics EndOperationSpan();
         ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation);
         ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation);
 
@@ -144,6 +149,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal ProviderCloseOutcome(ProviderStatus status, int callbacksStillRunning) { Status = status; CallbacksStillRunning = callbacksStillRunning; }
         internal ProviderStatus Status { get; }
         internal int CallbacksStillRunning { get; }
+    }
+
+    // [Constraint] a detached diagnostic tail and the actual collection over that operation; immutable snapshots.
+    internal sealed class ProviderDiagnostics
+    {
+        internal ProviderDiagnostics(ImmutableArray<DiagnosticEntry> entries, DiagnosticsCollection collection) { Entries = entries; Collection = collection; }
+        internal ImmutableArray<DiagnosticEntry> Entries { get; }
+        internal DiagnosticsCollection Collection { get; }
     }
 
     internal sealed class ProviderDisconnect
