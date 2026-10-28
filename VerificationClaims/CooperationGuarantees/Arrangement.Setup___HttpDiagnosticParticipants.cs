@@ -32,7 +32,6 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class HttpDiagnosticParticipants
     {
         private readonly object _gate = new object();
-        private readonly List<string> _requests = new List<string>();
         private TcpListener _listener;
         private TcpClient _client;
         private Thread _server;
@@ -120,8 +119,6 @@ namespace Mega.Tests.CooperationGuarantees
             return answer.Terminal;
         }
 
-        internal string[] Requests() { lock (_gate) return _requests.ToArray(); }
-
         private void StartServer()
         {
             _listener = new TcpListener(IPAddress.Loopback, 0);
@@ -153,7 +150,6 @@ namespace Mega.Tests.CooperationGuarantees
                             string[] parts = line.Split(' ');
                             string target = parts.Length > 1 ? parts[1] : "";
                             for (int at = 0; at < 64; at++) { string header = reader.ReadLine(); if (header == null || header.Length == 0) break; if (at == 63) throw new InvalidOperationException("controlled request headers exceeded bound"); }
-                            lock (_gate) _requests.Add(target);
                             int status = target == "/login" || target == "/action500" ? 500 : target.StartsWith("/after-storm503/", StringComparison.Ordinal) ? 503 : 200;
                             string html = target == "/login" ? LoginHtml : "response";
                             byte[] body = Encoding.UTF8.GetBytes(html);

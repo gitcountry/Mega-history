@@ -6,8 +6,8 @@
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
-  <!-- Root's selected browser SDK and its exact 19-library closure (compatibility-handback.md cfd3727b): the four direct pins
-       of that locked graph; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure's three
+  <!-- Root's selected browser SDK and its exact 19-library closure (compatibility-handback.md cfd3727b): the original four SDK pins
+       plus the explicit JSON-writer pin; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure's three
        source generators (Logging, Options, Text.Json) are declined once, for every compilation, in Mega.Skeleton.targets. -->
   <ItemGroup>
     <Reference Include="System.Net.Http" />
