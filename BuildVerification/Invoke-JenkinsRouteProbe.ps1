@@ -125,7 +125,7 @@ $record = [ordered]@{ schema = 'mega-jenkins-neutral-control/v1'; probeId = $pro
   executions = $results.ToArray() }
 WriteNew (Join-Path $run 'facts.json') ($record | ConvertTo-Json -Depth 16)
 # All human pages and JSONL are derived by reopening the single generated fact record.
-$facts = Get-Content -LiteralPath (Join-Path $run 'facts.json') -Raw | ConvertFrom-Json
+$facts = Get-Content -LiteralPath (Join-Path $run 'facts.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $jsonl = @($facts.executions | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 16 }) -join "`n"
 WriteNew (Join-Path $run 'executions.jsonl') ($jsonl + "`n")
 $index = '<!doctype html><html lang="en"><meta charset="utf-8"><title>Jenkins route control ' + (Html $facts.build.number) + '</title><h1>Build ' + (Html $facts.build.number) + ': Jenkins route control</h1><p>' + (Html $facts.kind) + '</p><p><a href="facts.json">Canonical facts JSON</a> | <a href="executions.jsonl">One occurrence per JSONL line</a></p><table><tr><th>Exact full test name</th><th>Runner / iteration / occurrence</th><th>Actual result</th><th>Evidence</th></tr>'

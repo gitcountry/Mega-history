@@ -3,7 +3,7 @@ param(
   [Parameter(Mandatory = $true)][string]$OutputDirectory,
   [string]$OwnedRoot = 'C:\MW\t\j28',
   [string]$JobName = 'cx28-route-probe',
-  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '09',
+  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '10',
   [ValidateRange(30,300)][int]$ServeSeconds = 120
 )
 $ErrorActionPreference = 'Stop'
