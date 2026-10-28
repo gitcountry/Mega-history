@@ -51,6 +51,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal long? ActivationEpoch { get; set; }
         internal ImmutableArray<CommandFact> Commands { get; set; }
         internal Hold ActivateHold { get; set; }
+        internal Action<LifecycleRequest> BeforeLifecycle { get; set; }
 
         internal ActivateRequest[] ActivateRequests { get { lock (_gate) return _activateRequests.ToArray(); } }
         internal LifecycleRequest[] LifecycleRequests { get { lock (_gate) return _lifecycleRequests.ToArray(); } }
@@ -166,6 +167,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             LifecycleFact fact = request.Fact;
             _journal.Add("RecordLifecycle:" + fact.Identity);
+            Action<LifecycleRequest> before = BeforeLifecycle;
+            if (before != null) before(request);
             Hold hold;
             lock (_gate)
             {

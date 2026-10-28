@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -22,6 +23,185 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   over substitutes that answered Released or HandoffBound; it proves no real authority or handoff join.
     public sealed class ExecutionLifecycleReleaseUnitTest
     {
+        // [Constraint] Channel retirement/loss is only the old memory latch. An independent exact process finding
+        //   on an owned ending turn is retained neutrally, with the port's full occurrence/finding and no adoption.
+        [Fact]
+        public void RunnerProcess_RecordsIndependentExitAfterDisconnectFirst_WithoutCallbackObservationOrStorage()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                int writes = rig.Record.LifecycleRequests.Length;
+                int probes = rig.Host.Observations.Length;
+                ObservationTime finding = rig.Observed();
+                var source = new ObservationTime(LifecycleRig.Domain, true, 37, finding.ReceiptTick, Disposition.Observed,
+                    finding.UtcBefore.AddSeconds(-2), finding.UtcBefore.AddSeconds(-1), TimeShape.Interval, TimeSpan.FromTicks(7));
+                Assert.Equal(ObservationAnswer.Recorded, rig.Run.ObserveBoundary(new BoundaryObservationRequest(
+                    LifecycleRig.Invocation, rig.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
+                    LifecycleRig.Runner(), finding), CancellationToken.None));
+                Assert.Equal(writes, rig.Record.LifecycleRequests.Length);
+                Assert.Equal(probes, rig.Host.Observations.Length);
+                rig.Host.OnObserve = (request, token) => new ObserveProcessesResult(ReadingStatus.Found,
+                    ImmutableArray.Create(new ProcessStanding(LifecycleRig.Runner(), ProcessState.Exited,
+                        new Measured<int>(Disposition.Observed, 19), source, finding)));
+
+                EndAnswer ended = rig.End();
+
+                LifecycleFact process = Assert.Single(Array.FindAll(rig.Record.Facts,
+                    fact => fact.Boundary == BoundaryKind.Runner && fact.Observation == BoundaryObservationKind.ProcessExitObserved));
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, process.Kind);
+                Assert.Same(source, process.Source);
+                Assert.Same(finding, process.Observed);
+                Assert.Equal(LifecycleRig.Runner().Pid, process.Participant.Pid);
+                Assert.Equal(LifecycleRig.Runner().StartTime, process.Participant.StartTime);
+                Assert.Equal("Runner", process.Participant.Role);
+                Assert.Null(process.ParticipantId);
+                Assert.Null(process.Command);
+                Assert.Null(process.Session);
+                Assert.Equal(OwnClosureScope.None, process.ClosureScope);
+                Assert.Null(process.OwnClosureBegan);
+                Assert.Equal(ObservedEffect.None, process.Effect);
+                Assert.Equal(TerminalDeliveryStanding.None, process.Delivery);
+                Assert.DoesNotContain(rig.Record.Facts, fact => fact.Kind == LifecycleFactKind.Participant ||
+                    (fact.Boundary == BoundaryKind.Runner && fact.Observation == BoundaryObservationKind.Disconnected));
+                Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
+                Assert.Equal(TerminalDeliveryStanding.Undeliverable, rig.Record.Fact(LifecycleTranslation.DeliveryIdentity).Delivery);
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(ended.Terminal.Identity).Status);
+            }
+        }
+
+        [Fact]
+        public void RunnerProcess_RecordsExitOnAnExistingEndingTurnAfterDelivered_AndKeepsDelivered()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                EndAnswer ended = rig.End();
+                rig.Obligations.QueueHandoff(new LiveHandoffAnswer(LiveHandoffStatus.Owed, null,
+                    ImmutableArray.Create(HandoffBlocker.CleanupNotObserved)));
+                Assert.Equal(ReleaseStatus.Owed, rig.AwaitRelease(ended.Terminal.Identity).Status);
+                LifecycleFact delivered = rig.Record.Fact(LifecycleTranslation.DeliveryIdentity);
+                Assert.Equal(TerminalDeliveryStanding.Delivered, delivered.Delivery);
+                ObservationTime finding = rig.Observed();
+                var source = new ObservationTime(LifecycleRig.Domain, false, 123, finding.ReceiptTick, Disposition.Unavailable,
+                    default(DateTimeOffset), default(DateTimeOffset), TimeShape.Interval, TimeSpan.FromTicks(9));
+                rig.Host.OnObserve = (request, token) => new ObserveProcessesResult(ReadingStatus.Found,
+                    ImmutableArray.Create(new ProcessStanding(LifecycleRig.Runner(), ProcessState.Exited,
+                        new Measured<int>(Disposition.Unavailable, 0), source, finding)));
+
+                rig.Wake();
+
+                LifecycleFact process = Assert.Single(Array.FindAll(rig.Record.Facts,
+                    fact => fact.Boundary == BoundaryKind.Runner && fact.Observation == BoundaryObservationKind.ProcessExitObserved));
+                Assert.Same(source, process.Source);
+                Assert.Same(finding, process.Observed);
+                Assert.Same(delivered, rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Equal(TerminalDeliveryStanding.Delivered, delivered.Delivery);
+                Assert.Equal(TerminalOutcome.Succeeded, rig.Record.Terminal.Outcome);
+                Assert.Single(rig.Authority.ReleaseRequests);
+            }
+        }
+
+        [Fact]
+        public void RunnerProcess_PreservesExactNonpresenceWithoutElectingExit_AndIgnoresWrongBirthAliveAndUnknown()
+        {
+            foreach (string variant in new[] { "not-present", "wrong-birth", "wrong-exit-birth", "alive", "unknown", "unavailable", "no-finding" })
+            using (var rig = new LifecycleRig())
+            using (var cancellation = new CancellationTokenSource())
+            {
+                rig.Admit();
+                ObservationTime finding = rig.Observed();
+                var source = new ObservationTime(LifecycleRig.Domain, false, 0, finding.ReceiptTick, Disposition.Unavailable,
+                    default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+                ProcessRef requested = LifecycleRig.Runner();
+                ProcessRef returned = variant == "wrong-birth" || variant == "wrong-exit-birth" ? new ProcessRef(requested.Pid, requested.StartTime.AddTicks(1), requested.Scope) : requested;
+                ProcessState state = variant == "alive" ? ProcessState.Alive : variant == "unknown" ? ProcessState.Unknown :
+                    variant == "wrong-exit-birth" || variant == "no-finding" ? ProcessState.Exited : ProcessState.NotPresent;
+                var cut = rig.Cut();
+                int probes = 0;
+                rig.Host.OnObserve = (request, token) =>
+                {
+                    probes++;
+                    Assert.Equal(cut.EntryTimestamp, request.Cut.EntryTimestamp);
+                    Assert.Equal(cut.Bound, request.Cut.Bound);
+                    Assert.Equal(cancellation.Token, token);
+                    Assert.Equal(requested.Pid, Assert.Single(request.Processes).Pid);
+                    Assert.Equal(requested.StartTime, request.Processes[0].StartTime);
+                    return new ObserveProcessesResult(variant == "unavailable" ? ReadingStatus.Unavailable : ReadingStatus.Found,
+                        ImmutableArray.Create(new ProcessStanding(returned, state, new Measured<int>(Disposition.Unavailable, 0), source,
+                            variant == "no-finding" ? null : finding)));
+                };
+
+                EndAnswer ended = rig.Run.End(new EndRequest(rig.Binding, "end-1", cut), cancellation.Token);
+
+                Assert.Equal(1, probes);
+                LifecycleFact[] facts = Array.FindAll(rig.Record.Facts, fact => fact.Boundary == BoundaryKind.Runner);
+                if (variant == "not-present")
+                {
+                    LifecycleFact absent = Assert.Single(facts);
+                    Assert.Equal(BoundaryObservationKind.ProcessNotPresent, absent.Observation);
+                    Assert.Same(source, absent.Source);
+                    Assert.Same(finding, absent.Observed);
+                }
+                else Assert.Empty(facts);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Empty(rig.Authority.ReleaseRequests);
+                Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
+                rig.Host.OnObserve = null;
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(ended.Terminal.Identity).Status);
+            }
+        }
+
+        [Fact]
+        public void RunnerProcess_RetainsFirstFindingAcrossUncertainWrite_WithoutAnotherProbeOrReleaseBlocker()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                ObservationTime finding = rig.Observed();
+                var source = new ObservationTime(LifecycleRig.Domain, true, 41, finding.ReceiptTick, Disposition.Observed,
+                    finding.UtcBefore.AddSeconds(-3), finding.UtcBefore.AddSeconds(-2), TimeShape.Interval, TimeSpan.FromTicks(13));
+                int probes = 0;
+                rig.Host.OnObserve = (request, token) =>
+                {
+                    probes++;
+                    return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(new ProcessStanding(
+                        LifecycleRig.Runner(), ProcessState.Exited, new Measured<int>(Disposition.Observed, 0), source, finding)));
+                };
+                int injected = 0;
+                rig.Record.BeforeLifecycle = request =>
+                {
+                    if (request.Fact.Observation == BoundaryObservationKind.ProcessExitObserved && injected++ == 0)
+                        rig.Record.Fail(request.Fact.Identity, LifecycleStatus.Uncertain);
+                };
+                rig.Obligations.QueueHandoff(new LiveHandoffAnswer(LiveHandoffStatus.Owed, null,
+                    ImmutableArray.Create(HandoffBlocker.CleanupNotObserved)));
+
+                EndAnswer ended = rig.End();
+                Assert.Null(Array.Find(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessExitObserved));
+                Assert.NotNull(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));
+                Assert.Single(rig.Obligations.HandoffRequests);
+                ObservationTime later = rig.Observed();
+                rig.Host.OnObserve = (request, token) =>
+                {
+                    probes++;
+                    return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(new ProcessStanding(
+                        LifecycleRig.Runner(), ProcessState.Exited, new Measured<int>(Disposition.Observed, 7), later, later)));
+                };
+                rig.Wake();
+
+                LifecycleRequest[] writes = Array.FindAll(rig.Record.LifecycleRequests,
+                    request => request.Fact.Observation == BoundaryObservationKind.ProcessExitObserved);
+                Assert.Equal(2, writes.Length);
+                Assert.Same(writes[0].Fact, writes[1].Fact);
+                Assert.Same(source, writes[1].Fact.Source);
+                Assert.Same(finding, writes[1].Fact.Observed);
+                Assert.Equal(1, probes);
+                Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
+                Assert.Single(rig.Authority.ReleaseRequests);
+            }
+        }
+
         // [Constraint] These are actual consumed browser answers. Pending activity retains the existing blocker;
         //   a settled Retained directory permits physical release without claiming the profile was removed.
         [Fact]
