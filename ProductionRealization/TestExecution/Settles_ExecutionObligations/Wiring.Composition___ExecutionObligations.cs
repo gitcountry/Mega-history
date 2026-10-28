@@ -45,7 +45,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             ILiveHandoff handoff = Binds_LiveHandoff.UnitFactory.Create(record.Read, writer.Read, evidence.Finalization, evidence.Read, observation);
             IRecovery reconcile = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(
                 writer.Authority, record.Recovery, record.Read,
-                evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, time);
+                evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time);
             Dispatches_OwedWork.UnitFactory.Create(
                 reconcile, record.Invocations, evidence.Read, publication.Read, independentLaunch,
                 options.DispatchExclusionDirectory, options.Worker, time, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);

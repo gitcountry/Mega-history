@@ -1,6 +1,7 @@
 // ◆ Owns later-writer reconciliation of one execution; called only by the shared worker, for its kicked execution and
 //   its census.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -8,6 +9,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -96,6 +98,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private const int JobsUnavailable = 4;
         private readonly RetainedOwnership _ownership = new RetainedOwnership();
         private readonly JobContinuation _continuation = new JobContinuation();
+        private readonly PendingProcessObservation _processObservation = new PendingProcessObservation();
 
         private readonly IExecutionAuthority _authority;
         private readonly IExecutionRecoveryRecord _recovery;
@@ -108,9 +111,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly IReviewPublication _publication;
         private readonly ITemporaryFrameCleanup _temporaryFrames;
         private readonly IOwnedProcessControl _processes;
+        private readonly IHostObservation _observation;
         private readonly TimeProvider _time;
 
-        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, TimeProvider time)
+        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time)
         {
             _authority = authority;
             _recovery = recovery;
@@ -123,6 +127,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _publication = publication;
             _temporaryFrames = temporaryFrames;
             _processes = processes;
+            _observation = observation;
             _time = time;
         }
 
@@ -257,7 +262,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
             ReconcileStatus? unread = Unread(inventory.Status);
             if (unread.HasValue) return unread;
+            if (inventory.Status == EvidenceReadStatus.Found && inventory.Snapshot == null) return ReconcileStatus.Unavailable;
             EvidenceSnapshot current = inventory.Status == EvidenceReadStatus.Found ? inventory.Snapshot : null;
+            ReconcileStatus? observed = ObservePriorProcesses(key, grant, cut, snapshot.Events, current, ref pending, cancellation);
+            if (observed.HasValue) return observed;
             if (current != null)
             {
                 ReconcileStatus? producers = RetireProducers(grant, cut, current.Producers, ref pending, cancellation);
@@ -298,6 +306,151 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ReconcileStatus? finished = SealAndPublish(grant, cut, afterJobs.Snapshot, ref pending, ref publication, cancellation);
             if (finished.HasValue) return finished;
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
+        }
+
+        // [Constraint] observational only, before any ProcessVideo/successor/admission: an exact neutral host
+        //   association in durable history, and prior Open/retained FoundUnclosed workers in the inventory. Neither
+        //   grants adoption. Current OS standing, not a disconnect/epoch/attempt state, establishes exit/nonpresence.
+        //   One caller's cut/token, no wait. Unread/Alive/Unknown means no finding, never healthy or exited.
+        //   Durable events and this pass deduplicate identities. Only one unconfirmed first payload per binding is
+        //   retained across uncertain/expired/stale writes; history read-settles it before another probe. This memory
+        //   is no ledger: confirmed writes clear it. An existing seal is never rewritten or newly observed. A pending
+        //   finding absent from history when that seal is encountered is discarded as unpublished/unconfirmed and
+        //   this attempt answers Unavailable, not Settled; the sealed bundle cannot include that later finding.
+        private ReconcileStatus? ObservePriorProcesses(string key, WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, EvidenceSnapshot inventory, ref int pending, CancellationToken cancellation)
+        {
+            var seen = new List<ParticipantIdentity>();
+            LifecycleFact held = _processObservation.Held(key);
+            if (held != null)
+            {
+                seen.Add(held.Participant);
+                if (PendingFindingRecorded(events, held)) _processObservation.Clear(key);
+                else
+                {
+                    if (inventory != null && !string.IsNullOrEmpty(inventory.SealedManifestDigest))
+                    {
+                        _processObservation.Clear(key);
+                        return ReconcileStatus.Unavailable;
+                    }
+                    ReconcileStatus? retry = AppendProcessObservation(key, grant, held, cut, ref pending, cancellation);
+                    if (retry.HasValue) return retry;
+                }
+            }
+            if (inventory != null && !string.IsNullOrEmpty(inventory.SealedManifestDigest)) return null;
+            var candidates = new List<ParticipantIdentity>();
+            foreach (LifecycleFact fact in events)
+            {
+                if (fact != null && fact.Kind == LifecycleFactKind.BoundaryObservation && fact.Boundary == BoundaryKind.RuntimeHost
+                    && fact.Observation == BoundaryObservationKind.ProcessIdentityObserved && fact.Participant != null && fact.Participant.Role == "RuntimeHost")
+                    candidates.Add(fact.Participant);
+            }
+            if (inventory != null)
+            {
+                foreach (JobSummary job in inventory.Jobs)
+                {
+                    if (job == null || job.Attempts == null) continue;
+                    ParticipantIdentity latest = PriorWorker(job.Attempts.Latest);
+                    ParticipantIdentity retained = PriorWorker(job.Attempts.LastFoundUnclosed);
+                    if (latest != null) candidates.Add(latest);
+                    if (retained != null) candidates.Add(retained);
+                }
+            }
+            foreach (ParticipantIdentity process in candidates)
+            {
+                bool alreadySeen = false;
+                foreach (ParticipantIdentity prior in seen)
+                    if (prior.Role == process.Role && prior.Pid == process.Pid && prior.StartTime == process.StartTime) { alreadySeen = true; break; }
+                if (process.Pid <= 0 || process.StartTime == default(DateTimeOffset) || alreadySeen || FindingRecorded(events, process)) continue;
+                seen.Add(process);
+                ReconcileStatus? ended = Ended(cut, cancellation);
+                if (ended.HasValue) return ended;
+                var reference = new ProcessRef(process.Pid, process.StartTime, null);
+                ObserveProcessesResult result = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(reference), cut), cancellation);
+                if (result == null) continue;
+                if (result.Status == ReadingStatus.Expired) return ReconcileStatus.Expired;
+                if (result.Status == ReadingStatus.Cancelled) return ReconcileStatus.Cancelled;
+                if (result.Status != ReadingStatus.Found || result.Standings.IsDefault || result.Standings.Length != 1) continue;
+                ProcessStanding standing = result.Standings[0];
+                if (standing == null || standing.Process == null || standing.Process.Pid != process.Pid || standing.Process.StartTime != process.StartTime) continue;
+                if (standing.State != ProcessState.Exited && standing.State != ProcessState.NotPresent) continue;
+                ObservationTime source = standing.SourceTime ?? Unestablished();
+                if (standing.State == ProcessState.NotPresent && (source.SourceKnown || source.UtcDisposition != Disposition.Unavailable)) continue;
+                BoundaryObservationKind kind = standing.State == ProcessState.Exited ? BoundaryObservationKind.ProcessExitObserved : BoundaryObservationKind.ProcessNotPresent;
+                string identity = RecoveryIdentities.ProcessObservationIdentity(grant.Binding.ExecutionId, process, kind);
+                var finding = new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation,
+                    process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder, kind,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, null, process, null, standing.Observed ?? Unestablished(), source,
+                    Unestablished(), OwnClosureScope.None, null, null, null, 0);
+                _processObservation.Hold(key, finding);
+                ReconcileStatus? recorded = AppendProcessObservation(key, grant, finding, cut, ref pending, cancellation);
+                if (recorded.HasValue) return recorded;
+            }
+            return null;
+        }
+
+        private ReconcileStatus? AppendProcessObservation(string key, WriterGrant grant, LifecycleFact finding, MonotonicCut cut, ref int pending, CancellationToken cancellation)
+        {
+            ReconcileStatus? ended = Ended(cut, cancellation);
+            if (ended.HasValue) return ended;
+            LifecycleAnswer answer = _recovery.RecordRecoveredProcessObservation(new LifecycleRequest(grant, finding, cut), cancellation);
+            switch (answer.Status)
+            {
+                case LifecycleStatus.AppendedAfterTerminal:
+                case LifecycleStatus.ExistingFact:
+                    _processObservation.Clear(key);
+                    return null;
+                case LifecycleStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
+                case LifecycleStatus.StaleAuthority: return ReconcileStatus.Busy;
+                case LifecycleStatus.Refused: return ReconcileStatus.Refused;
+                case LifecycleStatus.Expired: return ReconcileStatus.Expired;
+                case LifecycleStatus.Cancelled: return ReconcileStatus.Cancelled;
+                default: return ReconcileStatus.Unavailable;
+            }
+        }
+
+        private static ParticipantIdentity PriorWorker(AttemptFact attempt)
+        {
+            if (attempt != null && (attempt.State == AttemptState.Open || attempt.State == AttemptState.FoundUnclosed))
+                return new ParticipantIdentity(attempt.ProcessId, attempt.ProcessStart, "SharedVideoWorker");
+            return null;
+        }
+
+        private static bool FindingRecorded(ImmutableArray<LifecycleFact> events, ParticipantIdentity process)
+        {
+            foreach (LifecycleFact fact in events)
+            {
+                if (fact == null || fact.Kind != LifecycleFactKind.BoundaryObservation
+                    || (fact.Observation != BoundaryObservationKind.ProcessExitObserved && fact.Observation != BoundaryObservationKind.ProcessNotPresent)) continue;
+                ParticipantIdentity prior = fact.Participant;
+                if (prior != null && prior.Pid == process.Pid && prior.StartTime == process.StartTime && prior.Role == process.Role
+                    && fact.Boundary == (process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder)) return true;
+            }
+            return false;
+        }
+
+        // [Constraint] a different kind for the same process can prevent a new probe, but cannot read-settle this
+        //   frozen write. The exact identity and full neutral content must be durable, excluding stamped revision.
+        private static bool PendingFindingRecorded(ImmutableArray<LifecycleFact> events, LifecycleFact pending)
+        {
+            foreach (LifecycleFact fact in events)
+            {
+                if (fact == null || fact.Identity != pending.Identity || fact.Kind != pending.Kind || fact.Boundary != pending.Boundary || fact.Observation != pending.Observation) continue;
+                ParticipantIdentity process = fact.Participant;
+                if (process != null && process.Role == pending.Participant.Role && process.Pid == pending.Participant.Pid && process.StartTime == pending.Participant.StartTime
+                    && fact.Effect == pending.Effect && fact.Delivery == pending.Delivery && fact.ParticipantId == null && fact.Command == null
+                    && fact.Session == null && fact.AuthorityEnd == null && fact.ClosureScope == OwnClosureScope.None && fact.ClosureTarget == null
+                    && SameObservationTime(fact.Observed, pending.Observed) && SameObservationTime(fact.Source, pending.Source)
+                    && SameObservationTime(fact.OwnClosureBegan, pending.OwnClosureBegan)) return true;
+            }
+            return false;
+        }
+
+        private static bool SameObservationTime(ObservationTime a, ObservationTime b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return a.ClockDomain == b.ClockDomain && a.SourceKnown == b.SourceKnown && a.SourceTick == b.SourceTick
+                && a.ReceiptTick == b.ReceiptTick && a.UtcDisposition == b.UtcDisposition && a.UtcBefore.UtcTicks == b.UtcBefore.UtcTicks
+                && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision == b.Precision;
         }
 
         private ReconcileStatus? RecoverCleanup(string key, WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, ref int pending, CancellationToken cancellation)

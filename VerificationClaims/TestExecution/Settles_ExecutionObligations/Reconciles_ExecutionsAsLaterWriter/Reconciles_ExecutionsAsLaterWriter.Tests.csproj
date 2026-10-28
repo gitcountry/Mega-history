@@ -4,6 +4,7 @@
     <AssemblyName>Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>

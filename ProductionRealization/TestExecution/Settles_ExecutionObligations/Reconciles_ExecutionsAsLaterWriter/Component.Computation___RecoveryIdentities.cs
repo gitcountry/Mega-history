@@ -38,6 +38,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return "recovered-cleanup:" + epoch.ToString(CultureInfo.InvariantCulture) + ":" + EffectName(effect);
         }
 
+        // [Constraint] shared producer vocabulary: exact role/PID/UTC birth/kind, execution's ASCII-case identity.
+        //   Finding/source time and Recovery epoch are content, never part of this neutral fact's stable identity.
+        internal static string ProcessObservationIdentity(string executionId, ParticipantIdentity process, BoundaryObservationKind kind)
+        {
+            string name = kind == BoundaryObservationKind.ProcessIdentityObserved ? "ProcessIdentityObserved"
+                : kind == BoundaryObservationKind.ProcessExitObserved ? "ProcessExitObserved" : "ProcessNotPresent";
+            return ValueDigest.Of(ImmutableArray.Create(AsciiLower(executionId), "process-observation", process.Role,
+                process.Pid.ToString(CultureInfo.InvariantCulture), process.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture), name));
+        }
+
         // [Constraint] the final gap a later writer records when it retires a producer whose host can no longer report:
         //   every field derives from the ProducerRef alone (its execution id in ASCII-lower spelling, every other value
         //   exact), so a retry after a lost reply, an alias spelling and any other later writer present equal content.

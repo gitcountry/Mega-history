@@ -1,7 +1,9 @@
 // ◆ Unit cases for the later writer's derived identities under the ExecutionId case rule: an alias spelling names the
 //   same execution, while root, activation and issued scope ids keep their exact spelling.
+using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -12,6 +14,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class RecoveryIdentitiesUnitTest
     {
+        // [Constraint] all producers use the same declared tuple. The Runner literal is independently encoded from
+        //   its published framing, not calculated by this helper; UTC birth is an instant, not an offset spelling.
+        [Fact]
+        public void ProcessObservationIdentity_SeparatesKindsAndExactProcess_WhileFoldingExecutionCaseAndBirthOffset()
+        {
+            var birth = new DateTimeOffset(639287605230000004L, TimeSpan.Zero);
+            var runner = new ParticipantIdentity(4242, birth, "Runner");
+            string exited = RecoveryIdentities.ProcessObservationIdentity("exec-az", runner, BoundaryObservationKind.ProcessExitObserved);
+            Assert.Equal("9196ed68be03cb45c49f338eb487f17ecd6a4ada73ff344e72082cd44b46f932", exited);
+
+            string associated = RecoveryIdentities.ProcessObservationIdentity("exec-az", runner, BoundaryObservationKind.ProcessIdentityObserved);
+            string notPresent = RecoveryIdentities.ProcessObservationIdentity("exec-az", runner, BoundaryObservationKind.ProcessNotPresent);
+            Assert.NotEqual(associated, exited);
+            Assert.NotEqual(associated, notPresent);
+            Assert.NotEqual(exited, notPresent);
+            Assert.NotEqual(exited, RecoveryIdentities.ProcessObservationIdentity("exec-az", new ParticipantIdentity(4242, birth, "RuntimeHost"), BoundaryObservationKind.ProcessExitObserved));
+            Assert.NotEqual(exited, RecoveryIdentities.ProcessObservationIdentity("exec-az", new ParticipantIdentity(4243, birth, "Runner"), BoundaryObservationKind.ProcessExitObserved));
+            Assert.NotEqual(exited, RecoveryIdentities.ProcessObservationIdentity("exec-az", new ParticipantIdentity(4242, birth.AddTicks(1), "Runner"), BoundaryObservationKind.ProcessExitObserved));
+            Assert.Equal(exited, RecoveryIdentities.ProcessObservationIdentity("ExEc-AZ", runner, BoundaryObservationKind.ProcessExitObserved));
+
+            DateTimeOffset offsetBirth = birth.ToOffset(TimeSpan.FromMinutes(330));
+            Assert.NotEqual(birth.Ticks, offsetBirth.Ticks);
+            Assert.Equal(birth.UtcTicks, offsetBirth.UtcTicks);
+            Assert.Equal(exited, RecoveryIdentities.ProcessObservationIdentity("exec-az", new ParticipantIdentity(4242, offsetBirth, "Runner"), BoundaryObservationKind.ProcessExitObserved));
+        }
+
         // [Constraint] ExecutionIds differing only in ASCII case are one execution: an alias spelling yields the same
         //   ProducerLost GapId (the literal, independently computed one), binding key and new scope name; a root or
         //   activation id differing only in case is a different binding.

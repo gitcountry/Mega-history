@@ -84,5 +84,24 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 return new LifecycleAnswer(LifecycleStatus.AppendedAfterTerminal, fact, execution.Terminal, fact.Revision, RefusalExplanation.None);
             }
         }
+
+        public LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation)
+        {
+            lock (_world.Gate)
+            {
+                WorldExecution execution = _world.Find(request.Grant.Binding);
+                _world.Note("RecordRecoveredProcessObservation " + execution.Binding.ExecutionId);
+                if (_world.Lapsed(request.Cut)) return new LifecycleAnswer(LifecycleStatus.Expired, null, null, 0, RefusalExplanation.None);
+                if (!ObligationsWorld.Current(execution, request.Grant)) return new LifecycleAnswer(LifecycleStatus.StaleAuthority, null, null, 0, RefusalExplanation.None);
+                LifecycleFact existing = execution.Events.FirstOrDefault(e => e.Identity == request.Fact.Identity);
+                if (existing != null) return new LifecycleAnswer(LifecycleStatus.ExistingFact, existing, execution.Terminal, existing.Revision, RefusalExplanation.None);
+                LifecycleFact value = request.Fact;
+                var fact = new LifecycleFact(value.Identity, value.Kind, value.Boundary, value.Observation, value.Effect, value.Delivery,
+                    value.ParticipantId, value.Participant, value.Command, value.Observed, value.Source, value.OwnClosureBegan,
+                    value.ClosureScope, value.ClosureTarget, value.Session, value.AuthorityEnd, ++execution.Revision);
+                execution.Events.Add(fact);
+                return new LifecycleAnswer(LifecycleStatus.AppendedAfterTerminal, fact, execution.Terminal, fact.Revision, RefusalExplanation.None);
+            }
+        }
     }
 }
