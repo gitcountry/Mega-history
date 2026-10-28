@@ -34,9 +34,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal Func<BoundaryLossRequest, BoundaryLossAnswer> OnBoundaryLoss { get; set; }
         internal Func<CloseRecordingRequest, CloseRecordingAnswer> OnClose { get; set; }
         internal Func<LifecycleRequest, LifecycleAnswer> OnCleanup { get; set; }
+        internal Func<LifecycleRequest, LifecycleAnswer> OnProcessObservation { get; set; }
 
         public BoundaryLossAnswer RecordBoundaryLoss(BoundaryLossRequest request, CancellationToken cancellation) { _calls.Add("RecordBoundaryLoss", request, cancellation); return OnBoundaryLoss(request); }
         public CloseRecordingAnswer CloseCommandRecording(CloseRecordingRequest request, CancellationToken cancellation) { _calls.Add("CloseCommandRecording", request, cancellation); return OnClose(request); }
         public LifecycleAnswer RecordRecoveredCleanup(LifecycleRequest request, CancellationToken cancellation) { _calls.Add("RecordRecoveredCleanup", request, cancellation); return OnCleanup(request); }
+        public LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation) { _calls.Add("RecordRecoveredProcessObservation", request, cancellation); return OnProcessObservation(request); }
     }
 }

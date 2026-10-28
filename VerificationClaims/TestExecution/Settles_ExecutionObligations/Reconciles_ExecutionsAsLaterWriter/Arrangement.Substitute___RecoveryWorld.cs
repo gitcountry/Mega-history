@@ -36,6 +36,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Publication = new ScriptedPublication(Calls);
             Frames = new ScriptedFrameCleanup(Calls);
             Processes = new ScriptedOwnedProcesses(Calls);
+            Observation = new ScriptedHostObservation(Calls);
             Epoch = RecoveryFacts.RecoveryEpoch;
             ProducerGeneration = 2;
             Snapshot = RecoveryFacts.KilledHost();
@@ -48,6 +49,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.Elected, RecoveryFacts.Terminal(), RefusalExplanation.None);
             Recovery.OnClose = r => new CloseRecordingAnswer(CloseRecordingStatus.Closed, new CommandRecordingClosure(10, null));
             Recovery.OnCleanup = r => new LifecycleAnswer(LifecycleStatus.AppendedAfterTerminal, r.Fact, RecoveryFacts.Terminal(), 11, RefusalExplanation.None);
+            Recovery.OnProcessObservation = r => new LifecycleAnswer(LifecycleStatus.AppendedAfterTerminal, r.Fact, RecoveryFacts.Terminal(), 13, RefusalExplanation.None);
             Processes.OnRegister = r => r.Pid == RecoveryFacts.ChromeRoot().Pid
                 ? new RegisterResult(RegisterStatus.Registered, new ProcessRef(r.Pid, r.ExpectedStartTime, r.Scope), OwnedRefusal.None)
                 : new RegisterResult(RegisterStatus.AlreadyExited, null, OwnedRefusal.None);
@@ -76,6 +78,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal ScriptedPublication Publication { get; }
         internal ScriptedFrameCleanup Frames { get; }
         internal ScriptedOwnedProcesses Processes { get; }
+        internal ScriptedHostObservation Observation { get; }
 
         // [Constraint] the request's cut, stamped on this world's clock; the scripted release answers Expired once a
         //   cut it receives has lapsed on that clock, as the real authority does, and Released otherwise.
@@ -98,6 +101,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //   changes it between attempts to show a later census re-spelling a job.
         internal Func<int, JobRef> Listed { get; set; } = RecoveryFacts.Job;
         internal Func<int, string[]> FramesOf { get; set; } = n => n == 1 ? new[] { "frame-1", "frame-2" } : new[] { "input-" + n };
+        internal Func<JobSummary, JobSummary> DescribeJob { get; set; } = job => job;
         private readonly Dictionary<int, JobDisposition> _dispositions = new Dictionary<int, JobDisposition>();
         private readonly HashSet<int> _scratchRecorded = new HashSet<int>();
         // [Constraint] inputs whose deletion the default RetireInputs established; frame-2's is established from the
@@ -162,7 +166,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal LaterWriterReconciliation Subject()
         {
-            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, SubjectClock);
+            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Observation, SubjectClock);
         }
 
         // [Constraint] the inventory as the scenario state makes it: the producer generation Registered until retired
@@ -179,7 +183,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             for (int number = 1; number <= JobCount; number++)
             {
                 JobDisposition disposition = DispositionOf(number);
-                jobs.Add(RecoveryFacts.JobSummary(Listed(number), number, disposition, FramesOf(number)));
+                jobs.Add(DescribeJob(RecoveryFacts.JobSummary(Listed(number), number, disposition, FramesOf(number))));
                 if (disposition != JobDisposition.Pending && !_scratchRecorded.Contains(number)) duties.Add(RecoveryFacts.ScratchDuty(number, false));
                 foreach (string frame in FramesOf(number))
                 {

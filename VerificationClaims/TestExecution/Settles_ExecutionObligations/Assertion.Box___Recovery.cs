@@ -7,6 +7,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Xunit;
@@ -20,6 +21,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private const string ProducerLostGapId = "44d7fd3e7876ea5b30b8682ad9d1f0a1f6bb0aced23be1ea76a6ef605d3bd550";
 
         private static MonotonicCut Cut(SettlesExecutionObligationsSetup setup) { return new MonotonicCut(setup.Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+
+        [Fact]
+        public void ReconcileExecution_UsesTheComposedObserver_ForDurablyAssociatedHostWithoutAdoptingIt()
+        {
+            using (var setup = new SettlesExecutionObligationsSetup())
+            {
+                setup.World.KilledHost("execution-1");
+                setup.World.WithPendingJob("execution-1");
+                ExecutionBinding binding = ObligationsWorld.Binding("execution-1");
+                WorldExecution execution = setup.World.Find(binding);
+                var host = ObligationsWorld.Host();
+                execution.Events.Add(new LifecycleFact("host-association", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                    new ParticipantIdentity(host.Pid, host.StartTime, "RuntimeHost"), null, null, null, null, OwnClosureScope.None, null, null, null, ++execution.Revision));
+                setup.World.HostState = ProcessState.Exited;
+                ReconcileAnswer answer = setup.Compose().Recovery.ReconcileExecution(new ReconcileRequest(binding, Cut(setup)), CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Settled, answer.Status);
+                LifecycleFact observed = Assert.Single(execution.Events, e => e.Observation == BoundaryObservationKind.ProcessExitObserved);
+                Assert.Equal(host.Pid, observed.Participant.Pid); Assert.Equal(host.StartTime, observed.Participant.StartTime);
+                Assert.Equal("RuntimeHost", observed.Participant.Role); Assert.Equal(BoundaryKind.RuntimeHost, observed.Boundary);
+                Assert.NotNull(observed.Source); Assert.NotNull(observed.Observed);
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, observed.Kind); Assert.Null(observed.ParticipantId);
+                Assert.DoesNotContain(setup.World.Journal, line => line.StartsWith("Register ") && line.EndsWith("pid 6100"));
+                Assert.True(Array.IndexOf(setup.World.Journal, "RecordRecoveredProcessObservation execution-1") < Array.FindIndex(setup.World.Journal, line => line.StartsWith("ProcessVideo ")));
+            }
+        }
 
         // [Constraint] a host killed mid-run with one pending job: the later writer acquires epoch 6 before it reads,
         //   elects the terminal, closes recording, adopts the exited Chrome root into its own cohort scope and records
