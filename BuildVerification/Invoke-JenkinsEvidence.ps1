@@ -1,0 +1,813 @@
+# Data-only operator companion. Public JSON/exported bytes are its only Mega inputs.
+# Report writes one canonical model; Query and Compare read that model. No test assembly is loaded.
+[CmdletBinding()]
+param(
+ [Parameter(Mandatory=$true)][ValidateSet('Report','Query','Compare')][string]$Mode,
+ [string]$InputFile='', [string]$OutputDirectory='', [string]$FactsFile='',
+ [string]$BaselineFactsFile='', [string]$BuildUrl='', [string]$ExpectedRunId='',
+ [AllowEmptyString()][string]$TestName='', [AllowEmptyString()][string]$TestNameUtf16Base64='',
+ [ValidateRange(0,599)][int]$HttpStatus=0, [switch]$Http5xx, [string]$Endpoint='',
+ [string]$JsonLibraryDirectory='', [string]$UnsafeCompatibilityFile=''
+)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version 2
+$MaxJsonBytes=67108864L
+$Utf8=[Text.UTF8Encoding]::new($false,$true)
+
+function Fail([string]$Reason) { throw [IO.InvalidDataException]::new($Reason) }
+function Is-Token($Value,[string]$Expected) { return $Value -is [string] -and [string]::Equals($Value,$Expected,[StringComparison]::Ordinal) }
+function In-Tokens($Value,[string[]]$Expected) { foreach($token in $Expected){if(Is-Token $Value $token){return $true}};return $false }
+function Same-Text($First,$Second) { return [string]::Equals((Text $First -Nullable),(Text $Second -Nullable),[StringComparison]::Ordinal) }
+function Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+function Check-Hash($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[0-9a-f]{64}\z'){Fail 'invalid-sha256'} }
+function Check-Id($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z'){Fail 'invalid-bounded-identity'} }
+function Check-Object($Value) { if($Value -isnot [Collections.IDictionary]){Fail 'expected-object'} }
+function Keys($Value,[string[]]$Required,[string[]]$Optional=@()) {
+ Check-Object $Value
+ foreach($key in $Required){if(-not $Value.ContainsKey($key)){Fail ('missing-property:'+ $key)}}
+ foreach($key in $Value.Keys){if(-not (In-Tokens $key $Required) -and -not (In-Tokens $key $Optional)){Fail ('unknown-property:'+ $key)}}
+}
+function Number($Value,[long]$Minimum=0,[long]$Maximum=[long]::MaxValue) {
+ if($Value -isnot [long] -or $Value -lt $Minimum -or $Value -gt $Maximum){Fail 'invalid-integer'}
+ return $Value
+}
+function Flag($Value) { if($Value -isnot [bool]){Fail 'invalid-boolean'}; return $Value }
+function Decimal-Text($Value) {
+ if($Value -isnot [string] -or $Value -cnotmatch '^(0|-?[1-9][0-9]*)\z'){Fail 'invalid-int64-text'}
+ $parsed=0L
+ if(-not [long]::TryParse($Value,[Globalization.NumberStyles]::AllowLeadingSign,[Globalization.CultureInfo]::InvariantCulture,[ref]$parsed)){Fail 'int64-text-out-of-range'}
+ return $Value
+}
+function Array-Value($Value) { if($Value -isnot [object[]]){Fail 'expected-array'}; return ,$Value }
+function Text($Value,[switch]$Nullable) {
+ if($null -eq $Value){if($Nullable){return $null};Fail 'missing-text'}
+ if($Value -is [string]){return $Value}
+ Keys $Value @('encoding','data')
+ if(-not (Is-Token $Value['encoding'] 'utf16le-base64') -or $Value['data'] -isnot [string]){Fail 'invalid-text-tag'}
+ try{$bytes=[Convert]::FromBase64String($Value['data'])}catch{Fail 'invalid-text-base64'}
+ if(($bytes.Length % 2) -ne 0 -or [Convert]::ToBase64String($bytes) -cne $Value['data']){Fail 'invalid-code-unit-bytes'}
+ $chars=New-Object char[] ($bytes.Length/2)
+ for($i=0;$i -lt $chars.Length;$i++){$chars[$i]=[char]([int]$bytes[2*$i]+256*[int]$bytes[2*$i+1])}
+ return [string]::new($chars)
+}
+function Name-Key($Value) {
+ $original=Text $Value
+ $bytes=New-Object byte[] (2*$original.Length)
+ for($i=0;$i -lt $original.Length;$i++){$unit=[int]$original[$i];$bytes[2*$i]=[byte]($unit -band 255);$bytes[2*$i+1]=[byte]($unit -shr 8)}
+ $hash=[Security.Cryptography.SHA256]::Create()
+ try{return ([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$hash.Dispose()}
+}
+function Comparison-Key($NameKey,$Profile,$Context) {
+ return Name-Key (Json-Text @($NameKey,$Profile['variantId'],$Profile['oracleSha256'],$Profile['parametersSha256'],$Context['profileId'],$Context['policySha256'],$Context['provenance']))
+}
+function Display-Text($Value) {
+ if($null -eq $Value){return '[not observed]'}
+ if($Value -is [string]){return $Value}
+ [void](Text $Value)
+ return ('[exact UTF16LE code units: '+$Value['data']+']')
+}
+function Html($Value) { [Net.WebUtility]::HtmlEncode([string]$Value) }
+
+function Convert-Element($Element) {
+ switch($Element.ValueKind.ToString()){
+  'Object' {
+   $map=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+   foreach($property in $Element.EnumerateObject()){
+    if($map.ContainsKey($property.Name)){Fail ('duplicate-property:'+ $property.Name)}
+    $map.Add($property.Name,(Convert-Element $property.Value))
+   }
+   return $map
+  }
+  'Array' { $items=[Collections.Generic.List[object]]::new();foreach($item in $Element.EnumerateArray()){$items.Add((Convert-Element $item))};return ,$items.ToArray() }
+  'String' { return $Element.GetString() }
+  'Number' { $number=0L;if(-not $Element.TryGetInt64([ref]$number)){Fail 'non-int64-json-number'};return $number }
+  'True' { return $true }
+  'False' { return $false }
+  'Null' { return $null }
+  default { Fail 'unsupported-json-token' }
+ }
+}
+function Parse-Json([string]$Body) {
+ $options=[System.Text.Json.JsonDocumentOptions]::new();$options.MaxDepth=128
+ $document=[System.Text.Json.JsonDocument]::Parse($Body,$options)
+ try{return Convert-Element $document.RootElement}finally{$document.Dispose()}
+}
+function Read-Json([string]$Path) {
+ Check-Ordinary $Path
+ if((Get-Item -LiteralPath $Path).Length -gt $MaxJsonBytes){Fail 'json-file-too-large'}
+ $bytes=[IO.File]::ReadAllBytes($Path)
+ if($bytes.Length -gt $MaxJsonBytes){Fail 'json-file-too-large'}
+ return Parse-Json $Utf8.GetString($bytes)
+}
+function Write-Value($Writer,$Value) {
+ if($null -eq $Value){$Writer.WriteNullValue();return}
+ if($Value -is [Collections.IDictionary]){
+  $Writer.WriteStartObject();foreach($key in $Value.Keys){$Writer.WritePropertyName([string]$key);Write-Value $Writer $Value[$key]};$Writer.WriteEndObject();return
+ }
+ if($Value -is [object[]]){$Writer.WriteStartArray();foreach($item in $Value){Write-Value $Writer $item};$Writer.WriteEndArray();return}
+ if($Value -is [string]){$Writer.WriteStringValue([string]$Value);return}
+ if($Value -is [bool]){$Writer.WriteBooleanValue([bool]$Value);return}
+ if($Value -is [int] -or $Value -is [long]){$Writer.WriteNumberValue([long]$Value);return}
+ Fail 'unsupported-generated-value'
+}
+function Json-Text($Value) {
+ $stream=[IO.MemoryStream]::new()
+ try{
+  $writer=[System.Text.Json.Utf8JsonWriter]::new($stream,[System.Text.Json.JsonWriterOptions]::new())
+  try{Write-Value $writer $Value;$writer.Flush()}finally{$writer.Dispose()}
+  return $Utf8.GetString($stream.ToArray())
+ }finally{$stream.Dispose()}
+}
+function Write-New([string]$Path,[string]$Body) {
+ $stream=[IO.FileStream]::new($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try{$bytes=$Utf8.GetBytes($Body);$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+}
+function Check-Ordinary([string]$Path) {
+ $full=[IO.Path]::GetFullPath($Path)
+ $cursor=$full
+ while(-not [string]::IsNullOrEmpty($cursor)){
+  if(Test-Path -LiteralPath $cursor){if(((Get-Item -Force -LiteralPath $cursor).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){Fail 'reparse-path-refused'}}
+  $parent=[IO.Path]::GetDirectoryName($cursor)
+  if($parent -ceq $cursor){break};$cursor=$parent
+ }
+}
+function Relative-Path([string]$Root,$Relative) {
+ if($Relative -isnot [string] -or $Relative.Length -gt 500 -or $Relative -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\z'){Fail 'unsafe-relative-path'}
+ foreach($part in $Relative.Split('/')){if($part.EndsWith('.') -or $part -match '^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)'){Fail 'unsafe-path-segment'}}
+ $full=[IO.Path]::GetFullPath((Join-Path $Root $Relative.Replace('/','\')))
+ $prefix=[IO.Path]::GetFullPath($Root).TrimEnd('\')+'\'
+ if(-not $full.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)){Fail 'foreign-path'}
+ Check-Ordinary $full
+ return $full
+}
+function Build-Uri($Value) {
+ if($Value -isnot [string]){Fail 'invalid-build-url'}
+ $uri=$null
+ if(-not [Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -cnotin @('http','https') -or $uri.UserInfo -ne '' -or $uri.Query -ne '' -or $uri.Fragment -ne '' -or $uri.AbsolutePath -cnotmatch '/(job/[^/]+/)+[1-9][0-9]*/$'){Fail 'immutable-build-url-required'}
+ return $uri.AbsoluteUri
+}
+function Artifact-Url([string]$Base,[string]$Relative) {
+ $segments=@($Relative.Split('/')|ForEach-Object{[Uri]::EscapeDataString($_)})
+ return $Base+'artifact/'+($segments -join '/')
+}
+
+function Check-Time($Value) {
+ if($null -eq $Value){return}
+ Keys $Value @('clockDomain','sourceKnown','sourceTick','receiptTick','utcDisposition','utcBefore','utcAfter','shape','precisionTicks')
+ [void](Text $Value['clockDomain'] -Nullable);[void](Flag $Value['sourceKnown'])
+ foreach($key in @('sourceTick','receiptTick','precisionTicks')){[void](Decimal-Text $Value[$key])}
+ foreach($key in @('utcDisposition','shape')){if($Value[$key] -isnot [string]){Fail 'invalid-time-enum'}}
+ foreach($key in @('utcBefore','utcAfter')){if($null -ne $Value[$key] -and $Value[$key] -isnot [string]){Fail 'invalid-time-coordinate'}}
+}
+function Check-Http($Diagnostic,$Session,$MeaningSession) {
+ Keys $Diagnostic @('kind','message','omittedBytes','observed')
+ if((Number $Diagnostic['omittedBytes']) -ne 0){Fail 'outer-message-truncated'}
+ Check-Time $Diagnostic['observed']
+ if($Diagnostic['message'] -isnot [string] -or $Utf8.GetByteCount($Diagnostic['message']) -gt 4096 -or $Diagnostic['message'] -cmatch '[^\x00-\x7f]'){Fail 'invalid-machine-message'}
+ $payload=Parse-Json $Diagnostic['message']
+ $common=@('version','sessionId','sessionOccurrence','windowOrdinal','association')
+ if(Is-Token $Diagnostic['kind'] 'mega.http.response.v1'){
+  Keys $payload ($common+@('responseOrdinal','status','endpoint','endpointOmittedBytes','endpointComplete','method','methodOmittedBytes','resourceType','resourceTypeOmittedBytes','requestId','requestIdOmittedBytes'))
+  if($Utf8.GetByteCount($Diagnostic['message']) -gt 2048){Fail 'response-message-too-large'}
+  [void](Number $payload['responseOrdinal'] 1);[void](Number $payload['status'] 500 599)
+  [void](Flag $payload['endpointComplete'])
+  foreach($field in @('endpoint','method','resourceType','requestId')){
+   if($null -ne $payload[$field] -and $payload[$field] -isnot [string]){Fail 'invalid-http-text'}
+   [void](Number $payload[$field+'OmittedBytes'])
+   $limit=16;if($field -ceq 'endpoint'){$limit=160}elseif($field -ceq 'requestId'){$limit=32}
+   if($null -ne $payload[$field] -and $payload[$field].Length -gt $limit){Fail 'http-field-too-large'}
+   if($null -eq $payload[$field] -and $payload[$field+'OmittedBytes'] -ne 0){Fail 'unavailable-field-has-omission'}
+  }
+  if($payload['endpointComplete']){
+   $uri=$null
+   if($null -eq $payload['endpoint'] -or $payload['endpointOmittedBytes'] -ne 0 -or -not [Uri]::TryCreate($payload['endpoint'],[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -cnotin @('http','https') -or $uri.UserInfo -ne '' -or $uri.Query -ne '' -or $uri.Fragment -ne ''){Fail 'invalid-complete-endpoint'}
+  }elseif($null -ne $payload['endpoint'] -and $payload['endpointOmittedBytes'] -eq 0){Fail 'inconsistent-endpoint-completeness'}
+ }elseif(Is-Token $Diagnostic['kind'] 'mega.http.collection.v1'){
+  Check-Object $payload
+  if(-not $payload.ContainsKey('phase') -or -not (In-Tokens $payload['phase'] @('begin','end'))){Fail 'invalid-collection-phase'}
+  $fields=$common+@('phase','previousWindowOrdinal','limitResponses','limitBytes','byteUnit','reservedMarkerBytes','attached')
+  if($payload['phase'] -ceq 'end'){$fields+=@('receivedCallbacks','retained','dropped','malformed','excludedNonHttp','excludedByStatus','retainedBytes','lastResponseOrdinal','callbacksAtCut','countsExact','interrupted','timeKnown','closeReason')}
+  Keys $payload $fields
+  if((Number $payload['limitResponses']) -ne 128 -or (Number $payload['limitBytes']) -ne 131072 -or (Number $payload['reservedMarkerBytes']) -ne 8192 -or -not (Is-Token $payload['byteUnit'] 'utf8')){Fail 'unknown-http-bounds'}
+  [void](Flag $payload['attached']);[void](Number $payload['previousWindowOrdinal'])
+  if($payload['phase'] -ceq 'end'){
+   foreach($field in @('receivedCallbacks','retained','dropped','malformed','excludedNonHttp','excludedByStatus','retainedBytes','lastResponseOrdinal','callbacksAtCut')){[void](Number $payload[$field])}
+   foreach($field in @('countsExact','interrupted','timeKnown')){[void](Flag $payload[$field])}
+   if($payload['retained'] -gt 128 -or $payload['retainedBytes'] -gt 122880 -or -not (In-Tokens $payload['closeReason'] @('returned-snapshot','next-operation'))){Fail 'invalid-collection-bound-or-close'}
+   $sum=[decimal]$payload['retained']+[decimal]$payload['dropped']+[decimal]$payload['malformed']+[decimal]$payload['excludedNonHttp']+[decimal]$payload['excludedByStatus']
+   if($payload['countsExact'] -and ($sum -ne [decimal]$payload['receivedCallbacks'] -or $payload['callbacksAtCut'] -ne 0)){Fail 'invalid-count-partition'}
+   if($payload['timeKnown'] -ne ($null -ne $Diagnostic['observed'])){Fail 'inconsistent-time-standing'}
+  }
+ }else{Fail 'unknown-http-kind'}
+ if((Number $payload['version']) -ne 1 -or $payload['sessionId'] -isnot [string] -or $payload['sessionId'].Length -eq 0 -or -not (In-Tokens $payload['association'] @('establish','operation','idle'))){Fail 'invalid-http-identity'}
+ [void](Number $payload['sessionOccurrence'] 1);[void](Number $payload['windowOrdinal'] 1)
+ if($Diagnostic['kind'] -ceq 'mega.http.collection.v1' -and $payload['previousWindowOrdinal'] -ne $payload['windowOrdinal']-1){Fail 'invalid-window-chain'}
+ if($null -ne $Session){
+  Keys $Session @('sessionId','occurrence');[void](Number $Session['occurrence'] 1 ([int]::MaxValue))
+  if(-not (Same-Text $Session['sessionId'] $payload['sessionId']) -or $Session['occurrence'] -ne $payload['sessionOccurrence']){Fail 'carrier-session-mismatch'}
+ }elseif($null -ne $MeaningSession -and (Text $MeaningSession) -ne '' -and -not (Same-Text $MeaningSession $payload['sessionId'])){Fail 'meaning-session-mismatch'}
+ return $payload
+}
+function Observation-Slots($Command) {
+ $slots=[Collections.Generic.List[object]]::new()
+ if($null -ne $Command['result'] -and $null -ne $Command['result']['observations']){$slots.Add([ordered]@{path='result.observations';value=$Command['result']['observations']})}
+ if($null -ne $Command['observations']){$slots.Add([ordered]@{path='observations';value=$Command['observations']})}
+ return ,$slots.ToArray()
+}
+function Effective-Observations($Command) {
+ # A Completed result owns its observations; the separate slot is an Uncertain response fragment.
+ if($null -ne $Command['result']){return $Command['result']['observations']}
+ return $Command['observations']
+}
+
+function Initialize-Json {
+ if($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSEdition -ne 'Desktop'){Fail 'requires-windows-powershell5'}
+ $pins=[ordered]@{
+  'System.Runtime.CompilerServices.Unsafe.dll'='37768488e8ef45729bc7d9a2677633c6450042975bb96516e186da6cb9cd0dcf'
+  'System.Numerics.Vectors.dll'='1d3ef8698281e7cf7371d1554afef5872b39f96c26da772210a33da041ba1183'
+  'System.Buffers.dll'='accccfbe45d9f08ffeed9916e37b33e98c65be012cfff6e7fa7b67210ce1fefb'
+  'System.Memory.dll'='bf3fb84664f4097f1a8a9bc71a51dcf8cf1a905d4080a4d290da1730866e856f'
+  'System.Threading.Tasks.Extensions.dll'='4f81ffd0dc7204db75afc35ea4291769b07c440592f28894260eea76626a23c6'
+  'Microsoft.Bcl.AsyncInterfaces.dll'='80678203bd0203a6594f4e330b22543c0de5059382bb1c9334b7868b8f31b1bc'
+  'System.Text.Encodings.Web.dll'='e9c4f5eed186cb129c527c4b8d67d163ea2f2396e9d8b96e30b5e7c12203ce84'
+  'System.Text.Json.dll'='86c3f263ae9b4469ab1266c80471087082447eb4a38e6b97bf5e84de15c07a1d'
+ }
+ $assets=[Collections.Generic.List[object]]::new()
+ if([string]::IsNullOrEmpty($UnsafeCompatibilityFile) -or [string]::IsNullOrEmpty($JsonLibraryDirectory)){Fail 'explicit-json-library-profile-required'}
+ Check-Ordinary $UnsafeCompatibilityFile
+ if((Sha $UnsafeCompatibilityFile) -cne '66409f670315afe8610f17a4d3a1ee52d72b6a46c544cec97544e8385f90ad74'){Fail 'compatibility-asset-hash-mismatch'}
+ # Both strong-named versions are dependencies of the cached closure. No resolver or binding-policy edit.
+ Add-Type -Path $UnsafeCompatibilityFile
+ $assets.Add([ordered]@{path=[IO.Path]::GetFullPath($UnsafeCompatibilityFile);sha256=(Sha $UnsafeCompatibilityFile);identity=[Reflection.AssemblyName]::GetAssemblyName($UnsafeCompatibilityFile).FullName})
+ foreach($name in $pins.Keys){
+  $path=Join-Path $JsonLibraryDirectory $name;Check-Ordinary $path
+  if((Sha $path) -cne $pins[$name]){Fail ('json-asset-hash-mismatch:'+ $name)}
+  Add-Type -Path $path
+  $assets.Add([ordered]@{path=[IO.Path]::GetFullPath($path);sha256=$pins[$name];identity=[Reflection.AssemblyName]::GetAssemblyName($path).FullName})
+ }
+ return ,$assets.ToArray()
+}
+function Check-Context($Value,[switch]$AllowLocal) {
+ Keys $Value @('campaignId','controllerId','runId','jobFullName','buildNumber','buildUrl','sourceCommit','profileId','policySha256','provenance','stimulusId')
+ foreach($field in @('campaignId','runId','profileId','stimulusId')){Check-Id $Value[$field]}
+ if($Value['provenance'] -isnot [string] -or $Value['provenance'].Length -eq 0){Fail 'missing-context-text'}
+ Check-Hash $Value['policySha256']
+ if($Value['sourceCommit'] -isnot [string] -or $Value['sourceCommit'] -cnotmatch '^[0-9a-f]{40}\z'){Fail 'invalid-source-commit'}
+ $hasBuild=$null -ne $Value['buildUrl'] -or $null -ne $Value['buildNumber'] -or $null -ne $Value['jobFullName'] -or $null -ne $Value['controllerId']
+ if(-not $hasBuild){if($AllowLocal){return};Fail 'report-build-context-required'}
+ Check-Id $Value['controllerId']
+ if($Value['jobFullName'] -isnot [string] -or $Value['jobFullName'].Length -eq 0){Fail 'missing-context-text'}
+ [void](Decimal-Text $Value['buildNumber'])
+ if([long]$Value['buildNumber'] -le 0){Fail 'invalid-build-number'}
+ $url=Build-Uri $Value['buildUrl']
+ if(-not [string]::Equals($url,$Value['buildUrl'],[StringComparison]::Ordinal) -or -not $url.EndsWith('/'+$Value['buildNumber']+'/',[StringComparison]::Ordinal)){Fail 'build-identity-mismatch'}
+ $jobParts=@([Regex]::Matches(([Uri]$url).AbsolutePath,'/job/([^/]+)')|ForEach-Object{[Uri]::UnescapeDataString($_.Groups[1].Value)})
+ if(-not [string]::Equals(($jobParts -join '/'),$Value['jobFullName'],[StringComparison]::Ordinal)){Fail 'job-name-url-mismatch'}
+}
+function Check-Completion($Value) {
+ Keys $Value @('normalCompletion','exitKnown','exitCode','timedOut','forcedCleanup','cleanupConfirmed','liveMembers','launcherConsoleAttached')
+ foreach($field in @('normalCompletion','exitKnown','timedOut','forcedCleanup','cleanupConfirmed','launcherConsoleAttached')){[void](Flag $Value[$field])}
+ [void](Decimal-Text $Value['liveMembers'])
+ if([long]$Value['liveMembers'] -lt 0){Fail 'negative-live-members'}
+ if($Value['exitKnown']){[void](Number $Value['exitCode'] ([int]::MinValue) ([int]::MaxValue))}elseif($null -ne $Value['exitCode']){Fail 'unknown-exit-has-code'}
+}
+function Completion-Ready($Value) {
+ return $Value['normalCompletion'] -and $Value['exitKnown'] -and -not $Value['timedOut'] -and -not $Value['forcedCleanup'] -and $Value['cleanupConfirmed'] -and $Value['liveMembers'] -ceq '0'
+}
+function Check-References($Value,$Occurrence) {
+ Keys $Value @('run','test','attempt')
+ if(-not (Same-Text $Value['run'] $Occurrence['externalRun']) -or -not (Same-Text $Value['test'] $Occurrence['testName']) -or -not (Same-Text $Value['attempt'] $Occurrence['externalAttempt'])){Fail 'external-reference-mismatch'}
+}
+function Check-Binding($Value,$Occurrence) {
+ Check-Object $Value
+ if(-not $Value.ContainsKey('executionId') -or -not $Value.ContainsKey('activationId') -or -not (Same-Text $Value['executionId'] $Occurrence['executionId']) -or -not (Same-Text $Value['activationId'] $Occurrence['activationId'])){Fail 'execution-binding-mismatch'}
+}
+function Check-Envelope($Value,$Occurrence,$Completion) {
+ Keys $Value @('schema','schemaVersion','view','request','entryExit','answer') @('output','error')
+ if(-not (Is-Token $Value['schema'] 'mega.offline-review') -or (Number $Value['schemaVersion']) -ne 1 -or -not (In-Tokens $Value['view'] @('locate','overview','rows','series','evidence'))){Fail 'unsupported-public-export'}
+ [void](Number $Value['entryExit'] 0 2)
+ if(-not $Completion['exitKnown'] -or $Completion['exitCode'] -ne $Value['entryExit']){Fail 'read-exit-mismatch'}
+ if($null -eq $Value['request'] -or $null -eq $Value['answer']){return $false}
+ if($Value['view'] -cne 'locate'){Check-Binding $Value['request']['binding'] $Occurrence}
+ elseif($null -ne $Value['request']['selector']['externalReferences']){Check-References $Value['request']['selector']['externalReferences'] $Occurrence}
+ return (Completion-Ready $Completion) -and $Value['entryExit'] -eq 0
+}
+function Check-Occurrence($Value) {
+ Keys $Value @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','reads','evidence')
+ foreach($field in @('occurrenceId','runnerId','attemptId','invocationId')){Check-Id $Value[$field]}
+ [void](Text $Value['testName']);[void](Text $Value['externalRun']);[void](Text $Value['externalAttempt']);[void](Decimal-Text $Value['iteration'])
+ foreach($field in @('executionId','activationId')){if($null -ne $Value[$field] -and ($Value[$field] -isnot [string] -or $Value[$field].Length -eq 0)){Fail 'invalid-execution-identity'}}
+ Keys $Value['caseProfile'] @('variantId','oracleSha256','parametersSha256')
+ Check-Id $Value['caseProfile']['variantId'];Check-Hash $Value['caseProfile']['oracleSha256'];Check-Hash $Value['caseProfile']['parametersSha256']
+ Keys $Value['assertion'] @('status','failures')
+ if(-not (In-Tokens $Value['assertion']['status'] @('Passed','Failed','Unknown'))){Fail 'invalid-assertion-status'}
+ foreach($failure in (Array-Value $Value['assertion']['failures'])){
+  Keys $failure @('code','rowSequence','expected','actual')
+  if($failure['code'] -isnot [string] -or $failure['code'].Length -eq 0){Fail 'invalid-failure-code'}
+  if($null -ne $failure['rowSequence']){[void](Decimal-Text $failure['rowSequence'])}
+  [void](Text $failure['expected'] -Nullable);[void](Text $failure['actual'] -Nullable)
+ }
+ if($Value['assertion']['status'] -ceq 'Passed' -and $Value['assertion']['failures'].Length -ne 0){Fail 'passed-assertion-has-failures'}
+ Keys $Value['fitSharp'] @('exitKnown','exitCode');[void](Flag $Value['fitSharp']['exitKnown'])
+ if($Value['fitSharp']['exitKnown']){[void](Number $Value['fitSharp']['exitCode'] ([int]::MinValue) ([int]::MaxValue))}elseif($null -ne $Value['fitSharp']['exitCode']){Fail 'unknown-fitsharp-exit-has-code'}
+ Check-Completion $Value['process'];[void](Array-Value $Value['reads']);[void](Array-Value $Value['evidence'])
+ if($Value['reads'].Length -gt 256 -or $Value['evidence'].Length -gt 256){Fail 'too-many-occurrence-inputs'}
+}
+function Copy-Checked([string]$From,[string]$To,[string]$Expected) {
+ Check-Hash $Expected;Check-Ordinary $From
+ if((Sha $From) -cne $Expected){Fail 'source-hash-mismatch'}
+ [IO.File]::Copy($From,$To,$false)
+ if((Sha $To) -cne $Expected){Fail 'copied-hash-mismatch'}
+}
+function Http-Projection($Reads,$Occurrence) {
+ $responses=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $markers=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $raw=[Collections.Generic.List[object]]::new();$rejected=[Collections.Generic.List[object]]::new();$rows=[Collections.Generic.List[object]]::new();$hasRows=$false;$unreadRows=$false
+ foreach($read in $Reads){
+  if($read['envelope']['view'] -cne 'rows'){continue}
+  if(-not $read['qualified']){$unreadRows=$true;continue};$hasRows=$true
+  $slice=$read['envelope']['answer']
+  if($null -eq $slice['timeline']){continue}
+  $index=-1
+  foreach($entry in $slice['timeline']){
+   $index++;if($null -eq $entry -or $null -eq $entry['command']){continue}
+   $command=$entry['command'];$reference=$command['admission']['reference']
+   if(-not (Same-Text $reference['executionId'] $Occurrence['executionId'])){Fail 'command-execution-mismatch'}
+   [void](Decimal-Text $reference['sequence'])
+   $rowKey=Name-Key (Json-Text $reference)
+   $rows.Add([ordered]@{key=$rowKey;command=$command;sourcePath=$read['path'];timelineIndex=[long]$index})
+   foreach($slot in (Observation-Slots $command)){
+    $observations=$slot['value'];if($null -eq $observations['diagnostics']){continue}
+    $diagnosticIndex=-1
+    foreach($diagnostic in $observations['diagnostics']){
+    $diagnosticIndex++;if($null -eq $diagnostic){continue}
+    $meaningSession=$null;if($null -ne $command['admission']['meaning']){$meaningSession=$command['admission']['meaning']['sessionId']}
+    $source=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index;diagnosticIndex=[long]$diagnosticIndex;observationSlot=$slot['path'];carrier=$reference;commandStage=$command['stage'];uncertainty=$command['uncertainty'];carrierSession=$observations['session'];meaningSession=$meaningSession;diagnosticsCollection=$observations['diagnosticsCollection']}
+    $raw.Add([ordered]@{source=$source;diagnostic=$diagnostic})
+    if(-not (In-Tokens $diagnostic['kind'] @('mega.http.response.v1','mega.http.collection.v1'))){
+     if($diagnostic['kind'] -is [string] -and $diagnostic['kind'].StartsWith('mega.http.',[StringComparison]::Ordinal)){$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason='unsupported-http-kind'})}
+     continue
+    }
+    try{
+     $payload=Check-Http $diagnostic $observations['session'] $meaningSession
+     $windowKey=Name-Key (Json-Text @($Occurrence['executionId'],$Occurrence['activationId'],$payload['sessionId'],$payload['sessionOccurrence'],$payload['windowOrdinal']))
+     $identity=$windowKey
+     $target=$markers
+     if($diagnostic['kind'] -ceq 'mega.http.response.v1'){$identity+=':'+ $payload['responseOrdinal'];$target=$responses}else{$identity+=':'+ $payload['phase']}
+     if($target.ContainsKey($identity)){
+      if($target[$identity]['rawMessage'] -cne $diagnostic['message'] -or (Json-Text $target[$identity]['observed']) -cne (Json-Text $diagnostic['observed'])){Fail 'conflicting-duplicate-occurrence'}
+      $target[$identity]['sources']+=@($source)
+     }else{
+      $target.Add($identity,[ordered]@{identity=$identity;windowKey=$windowKey;payload=$payload;observed=$diagnostic['observed'];rawMessage=$diagnostic['message'];sources=@($source)})
+     }
+    }catch{$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason=$_.Exception.Message})}
+    }
+   }
+  }
+ }
+ $windows=[Collections.Generic.List[object]]::new()
+ $windowKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+ foreach($item in $responses.Values){[void]$windowKeys.Add($item['windowKey'])};foreach($item in $markers.Values){[void]$windowKeys.Add($item['windowKey'])}
+ foreach($key in @($windowKeys|Sort-Object)){
+  $begin=$null;$end=$null
+  if($markers.ContainsKey($key+':begin')){$begin=$markers[$key+':begin']};if($markers.ContainsKey($key+':end')){$end=$markers[$key+':end']}
+  $retained=@($responses.Values|Where-Object{$_['windowKey'] -ceq $key})
+  $limits=[Collections.Generic.List[object]]::new()
+  if($null -eq $begin){$limits.Add('missing-begin-marker')};if($null -eq $end){$limits.Add('missing-end-marker')}
+  if($null -ne $begin -and -not $begin['payload']['attached']){$limits.Add('late-or-missing-attachment')}
+  if($null -ne $end){
+   $p=$end['payload']
+   if(-not $p['attached'] -or $p['interrupted']){$limits.Add('interrupted-window')}
+   if(-not $p['countsExact']){$limits.Add('inexact-counts')}
+   if($p['callbacksAtCut'] -ne 0){$limits.Add('callbacks-unresolved-at-cut')}
+   if($p['dropped'] -ne 0 -or $p['malformed'] -ne 0){$limits.Add('retention-loss-or-malformed-observation')}
+   if($p['retained'] -ne $retained.Length){$limits.Add('retained-row-count-disagrees')}
+   $retainedBytes=0L
+   foreach($response in $retained){$retainedBytes+=$Utf8.GetByteCount('mega.http.response.v1')+$Utf8.GetByteCount($response['rawMessage']);if($response['payload']['responseOrdinal'] -gt $p['lastResponseOrdinal']){$limits.Add('response-after-declared-last-ordinal')}}
+   if($p['retainedBytes'] -ne $retainedBytes){$limits.Add('retained-byte-count-disagrees')}
+   if($p['previousWindowOrdinal'] -gt 0){
+    $previousKey=Name-Key (Json-Text @($Occurrence['executionId'],$Occurrence['activationId'],$p['sessionId'],$p['sessionOccurrence'],$p['previousWindowOrdinal']))
+    if(-not $markers.ContainsKey($previousKey+':end')){$limits.Add('preceding-window-not-in-export')}
+   }
+   if($null -ne $begin -and ($begin['payload']['association'] -cne $p['association'] -or $begin['payload']['attached'] -ne $p['attached'])){$limits.Add('begin-end-disagreement')}
+  }
+  $windows.Add([ordered]@{key=$key;begin=$begin;end=$end;retainedRows=$retained.Length.ToString([Globalization.CultureInfo]::InvariantCulture);standing=$(if($limits.Count -eq 0){'ObservedWindow'}else{'Partial'});limits=$limits.ToArray()})
+ }
+ $standing='NotCollected'
+ if($windowKeys.Count -gt 0){$standing='ObservedWindows';if($rejected.Count -gt 0 -or @($windows.ToArray()|Where-Object{$_['standing'] -ceq 'Partial'}).Length -gt 0){$standing='Partial'}}elseif($rejected.Count -gt 0){$standing='Unknown'}
+ if(-not $hasRows -or $unreadRows){if($windowKeys.Count -gt 0){$standing='Partial'}else{$standing='Unknown'}}
+ return [ordered]@{standing=$standing;scope='Retained response notifications in exported windows only; final unpersisted idle/crash/unanswered tail unknown';responses=@($responses.Values|Sort-Object identity);windows=$windows.ToArray();rejections=$rejected.ToArray();rawDiagnostics=$raw.ToArray();commands=$rows.ToArray()}
+}
+
+function Source-Order($First,$Second) {
+ if($null -eq $First -or $null -eq $Second){return 'Unordered'}
+ Check-Time $First;Check-Time $Second
+ if($First['sourceKnown'] -and $Second['sourceKnown'] -and $null -ne $First['clockDomain'] -and (Text $First['clockDomain']) -ne '' -and (Same-Text $First['clockDomain'] $Second['clockDomain'])){
+  $precision=[decimal]$First['precisionTicks']+[decimal]$Second['precisionTicks'];$gap=[decimal]$Second['sourceTick']-[decimal]$First['sourceTick']
+  if([long]$First['precisionTicks'] -ge 1 -and [long]$Second['precisionTicks'] -ge 1 -and [Math]::Abs($gap) -gt $precision){if($gap -gt 0){return 'Before'}else{return 'After'}}
+ }
+ if((Is-Token $First['utcDisposition'] 'Observed') -and (Is-Token $Second['utcDisposition'] 'Observed')){
+  $a0=[DateTimeOffset]::MinValue;$a1=$a0;$b0=$a0;$b1=$a0;$valid=$true
+  foreach($pair in @(@($First['utcBefore'],[ref]$a0),@($First['utcAfter'],[ref]$a1),@($Second['utcBefore'],[ref]$b0),@($Second['utcAfter'],[ref]$b1))){if(-not [DateTimeOffset]::TryParseExact($pair[0],'o',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,$pair[1])){$valid=$false}}
+  if($valid -and $a0 -le $a1 -and $b0 -le $b1){if($a1 -lt $b0){return 'Before'};if($b1 -lt $a0){return 'After'}}
+ }
+ return 'Unordered'
+}
+function Review-Projection($Reads,$Occurrence,$Commands) {
+ $lifecycle=[Collections.Generic.List[object]]::new();$series=[Collections.Generic.List[object]]::new();$gaps=[Collections.Generic.List[object]]::new();$samples=[Collections.Generic.List[object]]::new()
+ foreach($read in $Reads){
+  if(-not $read['qualified']){continue};$envelope=$read['envelope'];$answer=$envelope['answer']
+  if($envelope['view'] -ceq 'rows'){
+   $index=-1
+   if($null -ne $answer['timeline']){foreach($entry in $answer['timeline']){$index++;if($null -ne $entry -and $null -ne $entry['lifecycle']){$lifecycle.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];timelineIndex=[long]$index;fact=$entry['lifecycle']})}}}
+   if($null -ne $answer['gaps']){foreach($gap in $answer['gaps']){$gaps.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];gap=$gap})}}
+  }
+  if($envelope['view'] -ceq 'series'){
+   [void](Decimal-Text $envelope['request']['fromIndex']);[void](Decimal-Text $answer['total']);[void](Flag $answer['exhausted'])
+   $series.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];request=$envelope['request'];answer=$answer})
+   if($null -ne $answer['samples']){
+    $offset=0L
+    foreach($sample in (Array-Value $answer['samples'])){
+     $position=[decimal]$envelope['request']['fromIndex']+[decimal]$offset
+     if($position -gt [long]::MaxValue){Fail 'series-sample-position-overflow'}
+     if($null -ne $sample){Check-Time $sample['observed'];$samples.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];index=$position.ToString([Globalization.CultureInfo]::InvariantCulture);sample=$sample})}
+     $offset++
+    }
+   }
+  }
+ }
+ $wholeSeries=$series.Count -gt 0;$nextIndex=0L;$seriesPin=$null;$lastExhausted=$false
+ foreach($page in $series){
+  if($page['answer']['status'] -cne 'Read' -or $null -eq $page['answer']['samples'] -or $page['request']['fromIndex'] -cne $nextIndex.ToString([Globalization.CultureInfo]::InvariantCulture) -or $null -eq $page['request']['expected']){$wholeSeries=$false}
+  if($null -ne $page['request']['expected']){
+   $pin=Json-Text $page['request']['expected'];if($seriesPin -eq $null){$seriesPin=$pin}elseif($seriesPin -cne $pin){$wholeSeries=$false}
+   if($page['request']['expected']['count'] -cne $page['answer']['total']){$wholeSeries=$false}
+  }
+  if($null -ne $page['answer']['samples']){$nextIndex+=$page['answer']['samples'].Length}
+  $lastExhausted=$page['answer']['exhausted']
+ }
+ if($series.Count -gt 0 -and ($nextIndex.ToString([Globalization.CultureInfo]::InvariantCulture) -cne $series[$series.Count-1]['answer']['total'] -or -not $lastExhausted)){$wholeSeries=$false}
+ $seriesStanding=$(if($wholeSeries){'WholePinnedReturnedSeries'}else{'ReturnedPagesOnlyOrUnavailable'})
+ $around=[Collections.Generic.List[object]]::new()
+ foreach($failure in $Occurrence['assertion']['failures']){
+  $targets=@($Commands|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
+  $anchor=$null;$started=$null;$limits=[Collections.Generic.List[object]]::new();$placed=[Collections.Generic.List[object]]::new()
+  if($targets.Length -eq 1){$effective=Effective-Observations $targets[0]['command'];if($null -ne $effective){$anchor=$effective['observed']};$started=$targets[0]['command']['admission']['started']}else{$limits.Add('failure-row-missing-or-ambiguous')}
+  if($null -eq $anchor){$limits.Add('failure-source-observation-unavailable')}
+  if($series.Count -eq 0){$limits.Add('resource-series-not-collected-or-unavailable')}
+  if(-not $wholeSeries){$limits.Add('only-requested-series-pages-shown-or-unavailable')}
+  if($gaps.Count -gt 0){$limits.Add('public-evidence-gaps-present')}
+  foreach($sample in $samples){$placement=Source-Order $sample['sample']['observed'] $anchor;if($placement -ceq 'Unordered'){$limits.Add('sample-and-failure-order-not-established')};$placed.Add([ordered]@{relativeToFailure=$placement;source=$sample})}
+  $around.Add([ordered]@{rowSequence=$failure['rowSequence'];failureObservation=$anchor;admissionStarted=$started;samples=$placed.ToArray();limits=@($limits.ToArray()|Select-Object -Unique);meaning='Observation ordering only, respecting source domains/precision or disjoint observed UTC brackets; receipt time is not failure time and resource observations do not establish causation'})
+ }
+ return [ordered]@{lifecycle=$lifecycle.ToArray();gaps=$gaps.ToArray();resourceSeries=$series.ToArray();seriesStanding=$seriesStanding;aroundFailures=$around.ToArray();limits='Only returned public pages; null/default/unavailable and all raw measured values retained. No process exit or cause inferred from later FoundAt or resource pressure.'}
+}
+function Resource-Summary($Occurrence) {
+ $fields=@('cpuPercent','memoryInUseBytes','memoryAvailableBytes','freeDiskBytes');$result=[ordered]@{}
+ foreach($field in $fields){
+  $minimum=$null;$maximum=$null;$minNumber=0D;$maxNumber=0D;$observed=0L;$unobserved=0L;$invalid=0L;$unit=$null
+  foreach($page in $Occurrence['review']['resourceSeries']){
+   if($null -eq $page['answer']['samples']){continue}
+   foreach($sample in $page['answer']['samples']){
+    if($null -eq $sample -or $null -eq $sample[$field]){$unobserved++;continue};$measured=$sample[$field]
+    Keys $measured @('disposition','unit','recordedValue')
+    if($unit -eq $null){$unit=$measured['unit']}elseif($unit -cne $measured['unit']){Fail 'resource-unit-disagreement'}
+    if(-not (Is-Token $measured['disposition'] 'Observed')){$unobserved++;continue}
+    if($measured['recordedValue'] -isnot [string]){$invalid++;continue}
+    if($field -ceq 'cpuPercent'){
+     $value=[double]0
+     if(-not (Is-Token $measured['unit'] 'percent-of-machine') -or -not [double]::TryParse($measured['recordedValue'],[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$value) -or [double]::IsNaN($value) -or [double]::IsInfinity($value)){$invalid++;continue}
+    }else{
+     $counter=0L
+     if(-not (Is-Token $measured['unit'] 'byte') -or -not [long]::TryParse($measured['recordedValue'],[Globalization.NumberStyles]::AllowLeadingSign,[Globalization.CultureInfo]::InvariantCulture,[ref]$counter)){$invalid++;continue}
+     $value=[decimal]$counter
+    }
+    if($observed -eq 0 -or $value -lt $minNumber){$minimum=$measured['recordedValue'];$minNumber=$value};if($observed -eq 0 -or $value -gt $maxNumber){$maximum=$measured['recordedValue'];$maxNumber=$value};$observed++
+   }
+  }
+  $result[$field]=[ordered]@{unit=$unit;observedFiniteMinimum=$minimum;observedFiniteMaximum=$maximum;observedFiniteCount=$observed.ToString([Globalization.CultureInfo]::InvariantCulture);unobservedCount=$unobserved.ToString([Globalization.CultureInfo]::InvariantCulture);unsupportedObservedCount=$invalid.ToString([Globalization.CultureInfo]::InvariantCulture);scope='Returned samples only; originals, own PID/birth/scopes/counters and gaps remain in review.resourceSeries/aroundFailures; never a pressure cause'}
+ }
+ return $result
+}
+function Measure-Occurrence($Occurrence) {
+ $bytes=[decimal]0
+ foreach($asset in $Occurrence['evidence']){if($asset['status'] -ceq 'Available'){[void](Decimal-Text $asset['reference']['length']);$bytes+=[decimal]$asset['reference']['length']}}
+ $ticks=[decimal]0;$known=$true;$rows=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+ foreach($row in $Occurrence['http']['commands']){
+  $effective=Effective-Observations $row['command'];$raw=$null;if($null -ne $effective){$raw=$effective['elapsedTicks']}
+  if($rows.ContainsKey($row['key'])){if($rows[$row['key']] -cne $raw){$known=$false};continue}
+  $rows.Add($row['key'],$raw);$value=0L
+  if($raw -isnot [string] -or -not [long]::TryParse($raw,[Globalization.NumberStyles]::AllowLeadingSign,[Globalization.CultureInfo]::InvariantCulture,[ref]$value) -or $value -lt 0){$known=$false}else{$ticks+=[decimal]$value}
+ }
+ if($rows.Count -eq 0){$known=$false}
+ return [ordered]@{occurrenceId=$Occurrence['occurrenceId'];exportedPayloadBytes=[ordered]@{standing='ObservedExportedBytes';unit='byte';value=$bytes.ToString([Globalization.CultureInfo]::InvariantCulture);scope='Successfully qualified exported payloads only, not total owed evidence'};commandElapsed=[ordered]@{standing=$(if($known){'ObservedRecordedSum'}else{'Unknown'});unit='tick100ns';value=$(if($known){$ticks.ToString([Globalization.CultureInfo]::InvariantCulture)}else{$null});scope='Sum of distinct recorded command elapsed values only, not end-to-end execution or CPU time'}}
+}
+function Readiness-Standing($Occurrence) {
+ $answer=$Occurrence['overview'];$readiness=$null;$final=$null;$completeness=$null;$coverage=$null
+ if($null -ne $answer){$readiness=$answer['readiness'];$final=$answer['final'];if($null -ne $answer['overview']){$completeness=$answer['overview']['spine']['completeness'];$coverage=$answer['overview']['spine']['coverageLimits']}}
+ $standing=$null
+ if($null -ne $readiness){
+  $pending=$null;if($null -ne $readiness['pendingJobs']){$pending=@($readiness['pendingJobs']|ForEach-Object{$_['reason']}|Sort-Object)}
+  $failureReason=$null;$failureItems=$null
+  if($null -ne $readiness['failure']){$failureReason=$readiness['failure']['reason'];if($null -ne $readiness['failure']['items']){$failureItems=$readiness['failure']['items'].Length.ToString([Globalization.CultureInfo]::InvariantCulture)}}
+  $standing=[ordered]@{kind=$readiness['kind'];unavailable=$readiness['unavailable'];pending=$readiness['pending'];pendingJobReasons=$pending;failureReason=$failureReason;failureItemCount=$failureItems}
+ }
+ return [ordered]@{readiness=$standing;final=$final;completeness=$completeness;coverageLimits=$coverage}
+}
+
+function Report([switch]$InspectOnly) {
+ if([string]::IsNullOrEmpty($InputFile) -or (-not $InspectOnly -and [string]::IsNullOrEmpty($OutputDirectory))){Fail 'report-input-and-output-required'}
+ $input=Read-Json $InputFile;Keys $input @('schema','schemaVersion','context','occurrences','course')
+ if(-not (Is-Token $input['schema'] 'mega.jenkins-evidence.input') -or (Number $input['schemaVersion']) -ne 1){Fail 'unsupported-input-model'}
+ Check-Context $input['context'] -AllowLocal:$InspectOnly;Check-Object $input['course']
+ $occurrences=Array-Value $input['occurrences'];if($occurrences.Length -gt 20){Fail 'too-many-occurrences'}
+ $inputRoot=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($InputFile));$out=$inputRoot;if(-not $InspectOnly){$out=[IO.Path]::GetFullPath($OutputDirectory)};Check-Ordinary $out
+ $runRelative='run/'+$input['context']['runId'];$runRoot=Relative-Path $out $runRelative
+ if(-not $InspectOnly){
+  foreach($reserved in @('mega-run.json','mega-index.html',$runRelative)){if(Test-Path -LiteralPath (Relative-Path $out $reserved)){Fail 'report-output-already-exists'}}
+  [void][IO.Directory]::CreateDirectory($runRoot);[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'occurrences'));[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'tests'))
+ }
+ $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$nameOriginals=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+ $facts=[Collections.Generic.List[object]]::new();$totalSourceBytes=0L
+ foreach($occurrence in $occurrences){
+  Check-Occurrence $occurrence
+  if(-not $ids.Add($occurrence['occurrenceId'])){Fail 'duplicate-occurrence-id'}
+  $nameKey=Name-Key $occurrence['testName'];$original=Text $occurrence['testName']
+  if($nameOriginals.ContainsKey($nameKey)){if(-not [string]::Equals($nameOriginals[$nameKey],$original,[StringComparison]::Ordinal)){Fail 'name-key-collision'}}else{$nameOriginals.Add($nameKey,$original)}
+  $relative='occurrences/'+$occurrence['occurrenceId'];$caseRoot=Relative-Path $runRoot $relative
+  if(-not $InspectOnly){[void][IO.Directory]::CreateDirectory($caseRoot);[void][IO.Directory]::CreateDirectory((Join-Path $caseRoot 'sources'));[void][IO.Directory]::CreateDirectory((Join-Path $caseRoot 'media'))}
+  $reads=[Collections.Generic.List[object]]::new();$readNumber=0
+  foreach($read in $occurrence['reads']){
+   $readNumber++;Keys $read @('path','sha256','completion');Check-Hash $read['sha256'];Check-Completion $read['completion']
+   $source=Relative-Path $inputRoot $read['path'];$totalSourceBytes+=(Get-Item -LiteralPath $source).Length
+   if($totalSourceBytes -gt $MaxJsonBytes){Fail 'aggregate-public-exports-too-large'}
+   if((Sha $source) -cne $read['sha256']){Fail 'public-export-hash-mismatch'}
+   $envelope=Read-Json $source;$qualified=Check-Envelope $envelope $occurrence $read['completion']
+   $exportRelative=$relative+'/sources/read-'+$readNumber.ToString('000')+'.json';$url=$null
+   if($InspectOnly){$exportRelative=$read['path']}else{$copy=Relative-Path $runRoot $exportRelative;Copy-Checked $source $copy $read['sha256'];$url=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$exportRelative)}
+   $reads.Add([ordered]@{path=$exportRelative;url=$url;sha256=$read['sha256'];completion=$read['completion'];qualified=$qualified;envelope=$envelope})
+  }
+  $http=Http-Projection $reads.ToArray() $occurrence
+  $review=Review-Projection $reads.ToArray() $occurrence $http['commands']
+  $evidence=[Collections.Generic.List[object]]::new();$mediaIndex=0
+  foreach($asset in $occurrence['evidence']){
+   $mediaIndex++;Keys $asset @('role','status','readIndex','path','reason')
+   if($asset['role'] -isnot [string] -or -not (In-Tokens $asset['status'] @('Available','Unavailable','Pending'))){Fail 'invalid-evidence-standing'}
+   if($asset['status'] -cne 'Available'){
+    if($asset['path'] -ne $null -or $asset['reason'] -isnot [string] -or $asset['reason'].Length -eq 0){Fail 'missing-unavailable-reason'}
+    $evidence.Add([ordered]@{role=$asset['role'];status=$asset['status'];path=$null;url=$null;reason=$asset['reason'];reference=$null});continue
+   }
+   $readIndex=Number $asset['readIndex'] 0 ($reads.Count-1);$read=$reads[[int]$readIndex];$env=$read['envelope']
+   if(-not $read['qualified'] -or $env['view'] -cne 'evidence' -or -not (Is-Token $env['answer']['status'] 'Bytes') -or -not (Is-Token $env['output']['write'] 'Written') -or $env['output']['referenceMatched'] -ne $true -or $env['output']['wholeItemDigestMatched'] -ne $true -or $env['request']['offset'] -cne '0'){Fail 'evidence-not-whole-qualified-export'}
+   $ref=$env['request']['item'];Check-Hash $ref['sha256'];[void](Decimal-Text $ref['length'])
+   if($ref['executionId'] -cne $occurrence['executionId'] -or $env['answer']['sha256'] -cne $ref['sha256'] -or $env['answer']['bytes']['length'] -cne $ref['length']){Fail 'evidence-reference-mismatch'}
+   $wasIndexed=$false
+   foreach($candidate in $reads){if($candidate['qualified'] -and $candidate['envelope']['view'] -ceq 'rows' -and $null -ne $candidate['envelope']['answer']['index']){foreach($item in $candidate['envelope']['answer']['index']){if($null -ne $item -and (Json-Text $item['item']) -ceq (Json-Text $ref)){$wasIndexed=$true}}}}
+   if(-not $wasIndexed){Fail 'evidence-reference-not-in-public-index'}
+   $source=Relative-Path $inputRoot $asset['path']
+   if($env['output']['requestedPath'] -cne $source -or $env['answer']['bytes']['file'] -cne $source -or (Get-Item -LiteralPath $source).Length -ne [long]$ref['length']){Fail 'evidence-output-path-or-length-mismatch'}
+   $extension=[IO.Path]::GetExtension($source).ToLowerInvariant();if($extension -cnotin @('.jpg','.jpeg','.png','.mp4','.json','.jsonl','.bin')){Fail 'unsupported-evidence-file-extension'}
+   $mediaRelative=$relative+'/media/item-'+$mediaIndex.ToString('000')+$extension;$url=$null
+   if((Sha $source) -cne $ref['sha256']){Fail 'qualified-payload-hash-mismatch'}
+   if($InspectOnly){$mediaRelative=$asset['path']}else{Copy-Checked $source (Relative-Path $runRoot $mediaRelative) $ref['sha256'];$url=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$mediaRelative)}
+   $evidence.Add([ordered]@{role=$asset['role'];status='Available';path=$mediaRelative;url=$url;reason=$null;reference=$ref})
+  }
+  $overviews=@($reads.ToArray()|Where-Object{$_['qualified'] -and $_['envelope']['view'] -ceq 'overview'})
+  $overview=$null;if($overviews.Length -gt 0){$overview=$overviews[$overviews.Length-1]['envelope']['answer']}
+  if($null -ne $overview -and $null -ne $overview['overview']){
+   if($overview['overview']['spine']['executionId'] -cne $occurrence['executionId']){Fail 'overview-execution-mismatch'}
+   Check-References $overview['overview']['spine']['externalReferences'] $occurrence
+  }
+  $gate=[Collections.Generic.List[object]]::new()
+  if(-not (Completion-Ready $occurrence['process'])){$gate.Add('process-completion-or-cleanup-unproved')}
+  if(-not $occurrence['process']['launcherConsoleAttached']){$gate.Add('outside-calibrated-console-profile')}
+  if($reads.Count -eq 0 -or @($reads.ToArray()|Where-Object{-not $_['qualified']}).Length -gt 0){$gate.Add('missing-or-nonsuccess-public-reads')}
+  if($null -eq $overview -or -not $overview['final']){$gate.Add('final-overview-unproved')}
+  $comparisonKey=Comparison-Key $nameKey $occurrence['caseProfile'] $input['context']
+  $dossier=$null;$dossierUrl=$null;if(-not $InspectOnly){$dossier=$relative+'/index.html';$dossierUrl=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$dossier)}
+  $facts.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];testKey=$nameKey;comparisonKey=$comparisonKey;caseProfile=$occurrence['caseProfile'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];invocationId=$occurrence['invocationId'];externalRun=$occurrence['externalRun'];externalAttempt=$occurrence['externalAttempt'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];fitSharp=$occurrence['fitSharp'];process=$occurrence['process'];overview=$overview;reads=$reads.ToArray();evidence=$evidence.ToArray();http=$http;review=$review;artifactLimits=$gate.ToArray();dossierPath=$dossier;dossierUrl=$dossierUrl})
+ }
+ $jenkins=[ordered]@{status='UnboundLocalSource';apiUrl=$null}
+ if($null -ne $input['context']['buildUrl']){$jenkins=[ordered]@{status='UnknownUntilCompletedBuildApi';apiUrl=($input['context']['buildUrl']+'api/json')}}
+ $model=[ordered]@{schema='mega.jenkins-evidence';schemaVersion=1;context=$input['context'];course=$input['course'];tool=[ordered]@{path=$PSCommandPath;sha256=(Sha $PSCommandPath);powerShell=$PSVersionTable.PSVersion.ToString();jsonAssets=$JsonAssets};jenkinsResult=$jenkins;occurrences=$facts.ToArray()}
+ if($InspectOnly){return $model}
+ $factsPath=Join-Path $runRoot 'facts.json';Write-New $factsPath ((Json-Text $model)+"`n")
+ # Reopen the canonical UTF8 source before every projection; this is the causal09 regression seam.
+ $canonical=Read-Json $factsPath
+ Render $canonical $runRoot
+ $front=[ordered]@{schema='mega.jenkins-evidence.front';schemaVersion=1;context=$canonical['context'];factsPath=($runRelative+'/facts.json');factsSha256=(Sha $factsPath);indexPath=($runRelative+'/index.html')}
+ Write-New (Join-Path $out 'mega-run.json') ((Json-Text $front)+"`n")
+ Write-New (Join-Path $out 'mega-index.html') ('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $canonical['context']['runId'])+'</h1><p><a href="'+(Html $front['indexPath'])+'">Exact test names and all occurrences</a></p>')
+ return [ordered]@{generated=$true;context=$canonical['context'];frontDoorUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-run.json');humanUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-index.html');factsSha256=$front['factsSha256'];occurrences=$facts.Count.ToString([Globalization.CultureInfo]::InvariantCulture)}
+}
+
+function Render($Model,[string]$Root) {
+ $index=[Text.StringBuilder]::new();[void]$index.Append('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $Model['context']['runId'])+'</h1>')
+ [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p><p>Jenkins final result: pending its completed build API. Assertion, Mega terminal, evidence and process standing are separate.</p>')
+ [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre>')
+ $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $occurrenceLines=[Collections.Generic.List[string]]::new();$httpLines=[Collections.Generic.List[string]]::new()
+ foreach($occurrence in $Model['occurrences']){
+  $key=$occurrence['testKey'];if(-not $groups.ContainsKey($key)){$groups.Add($key,[Collections.Generic.List[object]]::new())};$groups[$key].Add($occurrence)
+  $occurrenceLines.Add((Json-Text ([ordered]@{context=$Model['context'];occurrence=$occurrence})))
+  $prefix=[ordered]@{context=$Model['context'];testName=$occurrence['testName'];testKey=$key;occurrenceId=$occurrence['occurrenceId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId']}
+  foreach($response in $occurrence['http']['responses']){$httpLines.Add((Json-Text ([ordered]@{recordType='response';identity=$prefix;response=$response;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))}
+  foreach($window in $occurrence['http']['windows']){$httpLines.Add((Json-Text ([ordered]@{recordType='collection';identity=$prefix;window=$window;scope=$occurrence['http']['scope']})))}
+  foreach($rejection in $occurrence['http']['rejections']){$httpLines.Add((Json-Text ([ordered]@{recordType='rejection';identity=$prefix;rejection=$rejection})))}
+  $httpLines.Add((Json-Text ([ordered]@{recordType='coverage';identity=$prefix;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))
+  $name=Html (Display-Text $occurrence['testName']);$body=[Text.StringBuilder]::new()
+  [void]$body.Append('<!doctype html><meta charset="utf-8"><title>'+ $name +'</title><h1>'+ $name +'</h1><p><a href="../../index.html">All tests</a> | <a href="../../facts.json">Canonical facts</a></p>')
+  [void]$body.Append('<p>Occurrence '+(Html $occurrence['occurrenceId'])+'; runner '+(Html $occurrence['runnerId'])+'; iteration '+(Html $occurrence['iteration'])+'; attempt '+(Html $occurrence['attemptId'])+'; execution '+(Html $occurrence['executionId'])+' / '+(Html $occurrence['activationId'])+'</p><h2>Assertion '+(Html $occurrence['assertion']['status'])+'</h2>')
+  foreach($failure in $occurrence['assertion']['failures']){
+   $targets=@($occurrence['http']['commands']|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
+   [void]$body.Append('<p>'+ (Html $failure['code']) +' - expected '+(Html (Display-Text $failure['expected']))+'; actual '+(Html (Display-Text $failure['actual'])))
+   if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</p>')
+  }
+  [void]$body.Append('<h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>Evidence</h2><ul>')
+  foreach($item in $occurrence['evidence']){
+   if($item['status'] -ceq 'Available'){
+    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+(Html $item['role'])+'</a> SHA256 '+(Html $item['reference']['sha256'])+'</li>')
+   }else{[void]$body.Append('<li>'+ (Html $item['role']) +': '+(Html $item['status'])+' - '+(Html $item['reason'])+'</li>')}
+  }
+  [void]$body.Append('</ul><h2>HTTP observations - '+(Html $occurrence['http']['standing'])+'</h2><p>'+(Html $occurrence['http']['scope'])+'</p><pre>'+(Html (Json-Text ([ordered]@{responses=$occurrence['http']['responses'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections']})))+'</pre><h2>Recorded rows</h2>')
+  $rowIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  foreach($row in $occurrence['http']['commands']){
+   if(-not $rowIds.Add($row['key'])){continue}
+   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><pre>'+(Html (Json-Text $row['command']))+'</pre><p><a href="../../'+(Html $row['sourcePath'])+'">Original public rows export</a></p>')
+  }
+  [void]$body.Append('<h2 id="lifecycle">Process, loss and own-closure observations</h2><p>'+(Html $occurrence['review']['limits'])+'</p><pre>'+(Html (Json-Text $occurrence['review']['lifecycle']))+'</pre><h2 id="resources">Resource series and observation gaps</h2><pre>'+(Html (Json-Text ([ordered]@{series=$occurrence['review']['resourceSeries'];aroundFailures=$occurrence['review']['aroundFailures'];gaps=$occurrence['review']['gaps']})))+'</pre>')
+  [void]$body.Append('<h2>Public source exports</h2><ul>')
+  foreach($read in $occurrence['reads']){[void]$body.Append('<li><a href="../../'+(Html $read['path'])+'">'+(Html $read['envelope']['view'])+'</a> SHA256 '+(Html $read['sha256'])+'; qualified '+(Html $read['qualified'])+'</li>')}
+  [void]$body.Append('</ul>');Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
+ }
+ foreach($key in @($groups.Keys|Sort-Object)){
+  $group=$groups[$key];$name=Html (Display-Text $group[0]['testName']);$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
+  $body=[Text.StringBuilder]::new();[void]$body.Append('<!doctype html><meta charset="utf-8"><title>'+$name+'</title><h1>'+$name+'</h1><p><a href="../../index.html">All tests</a></p><ul>')
+  [void]$index.Append('<h2><a href="'+$relative+'">'+$name+'</a></h2><ul>')
+  foreach($occurrence in $group){
+   $label=(Html $occurrence['assertion']['status'])+'; runner '+(Html $occurrence['runnerId'])+'; iteration '+(Html $occurrence['iteration'])+'; attempt '+(Html $occurrence['attemptId'])+'; occurrence '+(Html $occurrence['occurrenceId'])
+   [void]$index.Append('<li><a href="'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
+   [void]$body.Append('<li><a href="../../'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
+  }
+  [void]$index.Append('</ul>');[void]$body.Append('</ul>');Write-New (Relative-Path $Root $relative) $body.ToString()
+ }
+ Write-New (Join-Path $Root 'index.html') $index.ToString()
+ Write-New (Join-Path $Root 'occurrences.jsonl') (($occurrenceLines.ToArray() -join "`n")+"`n")
+ Write-New (Join-Path $Root 'http.jsonl') (($httpLines.ToArray() -join "`n")+"`n")
+}
+
+function Check-Model($Model) {
+ Keys $Model @('schema','schemaVersion','context','course','tool','jenkinsResult','occurrences')
+ if(-not (Is-Token $Model['schema'] 'mega.jenkins-evidence') -or (Number $Model['schemaVersion']) -ne 1){Fail 'unsupported-archived-facts'}
+ Check-Context $Model['context'];$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+ foreach($item in (Array-Value $Model['occurrences'])){
+  Keys $item @('occurrenceId','testName','testKey','comparisonKey','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','overview','reads','evidence','http','review','artifactLimits','dossierPath','dossierUrl')
+  if(-not $seen.Add($item['occurrenceId'])){Fail 'duplicate-archived-occurrence'}
+  $original=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+  foreach($key in @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process')){$original.Add($key,$item[$key])};$original.Add('reads',@());$original.Add('evidence',@());Check-Occurrence $original
+  if((Name-Key $item['testName']) -cne $item['testKey']){Fail 'archived-name-key-mismatch'}
+  $comparison=Comparison-Key $item['testKey'] $item['caseProfile'] $Model['context']
+  if($comparison -cne $item['comparisonKey']){Fail 'archived-comparison-key-mismatch'}
+  $relative='occurrences/'+$item['occurrenceId']+'/index.html'
+  if($item['dossierPath'] -cne $relative -or $item['dossierUrl'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$relative))){Fail 'foreign-dossier-link'}
+  foreach($read in (Array-Value $item['reads'])){
+   Keys $read @('path','url','sha256','completion','qualified','envelope');Check-Hash $read['sha256'];Check-Completion $read['completion']
+   if($read['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/sources/read-[0-9]+\.json$') -or $read['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$read['path']))){Fail 'foreign-source-link'}
+   if((Check-Envelope $read['envelope'] $item $read['completion']) -ne $read['qualified']){Fail 'archived-read-qualification-mismatch'}
+  }
+  $projection=Http-Projection $item['reads'] $item
+  if((Json-Text $projection) -cne (Json-Text $item['http'])){Fail 'archived-http-projection-mismatch'}
+  $review=Review-Projection $item['reads'] $item $projection['commands']
+  if((Json-Text $review) -cne (Json-Text $item['review'])){Fail 'archived-lifecycle-resource-projection-mismatch'}
+  foreach($asset in (Array-Value $item['evidence'])){
+   Keys $asset @('role','status','path','url','reason','reference')
+   if(-not (In-Tokens $asset['status'] @('Available','Unavailable','Pending'))){Fail 'invalid-archived-evidence-standing'}
+   if($asset['status'] -ceq 'Available'){
+    if($asset['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/media/item-[0-9]+\.(jpg|jpeg|png|mp4|json|jsonl|bin)$') -or $asset['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$asset['path']))){Fail 'foreign-media-link'}
+    Check-Hash $asset['reference']['sha256'];if($asset['reference']['executionId'] -cne $item['executionId']){Fail 'foreign-media-reference'}
+   }elseif($asset['status'] -cnotin @('Unavailable','Pending') -or $null -ne $asset['path'] -or $null -ne $asset['url'] -or $asset['reason'] -isnot [string]){Fail 'invalid-archived-evidence-standing'}
+  }
+ }
+}
+function Get-HttpBytes([string]$Url,[long]$Bound) {
+ $request=[Net.HttpWebRequest]::Create($Url);$request.AllowAutoRedirect=$false;$request.UseDefaultCredentials=$false;$request.Timeout=10000;$request.ReadWriteTimeout=10000
+ $response=$null
+ try{
+  $response=$request.GetResponse()
+  if([int]$response.StatusCode -ne 200 -or $response.ResponseUri.AbsoluteUri -cne $Url){Fail 'direct-get-status-or-uri-mismatch'}
+  if($response.ContentLength -gt $Bound){Fail 'direct-get-too-large'}
+  $stream=$response.GetResponseStream();$memory=[IO.MemoryStream]::new()
+  try{
+   $buffer=New-Object byte[] 16384
+   while(($count=$stream.Read($buffer,0,$buffer.Length)) -gt 0){if($memory.Length+$count -gt $Bound){Fail 'direct-get-too-large'};$memory.Write($buffer,0,$count)}
+   return ,$memory.ToArray()
+  }finally{$memory.Dispose();$stream.Dispose()}
+ }finally{if($null -ne $response){$response.Dispose()}}
+}
+function Read-SelectedModel {
+ if(-not [string]::IsNullOrEmpty($InputFile)){
+  if($BuildUrl -ne '' -or $FactsFile -ne '' -or $Mode -ne 'Query'){Fail 'query-choose-one-public-input-source'}
+  $script:QuerySource=[ordered]@{kind='VersionedPublicExportInput';inputFile=[IO.Path]::GetFullPath($InputFile);inputSha256=(Sha $InputFile);links='NotPublished; source paths are relative to the input manifest directory'}
+  $model=Report -InspectOnly
+  if($ExpectedRunId -ne '' -and -not (Is-Token $model['context']['runId'] $ExpectedRunId)){Fail 'input-run-identity-mismatch'}
+  return $model
+ }
+ if(-not [string]::IsNullOrEmpty($BuildUrl)){
+  if(-not [string]::IsNullOrEmpty($FactsFile)){Fail 'choose-build-url-or-facts-file'}
+  $base=Build-Uri $BuildUrl;$frontBytes=Get-HttpBytes (Artifact-Url $base 'mega-run.json') 65536
+  $front=Parse-Json $Utf8.GetString($frontBytes);Keys $front @('schema','schemaVersion','context','factsPath','factsSha256','indexPath')
+  if(-not (Is-Token $front['schema'] 'mega.jenkins-evidence.front') -or (Number $front['schemaVersion']) -ne 1){Fail 'unsupported-front-door'}
+  Check-Context $front['context'];Check-Hash $front['factsSha256']
+  if($front['context']['buildUrl'] -cne $base -or $front['factsPath'] -cne ('run/'+$front['context']['runId']+'/facts.json') -or $front['indexPath'] -cne ('run/'+$front['context']['runId']+'/index.html')){Fail 'front-door-context-or-path-mismatch'}
+  if($ExpectedRunId -ne '' -and $front['context']['runId'] -cne $ExpectedRunId){Fail 'front-door-run-identity-mismatch'}
+  $bytes=Get-HttpBytes (Artifact-Url $base $front['factsPath']) $MaxJsonBytes
+  $hash=[Security.Cryptography.SHA256]::Create()
+  try{$actual=([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$hash.Dispose()}
+  if($actual -cne $front['factsSha256']){Fail 'downloaded-facts-hash-mismatch'}
+  $model=Parse-Json $Utf8.GetString($bytes)
+  if((Json-Text $model['context']) -cne (Json-Text $front['context'])){Fail 'downloaded-facts-identity-mismatch'}
+ }else{
+  if([string]::IsNullOrEmpty($FactsFile)){Fail 'facts-file-or-build-url-required'}
+  $model=Read-Json $FactsFile
+ }
+ Check-Model $model
+ if($ExpectedRunId -ne '' -and $model['context']['runId'] -cne $ExpectedRunId){Fail 'facts-run-identity-mismatch'}
+ return $model
+}
+function Query($Model) {
+ $hasName=$EntryHasName;$hasCodeUnits=$EntryHasCodeUnits
+ if($hasName -and $hasCodeUnits){Fail 'choose-one-exact-name-input'}
+ $selection=$null
+ if($hasCodeUnits){$tag=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal);$tag.Add('encoding','utf16le-base64');$tag.Add('data',$TestNameUtf16Base64);$selection=Text $tag}elseif($hasName){$selection=$TestName}
+ if($HttpStatus -ne 0 -and ($HttpStatus -lt 500 -or $Http5xx)){Fail 'choose-exact500-to599-or5xx'}
+ $matches=[Collections.Generic.List[object]]::new()
+ foreach($occurrence in $Model['occurrences']){
+  if($null -ne $selection -and -not (Same-Text $occurrence['testName'] $selection)){continue}
+  $responses=[Collections.Generic.List[object]]::new();$unknownEndpoints=[Collections.Generic.List[object]]::new()
+  foreach($response in $occurrence['http']['responses']){
+   $p=$response['payload'];if($HttpStatus -ne 0 -and $p['status'] -ne $HttpStatus){continue}
+   if($Endpoint -ne ''){
+    if(-not $p['endpointComplete']){$unknownEndpoints.Add($response);continue}
+    if($p['endpoint'] -cne $Endpoint){continue}
+   }
+   $responses.Add($response)
+  }
+  $matches.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];dossierPath=$occurrence['dossierPath'];dossierUrl=$occurrence['dossierUrl'];observedMatchingCount=$responses.Count.ToString([Globalization.CultureInfo]::InvariantCulture);responses=$responses.ToArray();unknownEndpointCandidates=$unknownEndpoints.ToArray();collectionStanding=$occurrence['http']['standing'];scope=$occurrence['http']['scope'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections'];review=$occurrence['review']})
+ }
+ return [ordered]@{schema='mega.jenkins-evidence.query';schemaVersion=1;context=$Model['context'];source=$QuerySource;course=$Model['course'];selection=[ordered]@{testName=$(if($null -eq $selection){$null}elseif($hasCodeUnits){[ordered]@{encoding='utf16le-base64';data=$TestNameUtf16Base64}}else{$TestName});status=$(if($HttpStatus -eq 0){$null}else{$HttpStatus});http5xx=$Http5xx.IsPresent;endpoint=$(if($Endpoint -eq ''){$null}else{$Endpoint})};matches=$matches.ToArray();zeroMeaning='Only zero retained matching observations in the declared exported scope; never whole-run zero or missing-evidence success'}
+}
+function Compare-Models($Current,$Prior) {
+ $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ foreach($side in @('prior','current')){
+  $model=$Prior;if($side -ceq 'current'){$model=$Current}
+  foreach($item in $model['occurrences']){
+   if(-not $groups.ContainsKey($item['comparisonKey'])){$groups.Add($item['comparisonKey'],[ordered]@{prior=[Collections.Generic.List[object]]::new();current=[Collections.Generic.List[object]]::new()})}
+   $groups[$item['comparisonKey']][$side].Add($item)
+  }
+ }
+ $changes=[Collections.Generic.List[object]]::new()
+ foreach($key in @($groups.Keys|Sort-Object)){
+  $before=$groups[$key]['prior'].ToArray();$after=$groups[$key]['current'].ToArray()
+  $state='MissingOrUnselectedUnknown';$beforeFailed=@($before|Where-Object{$_['assertion']['status'] -ceq 'Failed'}).Length;$afterFailed=@($after|Where-Object{$_['assertion']['status'] -ceq 'Failed'}).Length
+  $allKnown=@($before+$after|Where-Object{$_['assertion']['status'] -ceq 'Unknown'}).Length -eq 0
+  if($before.Length -gt 0 -and $after.Length -gt 0 -and $before.Length -eq $after.Length -and $allKnown){
+   $state='ComparableGroup';if($afterFailed -gt $beforeFailed){$state='NewFailures'}elseif($afterFailed -lt $beforeFailed){$state='ResolvedFailuresWithinSelectedComparableGroup'}
+  }
+  $priorResources=@($before|ForEach-Object{[ordered]@{occurrenceId=$_['occurrenceId'];summary=(Resource-Summary $_);aroundFailures=$_['review']['aroundFailures']}})
+  $currentResources=@($after|ForEach-Object{[ordered]@{occurrenceId=$_['occurrenceId'];summary=(Resource-Summary $_);aroundFailures=$_['review']['aroundFailures']}})
+  $priorErrors=@($before|ForEach-Object{$_['assertion']['failures']}|ForEach-Object{Json-Text $_}|Sort-Object)
+  $currentErrors=@($after|ForEach-Object{$_['assertion']['failures']}|ForEach-Object{Json-Text $_}|Sort-Object)
+  $priorAvailability=@($before|ForEach-Object{$_['evidence']}|ForEach-Object{Json-Text ([ordered]@{role=$_['role'];status=$_['status'];reason=$_['reason']})}|Sort-Object)
+  $currentAvailability=@($after|ForEach-Object{$_['evidence']}|ForEach-Object{Json-Text ([ordered]@{role=$_['role'];status=$_['status'];reason=$_['reason']})}|Sort-Object)
+  $priorReady=@($before|ForEach-Object{Json-Text (Readiness-Standing $_)}|Sort-Object);$currentReady=@($after|ForEach-Object{Json-Text (Readiness-Standing $_)}|Sort-Object)
+  $priorCleanup=@($before|ForEach-Object{Json-Text $_['process']}|Sort-Object);$currentCleanup=@($after|ForEach-Object{Json-Text $_['process']}|Sort-Object)
+  $priorMeasures=@($before|ForEach-Object{Measure-Occurrence $_});$currentMeasures=@($after|ForEach-Object{Measure-Occurrence $_});$deltas=[ordered]@{}
+  foreach($measure in @('exportedPayloadBytes','commandElapsed')){
+   $knownDelta=$before.Length -gt 0 -and $before.Length -eq $after.Length;$priorValue=[decimal]0;$currentValue=[decimal]0;$unit=$(if($measure -ceq 'exportedPayloadBytes'){'byte'}else{'tick100ns'})
+   foreach($m in $priorMeasures){if($null -eq $m[$measure]['value']){$knownDelta=$false}else{$priorValue+=[decimal]$m[$measure]['value']}}
+   foreach($m in $currentMeasures){if($null -eq $m[$measure]['value']){$knownDelta=$false}else{$currentValue+=[decimal]$m[$measure]['value']}}
+   $deltas[$measure]=[ordered]@{standing=$(if($knownDelta){'ObservedSelectedGroupDelta'}else{'Unknown'});unit=$unit;currentMinusPrior=$(if($knownDelta){($currentValue-$priorValue).ToString([Globalization.CultureInfo]::InvariantCulture)}else{$null});scope='Equal selected comparable group cardinality only; no invented attempt pairing or regression threshold'}
+  }
+  $summary=[ordered]@{comparisonKey=$key;standing=$state;priorOccurrences=$before;currentOccurrences=$after;priorFailed=$beforeFailed.ToString([Globalization.CultureInfo]::InvariantCulture);currentFailed=$afterFailed.ToString([Globalization.CultureInfo]::InvariantCulture);errorSignaturesChanged=((Json-Text $priorErrors) -cne (Json-Text $currentErrors));evidenceAvailabilityChanged=((Json-Text $priorAvailability) -cne (Json-Text $currentAvailability));readinessChanged=((Json-Text $priorReady) -cne (Json-Text $currentReady));cleanupChanged=((Json-Text $priorCleanup) -cne (Json-Text $currentCleanup));priorMeasures=$priorMeasures;currentMeasures=$currentMeasures;deltas=$deltas;priorResources=$priorResources;currentResources=$currentResources;pairing='All occurrences retained; no name-only, ordinal-only or invented attempt pairing; resource observations and gaps do not establish cause'}
+  $changes.Add($summary)
+ }
+ return [ordered]@{schema='mega.jenkins-evidence.compare';schemaVersion=1;priorContext=$Prior['context'];currentContext=$Current['context'];stimulusChanged=($Prior['context']['stimulusId'] -cne $Current['context']['stimulusId']);sourceChanged=($Prior['context']['sourceCommit'] -cne $Current['context']['sourceCommit']);groups=$changes.ToArray();limit='Declared case/oracle/parameter/profile/policy/provenance groups only; missing or unselected occurrences never resolve a failure; source/stimulus differences retained'}
+}
+
+try{
+ $Mode=$Mode.Substring(0,1).ToUpperInvariant()+$Mode.Substring(1).ToLowerInvariant()
+ if(-not (In-Tokens $Mode @('Report','Query','Compare'))){Fail 'unknown-operation'}
+ $QuerySource=[ordered]@{kind='ArchivedFacts';factsFile=$FactsFile;buildUrl=$BuildUrl;links='Generated build-qualified artifact references; fetched facts hash-checked when using BuildUrl'}
+ $EntryHasName=$PSBoundParameters.ContainsKey('TestName');$EntryHasCodeUnits=$PSBoundParameters.ContainsKey('TestNameUtf16Base64')
+ $JsonAssets=Initialize-Json
+ switch($Mode){
+  'Report' {$result=Report}
+  'Query' {$result=Query (Read-SelectedModel)}
+  'Compare' {if([string]::IsNullOrEmpty($BaselineFactsFile)){Fail 'baseline-facts-required'};$current=Read-SelectedModel;$prior=Read-Json $BaselineFactsFile;Check-Model $prior;$result=Compare-Models $current $prior}
+ }
+ if($result -isnot [Collections.IDictionary]){Fail 'missing-operation-result'}
+ $operation=[ordered]@{schema='mega.jenkins-evidence.operation';schemaVersion=1;operation=$Mode;status='Completed';result=$result}
+ [Console]::OutputEncoding=$Utf8;[Console]::WriteLine((Json-Text $operation));exit 0
+}catch{
+ [Console]::Error.WriteLine('Jenkins evidence tool refused: '+$_.Exception.Message);exit 2
+}
