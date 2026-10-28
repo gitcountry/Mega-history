@@ -162,7 +162,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(options.Capture, records.Evidence.Intake, records.Evidence.Jobs, browser.Frames, host, owned.Read, records.Execution.Invocations, records.Writer.Read, records.Writer.WriteTail);
             EvidenceVideosOffer video = EvidenceVideosBox.Create(options.Video, records.Evidence.Jobs, records.Evidence.Read, records.Execution.Read, host, owned.Read);
             ExecutionObligationsOffer obligations = ExecutionObligationsBox.Create(options.Obligations, records.Execution, records.Writer, records.Evidence, video.Processing, records.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(options.Capture, records.Writer.WriteTail), processes, owned.Independent, host);
-            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations, processes, host);
+            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations, processes, owned.Read, host);
             return new LiveHostOffer(FitSharpToRuntimeBox.CreateServer(options.Server, run, host), browser.Retirement, obligations.KickRetirement, owned.Retirement, video.Retirement, records.Qualification.Retirement);
         }
 

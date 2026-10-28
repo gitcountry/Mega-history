@@ -17,6 +17,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   Existing only once startup is complete; an execution another host activated is refused and nothing is
         //   started; a startup that cannot complete closes this private host, retiring its deadline before releasing,
         //   with no write after release and no further invocation; the stop contract is held until release.
+        //   After durable activation, an optional neutral RuntimeHost association uses only actual received Self;
+        //   absent identity/timing or an unconfirmed diagnostic write adds no startup/release prerequisite. Unknown
+        //   timing stays explicit. Established StaleAuthority still applies the existing fence.
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
 
         // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
@@ -32,7 +35,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
         // [Constraint] ObserveBoundary [REQ-015, REQ-019]: The authenticated runner channel's loss report: an accepted
         //   Runner Disconnected for this host's invocation or binding is latched at once, without the lifecycle attempt
         //   slot or storage, and answered Recorded (a duplicate too); from then on no line is admitted and terminal
-        //   delivery is Undeliverable, never Delivered; the observation alone never ends the run. Unsupported input
+        //   delivery is Undeliverable unless Delivered was already established; the observation alone never ends the
+        //   run. This legacy channel retirement/loss latch is not persisted as an observed disconnection or OS exit.
+        //   Unsupported input
         //   and an observation for another invocation or binding are Ignored and record nothing. Browser, control
         //   connection and page losses are not reported here: IBrowserSessions.ReadBoundary carries them, read at
         //   Execute entry, the normal end and the deadline course with their exact sequence and attribution.
@@ -54,7 +59,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   run the ending course and answer Released only once the handoff is bound and authority released; for a
         //   startup abandoned with nothing durable, Released once authority is released (nothing to settle); for one
         //   abandoned with a possibly durable execution of another tenure or a fenced grant, Refused, so the runner
-        //   gate stays closed.
+        //   gate stays closed. Existing slot-held ending turns also probe the exact associated Runner independently
+        //   of channel/delivery standing and optionally record neutral Exited/NotPresent facts with the complete
+        //   supplied source/finding, including explicit unavailable time; never wait for death, extend the cut or
+        //   lifetime, change the terminal, grant cleanup ownership or block release for a missing diagnostic.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
 
         // [Constraint] RetireRunControl [REQ-034]: Answer whether this host's live control may end with its process:

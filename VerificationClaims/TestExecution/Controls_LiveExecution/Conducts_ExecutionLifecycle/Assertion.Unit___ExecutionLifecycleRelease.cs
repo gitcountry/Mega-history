@@ -119,14 +119,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     variant == "wrong-exit-birth" || variant == "no-finding" ? ProcessState.Exited : ProcessState.NotPresent;
                 var cut = rig.Cut();
                 int probes = 0;
+                ObserveProcessesRequest probed = null;
+                CancellationToken observedCancellation = default(CancellationToken);
                 rig.Host.OnObserve = (request, token) =>
                 {
                     probes++;
-                    Assert.Equal(cut.EntryTimestamp, request.Cut.EntryTimestamp);
-                    Assert.Equal(cut.Bound, request.Cut.Bound);
-                    Assert.Equal(cancellation.Token, token);
-                    Assert.Equal(requested.Pid, Assert.Single(request.Processes).Pid);
-                    Assert.Equal(requested.StartTime, request.Processes[0].StartTime);
+                    probed = request;
+                    observedCancellation = token;
                     return new ObserveProcessesResult(variant == "unavailable" ? ReadingStatus.Unavailable : ReadingStatus.Found,
                         ImmutableArray.Create(new ProcessStanding(returned, state, new Measured<int>(Disposition.Unavailable, 0), source,
                             variant == "no-finding" ? null : finding)));
@@ -135,13 +134,25 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer ended = rig.Run.End(new EndRequest(rig.Binding, "end-1", cut), cancellation.Token);
 
                 Assert.Equal(1, probes);
+                Assert.Equal(cut.EntryTimestamp, probed.Cut.EntryTimestamp);
+                Assert.Equal(cut.Bound, probed.Cut.Bound);
+                Assert.Equal(cancellation.Token, observedCancellation);
+                Assert.Equal(requested.Pid, Assert.Single(probed.Processes).Pid);
+                Assert.Equal(requested.StartTime, probed.Processes[0].StartTime);
                 LifecycleFact[] facts = Array.FindAll(rig.Record.Facts, fact => fact.Boundary == BoundaryKind.Runner);
-                if (variant == "not-present")
+                if (variant == "not-present" || variant == "no-finding")
                 {
                     LifecycleFact absent = Assert.Single(facts);
-                    Assert.Equal(BoundaryObservationKind.ProcessNotPresent, absent.Observation);
+                    Assert.Equal(variant == "not-present" ? BoundaryObservationKind.ProcessNotPresent : BoundaryObservationKind.ProcessExitObserved, absent.Observation);
                     Assert.Same(source, absent.Source);
-                    Assert.Same(finding, absent.Observed);
+                    if (variant == "not-present") Assert.Same(finding, absent.Observed);
+                    else
+                    {
+                        Assert.False(absent.Observed.SourceKnown);
+                        Assert.Equal("", absent.Observed.ClockDomain);
+                        Assert.Equal(Disposition.Unavailable, absent.Observed.UtcDisposition);
+                        Assert.Equal(0, absent.Observed.ReceiptTick);
+                    }
                 }
                 else Assert.Empty(facts);
                 Assert.Null(rig.Record.Fact(LifecycleTranslation.DeliveryIdentity));

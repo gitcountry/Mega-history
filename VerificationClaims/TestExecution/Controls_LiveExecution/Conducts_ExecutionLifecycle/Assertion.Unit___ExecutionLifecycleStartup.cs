@@ -67,7 +67,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         [Fact]
         public void Activate_OptionalAssociationFailuresDoNotBlockStartupOrRelease_AndUnconfirmedFactsStayFrozen()
         {
-            foreach (string variant in new[] { "missing-self", "read-throws", "clock-unread", "write-unavailable", "write-throws" })
+            foreach (string variant in new[] { "missing-self", "read-throws", "clock-unread", "clock-throws", "write-unavailable", "write-throws" })
             using (var rig = new LifecycleRig())
             {
                 var self = new ProcessRef(778, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero),
@@ -78,6 +78,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 {
                     int readings = 0;
                     rig.Host.AfterRead = () => { if (++readings == 1) rig.Host.FailReadings(1); };
+                }
+                if (variant == "clock-throws")
+                {
+                    int readings = 0;
+                    rig.Host.AfterRead = () => { if (++readings == 2) throw new InvalidOperationException("optional finding unread"); };
                 }
                 bool injected = false;
                 rig.Record.BeforeLifecycle = request =>
@@ -92,7 +97,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(RunActivationStatus.Activated, activated.Status);
                 Assert.Single(rig.Capture.StartRequests);
-                Assert.DoesNotContain(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
+                if (variant == "clock-unread" || variant == "clock-throws")
+                {
+                    LifecycleFact known = Assert.Single(Array.FindAll(rig.Record.Facts,
+                        fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+                    Assert.Equal(self.Pid, known.Participant.Pid);
+                    Assert.False(known.Observed.SourceKnown);
+                    Assert.Equal("", known.Observed.ClockDomain);
+                    Assert.Equal(Disposition.Unavailable, known.Observed.UtcDisposition);
+                    Assert.Equal(0, known.Observed.ReceiptTick);
+                }
+                else Assert.DoesNotContain(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
                 rig.Processes.Self = new ProcessRef(779, self.StartTime.AddTicks(1), self.Scope);
                 EndAnswer end = rig.End();
                 Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);

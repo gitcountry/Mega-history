@@ -82,7 +82,7 @@ namespace Mega.Tests.CooperationGuarantees
             Kick = new RecordingWorkKick();
             Obligations = new ExecutionObligationsOffer(shipping.Handoff, shipping.Recovery, Kick, shipping.KickRetirement, shipping.Dispatch);
             Stop = new RecordingScriptStop();
-            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time), Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, Capture, Obligations, Owned.Control, Host);
+            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time), Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, Capture, Obligations, Owned.Control, Owned.Read, Host);
         }
 
         internal string Holder { get { return _holder; } }
