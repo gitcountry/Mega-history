@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -14,7 +15,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
     // [Constraint] Owns: the live release conditions, read from durable facts: binding the live handoff, and reading an
     //   earlier execution's settlement for the runner gate. An advanced epoch is one piece of evidence that the binding
     //   tenure ended; every other settlement fact is still required. Does not: hold durable truth or release authority.
-    // [Constraint] Protocol: both operations read the execution once, unpinned (one settled current revision), and
+    // [Constraint] Protocol: both operations read one unpinned Summary (a fully validated settled prefix), and
     //   judge that revision's facts explicitly, so a different terminal is observed rather than read as missing:
     //   - terminal durable: the revision holds a terminal;
     //   - writers retired: the revision holds the command-recording closure. A recorded closure is not a returned
@@ -32,14 +33,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         private readonly IEvidenceFinalization _finalization;
         private readonly IEvidenceRead _evidence;
         private readonly IHostObservation _observation;
+        private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _pageBudget;
+        private readonly ExecutionReadWorkBudget _workBudget;
 
-        internal LiveHandoff(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation)
+        internal LiveHandoff(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget)
         {
             _history = history;
             _authority = authority;
             _finalization = finalization;
             _evidence = evidence;
             _observation = observation;
+            _time = time;
+            _pageBudget = pageBudget;
+            _workBudget = workBudget;
         }
 
         // [Constraint] Protocol: Absent, or Found without an activation and without any other fact, is an absent
@@ -60,7 +67,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Execution == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
+            ReadExecutionResult read = ReadSummary(request.Execution, request.Cut, cancellation);
             if (read.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (read.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
             if (Inconsistent(read)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
@@ -69,17 +76,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
                 if (request.ActivationAcknowledged || !string.IsNullOrEmpty(request.ExpectedTerminalIdentity)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
                 return NeverActivated(request, cancellation);
             }
-            if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
-            return Activated(request, read.Snapshot, cancellation);
+            if (read.Status != ReadExecutionStatus.Ready || read.Page == null || read.Page.Summary == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+            return Activated(request, read.Page.Summary, cancellation);
         }
 
-        private SettlementAnswer Activated(SettlementRequest request, ExecutionSnapshot snapshot, CancellationToken cancellation)
+        private SettlementAnswer Activated(SettlementRequest request, ExecutionSummary snapshot, CancellationToken cancellation)
         {
             TerminalSnapshot terminal = snapshot.Terminal;
             bool terminalMissing = terminal == null;
             bool mismatch = !terminalMissing && !string.IsNullOrEmpty(request.ExpectedTerminalIdentity) && !string.Equals(terminal.Identity, request.ExpectedTerminalIdentity);
             bool writersOpen = snapshot.RecordingClosure == null;
-            bool cleanupOpen = !CleanupObserved(snapshot.Events);
+            bool cleanupOpen = snapshot.LatestCleanupEffect != ObservedEffect.Observed;
             bool handoffMissing = false, tenureHeld = false;
             if (!terminalMissing && !mismatch)
             {
@@ -124,15 +131,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         public LiveHandoffAnswer OfferLiveHandoff(LiveHandoffRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null) return Handoff(LiveHandoffStatus.Refused, null);
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Grant.Binding, 0, "", request.Cut), cancellation);
+            ReadExecutionResult read = ReadSummary(request.Grant.Binding, request.Cut, cancellation);
             if (read.Status == ReadExecutionStatus.Expired) return Handoff(LiveHandoffStatus.Expired, null);
             if (read.Status == ReadExecutionStatus.Cancelled) return Handoff(LiveHandoffStatus.Cancelled, null);
             if (read.Status == ReadExecutionStatus.Refused) return Handoff(LiveHandoffStatus.Refused, null);
-            if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return Handoff(LiveHandoffStatus.Unavailable, null);
+            if (read.Status != ReadExecutionStatus.Ready || read.Page == null || read.Page.Summary == null) return Handoff(LiveHandoffStatus.Unavailable, null);
 
-            ExecutionSnapshot snapshot = read.Snapshot;
+            ExecutionSummary snapshot = read.Page.Summary;
             bool terminalMissing = snapshot.Terminal == null, writersOpen = snapshot.RecordingClosure == null;
-            bool cleanupOpen = !CleanupObserved(snapshot.Events), deliveryOpen = !DeliverySettled(snapshot.Events);
+            bool cleanupOpen = snapshot.LatestCleanupEffect != ObservedEffect.Observed, deliveryOpen = !snapshot.TerminalDeliverySettled;
             int count = (terminalMissing ? 1 : 0) + (writersOpen ? 1 : 0) + (cleanupOpen ? 1 : 0) + (deliveryOpen ? 1 : 0);
             if (count > 0)
             {
@@ -190,55 +197,89 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         // [Constraint] the same required second history read as before: the earlier absence decides nothing by itself.
         private SettlementAnswer AfterOriginalHostCannotWrite(SettlementRequest request, CancellationToken cancellation)
         {
-            ReadExecutionResult again = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
+            ReadExecutionResult again = ReadSummary(request.Execution, request.Cut, cancellation);
             if (again.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (again.Status == ReadExecutionStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
             if (Inconsistent(again)) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
             if (ActivationAbsent(again)) return Settlement(SettlementStatus.Settled, SettlementBasis.NeverActivated);
-            if (again.Status != ReadExecutionStatus.Found || again.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
-            return Activated(request, again.Snapshot, cancellation);
+            if (again.Status != ReadExecutionStatus.Ready || again.Page == null || again.Page.Summary == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+            return Activated(request, again.Page.Summary, cancellation);
         }
+
+        // [Constraint] scanning one unpinned Summary stays within this operation's original cut. The separate read
+        //   after observing the original host unable to write starts fresh and cannot reuse an earlier captured pin.
+        private ReadExecutionResult ReadSummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadEnded(end);
+                    ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, null,
+                        ExecutionReadSelection.ForSummary(), _pageBudget, _workBudget, cursor, cut), cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadEnded(end);
+                    if (read == null) return Unread();
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !PinFor(progress.CapturedPin, binding)
+                            || captured != null && !SamePin(captured, progress.CapturedPin) || progress.CompletedPasses < 0
+                            || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                            || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset) return Unread();
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Ready && (read.Page == null || read.Page.Summary == null
+                        || read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary || !PinFor(read.Page.Pin, binding)
+                        || captured != null && !SamePin(captured, read.Page.Pin))) return Unread();
+                    if (read.Status == ReadExecutionStatus.ExecutionAbsent && captured != null && captured.Revision != 0) return Unread();
+                    return read;
+                }
+            }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+        }
+
+        private static ReadExecutionResult ReadEnded(CutEnd end)
+        { return new ReadExecutionResult(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, ReadUnavailableReason.None, RefusalExplanation.None); }
+
+        private static ReadExecutionResult Unread()
+        { return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage, RefusalExplanation.None); }
+
+        private static bool PinFor(ExecutionHistoryPin pin, ExecutionBinding binding)
+        {
+            return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return PinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
 
         private static bool ActivationAbsent(ReadExecutionResult read)
         {
-            return read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null && !CarriesFacts(read.Snapshot);
+            return read.Status == ReadExecutionStatus.ExecutionAbsent || read.Status == ReadExecutionStatus.Ready
+                && read.Page != null && read.Page.Summary != null && read.Page.Summary.Activation == null && Empty(read.Page.Summary);
         }
 
-        // [Constraint] a revision with no activation that still holds a terminal, closure, command or event is not a
-        //   definitive absence but an inconsistent record: Unavailable.
+        // [Constraint] unknown command cardinality cannot establish an empty activation. Other known facts without
+        //   activation are inconsistent; either case remains unavailable, never NeverActivated.
         private static bool Inconsistent(ReadExecutionResult read)
         {
-            return read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Activation == null && CarriesFacts(read.Snapshot);
+            return read.Status == ReadExecutionStatus.Ready && read.Page != null && read.Page.Summary != null
+                && read.Page.Summary.Activation == null && !Empty(read.Page.Summary);
         }
 
-        private static bool CarriesFacts(ExecutionSnapshot snapshot)
-        {
-            return snapshot.Terminal != null || snapshot.RecordingClosure != null || snapshot.Commands.Length > 0 || snapshot.Events.Length > 0;
-        }
-
-        private static bool CleanupObserved(ImmutableArray<LifecycleFact> events)
-        {
-            LifecycleFact latest = null;
-            for (int i = 0; i < events.Length; i++)
-            {
-                LifecycleFact fact = events[i];
-                if (fact == null || fact.Kind != LifecycleFactKind.Cleanup) continue;
-                if (latest == null || fact.Revision > latest.Revision) latest = fact;
-            }
-            return latest != null && latest.Effect == ObservedEffect.Observed;
-        }
-
-        private static bool DeliverySettled(ImmutableArray<LifecycleFact> events)
-        {
-            for (int i = 0; i < events.Length; i++)
-            {
-                LifecycleFact fact = events[i];
-                if (fact == null || fact.Kind != LifecycleFactKind.TerminalDelivery) continue;
-                if (fact.Delivery == TerminalDeliveryStanding.Delivered || fact.Delivery == TerminalDeliveryStanding.Undeliverable) return true;
-            }
-            return false;
-        }
-
+        private static bool Empty(ExecutionSummary summary)
+        { return summary.Terminal == null && summary.RecordingClosure == null && summary.DistinctCommandCount == 0 && summary.LifecycleCount == 0; }
         private static SettlementAnswer Settlement(SettlementStatus status, SettlementBasis basis)
         {
             return new SettlementAnswer(status, basis, ImmutableArray<SettlementBlocker>.Empty);

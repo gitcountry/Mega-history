@@ -1,5 +1,6 @@
 // ◆ Unit cases for Binds_LiveHandoff over controlled history, authority, inventory and host-observation neighbours:
 //   which durable facts bind the live handoff and settle an earlier execution, and which answers never do.
+using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -18,6 +19,96 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
     public sealed class Binds_LiveHandoffUnitTest
     {
         private const long BoundEpoch = 9;
+        private readonly HandoffClock _clock = new HandoffClock();
+        private readonly ExecutionReadPageBudget _pageBudget = new ExecutionReadPageBudget(1, 64 * 1024);
+        private readonly ExecutionReadWorkBudget _workBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
+        private readonly MonotonicCut _cut;
+
+        public Binds_LiveHandoffUnitTest() { _cut = new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
+
+        [Fact]
+        public void ReadSettlement_PostHostScanStartsFresh_AndCannotReuseTheEarlierAbsence()
+        {
+            ReadExecutionResult activated = ReleaseFacts.Found(ReleaseFacts.Summary(ReleaseFacts.Activation(), null, null));
+            var cursor = new ExecutionReadCursor("after-original-host");
+            _history.Answer = ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None);
+            _history.Then(new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(activated.Page.Pin, 0, 80, cursor)), activated);
+            _observation.Answer = ReleaseFacts.Observed(ReleaseFacts.Host(), ProcessState.Exited);
+            SettlementAnswer answer = Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, answer.Status);
+            Assert.Contains(SettlementBlocker.TerminalNotDurable, answer.Blockers);
+            Assert.Null(_history.Requests[0].Continuation);
+            Assert.Null(_history.Requests[1].Continuation);
+            Assert.Same(cursor, _history.Requests[2].Continuation);
+            Assert.All(_history.Requests, read => Assert.Null(read.Expectation));
+            Assert.Same(cursor, Assert.Single(_history.Released));
+            Assert.Single(_observation.Requests);
+        }
+
+        [Fact]
+        public void OfferLiveHandoff_CancelledScanReleasesState_AndNeverSubmitsHandoff()
+        {
+            ReadExecutionResult ready = ReleaseFacts.Found(ReleaseFacts.Releasable());
+            var cursor = new ExecutionReadCursor("cancelled-handoff");
+            using (var cancellation = new CancellationTokenSource())
+            {
+                _history.Answer = new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                    new ExecutionReadProgress(ready.Page.Pin, 0, 80, cursor));
+                _history.OnRead = () => cancellation.Cancel();
+                Assert.Equal(LiveHandoffStatus.Cancelled, Subject().OfferLiveHandoff(Offer(true), cancellation.Token).Status);
+                Assert.Same(cursor, Assert.Single(_history.Released));
+                Assert.Single(_history.Requests);
+                Assert.Empty(_finalization.Requests);
+            }
+        }
+
+        [Fact]
+        public void OfferLiveHandoff_ContinuesSummaryScanAtItsOriginalCut_ThenBindsAndReleases()
+        {
+            ReadExecutionResult ready = ReleaseFacts.Found(ReleaseFacts.Releasable());
+            var cursor = new ExecutionReadCursor("handoff-summary");
+            _history.Answer = new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ready.Page.Pin, 0, 80, cursor));
+            _history.Then(ready);
+            Assert.Equal(LiveHandoffStatus.HandoffBound, Subject().OfferLiveHandoff(Offer(true), CancellationToken.None).Status);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+            Assert.All(_history.Requests, read =>
+            {
+                Assert.Equal(ExecutionReadKind.Summary, read.Selection.Kind);
+                Assert.Equal(_cut, read.Cut);
+                Assert.Same(_pageBudget, read.PageBudget);
+                Assert.Same(_workBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, _history.Requests[1].Continuation);
+            Assert.Single(_finalization.Requests);
+        }
+
+        [Fact]
+        public void OfferLiveHandoff_ReaderPressureDoesNotBind_AndAFreshHealthyCallCanProgress()
+        {
+            _history.Answer = new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None);
+            Assert.Equal(LiveHandoffStatus.Unavailable, Subject().OfferLiveHandoff(Offer(true), CancellationToken.None).Status);
+            Assert.Empty(_finalization.Requests);
+            _history.Answer = ReleaseFacts.Found(ReleaseFacts.Releasable());
+            Assert.Equal(LiveHandoffStatus.HandoffBound, Subject().OfferLiveHandoff(Offer(true), CancellationToken.None).Status);
+            Assert.Single(_finalization.Requests);
+        }
+
+        [Fact]
+        public void ReadSettlement_ExpiredScanReleasesState_AndNeverClaimsOriginalHostAbsence()
+        {
+            ReadExecutionResult ready = ReleaseFacts.Found(ReleaseFacts.Releasable());
+            var cursor = new ExecutionReadCursor("expired-handoff");
+            _history.Answer = new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ready.Page.Pin, 0, 80, cursor));
+            _history.OnRead = () => _clock.Advance(_cut.Bound);
+            Assert.Equal(SettlementStatus.Expired, Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None).Status);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+            Assert.Empty(_observation.Requests);
+            Assert.Empty(_evidence.Requests);
+            Assert.Empty(_finalization.Requests);
+        }
 
         private readonly ScriptedExecutionRead _history = new ScriptedExecutionRead(ReleaseFacts.Found(ReleaseFacts.Releasable()));
         private readonly ScriptedAuthorityRead _authority = new ScriptedAuthorityRead(TenureStanding.Held);
@@ -25,26 +116,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         private readonly ScriptedEvidenceRead _evidence = new ScriptedEvidenceRead(ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch)));
         private readonly ScriptedHostObservation _observation = new ScriptedHostObservation(ReleaseFacts.Observed(ReadingStatus.Unavailable));
 
-        private LiveHandoff Subject() { return new LiveHandoff(_history, _authority, _finalization, _evidence, _observation); }
+        private LiveHandoff Create(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation)
+        { return new LiveHandoff(history, authority, finalization, evidence, observation, _clock, _pageBudget, _workBudget); }
+        private LiveHandoff Subject() { return Create(_history, _authority, _finalization, _evidence, _observation); }
 
-        private static LiveHandoffRequest Offer(bool temporaryFramesRemoved) { return new LiveHandoffRequest(ReleaseFacts.Grant(), temporaryFramesRemoved, ReleaseFacts.Cut()); }
+        private LiveHandoffRequest Offer(bool temporaryFramesRemoved) { return new LiveHandoffRequest(ReleaseFacts.Grant(), temporaryFramesRemoved, _cut); }
 
-        private static SettlementRequest Settle(string expectedTerminal, ProcessRef host) { return Settle(expectedTerminal, false, host); }
+        private SettlementRequest Settle(string expectedTerminal, ProcessRef host) { return Settle(expectedTerminal, false, host); }
 
-        private static SettlementRequest Settle(string expectedTerminal, bool acknowledged, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, acknowledged, host, ReleaseFacts.Cut()); }
+        private SettlementRequest Settle(string expectedTerminal, bool acknowledged, ProcessRef host) { return new SettlementRequest(ReleaseFacts.Binding(), expectedTerminal, acknowledged, host, _cut); }
 
         // [Constraint] a revision with no activation holding exactly one other kind of fact: an event, the recording
         //   closure or a command, each enough on its own to make the record inconsistent.
-        private static ExecutionSnapshot NoActivation(bool withEvent, bool withClosure, bool withCommand)
+        private static ExecutionSummary NoActivation(bool withEvent, bool withClosure, bool withCommand)
         {
-            var commands = withCommand ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), null, default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
-            var events = withEvent ? ImmutableArray.Create(ReleaseFacts.Cleanup(ObservedEffect.Unknown, 2)) : ImmutableArray<LifecycleFact>.Empty;
-            return new ExecutionSnapshot(null, 3, commands, events, null, withClosure ? ReleaseFacts.Closure() : null);
+            return new ExecutionSummary(null, null, withClosure ? ReleaseFacts.Closure() : null,
+                withCommand ? (long?)null : 0, 0, withEvent ? 1 : 0, withEvent ? (ObservedEffect?)ObservedEffect.Unknown : null, false);
         }
+        private bool SameCut(MonotonicCut cut) { return cut.EntryTimestamp == _cut.EntryTimestamp && cut.Bound == _cut.Bound; }
 
-        private static bool SameCut(MonotonicCut cut) { return cut.EntryTimestamp == ReleaseFacts.Cut().EntryTimestamp && cut.Bound == ReleaseFacts.Cut().Bound; }
-
-        private static bool Unpinned(ReadExecutionRequest read) { return read.ExpectedRevision == 0 && string.IsNullOrEmpty(read.ExpectedTerminalIdentity) && SameCut(read.Cut); }
+        private bool Unpinned(ReadExecutionRequest read) { return read.Expectation == null && SameCut(read.Cut); }
 
         // [Constraint] a zero-video execution with every release fact durable binds at once: one unpinned history read,
         //   then BindHandoff with the grant, that revision's terminal, the caller's TemporaryFramesRemoved and the same
@@ -56,7 +147,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             {
                 var finalization = new ScriptedEvidenceFinalization(_finalization.Answer);
                 var history = new ScriptedExecutionRead(ReleaseFacts.Found(ReleaseFacts.Releasable()));
-                LiveHandoffAnswer answer = new LiveHandoff(history, _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(removed), CancellationToken.None);
+                LiveHandoffAnswer answer = Create(history, _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(removed), CancellationToken.None);
 
                 Assert.Equal(LiveHandoffStatus.HandoffBound, answer.Status);
                 Assert.Same(finalization.Answer.Handoff, answer.Handoff);
@@ -85,21 +176,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             LifecycleFact observed = ReleaseFacts.Cleanup(ObservedEffect.Observed, 9), delivered = ReleaseFacts.Delivery(TerminalDeliveryStanding.Delivered, 10);
             var rows = new[]
             {
-                new { Name = "no terminal", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed, delivered), Expected = new[] { HandoffBlocker.TerminalNotDurable } },
-                new { Name = "recording open", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null, observed, delivered), Expected = new[] { HandoffBlocker.WritersNotRetired } },
-                new { Name = "no cleanup", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
-                new { Name = "cleanup unknown", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Unknown, 9), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
-                new { Name = "observed then failed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 12), observed, delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
-                new { Name = "failed then observed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Cleanup(ObservedEffect.Failed, 7), delivered), Expected = new HandoffBlocker[0] },
-                new { Name = "no delivery", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
-                new { Name = "delivery none", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.None, 10)), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
-                new { Name = "undeliverable", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.Undeliverable, 10)), Expected = new HandoffBlocker[0] },
-                new { Name = "all four", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null), Expected = new[] { HandoffBlocker.TerminalNotDurable, HandoffBlocker.WritersNotRetired, HandoffBlocker.CleanupNotObserved, HandoffBlocker.DeliveryNotSettled } },
+                new { Name = "no terminal", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed, delivered), Expected = new[] { HandoffBlocker.TerminalNotDurable } },
+                new { Name = "recording open", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, null, observed, delivered), Expected = new[] { HandoffBlocker.WritersNotRetired } },
+                new { Name = "no cleanup", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "cleanup unknown", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Unknown, 9), delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "observed then failed", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 12), observed, delivered), Expected = new[] { HandoffBlocker.CleanupNotObserved } },
+                new { Name = "failed then observed", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Cleanup(ObservedEffect.Failed, 7), delivered), Expected = new HandoffBlocker[0] },
+                new { Name = "no delivery", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
+                new { Name = "delivery none", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.None, 10)), Expected = new[] { HandoffBlocker.DeliveryNotSettled } },
+                new { Name = "undeliverable", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), observed, ReleaseFacts.Delivery(TerminalDeliveryStanding.Undeliverable, 10)), Expected = new HandoffBlocker[0] },
+                new { Name = "all four", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), null, null), Expected = new[] { HandoffBlocker.TerminalNotDurable, HandoffBlocker.WritersNotRetired, HandoffBlocker.CleanupNotObserved, HandoffBlocker.DeliveryNotSettled } },
             };
             foreach (var row in rows)
             {
                 var finalization = new ScriptedEvidenceFinalization(_finalization.Answer);
-                LiveHandoffAnswer answer = new LiveHandoff(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(true), CancellationToken.None);
+                LiveHandoffAnswer answer = Create(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), _authority, finalization, _evidence, _observation).OfferLiveHandoff(Offer(true), CancellationToken.None);
                 bool binds = row.Expected.Length == 0;
                 Assert.True((binds ? LiveHandoffStatus.HandoffBound : LiveHandoffStatus.Owed) == answer.Status, row.Name + ": " + answer.Status);
                 Assert.True(row.Expected.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
@@ -143,7 +234,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         {
             var rows = new[]
             {
-                new { Read = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), Status = LiveHandoffStatus.Unavailable },
+                new { Read = ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None), Status = LiveHandoffStatus.Unavailable },
                 new { Read = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = LiveHandoffStatus.Unavailable },
                 new { Read = ReleaseFacts.Read(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage), Status = LiveHandoffStatus.Unavailable },
                 new { Read = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = LiveHandoffStatus.Refused },
@@ -195,20 +286,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             EvidenceAnswer bound = ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch));
             var rows = new[]
             {
-                new { Name = "no terminal", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.TerminalNotDurable }, Reads = 0 },
+                new { Name = "no terminal", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), null, ReleaseFacts.Closure(), observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.TerminalNotDurable }, Reads = 0 },
                 new { Name = "other terminal", Snapshot = ReleaseFacts.Releasable(), Expected = "terminal-2", Inventory = bound, Blockers = new[] { SettlementBlocker.TerminalMismatch }, Reads = 0 },
-                new { Name = "recording open", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null, observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.WritersNotRetired }, Reads = 1 },
-                new { Name = "cleanup failed", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 9)), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.CleanupNotObserved }, Reads = 1 },
+                new { Name = "recording open", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, null, observed), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.WritersNotRetired }, Reads = 1 },
+                new { Name = "cleanup failed", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, ReleaseFacts.Closure(), ReleaseFacts.Cleanup(ObservedEffect.Failed, 9)), Expected = "", Inventory = bound, Blockers = new[] { SettlementBlocker.CleanupNotObserved }, Reads = 1 },
                 new { Name = "no handoff", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory((Handoff)null), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
                 new { Name = "handoff for another terminal", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff("terminal-2", BoundEpoch)), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
                 new { Name = "no inventory", Snapshot = ReleaseFacts.Releasable(), Expected = "", Inventory = ReleaseFacts.Inventory(EvidenceReadStatus.Absent), Blockers = new[] { SettlementBlocker.HandoffNotBound }, Reads = 1 },
-                new { Name = "open and unbound", Snapshot = ReleaseFacts.Snapshot(ReleaseFacts.Activation(), terminal, null), Expected = "", Inventory = ReleaseFacts.Inventory((Handoff)null), Blockers = new[] { SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved, SettlementBlocker.HandoffNotBound }, Reads = 1 },
+                new { Name = "open and unbound", Snapshot = ReleaseFacts.Summary(ReleaseFacts.Activation(), terminal, null), Expected = "", Inventory = ReleaseFacts.Inventory((Handoff)null), Blockers = new[] { SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved, SettlementBlocker.HandoffNotBound }, Reads = 1 },
             };
             foreach (var row in rows)
             {
                 var evidence = new ScriptedEvidenceRead(row.Inventory);
                 var authority = new ScriptedAuthorityRead(TenureStanding.Ended);
-                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), authority, _finalization, evidence, _observation).ReadSettlement(Settle(row.Expected, ReleaseFacts.Host()), CancellationToken.None);
+                SettlementAnswer answer = Create(new ScriptedExecutionRead(ReleaseFacts.Found(row.Snapshot)), authority, _finalization, evidence, _observation).ReadSettlement(Settle(row.Expected, ReleaseFacts.Host()), CancellationToken.None);
                 Assert.True(answer.Status == SettlementStatus.Owed && answer.Basis == SettlementBasis.None, row.Name + ": " + answer.Status);
                 Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
                 Assert.True(evidence.Requests.Count == row.Reads, row.Name + " read the inventory " + evidence.Requests.Count + " times");
@@ -235,7 +326,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             var exited = new ScriptedHostObservation(ReleaseFacts.Observed(ReleaseFacts.Host(), ProcessState.Exited));
             foreach (var row in history)
             {
-                SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(row.Read), _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                SettlementAnswer answer = Create(new ScriptedExecutionRead(row.Read), _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
                 Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "history " + row.Read.Status + " with the host exited answered " + answer.Status);
             }
             Assert.Empty(exited.Requests);
@@ -249,7 +340,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             };
             foreach (var row in inventory)
             {
-                SettlementAnswer answer = new LiveHandoff(_history, _authority, _finalization, new ScriptedEvidenceRead(ReleaseFacts.Inventory(row.Read)), _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                SettlementAnswer answer = Create(_history, _authority, _finalization, new ScriptedEvidenceRead(ReleaseFacts.Inventory(row.Read)), _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
                 Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "inventory " + row.Read + " answered " + answer.Status);
             }
             var tenure = new[]
@@ -260,7 +351,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             };
             foreach (var row in tenure)
             {
-                SettlementAnswer answer = new LiveHandoff(_history, new ScriptedAuthorityRead(row.Read), _finalization, _evidence, _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+                SettlementAnswer answer = Create(_history, new ScriptedAuthorityRead(row.Read), _finalization, _evidence, _observation).ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
                 Assert.True(row.Status == answer.Status && answer.Basis == SettlementBasis.None, "tenure " + row.Read + " answered " + answer.Status);
             }
             Assert.Empty(_observation.Requests);
@@ -278,9 +369,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 _authority.Answer(BoundEpoch, TenureStanding.Ended);
                 Assert.Equal(LiveHandoffStatus.HandoffBound, Subject().OfferLiveHandoff(Offer(true), token).Status);
                 Assert.Equal(SettlementStatus.Settled, Subject().ReadSettlement(Settle(ReleaseFacts.TerminalId, ReleaseFacts.Host()), token).Status);
-                var absent = new ScriptedExecutionRead(ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None));
+                var absent = new ScriptedExecutionRead(ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None));
                 var exited = new ScriptedHostObservation(ReleaseFacts.Observed(ReleaseFacts.Host(), ProcessState.Exited));
-                Assert.Equal(SettlementStatus.Settled, new LiveHandoff(absent, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), token).Status);
+                Assert.Equal(SettlementStatus.Settled, Create(absent, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", ReleaseFacts.Host()), token).Status);
 
                 Assert.True(_history.Tokens.Count == 2 && _history.Tokens.All(t => t == token) && _history.Requests.All(r => SameCut(r.Cut)), "history");
                 Assert.True(_finalization.Tokens.Count == 1 && _finalization.Tokens[0] == token && SameCut(_finalization.Requests[0].Cut), "BindHandoff");
@@ -300,21 +391,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         public void ReadSettlement_DecidesNeverActivated_FromAHistoryReadMadeAfterTheHostExited()
         {
             ProcessRef host = ReleaseFacts.Host();
-            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None);
-            ReadExecutionResult activatedNoTerminal = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null));
+            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None);
+            ReadExecutionResult activatedNoTerminal = ReleaseFacts.Found(ReleaseFacts.Summary(ReleaseFacts.Activation(), null, null));
             _authority.Answer(BoundEpoch, TenureStanding.Ended);
             var rows = new[]
             {
                 new { Name = "activated, then exited", Later = activatedNoTerminal, Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
                 new { Name = "activated and discharged", Later = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
                 new { Name = "still absent", Later = absent, Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
-                new { Name = "still no activation", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)), Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
+                new { Name = "still no activation", Later = ReleaseFacts.Found(ReleaseFacts.Summary(null, null, null)), Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read changing", Later = ReleaseFacts.Read(ReadExecutionStatus.Changing, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read lapsed", Later = ReleaseFacts.Read(ReadExecutionStatus.Expired, ReadUnavailableReason.None), Status = SettlementStatus.Expired, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read unavailable", Later = ReleaseFacts.Read(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read refused", Later = ReleaseFacts.Read(ReadExecutionStatus.Refused, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read cancelled", Later = ReleaseFacts.Read(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None), Status = SettlementStatus.Cancelled, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
-                new { Name = "later read inconsistent", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "later read inconsistent", Later = ReleaseFacts.Found(ReleaseFacts.Summary(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read closure only", Later = ReleaseFacts.Found(NoActivation(false, true, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read command only", Later = ReleaseFacts.Found(NoActivation(false, false, true)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "later read event only", Later = ReleaseFacts.Found(NoActivation(true, false, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
@@ -328,7 +419,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                     var observation = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
                     int readsBeforeObservation = -1;
                     observation.Observing = () => readsBeforeObservation = history.Requests.Count;
-                    SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
+                    SettlementAnswer answer = Create(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
 
                     Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
                     Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
@@ -337,11 +428,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 }
             }
 
-            foreach (ReadExecutionResult missing in new[] { absent, ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)) })
+            foreach (ReadExecutionResult missing in new[] { absent, ReleaseFacts.Found(ReleaseFacts.Summary(null, null, null)) })
             {
                 var history = new ScriptedExecutionRead(missing);
                 var exited = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
-                SettlementAnswer reported = new LiveHandoff(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle(ReleaseFacts.TerminalId, host), CancellationToken.None);
+                SettlementAnswer reported = Create(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle(ReleaseFacts.TerminalId, host), CancellationToken.None);
                 Assert.True(reported.Status == SettlementStatus.Unavailable && reported.Basis == SettlementBasis.None, missing.Status + " with a reported terminal: " + reported.Status + "/" + reported.Basis);
                 Assert.Empty(exited.Requests);
                 Assert.Single(history.Requests);
@@ -356,12 +447,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         public void ReadSettlement_DecidesNeverActivated_FromTheSameSecondRead_WhenTheExactHostIsNotPresent()
         {
             ProcessRef host = ReleaseFacts.Host();
-            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None);
+            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None);
             _authority.Answer(BoundEpoch, TenureStanding.Ended);
             var rows = new[]
             {
                 new { Name = "still absent", Later = absent, Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
-                new { Name = "activated, then not present", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
+                new { Name = "activated, then not present", Later = ReleaseFacts.Found(ReleaseFacts.Summary(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
                 new { Name = "activated and discharged", Later = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
             };
             using (var source = new CancellationTokenSource())
@@ -373,7 +464,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                     var observation = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.NotPresent));
                     int readsBeforeObservation = -1;
                     observation.Observing = () => readsBeforeObservation = history.Requests.Count;
-                    SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
+                    SettlementAnswer answer = Create(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
 
                     Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
                     Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
@@ -393,13 +484,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         {
             ProcessRef host = ReleaseFacts.Host();
             _authority.Answer(BoundEpoch, TenureStanding.Ended);
-            ReadExecutionResult inconsistent = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null));
+            ReadExecutionResult inconsistent = ReleaseFacts.Found(ReleaseFacts.Summary(null, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), null));
             var rows = new[]
             {
-                new { Name = "acknowledged, history absent", Acknowledged = true, Read = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
-                new { Name = "acknowledged, no activation", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "acknowledged, history absent", Acknowledged = true, Read = ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
+                new { Name = "acknowledged, no activation", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Summary(null, null, null)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "acknowledged and discharged", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
-                new { Name = "acknowledged, terminal pending", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
+                new { Name = "acknowledged, terminal pending", Acknowledged = true, Read = ReleaseFacts.Found(ReleaseFacts.Summary(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
                 new { Name = "unknown, inconsistent record", Acknowledged = false, Read = inconsistent, Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "unknown, closure only", Acknowledged = false, Read = ReleaseFacts.Found(NoActivation(false, true, false)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
                 new { Name = "unknown, command only", Acknowledged = false, Read = ReleaseFacts.Found(NoActivation(false, false, true)), Status = SettlementStatus.Unavailable, Basis = SettlementBasis.None, Blockers = new SettlementBlocker[0] },
@@ -409,7 +500,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             {
                 var history = new ScriptedExecutionRead(row.Read);
                 var exited = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
-                SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", row.Acknowledged, host), CancellationToken.None);
+                SettlementAnswer answer = Create(history, _authority, _finalization, _evidence, exited).ReadSettlement(Settle("", row.Acknowledged, host), CancellationToken.None);
                 Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
                 Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
                 Assert.True(exited.Requests.Count == 0 && history.Requests.Count == 1, row.Name + ": asked the host " + exited.Requests.Count + " times, read " + history.Requests.Count + " times");
@@ -425,7 +516,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         {
             ProcessRef host = ReleaseFacts.Host();
             ProcessRef reused = new ProcessRef(host.Pid, host.StartTime.AddSeconds(30), host.Scope);
-            var absent = new[] { ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None), ReleaseFacts.Found(ReleaseFacts.Snapshot(null, null, null)) };
+            var absent = new[] { ReleaseFacts.Read(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None), ReleaseFacts.Found(ReleaseFacts.Summary(null, null, null)) };
             var rows = new[]
             {
                 new { Name = "exited", Observed = ReleaseFacts.Observed(host, ProcessState.Exited), Status = SettlementStatus.Settled },
@@ -442,7 +533,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                 foreach (var row in rows)
                 {
                     var observation = new ScriptedHostObservation(row.Observed);
-                    SettlementAnswer answer = new LiveHandoff(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), CancellationToken.None);
+                    SettlementAnswer answer = Create(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), CancellationToken.None);
                     string at = read.Status + "/" + row.Name;
                     Assert.True(row.Status == answer.Status, at + ": " + answer.Status);
                     Assert.True(answer.Basis == (row.Status == SettlementStatus.Settled ? SettlementBasis.NeverActivated : SettlementBasis.None), at + " basis " + answer.Basis);
@@ -452,7 +543,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                     Assert.True(asked.Pid == host.Pid && asked.StartTime == host.StartTime, at + " observed another process");
                 }
                 var none = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
-                SettlementAnswer unnamed = new LiveHandoff(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, none).ReadSettlement(Settle("", null), CancellationToken.None);
+                SettlementAnswer unnamed = Create(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, none).ReadSettlement(Settle("", null), CancellationToken.None);
                 Assert.True(unnamed.Status == SettlementStatus.Owed && unnamed.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostMayStillWrite }), read.Status + " with no host: " + unnamed.Status);
                 Assert.Empty(none.Requests);
             }
