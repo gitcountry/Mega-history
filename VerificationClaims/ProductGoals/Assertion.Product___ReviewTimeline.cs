@@ -2,6 +2,7 @@
 //   Chrome page: every printed command field read back exactly.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -202,6 +203,19 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(" use AdmittedStill ", snapshot.Still.IndexLine);
             Assert.Contains(" payload Present review-copy true", snapshot.Video.IndexLine);
             Assert.Contains(" use VideoOutput ", snapshot.Video.IndexLine);
+            // [Constraint] The shipping/portable leg of the bounded AttemptSummary disclosure, qualified by the SAME
+            //   job identity as completedJob (never by adjacency or count alone): this job completed through a
+            //   single uninterrupted attempt, so opened/found-open-count/deferrals-before-first are each exact, the
+            //   latest attempt is Number 1 and State Completed, and nothing was ever found unclosed. FoundOpen/
+            //   FoundUnclosed are owned by the other scenario's interruption course and claimed nowhere here.
+            PortableAttemptSummary attempts = ParseJobAttempts(snapshot.Lines, JobIdentity(completedJob));
+            Assert.Equal(1, attempts.Opened);
+            Assert.Equal(0, attempts.FoundOpenCount);
+            Assert.Equal(0, attempts.DeferralsBeforeFirst);
+            Assert.True(attempts.LatestPresent, "expected a present latest attempt for " + JobIdentity(completedJob));
+            Assert.Equal(1, attempts.LatestNumber);
+            Assert.Equal("Completed", attempts.LatestState);
+            Assert.False(attempts.LastFoundOpenPresent, "expected no found-unclosed attempt for " + JobIdentity(completedJob));
         }
 
         private static void AssertPortableSame(PortableReviewSnapshot expected, PortableReviewSnapshot actual)
@@ -214,6 +228,91 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(expected.Samples.ToArray(), actual.Samples.ToArray());
             Assert.Equal(expected.Still.Flags, actual.Still.Flags);
             Assert.Equal(expected.Video.Flags, actual.Video.Flags);
+            // [Constraint] Exact source/receiving equality for the job-attempts line, qualified by each side's own
+            //   completed-job identity (not by position in Lines): the whole-Lines equality above already implies
+            //   this, but the job-attempts line is pinned here explicitly, by identity, as its own named promise.
+            string expectedJob = expected.Lines.Single(line => line.StartsWith("job ", StringComparison.Ordinal) && line.Contains(" ContinuedFailure Completed output " + expected.Video.Flags));
+            string actualJob = actual.Lines.Single(line => line.StartsWith("job ", StringComparison.Ordinal) && line.Contains(" ContinuedFailure Completed output " + actual.Video.Flags));
+            string expectedIdentity = JobIdentity(expectedJob);
+            string actualIdentity = JobIdentity(actualJob);
+            Assert.Equal(expectedIdentity, actualIdentity);
+            Assert.Equal(SingleJobAttemptsLine(expected.Lines, expectedIdentity), SingleJobAttemptsLine(actual.Lines, actualIdentity));
+        }
+
+        // [Constraint] The job's identity as the rows grammar writes it: "<execution>/<job> trigger <trigger>".
+        //   Owned by this scenario only; not shared with AcceptedVideoWorkerLossProductTest's own, separate parser.
+        private static string JobIdentity(string jobLine)
+        {
+            string[] parts = jobLine.Split(' ');
+            return parts[1] + " trigger " + parts[3];
+        }
+
+        private static string SingleJobAttemptsLine(List<string> lines, string jobIdentity)
+        {
+            string prefix = "job-attempts " + jobIdentity + " ";
+            string[] found = lines.Where(line => line.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+            Assert.True(found.Length == 1, "expected exactly one job-attempts line for " + jobIdentity);
+            return found[0];
+        }
+
+        // [Constraint] A light, bounded read of the settled grammar's summary counts and the latest attempt's
+        //   number/state only: "job-attempts <execution>/<job> trigger <trigger> opened <count> found-open-count
+        //   <count> deferrals-before-first <count> latest <AttemptFact-or-none> last-found-open
+        //   <AttemptFact-or-none>". This scenario never interrupts a worker, so it reads no pid/birth/instant
+        //   field; it only establishes presence/absence and the two bounded facts this course actually promises.
+        private struct PortableAttemptSummary
+        {
+            internal int Opened, FoundOpenCount, DeferralsBeforeFirst, LatestNumber;
+            internal bool LatestPresent, LastFoundOpenPresent;
+            internal string LatestState;
+        }
+
+        private static PortableAttemptSummary ParseJobAttempts(List<string> lines, string jobIdentity)
+        {
+            string[] tokens = SingleJobAttemptsLine(lines, jobIdentity).Split(' ');
+            int i = 4; // "job-attempts", "<execution>/<job>", "trigger", "<triggerId>"
+            Assert.Equal("opened", tokens[i++]);
+            var summary = new PortableAttemptSummary { Opened = int.Parse(tokens[i++], CultureInfo.InvariantCulture) };
+            Assert.Equal("found-open-count", tokens[i++]);
+            summary.FoundOpenCount = int.Parse(tokens[i++], CultureInfo.InvariantCulture);
+            Assert.Equal("deferrals-before-first", tokens[i++]);
+            summary.DeferralsBeforeFirst = int.Parse(tokens[i++], CultureInfo.InvariantCulture);
+            Assert.Equal("latest", tokens[i++]);
+            summary.LatestPresent = tokens[i] != "none";
+            if (summary.LatestPresent)
+            {
+                Assert.Equal("number", tokens[i++]);
+                summary.LatestNumber = int.Parse(tokens[i++], CultureInfo.InvariantCulture);
+                i = SkipAttemptTail(tokens, i, out summary.LatestState);
+            }
+            else i++;
+            Assert.Equal("last-found-open", tokens[i++]);
+            summary.LastFoundOpenPresent = tokens[i] != "none";
+            if (summary.LastFoundOpenPresent)
+            {
+                string unused;
+                Assert.Equal("number", tokens[i++]);
+                i++; // the number value; not needed by this scenario
+                i = SkipAttemptTail(tokens, i, out unused);
+            }
+            else i++;
+            Assert.Equal(tokens.Length, i);
+            return summary;
+        }
+
+        // [Constraint] Past "number <n>": "id <id> pid <pid> birth <instant> <state> opened <OT-or-none>
+        //   found-open <OT-or-none>", where an OT is nine space-separated fields or the literal "none". Skips
+        //   id/pid/birth/opened/found-open positionally; only State is read, since this scenario asserts no exit,
+        //   cause or death-time meaning from any of the others.
+        private static int SkipAttemptTail(string[] tokens, int i, out string state)
+        {
+            Assert.Equal("id", tokens[i++]); i++;
+            Assert.Equal("pid", tokens[i++]); i++;
+            Assert.Equal("birth", tokens[i++]); i++;
+            state = tokens[i++];
+            Assert.Equal("opened", tokens[i++]); i = tokens[i] == "none" ? i + 1 : i + 9;
+            Assert.Equal("found-open", tokens[i++]); i = tokens[i] == "none" ? i + 1 : i + 9;
+            return i;
         }
 
         private static void AssertPortableExport(PortableExport export, PortableEvidenceReference reference)
