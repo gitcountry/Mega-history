@@ -1,10 +1,12 @@
 // ◆ Scenario-local mechanics for one shared-root campaign that also shares its publication root: a genuine
-//   FailureVideo settings profile, the deliberately-failing and healthy scripts, and parsers for the shipping
-//   rows/evidence/final-wait text this scenario reads. No expected application outcome lives here; the Fact owns
-//   every oracle.
+//   FailureVideo settings profile, the deliberately-failing and healthy scripts, and strict parsers for the
+//   shipping rows/evidence/final-wait text this scenario reads. No expected application outcome lives here; the
+//   Fact owns every oracle.
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Mega.Tests.ProductGoals
@@ -29,7 +31,9 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] The two authored scripts this scenario needs. Rows in the failing script deliberately mirror
     //   Arrangement.Setup___SealedEvidenceRecoveryCase.cs's own Produce(): a short 2000 ms operation timeout then a
     //   WaitCondition the page can never satisfy, which is the same real continuation-permitted failure path that
-    //   case already exercises, substituting FailureVideo for VerificationStills.
+    //   case already exercises, substituting FailureVideo for VerificationStills. Each script carries exactly one
+    //   authored row capable of failing, so exactly one accepted job is the scenario's own exact expected set; the
+    //   Fact proves that set exactly rather than taking whichever job a lookup finds first.
     internal static class ConcurrentEvidenceProgressScripts
     {
         internal const string VideoTest = "script-shared-evidence-video";
@@ -54,6 +58,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
+        // [Constraint] The post-settlement isolation runner's own script: healthy, no induced failure, no video
+        //   obligation. It never runs before every one of the five cohort executions is independently proved
+        //   settled; it is not evidence of next-test progress while evidence is owed (that course belongs to the
+        //   existing NextTestRelease Fact, not duplicated here).
         internal static string[] HealthyNextScript(ConcurrentRunnerIsolationCase campaign, int index)
         {
             string tag = Tag(index);
@@ -84,7 +92,10 @@ namespace Mega.Tests.ProductGoals
 
     // [Constraint] One parsed "job " line of Component.Computation___ReviewText.cs Slice: the owning execution/job,
     //   its trigger id and class, its disposition and, when present, its verified output's exact EvidenceReference
-    //   fields in --evidence's own flag spelling. Reader only; it decides no outcome.
+    //   fields in --evidence's own flag spelling. Identity is always read qualified by its own ExecutionId: item and
+    //   job names are execution-scoped (JobRules' "item-" + ordinal and the job id), so an equal bare name in a
+    //   different execution is legitimate and never compared across executions here. Reader only; it decides no
+    //   outcome.
     internal sealed class VideoJobRow
     {
         private VideoJobRow(string executionId, string jobId, string triggerId, string triggerClass, string disposition,
@@ -106,14 +117,20 @@ namespace Mega.Tests.ProductGoals
         internal string Length { get; }
         internal string Sha256 { get; }
 
+        // [Constraint] This job's own ExecutionId-qualified job identity: "execution/job", never a bare JobId.
+        internal string QualifiedJobId { get { return ExecutionId + "/" + JobId; } }
+
+        // [Constraint] This job's own ExecutionId-qualified output item identity, or null with no output.
+        internal string QualifiedItemId { get { return HasOutput ? ExecutionId + "/" + ItemId : null; } }
+
         // [Constraint] Every "job " line of a rows view's Output, in order; a line whose shape does not match the
         //   exact fixed token layout is skipped rather than guessed. "job none" (a null SealedJob) parses to nothing.
         internal static List<VideoJobRow> Parse(string rowsOutput)
         {
             var jobs = new List<VideoJobRow>();
-            foreach (string line in rowsOutput.Split(new[] { "\r\n" }, System.StringSplitOptions.None))
+            foreach (string line in rowsOutput.Split(new[] { "\r\n" }, StringSplitOptions.None))
             {
-                if (!line.StartsWith("job ", System.StringComparison.Ordinal)) continue;
+                if (!line.StartsWith("job ", StringComparison.Ordinal)) continue;
                 string[] parts = line.Split(' ');
                 if (parts.Length < 7 || parts[2] != "trigger" || parts[6] != "output") continue;
                 int slash = parts[1].IndexOf('/');
@@ -142,34 +159,162 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed Component.Computation___FinalWaitReport.cs report: the overall exit and, per selected
-    //   execution in the exact order it was asked for, its readiness Kind only (the fields this scenario's oracle
-    //   needs); a missing or unanswered row reads as null, never as a guessed Kind.
+    // [Constraint] One parsed "trigger " line of ReviewText.Slice: identity and class only (the fixed prefix before
+    //   " observed ", whose own ObservationTime tail is not this scenario's concern and is never tokenized here).
+    internal sealed class TriggerRow
+    {
+        private TriggerRow(string triggerId, string triggerClass) { TriggerId = triggerId; TriggerClass = triggerClass; }
+        internal string TriggerId { get; }
+        internal string TriggerClass { get; }
+
+        internal static List<TriggerRow> Parse(string rowsOutput)
+        {
+            var triggers = new List<TriggerRow>();
+            foreach (string line in rowsOutput.Split(new[] { "\r\n" }, StringSplitOptions.None))
+            {
+                if (!line.StartsWith("trigger ", StringComparison.Ordinal)) continue;
+                int observedAt = line.IndexOf(" observed ", StringComparison.Ordinal);
+                if (observedAt < 0) continue;
+                string[] parts = line.Substring(0, observedAt).Split(' ');
+                if (parts.Length != 11 || parts[3] != "terminal" || parts[5] != "footage" || parts[6] != "gap" ||
+                    parts[8] != "coverage" || parts[9] != "gap") continue;
+                triggers.Add(new TriggerRow(parts[1], parts[2]));
+            }
+            return triggers;
+        }
+    }
+
+    // [Constraint] One parsed "index " line of ReviewText.Slice: the item's own exact EvidenceReference (the same
+    //   fixed --item-id.. token shape as a job's output reference, read up to the first " producer ") and every
+    //   distinct WindowId named by a " window " use token on that same line. The captured-time tail between them,
+    //   when present, is never tokenized: it is irrelevant to the frame/window association this scenario traces and
+    //   a strict parser does not guess through it. A line whose reference prefix does not match the exact shape is
+    //   skipped, never guessed.
+    internal sealed class IndexItemRow
+    {
+        private IndexItemRow(string itemId, string inventoryRevision, string generation, string length, string sha256, bool videoOutput, bool videoInput, List<string> windows)
+        {
+            ItemId = itemId; InventoryRevision = inventoryRevision; Generation = generation; Length = length; Sha256 = sha256;
+            IsVideoOutputUse = videoOutput; IsVideoInputUse = videoInput; Windows = windows;
+        }
+
+        internal string ItemId { get; }
+        internal string InventoryRevision { get; }
+        internal string Generation { get; }
+        internal string Length { get; }
+        internal string Sha256 { get; }
+        internal bool IsVideoOutputUse { get; }
+        internal bool IsVideoInputUse { get; }
+        internal List<string> Windows { get; }
+
+        internal static List<IndexItemRow> Parse(string rowsOutput)
+        {
+            var items = new List<IndexItemRow>();
+            foreach (string line in rowsOutput.Split(new[] { "\r\n" }, StringSplitOptions.None))
+            {
+                if (!line.StartsWith("index ", StringComparison.Ordinal)) continue;
+                string rest = line.Substring("index ".Length);
+                int producerAt = rest.IndexOf(" producer ", StringComparison.Ordinal);
+                if (producerAt < 0) continue;
+                string[] reference = rest.Substring(0, producerAt).Split(' ');
+                if (reference.Length != 10 || reference[0] != "--item-id" || reference[2] != "--inventory-revision" ||
+                    reference[4] != "--generation" || reference[6] != "--length" || reference[8] != "--sha256") continue;
+                var windows = new List<string>();
+                int at = 0;
+                while (true)
+                {
+                    int w = rest.IndexOf(" window ", at, StringComparison.Ordinal);
+                    if (w < 0) break;
+                    int tokenStart = w + " window ".Length;
+                    int tokenEnd = rest.IndexOf(' ', tokenStart);
+                    windows.Add(tokenEnd < 0 ? rest.Substring(tokenStart) : rest.Substring(tokenStart, tokenEnd - tokenStart));
+                    at = tokenStart;
+                }
+                items.Add(new IndexItemRow(reference[1], reference[3], reference[5], reference[7], reference[9],
+                    rest.Contains("use VideoOutput "), rest.Contains("use VideoInput "), windows));
+            }
+            return items;
+        }
+    }
+
+    // [Constraint] One parsed Component.Computation___FinalWaitReport.cs report: the overall exit and the exact
+    //   returned (execution, activation) set matched, by identity and not by position or count, against the exact
+    //   requested tuples. Every requested tuple must appear exactly once with a readable readiness line; any
+    //   duplicate, foreign (unrequested) or malformed row, or any requested tuple missing one, is recorded as a
+    //   problem and never silently absorbed. A small local parser over this one report shape, not a mapping ledger.
     internal sealed class FinalWaitRows
     {
-        private FinalWaitRows(string exit, string[] readinessKinds) { Exit = exit; ReadinessKinds = readinessKinds; }
-        internal string Exit { get; }
-        internal string[] ReadinessKinds { get; }
-
-        internal static FinalWaitRows Parse(string report, int expected)
+        private FinalWaitRows(string exit, string[] readinessByRequest, List<string> problems)
         {
-            string[] lines = report.Split(new[] { "\r\n" }, System.StringSplitOptions.None);
+            Exit = exit; _readinessByRequest = readinessByRequest; Problems = problems;
+        }
+
+        private readonly string[] _readinessByRequest;
+        internal string Exit { get; }
+        internal List<string> Problems { get; }
+        internal bool Malformed { get { return Problems.Count > 0; } }
+
+        internal string ReadinessAt(int requestIndex)
+        {
+            return _readinessByRequest[requestIndex];
+        }
+
+        // [Constraint] requestedExecutions/requestedActivations are the exact tuples asked for, in the exact order
+        //   passed to --mega-final-wait; the returned array is indexed the same way for the caller's convenience
+        //   only, never because the report's own line order was trusted.
+        internal static FinalWaitRows Parse(string report, string[] requestedExecutions, string[] requestedActivations)
+        {
+            var problems = new List<string>();
             string exit = null;
-            var kinds = new string[expected];
-            int at = 0;
+            var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+            string[] lines = report.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            string pendingKey = null;
             foreach (string line in lines)
             {
-                if (exit == null && line.StartsWith("exit: ", System.StringComparison.Ordinal))
+                if (exit == null && line.StartsWith("exit: ", StringComparison.Ordinal))
+                {
                     exit = line.Substring("exit: ".Length).Split(' ')[0];
-                else if (at < expected && line.StartsWith("  readiness: ", System.StringComparison.Ordinal))
-                    kinds[at++] = line.Substring("  readiness: ".Length);
+                    continue;
+                }
+                if (line.StartsWith("execution ", StringComparison.Ordinal))
+                {
+                    string[] parts = line.Split(' ');
+                    if (parts.Length != 4 || parts[2] != "activation")
+                    {
+                        problems.Add("malformed execution line: " + line);
+                        pendingKey = null;
+                        continue;
+                    }
+                    string key = parts[1] + "\n" + parts[3];
+                    if (seen.ContainsKey(key)) problems.Add("duplicate execution/activation row: " + key);
+                    pendingKey = key;
+                    continue;
+                }
+                if (pendingKey != null && line.StartsWith("  readiness: ", StringComparison.Ordinal))
+                {
+                    seen[pendingKey] = line.Substring("  readiness: ".Length);
+                    pendingKey = null;
+                }
             }
-            return new FinalWaitRows(exit, kinds);
+            var ordered = new string[requestedExecutions.Length];
+            for (int i = 0; i < requestedExecutions.Length; i++)
+            {
+                string key = requestedExecutions[i] + "\n" + requestedActivations[i];
+                string readiness;
+                if (!seen.TryGetValue(key, out readiness)) problems.Add("missing readiness row for execution " + requestedExecutions[i] + " activation " + requestedActivations[i]);
+                ordered[i] = readiness;
+                seen.Remove(key);
+            }
+            foreach (string leftover in seen.Keys) problems.Add("foreign readiness row not among the requested set: " + leftover.Replace('\n', ' '));
+            return new FinalWaitRows(exit, ordered, problems);
         }
 
         internal string Describe()
         {
-            return "exit " + Exit + " readiness [" + string.Join(",", ReadinessKinds ?? new string[0]) + "]";
+            string text = "exit " + Exit;
+            if (Malformed) text += " problems [" + string.Join("; ", Problems) + "]";
+            else text += " readiness [" + string.Join(",", _readinessByRequest) + "]";
+            return text;
         }
     }
 }

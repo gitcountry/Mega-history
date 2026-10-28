@@ -166,8 +166,9 @@ namespace Mega.Tests.ProductGoals
                 : "runners " + string.Join(",", left) + " had not returned " + Number(JoinBoundMs + SecondJoinBoundMs) + " ms after the start";
         }
 
-        // [Constraint] One shipping read or wait over the shared root, run from this runner's own case with this
-        //   runner's own publication root, in that case's own owned Job.
+        // [Constraint] One shipping read or wait over the shared root, run from this runner's own case in that
+        //   case's own owned Job, under this runner's own environment: its own publication root unless the
+        //   two-argument constructor replaced it with the one shared publication root for every included runner.
         internal CommandRun Read(int index, params string[] arguments)
         {
             return _runners[index].Command(SharedEnvironment(index), arguments);

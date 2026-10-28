@@ -1,7 +1,10 @@
 // ◆ Five concurrent stock-runner executions, each with a genuine accepted FailureVideo job, on one deliberately
-//   shared data root AND one deliberately shared publication root; automatic in-run shared-worker progress to
-//   verified published output, own frame/job/output chains kept separate, and a finite release with a healthy
-//   next-test start on that same shared root. No operator recovery and no test-side kick settle any of it.
+//   shared data root AND one deliberately shared publication root: every one of the five reaches verified
+//   published output BEFORE any sixth or later execution ever starts or kicks a worker, with own frame/window/
+//   job/output chains kept separate. A healthy sixth execution admitted only afterward is a separate isolation
+//   check, never a rescue and never a claim of next-test progress while evidence is owed (that course belongs to
+//   the existing NextTestRelease Fact, not duplicated here). No operator recovery and no test-side kick settle
+//   any of it.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,38 +16,40 @@ using Xunit;
 namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Composition: five stock FitSharp runners whose own private hosts each accept one real
-    //   ContinuedFailure FailureVideo job (ConcurrentEvidenceProgressSettings/Scripts), plus a sixth healthy runner
-    //   started afterward as the next test. ConcurrentRunnerIsolationCase(6, sharedPublicationRoot: true) replaces
-    //   both MEGA_DATA_ROOT and MEGA_PUBLICATION_ROOT in each runner's own copy of its environment; every other
-    //   root (case, TEMP, publication-irrelevant settings file bytes, page, browser profile, owned Job) stays each
-    //   runner's own, exactly as the existing two Facts in Arrangement.Setup___ConcurrentRunnerIsolationCase.cs
-    //   still do with their unmodified one-argument constructor.
+    //   ContinuedFailure FailureVideo job (ConcurrentEvidenceProgressSettings/Scripts). ConcurrentRunnerIsolationCase
+    //   (6, sharedPublicationRoot: true) replaces both MEGA_DATA_ROOT and MEGA_PUBLICATION_ROOT in each runner's
+    //   own copy of its environment; every other root (case, TEMP, settings file bytes, page, browser profile,
+    //   owned Job) stays each runner's own, exactly as the existing two Facts in
+    //   Arrangement.Setup___ConcurrentRunnerIsolationCase.cs still do with their unmodified one-argument
+    //   constructor. The sixth runner is started only after every cohort oracle below has already passed.
     // [Constraint] No step in this Fact ever runs --mega-recover or launches the shared-worker executable itself:
     //   every settlement this Fact credits is reached only by the worker ExecutionLifecycle's own release step
-    //   kicks (step 9), observed afterward through ordinary read-only --mega-review and --mega-final-wait calls.
-    //   SlimRun.Drained (the owned Job emptying within SlimSteps' own 60 s drain bound) is logged for diagnosis
-    //   only; it is never treated as proof that any video settled, exactly as instructed: Pending, an admitted
-    //   launch attempt and Drain are bookkeeping, not a durable-result oracle. The sole pass/fail oracle for
-    //   automatic progress is the final-wait exit code and readiness rows below, which this Fact never weakens.
-    public sealed class ConcurrentEvidenceProgressProductTest
+    //   kicks (step 9) of the FIVE cohort hosts themselves, observed through ordinary read-only --mega-review and
+    //   --mega-final-wait calls taken before the sixth runner exists. A later execution's own ordinary kick could
+    //   coalesce onto earlier owed work (a real, separately supported product behavior), so that kick is never
+    //   issued until after the cohort's own settlement is independently read; crediting a later kick as the
+    //   cohort's own automatic progress is exactly the claim this ordering forecloses, not merely disclaims.
+    // [Constraint] Replaces unaccepted source02's ConcurrentEvidenceProgressProductTest. That case took its only
+    //   settlement read after starting a sixth runner, so it could not tell the cohort's own automatic progress
+    //   apart from a later kick's rescue (review19, ROOT-OWN-REVIEW02.md finding 1); this renamed case removes
+    //   that ambiguity by construction instead of arguing it away.
+    public sealed class RescueFreeCohortProgressProductTest
     {
         private const int VideoRunners = 5;
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
+        private const string ContinuedFailure = "ContinuedFailure";
+        private const string Published = "Published";
 
         [Fact]
-        public void FiveStockRunners_AutomaticallyReachVerifiedAcceptedVideo_OnOneSharedDataAndPublicationRoot_WithAHealthyNextTest()
+        public void FiveStockRunners_SettleEveryAcceptedVideoBeforeAnySixthExecutionCanKick_OnOneSharedDataAndPublicationRoot_ThenAdmitAHealthyIsolatedExecution()
         {
             var campaign = new ConcurrentRunnerIsolationCase(VideoRunners + 1, true);
             Assert.NotNull(campaign.SharedPublicationRoot);
             for (int i = 0; i < VideoRunners; i++) ConcurrentEvidenceProgressSettings.ApplyFailureVideoTerms(campaign.Runner(i));
 
             ConcurrentRun[] runs = campaign.RunAll(VideoRunners, index => ConcurrentEvidenceProgressScripts.FailingVideoScript(campaign, index));
-            foreach (ConcurrentRun run in runs)
-            {
-                AssertFailedWithAcceptedVideo(run);
-                Console.Error.WriteLine("runner " + run.Index + " own-Job drained: " + run.Run.Drained + " (diagnostic only, not the automatic-progress oracle)");
-            }
+            foreach (ConcurrentRun run in runs) AssertFailedWithAcceptedVideo(run);
 
             string[] executions = runs.Select(Execution).ToArray();
             Assert.Equal(VideoRunners, executions.Distinct(StringComparer.Ordinal).Count());
@@ -56,83 +61,107 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(ConcurrentEvidenceProgressScripts.References(i, ConcurrentEvidenceProgressScripts.VideoTest), located[i].References);
                 Assert.True(Directory.Exists(Path.Combine(campaign.SharedDataRoot, executions[i].ToLowerInvariant())), located[i].Describe());
                 Assert.False(Directory.Exists(Path.Combine(campaign.Runner(i).DataRoot, ".catalog")), campaign.Runner(i).DataRoot);
-                // execution-unique namespace under the ONE shared publication root (REQ-043), not a per-runner physical root.
-                Assert.True(Directory.Exists(Path.Combine(campaign.SharedPublicationRoot, executions[i].ToLowerInvariant())), campaign.SharedPublicationRoot);
             }
             Assert.Equal(VideoRunners, located.Select(l => l.ActivationId).Distinct(StringComparer.Ordinal).Count());
             AssertOwnBrowserAndProcesses(campaign, runs);
 
-            // Finite release and a healthy next-test start on the same shared root, started right after the five
-            // return; whatever each video job had reached at that instant is real public evidence of owed-or-not
-            // state, never forced either way. This sixth runner's own ordinary release still kicks only its own
-            // binding (ExecutionLifecycle step 9, exactly as REQ-017 describes for any execution); if that kick's
-            // worker's own ordinary census additionally notices earlier owed work still on the shared catalog, that
-            // is the next test's own unmodified release path discovering it, not a test-side kick of the shared
-            // worker or of another execution's binding. Nothing here calls the shared-worker executable directly.
+            // The sole no-rescue settlement oracle, read before anything sixth exists: one real public
+            // --mega-final-wait over exactly the five cohort tuples. ObligationRules.SealReadiness requires every
+            // job terminal before Seal, and Seal precedes Publish, so a Published row here already implies every
+            // one of this execution's jobs is terminal; this is not weakened to a directory or Pending check.
+            string preNextReport = campaign.Runner(0).NewFile("pre-next-final-wait.txt");
+            CommandRun preNextWait = RunFinalWait(campaign, preNextReport, executions, located, "5", "500");
+            FinalWaitRows preNext = FinalWaitRows.Parse(File.Exists(preNextReport) ? File.ReadAllText(preNextReport) : "(no report)",
+                executions, located.Select(l => l.ActivationId).ToArray());
+            Console.Error.WriteLine("pre-next cohort final wait, no sixth execution exists yet: " + preNext.Describe());
+            Assert.True(preNextWait.Launch.NormalCompletion, preNextWait.Describe());
+            Assert.False(preNext.Malformed, preNext.Describe());
+            for (int i = 0; i < VideoRunners; i++)
+                Assert.True(preNext.ReadinessAt(i) == Published, "execution " + executions[i] + " did not reach Published before any later execution existed: " + preNext.Describe());
+            Assert.True(preNextWait.Launch.ExitCode == 0, "pre-next final wait did not confirm every cohort execution published with no sixth execution and no recovery call: " + preNext.Describe());
+
+            // Every full immutable frame/window/job/output join, per execution, still before any sixth execution:
+            // the scenario's own exact job set (exactly one ContinuedFailure job — a second would be a real finding,
+            // never silently dropped), its trigger ledger row, the index's own independent record of that same
+            // output item (cross-checked field for field against the job's claim), the window that output item's
+            // own use names, at least one raw frame indexed against that same window, and one shipping evidence
+            // export whose returned bytes' length and SHA-256 equal the published reference. Exported-byte digest
+            // equality is established; independently decoding or playing the MP4 is a distinct, unmade claim.
+            var beforeRows = new string[VideoRunners];
+            var qualifiedJobIds = new string[VideoRunners];
+            var qualifiedItemIds = new string[VideoRunners];
+            for (int i = 0; i < VideoRunners; i++)
+            {
+                CommandRun rowsRun = campaign.Read(i, "--mega-review", "rows", "--execution", executions[i], located[i].ActivationId, "--max-items", "500");
+                Assert.True(rowsRun.Launch.NormalCompletion && rowsRun.Launch.ExitCode == 0, rowsRun.Describe());
+                beforeRows[i] = rowsRun.Output;
+
+                List<VideoJobRow> accepted = VideoJobRow.Parse(rowsRun.Output)
+                    .Where(j => string.Equals(j.ExecutionId, executions[i], StringComparison.OrdinalIgnoreCase) && j.TriggerClass == ContinuedFailure)
+                    .ToList();
+                Assert.True(accepted.Count == 1, "execution " + executions[i] + " does not list exactly one ContinuedFailure job (the scenario's own exact expected set): " +
+                    accepted.Count + " found: " + rowsRun.Output);
+                VideoJobRow job = accepted[0];
+                Assert.True(job.Disposition == "Completed" && job.HasOutput, "execution " + executions[i] + " job not Completed with a verified output: " + job.Describe());
+                qualifiedJobIds[i] = job.QualifiedJobId;
+                qualifiedItemIds[i] = job.QualifiedItemId;
+
+                List<TriggerRow> triggers = TriggerRow.Parse(rowsRun.Output).Where(t => t.TriggerId == job.TriggerId).ToList();
+                Assert.True(triggers.Count == 1, "execution " + executions[i] + " trigger ledger does not list exactly one row for " + job.TriggerId + ": " + rowsRun.Output);
+                Assert.Equal(ContinuedFailure, triggers[0].TriggerClass);
+
+                List<IndexItemRow> outputIndex = IndexItemRow.Parse(rowsRun.Output).Where(x => x.ItemId == job.ItemId).ToList();
+                Assert.True(outputIndex.Count == 1, "execution " + executions[i] + " index does not list exactly one entry for item " + job.ItemId + ": " + rowsRun.Output);
+                IndexItemRow output = outputIndex[0];
+                Assert.Equal(job.InventoryRevision, output.InventoryRevision);
+                Assert.Equal(job.Generation, output.Generation);
+                Assert.Equal(job.Length, output.Length);
+                Assert.Equal(job.Sha256, output.Sha256);
+                Assert.True(output.Windows.Count > 0, "execution " + executions[i] + " output item names no window: " + rowsRun.Output);
+                bool framed = IndexItemRow.Parse(rowsRun.Output).Any(x => x.ItemId != job.ItemId && x.IsVideoInputUse && x.Windows.Intersect(output.Windows, StringComparer.Ordinal).Any());
+                Assert.True(framed, "execution " + executions[i] + "'s own output window names no raw input frame in the same read: " + rowsRun.Output);
+
+                string outFile = campaign.Runner(i).NewFile("exported-video.mp4");
+                CommandRun evidence = campaign.Read(i, "--mega-review", "evidence", "--execution", executions[i], located[i].ActivationId,
+                    "--item-id", job.ItemId, "--inventory-revision", job.InventoryRevision, "--generation", job.Generation,
+                    "--length", job.Length, "--sha256", job.Sha256, "--offset", "0", "--max-bytes", "23592960", "--out-file", outFile);
+                Assert.True(evidence.Launch.NormalCompletion && evidence.Launch.ExitCode == 0, evidence.Describe());
+                Assert.True(File.Exists(outFile), outFile);
+                byte[] bytes = File.ReadAllBytes(outFile);
+                Assert.Equal(long.Parse(job.Length, CultureInfo.InvariantCulture), bytes.LongLength);
+                Assert.Equal(job.Sha256, Sha256Hex(bytes), StringComparer.OrdinalIgnoreCase);
+            }
+            // Own chains stay their own: each execution's job and output identity is read qualified by its own
+            // ExecutionId (bare item/job names are execution-scoped per JobRules and are never compared across
+            // executions), and the five qualified identities are pairwise distinct.
+            Assert.Equal(VideoRunners, qualifiedJobIds.Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal(VideoRunners, qualifiedItemIds.Distinct(StringComparer.Ordinal).Count());
+
+            // Only now, with settlement already independently established above, is the publication side's own
+            // execution-unique namespace worth recording: a directory appearing here is structural (one rename,
+            // never replacing another execution's namespace) and is not itself a success oracle — PublicationStore
+            // can hold a failure record, and ObligationRules.SealReadiness alone already decided readiness above.
+            for (int i = 0; i < VideoRunners; i++)
+                Assert.True(Directory.Exists(Path.Combine(campaign.SharedPublicationRoot, executions[i].ToLowerInvariant())), campaign.SharedPublicationRoot);
+
+            // Post-settlement isolation check only: a healthy sixth execution is admitted on the same shared root
+            // after every cohort job is already Published. This is finite release and ordinary isolation, not a
+            // claim that a next test progressed while evidence was owed — that overlap belongs to the existing
+            // NextTestRelease Fact's own separate, genuinely-Pending-video course.
             ConcurrentRun next = campaign.RunLater(VideoRunners, ConcurrentEvidenceProgressScripts.HealthyNextScript(campaign, VideoRunners));
             AssertHealthyNextRunner(next);
             string nextExecution = Execution(next);
             Assert.DoesNotContain(nextExecution, executions);
             Assert.True(Directory.Exists(Path.Combine(campaign.SharedPublicationRoot, nextExecution.ToLowerInvariant())), campaign.SharedPublicationRoot);
 
-            // The sole automatic-progress oracle: one real public --mega-final-wait over all five executions, no
-            // --mega-recover anywhere. A timed-out or non-Published row is this Fact's genuine red, not a rescue.
-            string report = campaign.Runner(0).NewFile("shared-evidence-final-wait.txt");
-            var waitArguments = new List<string> { "--mega-final-wait", "--report-file", report };
+            // No contamination from the sixth execution: every cohort execution's own sealed rows read back byte
+            // for byte identical to the snapshot already taken above, before the sixth execution ever started.
             for (int i = 0; i < VideoRunners; i++)
             {
-                waitArguments.Add("--execution");
-                waitArguments.Add(executions[i]);
-                waitArguments.Add(located[i].ActivationId);
-            }
-            waitArguments.Add("--timeout-seconds");
-            waitArguments.Add("30");
-            waitArguments.Add("--poll-ms");
-            waitArguments.Add("500");
-            CommandRun wait = campaign.Read(0, waitArguments.ToArray());
-            string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
-            FinalWaitRows rows = FinalWaitRows.Parse(waited, VideoRunners);
-            Console.Error.WriteLine("automatic final wait, no recovery called: " + rows.Describe());
-            Assert.True(wait.Launch.NormalCompletion, wait.Describe());
-            for (int i = 0; i < VideoRunners; i++)
-                Assert.True(rows.ReadinessKinds[i] == "Published", "execution " + executions[i] + " did not reach Published automatically: " + rows.Describe());
-            Assert.True(wait.Launch.ExitCode == 0, "final wait did not confirm every selected execution published automatically with no recovery call: " + rows.Describe() + " " + wait.Describe());
+                CommandRun rowsAfter = campaign.Read(i, "--mega-review", "rows", "--execution", executions[i], located[i].ActivationId, "--max-items", "500");
+                Assert.True(rowsAfter.Launch.NormalCompletion && rowsAfter.Launch.ExitCode == 0, rowsAfter.Describe());
+                Assert.Equal(beforeRows[i], rowsAfter.Output);
 
-            // Every full immutable output-reference join, per execution: the rows view's own accepted job and its
-            // VerifiedOutput reference, then one shipping evidence export whose returned bytes' own length and
-            // SHA-256 equal that published reference. This establishes exported-byte digest equality only; it is
-            // not a claim that the MP4 decodes or plays back, which stays a distinct, unmade claim.
-            var acceptedItemIds = new string[VideoRunners];
-            var acceptedJobIds = new string[VideoRunners];
-            for (int i = 0; i < VideoRunners; i++)
-            {
-                CommandRun rowsRun = campaign.Read(i, "--mega-review", "rows", "--execution", executions[i], located[i].ActivationId, "--max-items", "100");
-                Assert.True(rowsRun.Launch.NormalCompletion && rowsRun.Launch.ExitCode == 0, rowsRun.Describe());
-                List<VideoJobRow> jobs = VideoJobRow.Parse(rowsRun.Output);
-                VideoJobRow accepted = jobs.FirstOrDefault(j => string.Equals(j.ExecutionId, executions[i], StringComparison.OrdinalIgnoreCase) && j.TriggerClass == "ContinuedFailure");
-                Assert.True(accepted != null, "execution " + executions[i] + " lists no ContinuedFailure video job: " + rowsRun.Output);
-                Assert.True(accepted.Disposition == "Completed" && accepted.HasOutput, "execution " + executions[i] + " job not Completed with a verified output: " + accepted.Describe());
-                acceptedItemIds[i] = accepted.ItemId;
-                acceptedJobIds[i] = accepted.JobId;
-
-                string outFile = campaign.Runner(i).NewFile("exported-video.mp4");
-                CommandRun evidence = campaign.Read(i, "--mega-review", "evidence", "--execution", executions[i], located[i].ActivationId,
-                    "--item-id", accepted.ItemId, "--inventory-revision", accepted.InventoryRevision, "--generation", accepted.Generation,
-                    "--length", accepted.Length, "--sha256", accepted.Sha256, "--offset", "0", "--max-bytes", "23592960", "--out-file", outFile);
-                Assert.True(evidence.Launch.NormalCompletion && evidence.Launch.ExitCode == 0, evidence.Describe());
-                Assert.True(File.Exists(outFile), outFile);
-                byte[] bytes = File.ReadAllBytes(outFile);
-                Assert.Equal(long.Parse(accepted.Length, CultureInfo.InvariantCulture), bytes.LongLength);
-                Assert.Equal(accepted.Sha256, Sha256Hex(bytes), StringComparer.OrdinalIgnoreCase);
-            }
-            // Own frame/job/output chains remain separate: five distinct accepted jobs and five distinct output items,
-            // never one video object answering for two executions.
-            Assert.Equal(VideoRunners, acceptedJobIds.Distinct(StringComparer.Ordinal).Count());
-            Assert.Equal(VideoRunners, acceptedItemIds.Distinct(StringComparer.Ordinal).Count());
-
-            // No contamination from any of this: every execution's own sealed rows and overview read back unchanged.
-            for (int i = 0; i < VideoRunners; i++)
-            {
                 CommandRun overview = campaign.Read(i, "--mega-review", "overview", "--execution", executions[i], located[i].ActivationId);
                 Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());
                 Assert.Contains("final: true", overview.Output);
@@ -141,19 +170,38 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Oracle, per video runner from its own result only: its Slim child completed normally and
-        //   drained to itself; its runner exited 0 and no transport faulted; nine answers, the fourth authored row
-        //   (WaitCondition over a condition the fixed local page can never satisfy) answers a thrown FailedContinue
-        //   (REQ-020/023's continuation-permitted classification), the fifth (EndSession) still Passes, and End
-        //   returns Released: Failed (REQ-042: an observed supported-operation failure is failed even when
-        //   continuation was permitted) with Dispose returning. This is the real failed authored row and the real
-        //   accepted-video trigger; it asserts nothing about settlement.
+        private static CommandRun RunFinalWait(ConcurrentRunnerIsolationCase campaign, string report, string[] executions, LocatedTraversal[] located, string timeoutSeconds, string pollMs)
+        {
+            var arguments = new List<string> { "--mega-final-wait", "--report-file", report };
+            for (int i = 0; i < executions.Length; i++)
+            {
+                arguments.Add("--execution");
+                arguments.Add(executions[i]);
+                arguments.Add(located[i].ActivationId);
+            }
+            arguments.Add("--timeout-seconds");
+            arguments.Add(timeoutSeconds);
+            arguments.Add("--poll-ms");
+            arguments.Add(pollMs);
+            return campaign.Read(0, arguments.ToArray());
+        }
+
+        // [Constraint] Oracle, per video runner from its own result only: its Slim child completed normally; its
+        //   runner exited 0 and no transport faulted; nine answers, the fourth authored row (WaitCondition over a
+        //   condition the fixed local page can never satisfy) answers a thrown FailedContinue (REQ-020/023's
+        //   continuation-permitted classification), the fifth (EndSession) still Passes, and End returns
+        //   Released: Failed (REQ-042: an observed supported-operation failure is failed even when continuation
+        //   was permitted) with Dispose returning. Drained (the owned Job returning to this process alone within
+        //   SlimSteps' own 60 s bound) is asserted here too, as an ordinary independent inner-cleanup fact distinct
+        //   from settlement — it is required to be true, not skipped, because cleanup and settlement are different
+        //   checks; it still establishes nothing about whether the video published, which is proved separately
+        //   below.
         private static void AssertFailedWithAcceptedVideo(ConcurrentRun run)
         {
             Assert.True(run.Failure == null, run.Describe());
             SlimRun slim = run.Run;
             Assert.True(slim.Launch.NormalCompletion && slim.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
-            Assert.True(slim.Transport == null && slim.RunnerExit == "0" && slim.Answers.Length == 9, run.Describe());
+            Assert.True(slim.Transport == null && slim.RunnerExit == "0" && slim.Drained && slim.Answers.Length == 9, run.Describe());
             Assert.Equal("OK", slim.Answers[0]);
             Assert.StartsWith("Mega ", slim.Answers[1]);
             Assert.StartsWith("Passed:", slim.Answers[2]);
