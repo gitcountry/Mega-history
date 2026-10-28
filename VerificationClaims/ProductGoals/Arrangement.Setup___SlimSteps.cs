@@ -30,6 +30,9 @@ namespace Mega.Tests.ProductGoals
     //   nothing, reads no product state and expects no outcome; its bound is clamped to the one remaining step
     //   budget and a timeout is a reported fault that stops the steps like any other. Every field of its two report
     //   lines is ChildText, including the two spans, so the report reader decodes them like any other value.
+    // [Constraint] observe-clock <label> sends nothing: it flushes a driver-clock row with four ChildText fields
+    //   (label, lazily created driver domain, Stopwatch timestamp, frequency). It observes this script boundary only;
+    //   it never identifies an internal product instant or shares a clock domain with the parent.
     // [Constraint] hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
     //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
     //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
@@ -105,10 +108,21 @@ namespace Mega.Tests.ProductGoals
                             if (fault == null)
                             {
                                 int id = 0;
+                                string clockDomain = null;
                                 List<SlimMember> observed = null;
                                 foreach (string step in steps)
                                 {
                                     string[] parts = step.Split(' ');
+                                    if (parts[0] == "observe-clock")
+                                    {
+                                        if (parts.Length != 2 || string.IsNullOrEmpty(ChildText.Decode(parts[1])))
+                                            throw new InvalidDataException("observe-clock needs one nonempty label");
+                                        if (clockDomain == null) clockDomain = Guid.NewGuid().ToString("N");
+                                        long stamp = Stopwatch.GetTimestamp();
+                                        report.Add("driver-clock " + parts[1] + " " + ChildText.Encode(clockDomain) + " " +
+                                            ChildText.Encode(Number(stamp)) + " " + ChildText.Encode(Number(Stopwatch.Frequency)));
+                                        continue;
+                                    }
                                     if (parts[0] == "observe")
                                     {
                                         observed = Observe(runner, report);
