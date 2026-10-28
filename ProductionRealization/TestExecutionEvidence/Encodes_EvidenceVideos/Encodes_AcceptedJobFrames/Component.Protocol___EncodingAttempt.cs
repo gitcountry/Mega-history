@@ -106,9 +106,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly IOwnedProcessRead _owned;
         private readonly string _scratchRoot;
         private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _readPageBudget;
+        private readonly ExecutionReadWorkBudget _readWorkBudget;
         private readonly EncodeJobSlot _slot = new EncodeJobSlot();
 
-        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time)
+        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
         {
             _admission = admission;
             _jobs = jobs;
@@ -119,6 +121,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _owned = owned;
             _scratchRoot = scratchRoot;
             _time = time;
+            _readPageBudget = readPageBudget;
+            _readWorkBudget = readWorkBudget;
         }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
@@ -579,18 +583,60 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             admission = null;
             capture = null;
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Grant.Binding, 0, "", request.Cut), cancellation);
-            if (read == null) return VideoProcessingStatus.Unavailable;
-            if (read.Status == ReadExecutionStatus.Expired) return VideoProcessingStatus.Expired;
-            if (read.Status == ReadExecutionStatus.Cancelled) return VideoProcessingStatus.Cancelled;
-            if (read.Status == ReadExecutionStatus.Refused) return VideoProcessingStatus.Refused;
-            if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null) return VideoProcessingStatus.Unavailable;
-            FrozenPolicyResolution policy = read.Snapshot.Activation.Policy;
-            if (policy == null || policy.Kind != FrozenPolicyKind.Resolved || policy.Terms == null || policy.Terms.Admission == null || policy.Terms.Capture == null) return VideoProcessingStatus.Unavailable;
-            admission = policy.Terms.Admission;
-            capture = policy.Terms.Capture;
-            return null;
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
+                    if (ended.HasValue) return ended;
+                    ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Grant.Binding, null,
+                        ExecutionReadSelection.ForSummary(), _readPageBudget, _readWorkBudget, cursor, request.Cut), cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    ended = Ended(request.Cut, cancellation);
+                    if (ended.HasValue) return ended;
+                    if (read == null) return VideoProcessingStatus.Unavailable;
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !TermsPinFor(progress.CapturedPin, request.Grant.Binding)
+                            || captured != null && !SameTermsPin(captured, progress.CapturedPin) || progress.CompletedPasses < 0
+                            || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                            || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset)
+                            return VideoProcessingStatus.Unavailable;
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Expired) return VideoProcessingStatus.Expired;
+                    if (read.Status == ReadExecutionStatus.Cancelled) return VideoProcessingStatus.Cancelled;
+                    if (read.Status == ReadExecutionStatus.Refused) return VideoProcessingStatus.Refused;
+                    if (read.Status != ReadExecutionStatus.Ready || read.Page == null || read.Page.Summary == null || read.Page.Summary.Activation == null
+                        || read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary || !TermsPinFor(read.Page.Pin, request.Grant.Binding)
+                        || captured != null && !SameTermsPin(captured, read.Page.Pin)) return VideoProcessingStatus.Unavailable;
+                    FrozenPolicyResolution policy = read.Page.Summary.Activation.Policy;
+                    if (policy == null || policy.Kind != FrozenPolicyKind.Resolved || policy.Terms == null || policy.Terms.Admission == null || policy.Terms.Capture == null) return VideoProcessingStatus.Unavailable;
+                    admission = policy.Terms.Admission;
+                    capture = policy.Terms.Capture;
+                    return null;
+                }
+            }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
         }
+
+        private static bool TermsPinFor(ExecutionHistoryPin pin, ExecutionBinding binding)
+        {
+            return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool SameTermsPin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return TermsPinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
 
         // [Constraint] The scratch root is provided first (IEncoder.PrepareScratchRoot), so the free-disk reading is
         //   of the volume the scratch will be written on even before any session created the root; a root that could
