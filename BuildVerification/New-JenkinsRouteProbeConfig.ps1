@@ -92,7 +92,7 @@ j.save()
 def resultPath = new File(__REPORT__).toPath()
 Thread.startDaemon('cx28-jenkins-route-probe') {
   def systemContext = ACL.as2(ACL.SYSTEM2)
-  def report = [schema:'mega-jenkins-controller-control/v1', kind:'neutral Jenkins route proof only', security:security, builds:[], error:null, cleanup:null]
+  def report = [schema:'mega-jenkins-controller-control/v1', kind:'neutral Jenkins route proof only', security:security, builds:[], error:null, cleanup:null, contextClose:null]
   int serverExit = 0
   try {
     long initCut = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
@@ -124,14 +124,22 @@ Thread.startDaemon('cx28-jenkins-route-probe') {
   } finally {
     try {
       try { j.doQuietDown(); j.cleanUp(); report.cleanup = 'Jenkins.cleanUp returned' }
-      catch (Throwable failure) { report.cleanup = failure.toString(); serverExit = 2 }
+      catch (Throwable failure) {
+        report.cleanup = failure.toString()
+        if (report.error == null) { report.error = report.cleanup }
+        serverExit = 2
+      }
+      try { systemContext.close(); report.contextClose = 'ACL context close returned' }
+      catch (Throwable failure) {
+        report.contextClose = failure.toString()
+        if (report.error == null) { report.error = report.contextClose }
+        serverExit = 2
+      }
       try {
         def exitPath = new File(__EXIT_REPORT__).toPath()
-        Files.write(exitPath, JsonOutput.prettyPrint(JsonOutput.toJson([exit:serverExit, cleanup:report.cleanup])).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
+        Files.write(exitPath, JsonOutput.prettyPrint(JsonOutput.toJson([exit:serverExit, error:report.error, cleanup:report.cleanup, contextClose:report.contextClose])).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
       } catch (Throwable failure) { failure.printStackTrace(); serverExit = 2 }
-    } finally {
-      try { systemContext.close() } finally { System.exit(serverExit) }
-    }
+    } finally { System.exit(serverExit) }
   }
 }
 '@
