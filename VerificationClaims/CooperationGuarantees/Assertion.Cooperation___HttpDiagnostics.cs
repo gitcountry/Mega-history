@@ -116,6 +116,12 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal("utf16-code-unit-bytes", value.RootElement.GetProperty("byteUnit").GetString());
             }
             Assert.Contains(entries, entry => entry.Kind == "mega.http.collection.v1" && entry.Message.Contains("\"association\":\"idle\""));
+            Assert.Contains(entries, entry =>
+            {
+                if (entry.Kind != "mega.http.collection.v1") return false;
+                using (JsonDocument value = JsonDocument.Parse(entry.Message))
+                    return value.RootElement.GetProperty("phase").GetString() == "end" && value.RootElement.GetProperty("excludedByStatus").GetInt64() > 0;
+            });
         }
     }
 }

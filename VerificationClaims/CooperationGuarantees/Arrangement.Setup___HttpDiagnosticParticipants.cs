@@ -170,7 +170,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             get
             {
-                return "<html><body><button id='act' onclick=\"fetch('/action500').then(()=>document.getElementById('ready').textContent='ready')\">act</button><div id='ready'>loaded</div><script>console.log('literal console 500');console.log('x'.repeat(2048)+'a'+String.fromCodePoint(0x1F642).repeat(2000));console.log('{\\\"version\\\":1,\\\"status\\\":500}');for(let i=0;i<5000;i++)console.log('storm-'+i+'x'.repeat(150));let r=new XMLHttpRequest();r.open('GET','/after-storm503/" + new string('u', 200) + "?token=must-not-capture',false);r.send();fetch('/healthy200');</script></body></html>";
+                return "<html><body><button id='act' onclick=\"fetch('/action500').then(()=>document.getElementById('ready').textContent='ready')\">act</button><div id='ready'>loaded</div><script>console.log('literal console 500');console.log('x'.repeat(2048)+'a'+String.fromCodePoint(0x1F642).repeat(2000));console.log('{\\\"version\\\":1,\\\"status\\\":500}');for(let i=0;i<5000;i++)console.log('storm-'+i+'x'.repeat(150));let r=new XMLHttpRequest();r.open('GET','/after-storm503/" + new string('u', 200) + "?token=must-not-capture',false);r.send();r.open('GET','/healthy200',false);r.send();</script></body></html>";
             }
         }
 
