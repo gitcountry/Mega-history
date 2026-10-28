@@ -60,7 +60,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     text += "  pending job " + (job == null || job.Job == null ? "unknown" : job.Job.JobId) + ": " + (job == null ? "unknown" : "" + job.Reason) + "\r\n";
                 }
             if (readiness.Failure != null)
-                text += "  finalization failure: " + readiness.Failure.Reason + (readiness.Failure.Items.IsDefault ? "" : ", items " + readiness.Failure.Items.Length.ToString(CultureInfo.InvariantCulture)) + "\r\n";
+                text += "  finalization failure: " + readiness.Failure.Reason + (readiness.Failure.ItemCount.HasValue
+                    ? ", items " + readiness.Failure.ItemCount.Value.ToString(CultureInfo.InvariantCulture)
+                    : ", item count unknown") + "\r\n";
             if (readiness.Unavailable != ReadinessUnavailable.None)
                 text += "  unavailable: " + readiness.Unavailable + (string.IsNullOrEmpty(readiness.UnavailableWhat) ? "" : " (" + readiness.UnavailableWhat + ")") + "\r\n";
             return text;
