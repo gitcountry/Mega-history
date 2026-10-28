@@ -259,6 +259,7 @@ namespace Mega.Tests.ProductGoals
                     for (int i = 0; i < samples.Length; i++)
                         if (!samples[i].StartsWith("sample " + (from + i).ToString(CultureInfo.InvariantCulture) + " ", StringComparison.Ordinal)) throw new InvalidDataException("series indexes are not contiguous");
                     snapshot.Samples.AddRange(samples);
+                    snapshot.OwnProcesses.AddRange(OwnRowsOfPage(page, from, samples, returned));
                     exhausted = header.Groups[2].Value == "true";
                     if (!exhausted && returned == 0) throw new InvalidDataException("a nonexhausted series page made no progress");
                     from += returned;
@@ -549,6 +550,45 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
         private static string[] Lines(string text) { return text.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries); }
+
+        // [Constraint] the page's own-process projection, joined to the page's own sample indexes: every sample the
+        //   page returned declares its recorded own-process count or that the array was missing, and each declared
+        //   entry has one row whose ordinal is contiguous from zero. A row naming an index the page did not return,
+        //   a count without its rows, or a row without its count, fails the read before any assertion. The rows keep
+        //   their own prefixes, so the "sample " selectors above neither see nor double-count them.
+        private static List<string> OwnRowsOfPage(CommandRun page, long from, string[] samples, int returned)
+        {
+            var kept = new List<string>();
+            string[] lines = Lines(page.Output);
+            for (int i = 0; i < returned; i++)
+            {
+                long index = from + i;
+                string head = "own-processes " + index.ToString(CultureInfo.InvariantCulture) + " ";
+                string declared = lines.SingleOrDefault(line => line.StartsWith(head, StringComparison.Ordinal));
+                if (declared == null) throw new InvalidDataException("sample " + index + " declared no own-process count: " + page.Describe());
+                string tail = declared.Substring(head.Length);
+                int expected;
+                if (tail == "missing") expected = -1;
+                else if (!tail.StartsWith("count ", StringComparison.Ordinal) || !int.TryParse(tail.Substring("count ".Length), NumberStyles.None, CultureInfo.InvariantCulture, out expected))
+                    throw new InvalidDataException("sample " + index + " has no exact own-process count: " + declared);
+                string rowHead = "own-process " + index.ToString(CultureInfo.InvariantCulture) + " ";
+                string[] rows = lines.Where(line => line.StartsWith(rowHead, StringComparison.Ordinal)).ToArray();
+                if (expected < 0 && rows.Length != 0) throw new InvalidDataException("sample " + index + " is missing its own-process array yet has rows: " + declared);
+                if (expected >= 0 && rows.Length != expected) throw new InvalidDataException("sample " + index + " declared " + expected + " own processes and rendered " + rows.Length);
+                for (int r = 0; r < rows.Length; r++)
+                    if (!rows[r].StartsWith(rowHead + r.ToString(CultureInfo.InvariantCulture) + " ", StringComparison.Ordinal))
+                        throw new InvalidDataException("own-process ordinals are not contiguous at sample " + index + ": " + rows[r]);
+                kept.Add(declared);
+                kept.AddRange(rows);
+            }
+            foreach (string line in lines)
+            {
+                if (!line.StartsWith("own-process", StringComparison.Ordinal)) continue;
+                if (!kept.Contains(line)) throw new InvalidDataException("an own-process row names no sample this page returned: " + line);
+            }
+            if (samples.Length != returned) throw new InvalidDataException("the page's sample count moved while its own rows were read");
+            return kept;
+        }
         internal static string Hash(string path)
         {
             using (SHA256 sha = SHA256.Create()) using (FileStream input = File.OpenRead(path))
@@ -614,6 +654,9 @@ namespace Mega.Tests.ProductGoals
         internal string[] SeriesFlags;
         internal long SeriesCount;
         internal List<string> Samples = new List<string>();
+        // [Constraint] every own-process row of the whole series in page order, each already joined to its own
+        //   sample index by OwnRowsOfPage; a source, copy and reload comparison asserts the same list.
+        internal List<string> OwnProcesses = new List<string>();
         internal PortableEvidenceReference Still, Video;
         internal string FrameDomain, FrameWindow, FrameInput, FrameWitnessDescription;
         internal long FrameStartedReceipt, FrameTimeout, FrameInteriorFrom, FrameInteriorTo, FrameReceipt;
