@@ -60,10 +60,11 @@ namespace Mega.Tests.ProductGoals
         }
 
         // [Constraint] Phase one, before EndExecution: locate exactly the execution the case's own labels name, read
-        //   its rows, and take the one published accepted VideoInput reference whose payload is Present. Exactly one
-        //   such reference, exactly one job pinned to its window, and that job Pending with no output are required:
-        //   more than one candidate, an absent file, a published length the file does not have, or a disposition past
-        //   Pending refuses the arrangement instead of guessing. The length is read from the directory entry, never by
+        //   its rows, select one published accepted VideoInput reference among the window's candidates (Accepted),
+        //   and hold that one payload. Exactly one job pinned to the selected frame's window, Pending with no output,
+        //   is required; an absent file, a published length the file does not have, or a disposition past Pending
+        //   refuses the arrangement instead of guessing. How many frames the product accepted is not a precondition:
+        //   every other accepted input is left untouched. The length is read from the directory entry, never by
         //   opening the file, so nothing here consumes the grant the oplock then takes.
         internal void Hold(string reportPath, string run, string test, string attempt)
         {
@@ -79,7 +80,7 @@ namespace Mega.Tests.ProductGoals
                 fields.Add("execution", _executionId);
                 fields.Add("activation", _activationId);
                 CommandRun rows = Read(root, reportPath, fields, "rows", "--mega-review", "rows", "--execution", _executionId, _activationId, "--max-items", "4368");
-                Accepted(rows.Output);
+                Accepted(rows.Output, fields);
                 fields.Add("generation", _generation);
                 fields.Add("window", _window);
                 fields.Add("item-length", Number(_length));
@@ -273,29 +274,70 @@ namespace Mega.Tests.ProductGoals
             _activationId = listed[0][2];
         }
 
-        // [Constraint] The one published accepted frame: an index line whose payload is Present and which carries a
-        //   VideoInput use with its window. Its reference fields keep the evidence view's own spelling, so their
-        //   positions are the review grammar's, not this fixture's invention.
-        private void Accepted(string output)
+        // [Constraint] The published accepted frames of this execution: every index line whose payload is Present
+        //   and which carries a VideoInput use with its window. Their reference and occurrence fields keep the
+        //   evidence view's own spelling (EvidenceReference, then ObservationTime's nine fields after "captured"),
+        //   so their positions are the review grammar's, not this fixture's invention. Each candidate is recorded
+        //   before any judgement, so a refusal retains what was actually published.
+        // [Constraint] One frame is selected, not required to be the only one: the candidate with the strictly
+        //   smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
+        //   at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
+        //   read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
+        //   the encoder read it, which only the actual oplock break establishes.
+        // [Constraint] Membership of the selected frame in the target job rests on the producer path, not on the
+        //   window label alone: EvidenceSubmissionFromRegistrationToRetirement.SubmitWindow accepts each frame it
+        //   read with a VideoInput use naming that window and then submits exactly those frames as the one job's
+        //   window, and JobRules.Admit refuses any job frame whose item does not serve that window. The window is
+        //   then pinned to exactly one Pending job by the caller's own window-filtered read.
+        // [Constraint] Refusals, never a guess: no candidate; candidates naming more than one window, so the target
+        //   job would be ambiguous; candidates not sharing one nonempty clock domain, which the encoder's timeline
+        //   refuses outright; two candidates tied on the smallest ReceiptTick, where an equal next tick is an empty
+        //   clipped interval the encoder does not show; or a candidate whose published shape is unexpected.
+        private void Accepted(string output, Dictionary<string, string> fields)
         {
-            var found = new List<string[]>();
+            var candidates = new List<string[]>();
             foreach (string line in output.Split(new[] { "\r\n" }, StringSplitOptions.None))
             {
                 if (!line.StartsWith("index --item-id ", StringComparison.Ordinal) || !line.Contains(" payload Present ")) continue;
                 string[] tokens = line.Split(' ');
+                int captured = Array.IndexOf(tokens, "captured");
                 for (int at = 0; at + 3 < tokens.Length; at++)
-                    if (tokens[at] == "use" && tokens[at + 1] == "VideoInput" && tokens[at + 2] == "window")
-                    {
-                        if (tokens.Length < 11 || tokens[3] != "--inventory-revision" || tokens[5] != "--generation" || tokens[7] != "--length" || tokens[9] != "--sha256")
-                            throw new InvalidDataException("the published VideoInput reference has an unexpected shape");
-                        found.Add(new[] { tokens[6], tokens[8], tokens[at + 3] });
-                        break;
-                    }
+                {
+                    if (tokens[at] != "use" || tokens[at + 1] != "VideoInput" || tokens[at + 2] != "window") continue;
+                    if (tokens.Length < 11 || tokens[3] != "--inventory-revision" || tokens[5] != "--generation" || tokens[7] != "--length" || tokens[9] != "--sha256")
+                        throw new InvalidDataException("a published VideoInput reference has an unexpected shape: " + line);
+                    if (captured < 0 || captured + 4 >= tokens.Length)
+                        throw new InvalidDataException("a published VideoInput occurrence has no capture time: " + line);
+                    candidates.Add(new[] { tokens[6], tokens[8], tokens[at + 3], tokens[2], tokens[captured + 4], tokens[captured + 1] });
+                    break;
+                }
             }
-            if (found.Count != 1) throw new InvalidDataException("the public rows published " + Number(found.Count) + " accepted VideoInput frames; this arrangement holds exactly one");
-            _generation = found[0][0];
-            _length = long.Parse(found[0][1], NumberStyles.None, CultureInfo.InvariantCulture);
-            _window = found[0][2];
+            fields.Add("candidate-count", Number(candidates.Count));
+            for (int i = 0; i < candidates.Count; i++)
+                fields.Add("candidate-" + Number(i), candidates[i][3] + " " + candidates[i][0] + " receipt-tick " + candidates[i][4] + " length " + candidates[i][1] + " window " + candidates[i][2]);
+            if (candidates.Count == 0) throw new InvalidDataException("the public rows published no accepted VideoInput frame with a present payload");
+            string window = candidates[0][2], domain = candidates[0][5];
+            var ticks = new List<long>();
+            foreach (string[] candidate in candidates)
+            {
+                if (!string.Equals(candidate[2], window, StringComparison.Ordinal))
+                    throw new InvalidDataException("the published accepted VideoInput frames name more than one window, so the target job is ambiguous");
+                if (string.IsNullOrEmpty(domain) || !string.Equals(candidate[5], domain, StringComparison.Ordinal))
+                    throw new InvalidDataException("the published accepted VideoInput frames do not share one nonempty clock domain");
+                ticks.Add(long.Parse(candidate[4], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
+            }
+            var ordered = new List<long>(ticks);
+            ordered.Sort();
+            if (ordered.Count > 1 && ordered[0] == ordered[1])
+                throw new InvalidDataException("two published accepted VideoInput frames share the earliest receipt tick, so the first represented frame is ambiguous");
+            long earliest = ordered[0];
+            string[] selected = candidates[ticks.IndexOf(earliest)];
+            _generation = selected[0];
+            _length = long.Parse(selected[1], NumberStyles.None, CultureInfo.InvariantCulture);
+            _window = window;
+            fields.Add("selected-item", selected[3]);
+            fields.Add("selected-receipt-tick", Number(earliest));
+            fields.Add("clock-domain", domain);
         }
 
         // [Constraint] Exactly one job line in the window-filtered rows, of the expected disposition and with no

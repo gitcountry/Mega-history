@@ -25,12 +25,15 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] Composition: the stock FitSharp runner drives the pinned fixture, whose private host runs an
         //   owned Chrome session under evidence terms that require FailureVideo. One authored verification fails, so
         //   the host accepts its failure window as retained-video work and the job stays Pending while the script
-        //   runs. Before the scripted EndExecution the case holds the one published accepted frame's committed payload
-        //   open (HeldPayloadWorkerInterruption). The victim then ends normally, and that release is what kicks this
-        //   execution's own shared worker (ExecutionLifecycle step 9), which opens the held payload after it has
-        //   durably committed Processing.
+        //   runs. Before the scripted EndExecution the case holds exactly one of that window's published accepted
+        //   frames open, the one HeldPayloadWorkerInterruption selects by the encoder's own ReceiptTick order; how
+        //   many frames the product accepted is no precondition and every other accepted input is left untouched.
+        //   The victim then ends normally, and that release is what kicks this execution's own shared worker
+        //   (ExecutionLifecycle step 9), which opens the held payload after it has durably committed Processing.
+        //   Selecting a frame is not proof that the encoder read it: only the actual break establishes that, and no
+        //   break within the bound is a failed prerequisite, never a pass.
         // [Constraint] Stimulus, not contract: the held path is composed here from the public execution identity, the
-        //   published generation and this case's own configured data root with InventoryStore's current
+        //   selected frame's published generation and this case's own configured data root with InventoryStore's current
         //   inventory/payloads segments. The case asserts that path only against its own composition; no product
         //   promise, oracle or private read depends on the layout, and a different storage adapter is an explicit
         //   unsupported prerequisite. The selection and witness reads are shipping locate/rows/overview views, which
