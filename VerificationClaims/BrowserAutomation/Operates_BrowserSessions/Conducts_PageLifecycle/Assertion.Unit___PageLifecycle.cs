@@ -773,10 +773,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
         {
             var world = World();
+            int caller = Thread.CurrentThread.ManagedThreadId;
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
-                world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
+                // This fault spends only the public caller's supplied close cut, not an independent cleanup
+                // attempt's own budget. A nonzero caller close would still lapse its later B1 request.
+                if (Thread.CurrentThread.ManagedThreadId == caller)
+                    world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
             };
             world.Chrome.Prepare(page);
@@ -792,9 +796,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
         {
             var world = World();
+            int caller = Thread.CurrentThread.ManagedThreadId;
             world.Chrome.OnRetire = (cut, token) =>
             {
-                world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
+                if (Thread.CurrentThread.ManagedThreadId == caller)
+                    world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Done, 0);
             };
             world.Established();
