@@ -779,7 +779,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             page.OnClose = call =>
             {
                 // [Constraint] This fault spends only the public caller's close cut, not an independent cleanup
-                // attempt's own budget. A nonzero caller close would still lapse its later B1 request.
+                //   attempt's own budget. A nonzero caller close would still lapse its later B1 request.
                 if (Thread.CurrentThread.ManagedThreadId == caller)
                     world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);

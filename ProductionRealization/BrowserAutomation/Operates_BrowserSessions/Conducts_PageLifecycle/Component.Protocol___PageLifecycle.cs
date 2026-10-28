@@ -124,9 +124,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly BrowserLaunchTerms _launch;
         private readonly TimeProvider _time;
         private readonly PageTable _pages;
-        private readonly BoundaryLosses _losses = new BoundaryLosses();
+        private readonly BoundaryLosses _losses;
 
-        internal PageLifecycle(IHostObservation observation, IFrameSubscription subscription, IChromeProvider chrome, IEffectAuthorization effects, IOutstandingOperations operations, IBrowserCleanup cleanup, PageTable pages, BrowserLaunchTerms launch, TimeProvider time)
+        internal PageLifecycle(IHostObservation observation, IFrameSubscription subscription, IChromeProvider chrome, IEffectAuthorization effects, IOutstandingOperations operations, IBrowserCleanup cleanup, PageTable pages, BoundaryLosses losses, BrowserLaunchTerms launch, TimeProvider time)
         {
             if (observation == null) throw new ArgumentNullException(nameof(observation));
             if (subscription == null) throw new ArgumentNullException(nameof(subscription));
@@ -142,6 +142,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _operations = operations;
             _cleanup = cleanup;
             _pages = pages;
+            _losses = losses;
             _launch = launch;
             _time = time;
         }
@@ -193,14 +194,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BindingStanding standing = _operations.ReadBinding(request.Binding);
             if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign) throw new ArgumentException("RetireBrowser names a malformed or another execution binding than the owned one", nameof(request));
             long ticket = _cleanup.Request(request.Binding, request.Scope);
-            // [Constraint] Fallible observations never precede or suppress the latched closure/stop fanout.
-            try
-            {
-                MergeProviderLosses();
-                ClockReading began = _observation.ReadClock();
-                _losses.BeginRetirement(began == null ? null : began.Observed);
-            }
-            catch (Exception) { _losses.BeginRetirement(null); }
+            // [Constraint] The retirement owner latches intent and its optional pre-stop reading before fanout.
+            //   Fallible diagnostic merging neither precedes nor suppresses the requested cleanup.
+            try { MergeProviderLosses(); }
+            catch (Exception) { }
             BrowserRetireAnswer answer = _cleanup.Await(ticket, request.Cut, cancellation);
             try { MergeProviderLosses(); }
             catch (Exception) { }

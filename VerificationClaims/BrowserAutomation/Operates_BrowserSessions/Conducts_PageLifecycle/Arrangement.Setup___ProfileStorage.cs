@@ -36,9 +36,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Launches++;
                 return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.AcquisitionClosed);
             };
-            Provider = new ChromeProvider(Processes, new ScriptedHostObservation(Clock), new RecordingIngress(), Clock);
+            var observation = new ScriptedHostObservation(Clock);
+            Provider = new ChromeProvider(Processes, observation, new RecordingIngress(), Clock);
             var operations = new OutstandingOperations(Clock);
-            Cleanup = new BrowserRetirement(Processes, Provider, operations, new PageTable(), Clock);
+            Cleanup = new BrowserRetirement(Processes, Provider, operations, new PageTable(), new BoundaryLosses(), observation, Clock);
             _scope = new OwnedScope("profile-" + _identity, OwnedScopeKind.Execution);
             if (!Cleanup.Admit(new ExecutionBinding(new StorageRoot(_identity), "exec-1", "activation-1"), _scope))
                 throw new InvalidOperationException("fresh profile setup admission was refused");

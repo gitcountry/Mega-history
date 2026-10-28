@@ -35,8 +35,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Binding = new ExecutionBinding(new StorageRoot("root-1"), "exec-1", "activation-1");
             Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
             var table = new PageTable();
-            Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, Clock);
-            Pages = new PageLifecycle(Host, Frames, Chrome, Record, Operations, Cleanup, table, Launch, Clock);
+            var losses = new BoundaryLosses();
+            Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
+            Pages = new PageLifecycle(Host, Frames, Chrome, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }

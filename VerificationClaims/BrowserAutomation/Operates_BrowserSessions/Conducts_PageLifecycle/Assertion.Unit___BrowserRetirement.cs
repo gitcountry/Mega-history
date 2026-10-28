@@ -264,5 +264,53 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
+
+        [Fact]
+        public void RetireBrowser_AttributesStopFanoutLossToExecution_WithThePreStopClockReading()
+        { StopFanoutLoss(false, false); }
+
+        [Fact]
+        public void RetireBrowser_KeepsExecutionIntentAndStops_WhenThePreStopClockThrows()
+        { StopFanoutLoss(false, true); }
+
+        [Fact]
+        public void BrowserRoot_AttributesItsStopFanoutLossToExecution_WithoutAPublicRetirementRequest()
+        { StopFanoutLoss(true, false); }
+
+        private void StopFanoutLoss(bool root, bool failedClock)
+        {
+            var world = World();
+            world.Established();
+            world.Host.ThrowOnRead = failedClock;
+            int published = 0;
+            world.Chrome.OnRetire = (cut, token) =>
+            {
+                if (Interlocked.Exchange(ref published, 1) == 0)
+                    world.Chrome.Disconnect(failedClock ? null : world.Host.Now());
+                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            };
+            BrowserRetireAnswer retired = root ? world.Cleanup.Retire(world.Cut(PageLifecycleWorld.Budget), CancellationToken.None) :
+                world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None);
+            Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+            var boundary = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+            BrowserLoss loss = Assert.Single(boundary.Losses);
+            Assert.Equal(BrowserLossKind.ControlDisconnected, loss.Kind);
+            Assert.Equal(ClosureScope.Execution, loss.ClosureScope);
+            if (failedClock) Assert.Null(loss.ClosureBegan);
+            else Assert.NotNull(loss.ClosureBegan);
+            Assert.NotEmpty(world.Processes.Retires());
+        }
+
+        [Fact]
+        public void RetireBrowser_KeepsAnEarlierObservedLossOutsideTheLaterRetirement()
+        {
+            var world = World();
+            world.Established();
+            world.Chrome.Disconnect(world.Host.Now());
+            world.Clock.Advance(TimeSpan.FromSeconds(1));
+            world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None);
+            var boundary = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+            Assert.Equal(ClosureScope.None, Assert.Single(boundary.Losses).ClosureScope);
+        }
     }
 }

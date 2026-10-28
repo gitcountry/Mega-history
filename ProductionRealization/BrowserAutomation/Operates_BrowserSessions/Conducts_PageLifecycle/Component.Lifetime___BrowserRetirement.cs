@@ -4,8 +4,10 @@ using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
@@ -24,6 +26,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IChromeProvider _chrome;
         private readonly IOutstandingOperations _operations;
         private readonly PageTable _pages;
+        private readonly BoundaryLosses _losses;
+        private readonly IHostObservation _observation;
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private ExecutionBinding _binding;
@@ -31,6 +35,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool _closed;
         private bool _requested;
         private bool _starting;
+        private bool _clockAttempted;
+        private bool _clockReading;
         private BrowserRetireAnswer _terminal;
         private Thread _activity;
         private CancellationTokenSource _pause;
@@ -40,8 +46,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private long _attemptsFinished;
         private long _wakes;
 
-        internal BrowserRetirement(IOwnedProcessControl processes, IChromeProvider chrome, IOutstandingOperations operations, PageTable pages, TimeProvider time)
-        { _processes = processes; _chrome = chrome; _operations = operations; _pages = pages; _time = time; }
+        internal BrowserRetirement(IOwnedProcessControl processes, IChromeProvider chrome, IOutstandingOperations operations,
+            PageTable pages, BoundaryLosses losses, IHostObservation observation, TimeProvider time)
+        {
+            _processes = processes; _chrome = chrome; _operations = operations; _pages = pages;
+            _losses = losses; _observation = observation; _time = time;
+        }
 
         public bool Admit(ExecutionBinding binding, OwnedScope scope)
         {
@@ -56,16 +66,32 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public long Request(ExecutionBinding binding, OwnedScope scope)
         {
             long ticket;
+            bool readClock;
             lock (_gate)
             {
                 if (!Matches(binding, scope)) throw new ArgumentException("retirement context differs from admitted setup");
                 if (_binding == null) { _binding = binding; _scope = scope; }
                 _closed = true;
                 _requested = true;
+                readClock = !_clockAttempted;
+                if (readClock) { _clockAttempted = true; _clockReading = true; }
                 _wakes++;
                 ticket = _terminal != null ? _attemptsFinished : Math.Max(_attemptsStarted, _attemptsFinished + 1);
             }
+            _losses.BeginRetirement();
             _pages.CloseAdmission();
+            if (readClock)
+            {
+                try
+                {
+                    ClockReading began = null;
+                    try { began = _observation.ReadClock(); }
+                    catch (Exception) { }
+                    _losses.ObserveRetirementBeforeStops(began == null ? null : began.Observed);
+                }
+                finally { lock (_gate) _clockReading = false; }
+            }
+            _losses.BeginRetirementStops();
             RequestStops(binding);
             int outstanding;
             try
@@ -220,8 +246,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ClosePages(cut);
             ProcessMembership membership = _chrome.ReadMembership();
             int uses = _pages.UsesActing();
+            bool clockQuiet;
             lock (_gate)
             {
+                clockQuiet = !_clockReading;
                 if (_terminal == null)
                 {
                     _owned = owned == null ? default(ImmutableArray<ProcessRef>) : owned.StillOwned;
@@ -230,7 +258,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             return provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0 &&
                 owned != null && owned.Status == RetireOwnedStatus.Retired && !owned.StillOwned.IsDefault && owned.StillOwned.Length == 0 &&
-                operations == BrowserRetireStatus.Retired && uses == 0 && (membership == ProcessMembership.None || membership == ProcessMembership.Contained);
+                operations == BrowserRetireStatus.Retired && uses == 0 && clockQuiet &&
+                (membership == ProcessMembership.None || membership == ProcessMembership.Contained);
         }
 
         private void RequestStops(ExecutionBinding binding)
