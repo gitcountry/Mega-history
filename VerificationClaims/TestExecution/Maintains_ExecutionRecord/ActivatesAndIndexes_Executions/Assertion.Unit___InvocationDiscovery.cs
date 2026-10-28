@@ -21,13 +21,60 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ScriptedCatalogStore _catalog;
         private readonly ScriptedHistory _history;
         private readonly ActivationCatalog _subject;
+        private readonly ExecutionReadPageBudget _pageBudget = new ExecutionReadPageBudget(1, 64 * 1024);
+        private readonly ExecutionReadWorkBudget _workBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
+
+        [Fact]
+        public void ReadActivation_AdvancesSummaryScanAtTheOriginalCut_AndReleasesItsCursor()
+        {
+            _catalog.MustNotBeUsed = true;
+            ActivationSnapshot frozen = Activation("digest-scan");
+            var cursor = new ExecutionReadCursor("activation-scan");
+            ExecutionHistoryPin pin = ScriptedHistory.Pin(frozen);
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(pin, 0, 80, cursor)));
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(pin, 0, 160, cursor)));
+            _history.Reads.Enqueue(ScriptedHistory.Found(frozen));
+            MonotonicCut cut = Cut();
+            ReadActivationResult answer = _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "digest-scan", cut), CancellationToken.None);
+            Assert.Equal(ReadActivationStatus.Found, answer.Status);
+            Assert.Same(frozen, answer.Activation);
+            Assert.All(_history.Requests, read =>
+            {
+                Assert.Equal(ExecutionReadKind.Summary, read.Selection.Kind);
+                Assert.Same(frozen.Binding, read.Binding);
+                Assert.Equal(cut, read.Cut);
+                Assert.Same(_pageBudget, read.PageBudget);
+                Assert.Same(_workBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, _history.Requests[1].Continuation);
+            Assert.Same(cursor, _history.Requests[2].Continuation);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+        }
+
+        [Fact]
+        public void ReadActivation_EndedScanReleasesItsCursor_AndAFreshCallCanReadTheActivation()
+        {
+            ActivationSnapshot frozen = Activation("digest-expiry");
+            var cursor = new ExecutionReadCursor("activation-expired");
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ScriptedHistory.Pin(frozen), 0, 80, cursor)));
+            _history.OnRead = () => _clock.Advance(TimeSpan.FromSeconds(31));
+            MonotonicCut original = Cut();
+            Assert.Equal(ReadActivationStatus.Expired, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", original), CancellationToken.None).Status);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+            _history.OnRead = null;
+            _history.Reads.Enqueue(ScriptedHistory.Found(frozen));
+            Assert.Equal(ReadActivationStatus.Found, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
+            Assert.Null(_history.Requests[1].Continuation);
+            Assert.Equal(original, _history.Requests[0].Cut);
+        }
         private readonly ScriptedPause _pause = new ScriptedPause();
 
         public InvocationDiscoveryUnitTest()
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock, _pageBudget, _workBudget);
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }

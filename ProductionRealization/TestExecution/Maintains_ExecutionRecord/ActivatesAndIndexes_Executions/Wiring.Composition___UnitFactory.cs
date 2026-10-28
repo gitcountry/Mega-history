@@ -12,9 +12,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     {
         // [Constraint] the activation catalog with its store Adapter and its Changing pause, offered as activation and
         //   invocation read.
-        public static void Create(StorageRoot root, IActivationCommit commit, IExecutionRead history, IExecutionWriteTail writeTail, TimeProvider time, out IExecutionActivation activation, out IInvocationRead invocations)
+        public static void Create(StorageRoot root, IActivationCommit commit, IExecutionRead history, IExecutionWriteTail writeTail, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, out IExecutionActivation activation, out IInvocationRead invocations)
         {
-            ActivationCatalog catalog = new ActivationCatalog(root, commit, history, new CatalogStore(root, writeTail, time), new ChangingPause(time), time);
+            ActivationCatalog catalog = new ActivationCatalog(root, commit, history, new CatalogStore(root, writeTail, time), new ChangingPause(time), time, pageBudget, workBudget);
             activation = catalog;
             invocations = catalog;
         }
