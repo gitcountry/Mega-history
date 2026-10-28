@@ -1,4 +1,6 @@
-// ◆ What reading the published head and the committed chunks established: validity, the head, and the folded record.
+// ◆ What reading the published head and committed chunks established: validity, head, decoded revisions and record.
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     // [Constraint] Corrupt: not a whole valid frame of this format, or a broken chain or revision sequence inside the
@@ -46,6 +48,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal HistoryRecord Record { get; }
         internal long Revision { get; }
         internal string TailDigest { get; }
+    }
+
+    // [Constraint] one fully validated revision, before either full-array application or closed selection. Failure
+    //   retains no decoded binding, delta or digest; no second codec is used by a different consumer.
+    internal sealed class HistoryDecodedRevision
+    {
+        internal HistoryDecodedRevision(HistoryFrameStatus status, ExecutionBinding binding, long revision, string tailDigest, HistoryDelta delta, int nextOffset)
+        { Status = status; Binding = binding; Revision = revision; TailDigest = tailDigest; Delta = delta; NextOffset = nextOffset; }
+        internal HistoryFrameStatus Status { get; }
+        internal ExecutionBinding Binding { get; }
+        internal long Revision { get; }
+        internal string TailDigest { get; }
+        internal HistoryDelta Delta { get; }
+        internal int NextOffset { get; }
     }
 
     // [Constraint] whether a proposed chunk sequence is exactly one valid revision chained to its predecessor, and the
