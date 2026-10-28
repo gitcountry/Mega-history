@@ -7,6 +7,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -18,6 +19,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   ExecutionLifecycle's Losses, IOutcomeRules' election rules, StopStanding's data home), never from this code.
     public sealed class LifecycleTranslationUnitTest
     {
+        // [Constraint] Independently encoded from ValueDigest's public byte contract, not this identity helper:
+        //   ["exec-az","process-observation","Runner","4242","639287605230000004","ProcessExitObserved"].
+        [Fact]
+        public void ProcessObservationIdentity_MatchesTheNormativeLiteralTuple_KeepingCaseAndBirthOffsetAliasesStable()
+        {
+            var binding = new ExecutionBinding(new StorageRoot("root"), "ExEc-AZ", "activation");
+            var birth = new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.FromHours(-4)).AddTicks(4);
+            var process = new ProcessRef(4242, birth, new OwnedScope("scope", OwnedScopeKind.Execution));
+            const string expected = "9196ed68be03cb45c49f338eb487f17ecd6a4ada73ff344e72082cd44b46f932";
+
+            Assert.Equal(expected, LifecycleTranslation.ProcessObservationIdentity(binding, "Runner", process, BoundaryObservationKind.ProcessExitObserved));
+            var alias = new ExecutionBinding(new StorageRoot("another-locator"), "EXEC-AZ", "another-activation");
+            var sameBirth = new ProcessRef(4242, birth.ToOffset(TimeSpan.Zero), new OwnedScope("another-scope", OwnedScopeKind.SharedWorker));
+            Assert.Equal(expected, LifecycleTranslation.ProcessObservationIdentity(alias, "Runner", sameBirth, BoundaryObservationKind.ProcessExitObserved));
+            Assert.NotEqual(expected, LifecycleTranslation.ProcessObservationIdentity(binding, "Runner", process, BoundaryObservationKind.ProcessNotPresent));
+            Assert.NotEqual(expected, LifecycleTranslation.ProcessObservationIdentity(binding, "RuntimeHost", process, BoundaryObservationKind.ProcessExitObserved));
+        }
+
         [Fact]
         public void Reading_ConvertsTheFrozenTimestampOnce_KeepingTheDomainAsHeld_AndClaimingNoUtc()
         {
