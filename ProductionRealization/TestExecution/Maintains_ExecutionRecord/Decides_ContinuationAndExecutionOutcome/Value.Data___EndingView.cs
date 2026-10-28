@@ -1,6 +1,4 @@
-// ◆ Frozen inputs for ending decisions; owned by this rule unit.
-using System.Collections.Generic;
-using System.Collections.Immutable;
+// ◆ Bounded complete inputs and compact command-disposition folding for this owner's ending decisions.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
@@ -8,12 +6,29 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 {
     public sealed class EndingView
     {
-        public EndingView(string executionId, long revision, long commandHighWater, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal, CommandRecordingClosure recordingClosure)
-        { ExecutionId = executionId; Revision = revision; CommandHighWater = commandHighWater; Events = events; Terminal = terminal; RecordingClosure = recordingClosure; }
+        public EndingView(string executionId, long revision, long commandHighWater, bool lifecycleEstablished,
+            LifecycleFact firstIdentityMatch, ObservedEffect? lastCleanupEffect, bool deadlineRecorded,
+            ParticipantIdentity participantProbe, bool participantRecorded, TerminalSnapshot terminal, CommandRecordingClosure recordingClosure)
+        {
+            ExecutionId = executionId; Revision = revision; CommandHighWater = commandHighWater; LifecycleEstablished = lifecycleEstablished;
+            FirstIdentityMatch = firstIdentityMatch; LastCleanupEffect = lastCleanupEffect; DeadlineRecorded = deadlineRecorded;
+            ParticipantProbe = participantProbe; ParticipantRecorded = participantRecorded; Terminal = terminal; RecordingClosure = recordingClosure;
+        }
         public string ExecutionId { get; }
         public long Revision { get; }
         public long CommandHighWater { get; }
-        public ImmutableArray<LifecycleFact> Events { get; }
+        // [Constraint] complete committed-prefix lifecycle inputs for this proposed fact; no partial scan is a ledger.
+        //   Write retry compares the FIRST identity match; this differs from the public last-match read selection.
+        public bool LifecycleEstablished { get; }
+        public LifecycleFact FirstIdentityMatch { get; }
+        // [Constraint] last in append order, as OnLifecycle's existing Cleanup dedup rule requires. This is not the
+        //   public summary's greatest-stored-Revision query over potentially irregular legacy values.
+        public ObservedEffect? LastCleanupEffect { get; }
+        public bool DeadlineRecorded { get; }
+        // [Constraint] complete Participant membership for the exact proposed participant (null included).
+        //   This probe cannot establish presence or absence for another key; OnLifecycle refuses that mismatch.
+        public ParticipantIdentity ParticipantProbe { get; }
+        public bool ParticipantRecorded { get; }
         public TerminalSnapshot Terminal { get; }
         public CommandRecordingClosure RecordingClosure { get; }
     }
@@ -62,9 +77,44 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         public int SoftFailureCount { get; }
     }
 
+    // [Constraint] raw stored disposition fields for one latest distinct command. Sequence is copied from its
+    //   committed reference, never synthesized; full exact reference/session candidates are supplied separately.
+    public sealed class CommandDisposition
+    {
+        public CommandDisposition(long sequence, EffectiveClassification classification, CommandStage stage,
+            ObjectiveResultKind? resultKind, int softFailureCount, UncertaintyKind uncertainty)
+        { Sequence = sequence; Classification = classification; Stage = stage; ResultKind = resultKind; SoftFailureCount = softFailureCount; Uncertainty = uncertainty; }
+        public long Sequence { get; }
+        public EffectiveClassification Classification { get; }
+        public CommandStage Stage { get; }
+        public ObjectiveResultKind? ResultKind { get; }
+        public int SoftFailureCount { get; }
+        public UncertaintyKind Uncertainty { get; }
+    }
+
+    // [Constraint] ObserveCommand computes these policy predicates from raw latest dispositions in this rule owner.
+    //   Established is set only after the history owner has supplied the entire validated distinct-command set.
+    //   Exact reference/session candidates are full observed values, not inferred from a sequence/name or boolean.
     public sealed class CommandOutcomeView
     {
-        public CommandOutcomeView(ImmutableArray<CommandOutcome> commands) { Commands = commands; }
-        public ImmutableArray<CommandOutcome> Commands { get; }
+        public CommandOutcomeView(bool established, long? excludedSequence, int priorSoftFailureCount,
+            bool selectedCompleted, bool supportedFailure, bool unresolvedWithoutProviderLoss, bool prevented,
+            CommandOutcome resolvedCommand, ObservedSession matchingEndedSession)
+        {
+            Established = established; ExcludedSequence = excludedSequence; PriorSoftFailureCount = priorSoftFailureCount;
+            SelectedCompleted = selectedCompleted; SupportedFailure = supportedFailure;
+            UnresolvedWithoutProviderLoss = unresolvedWithoutProviderLoss; Prevented = prevented;
+            ResolvedCommand = resolvedCommand; MatchingEndedSession = matchingEndedSession;
+        }
+        public bool Established { get; }
+        // [Constraint] the exact sequence excluded from OnResult's prior counter; null for a lifecycle/tenure fold.
+        public long? ExcludedSequence { get; }
+        public int PriorSoftFailureCount { get; }
+        public bool SelectedCompleted { get; }
+        public bool SupportedFailure { get; }
+        public bool UnresolvedWithoutProviderLoss { get; }
+        public bool Prevented { get; }
+        public CommandOutcome ResolvedCommand { get; }
+        public ObservedSession MatchingEndedSession { get; }
     }
 }

@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         {
             ProtectedCommandMeaning none = CommandValues.Meaning(CommandIntent.Navigate);
             ProtectedCommandMeaning unknown = Selecting(none, null);
-            var empty = new CommandsView(CommandValues.ExecutionId, 0, ImmutableArray<CommandFact>.Empty, 0, 100, false);
+            var empty = new CommandsView(CommandValues.ExecutionId, 0, true, 0, 0, 100, false, 0, null, null, false);
             AssertRefused(rules.Admit(empty, CommandValues.OpenCut(), unknown, EffectiveClassification.Blocking, CommandValues.Time(1)), RefusalExplanation.Invalid);
             Assert.Equal(DecisionKind.Proposed, rules.Admit(empty, CommandValues.OpenCut(), none, EffectiveClassification.Blocking, CommandValues.Time(1)).Kind);
             var historical = new CommandFact(new CommandAdmission(CommandValues.Reference(), unknown, EffectiveClassification.Blocking, CommandValues.Time(1), 1),
@@ -417,7 +417,41 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
 
         private static CommandsView ViewOf(int bound, params CommandFact[] facts)
         {
-            return new CommandsView(CommandValues.ExecutionId, 9, ImmutableArray.Create(facts), 7, bound, false);
+            int maximum = 0;
+            foreach (CommandFact fact in facts) maximum = Math.Max(maximum, fact.SoftFailureCount);
+            CommandFact candidate = facts.Length == 0 ? null : facts[0];
+            return new CommandsView(CommandValues.ExecutionId, 9, true, facts.Length, 7, bound, false, maximum,
+                candidate, candidate == null ? null : candidate.Admission.Reference.AdmissionId, candidate != null);
+        }
+
+        // [Constraint] Complete aggregates are independent of the one retained candidate and of high water.
+        //   The fixture declares counts/counter inputs directly; neither is inferred from a fitted array.
+        [Fact]
+        public void Admit_UsesTheCompleteDistinctCountAndCounter_WithoutRetainingOtherPayloads()
+        {
+            ProtectedCommandMeaning fresh = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "fresh");
+            var atBound = new CommandsView(CommandValues.ExecutionId, 9, true, 500, 2, 500, false, 17, null, null, false);
+            AssertRefused(rules.Admit(atBound, CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking,
+                CommandValues.Time(2)), RefusalExplanation.CommandLimitReached);
+            var sparse = new CommandsView(CommandValues.ExecutionId, 9, true, 1, 9000, 2, false, 17, null, null, false);
+            CommandDecision admitted = rules.Admit(sparse, CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+            Assert.Equal(DecisionKind.Proposed, admitted.Kind);
+            Assert.Equal(9001, admitted.Proposal.Replacement.Admission.Reference.Sequence);
+            Assert.Equal(17, admitted.Proposal.Replacement.SoftFailureCount);
+        }
+
+        [Fact]
+        public void MissingExactReference_UsesOnlyTheMembershipOfItsActualAdmissionProbe()
+        {
+            var known = new CommandsView(CommandValues.ExecutionId, 9, true, 1, 7, 100, false, 0, null, CommandValues.AdmissionId, true);
+            AssertRefused(rules.Issue(known, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt,
+                EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.Foreign);
+            var unknown = new CommandsView(CommandValues.ExecutionId, 9, true, 1, 7, 100, false, 0, null, "other-admission", false);
+            AssertRefused(rules.Issue(unknown, CommandValues.OpenCut(), new CommandReference(CommandValues.ExecutionId, "other-admission", 7),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.Invalid);
+            var candidate = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            var partial = new CommandsView(CommandValues.ExecutionId, 9, false, 1, 7, 100, false, 3, candidate, CommandValues.AdmissionId, true);
+            CommandOperationsRefuse(partial);
         }
 
         [Fact]
@@ -670,9 +704,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         }
 
         [Fact]
-        public void Operations_RefuseInvalid_WhenTheFactsArrayIsMissing()
+        public void Operations_RefuseInvalid_WhenTheCommittedViewIsUnestablished()
         {
-            CommandsView missing = new CommandsView(CommandValues.ExecutionId, 9, default(ImmutableArray<CommandFact>), 7, 100, false);
+            CommandsView missing = new CommandsView(CommandValues.ExecutionId, 9, false, 0, 7, 100, false, 0, null, null, false);
             CommandOperationsRefuse(missing);
         }
 
@@ -917,7 +951,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         public void Admit_StampsTheNewReferenceWithTheViewsStoredSpelling_NotAFoldedOne()
         {
             CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
-            CommandsView view = new CommandsView("Exec-1", 9, ImmutableArray.Create(existing), 7, 100, false);
+            CommandsView view = new CommandsView("Exec-1", 9, true, 1, 7, 100, false, existing.SoftFailureCount,
+                existing, existing.Admission.Reference.AdmissionId, true);
 
             CommandDecision decision = rules.Admit(view, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8"), EffectiveClassification.Blocking, CommandValues.Time(2));
 

@@ -40,19 +40,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 stage == CommandStage.Completed ? result ?? ObjectiveResultKind.Succeeded : result, softFailureCount, endedSession, uncertainty);
         }
 
-        internal static CommandOutcomeView Commands(params CommandOutcome[] commands)
+        internal static OutcomeCommandInputs Commands(params CommandOutcome[] commands)
         {
-            return new CommandOutcomeView(ImmutableArray.Create(commands));
+            return new OutcomeCommandInputs(ImmutableArray.Create(commands));
         }
 
-        internal static EndingView Ending(TerminalSnapshot terminal = null, params LifecycleFact[] events)
+        internal static OutcomeEndingInputs Ending(TerminalSnapshot terminal = null, params LifecycleFact[] events)
         {
-            return new EndingView(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, null);
+            return new OutcomeEndingInputs(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, null);
         }
 
-        internal static EndingView EndingClosed(TerminalSnapshot terminal, params LifecycleFact[] events)
+        internal static OutcomeEndingInputs EndingClosed(TerminalSnapshot terminal, params LifecycleFact[] events)
         {
-            return new EndingView(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, new CommandRecordingClosure(9, Time(9)));
+            return new OutcomeEndingInputs(ExecutionId, 10, 4, ImmutableArray.Create(events), terminal, new CommandRecordingClosure(9, Time(9)));
         }
 
         internal static TerminalSnapshot Terminal(TerminalOutcome outcome)
