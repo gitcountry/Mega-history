@@ -60,8 +60,9 @@ namespace Mega.Tests.ProductGoals
         //   - recovery neither replayed nor appended automation: the three authored command timeline lines read back
         //     byte for byte identical before and after recovery, and a repeated exact recovery leaves the sealed rows
         //     and overview unchanged: completed exactly once;
-        //   - the recovered VideoOutput is retrievable and byte-bound: one shipping evidence export of that exact
-        //     published reference writes bytes whose length and SHA-256 equal the published ones.
+        //   - the recovered VideoOutput is retrievable and byte-bound: the completed job's own verified output
+        //     reference is the published index reference, token for token, and one shipping evidence export of it
+        //     writes bytes whose length and SHA-256 equal the published ones.
         // [Constraint] The three timeline lines establish automation preservation only. They do NOT establish that
         //   the dead EncodingAttempt A is preserved verbatim or that no deferral was fabricated to close it: the rows
         //   rendering carries no AttemptId or predecessor, so no public view can witness those. That promise is not
@@ -171,11 +172,18 @@ namespace Mega.Tests.ProductGoals
 
                 CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
                 AssertCompleted(rows);
-                Assert.Contains(Lines(rows.Output), line => line.StartsWith("job " + Job(retained[0]) + " ", StringComparison.Ordinal) &&
-                    line.Contains(" Completed output --item-id ") && !line.EndsWith(" output none", StringComparison.Ordinal));
-                string[] output = Lines(rows.Output).Where(line => line.StartsWith("index --item-id ", StringComparison.Ordinal) &&
-                    line.Contains(" payload Present ") && line.Contains(" use VideoOutput ")).ToArray();
-                Assert.True(output.Length == 1, rows.Describe());
+                string[] completed = Lines(rows.Output).Where(line => line.StartsWith("job " + Job(retained[0]) + " ", StringComparison.Ordinal)).ToArray();
+                Assert.True(completed.Length == 1 && completed[0].Contains(" Completed output --item-id ") &&
+                    !completed[0].EndsWith(" output none", StringComparison.Ordinal), rows.Describe());
+                // [Constraint] The job's own verified output reference, the seven job fields then the evidence view's
+                //   five flag/value pairs (ReviewText's job and reference renderings). The index line for the export
+                //   is then selected by equality with all ten of those canonical tokens, so the exported bytes are
+                //   bound to this job's output by identity; being the only VideoOutput item would not establish it.
+                string[] reference = completed[0].Split(' ').Skip(7).Take(10).ToArray();
+                Assert.Equal(new[] { "--item-id", "--inventory-revision", "--generation", "--length", "--sha256" },
+                    new[] { reference[0], reference[2], reference[4], reference[6], reference[8] });
+                string[] indexed = Lines(rows.Output).Where(line => line.StartsWith("index " + string.Join(" ", reference) + " ", StringComparison.Ordinal)).ToArray();
+                Assert.True(indexed.Length == 1 && indexed[0].Contains(" payload Present ") && indexed[0].Contains(" use VideoOutput "), rows.Describe());
                 Assert.Equal(automation, Lines(rows.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray());
                 CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                 AssertCompleted(overview);
@@ -192,15 +200,13 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(repeatedOverview);
                 Assert.Equal(overview.Output, repeatedOverview.Output);
 
-                // [Constraint] One shipping evidence export of exactly the published VideoOutput reference, whose
-                //   ten reference tokens the rows index line already carries in this view's own flag spelling. The
-                //   entry hands back only digest-checked bytes, and the case independently recomputes the file's
-                //   length and SHA-256 against the published ones: real byte binding and retrievability of the
-                //   recovered output after the interruption. It is not playback, and it adds no decoder, diagnostic
-                //   or portable-review arrangement; the hash helper is the existing neutral Setup export.
-                string[] reference = output[0].Split(' ').Skip(1).Take(10).ToArray();
+                // [Constraint] One shipping evidence export of exactly that reference. The entry hands back only
+                //   digest-checked bytes, and the case independently recomputes the file's length and SHA-256
+                //   against the published ones: real byte binding and retrievability of the recovered output after
+                //   the interruption. It is not playback, and it adds no decoder, diagnostic or portable-review
+                //   arrangement; the hash helper is the existing neutral Setup export.
                 long length = long.Parse(reference[7], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
-                Assert.True(length > 0 && length <= MaxEvidenceBytes, "the recovered output's published length " + length + " is outside one evidence read: " + output[0]);
+                Assert.True(length > 0 && length <= MaxEvidenceBytes, "the recovered output's published length " + length + " is outside one evidence read: " + indexed[0]);
                 string exported = live.NewFile("recovered-video-output.mp4");
                 var arguments = new List<string> { "--mega-review", "evidence", "--execution", execution.ExecutionId, execution.ActivationId };
                 arguments.AddRange(reference);
