@@ -2,6 +2,7 @@
 //   their terminal, closure and lifecycle facts, and inventory handoffs, built from production Data constructors.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -16,8 +17,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
     {
         internal const string TerminalId = "terminal-1";
         internal const long LiveEpoch = 5;
-
-        internal static MonotonicCut Cut() { return new MonotonicCut(424242, TimeSpan.FromSeconds(10)); }
 
         internal static ExecutionBinding Binding() { return new ExecutionBinding(new StorageRoot("root-1"), "execution-1", "activation-1"); }
 
@@ -39,22 +38,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             return new LifecycleFact("delivery-" + revision, LifecycleFactKind.TerminalDelivery, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None, standing, null, null, null, null, null, null, OwnClosureScope.None, null, null, null, revision);
         }
 
-        internal static ExecutionSnapshot Snapshot(ActivationSnapshot activation, TerminalSnapshot terminal, CommandRecordingClosure closure, params LifecycleFact[] events)
+        internal static ExecutionSummary Summary(ActivationSnapshot activation, TerminalSnapshot terminal, CommandRecordingClosure closure, params LifecycleFact[] events)
         {
-            return new ExecutionSnapshot(activation, 11, ImmutableArray<CommandFact>.Empty, ImmutableArray.Create(events), terminal, closure);
+            LifecycleFact latest = events.Where(f => f != null && f.Kind == LifecycleFactKind.Cleanup).OrderByDescending(f => f.Revision).FirstOrDefault();
+            bool delivery = events.Any(f => f != null && f.Kind == LifecycleFactKind.TerminalDelivery
+                && (f.Delivery == TerminalDeliveryStanding.Delivered || f.Delivery == TerminalDeliveryStanding.Undeliverable));
+            return new ExecutionSummary(activation, terminal, closure, 0, 0, events.Length, latest == null ? (ObservedEffect?)null : latest.Effect, delivery);
         }
 
         // [Constraint] every release fact durable: terminal, recording closure, Cleanup Observed, delivery Delivered.
-        internal static ExecutionSnapshot Releasable()
+        internal static ExecutionSummary Releasable()
         {
-            return Snapshot(Activation(), Terminal(TerminalId), Closure(), Cleanup(ObservedEffect.Observed, 9), Delivery(TerminalDeliveryStanding.Delivered, 10));
+            return Summary(Activation(), Terminal(TerminalId), Closure(), Cleanup(ObservedEffect.Observed, 9), Delivery(TerminalDeliveryStanding.Delivered, 10));
         }
 
-        internal static ReadExecutionResult Found(ExecutionSnapshot snapshot) { return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None); }
+        internal static ReadExecutionResult Found(ExecutionSummary summary)
+        { return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(Binding(), 11, 256, new string('a', 64)), ExecutionReadSelection.ForSummary(), summary)); }
 
         internal static ReadExecutionResult Read(ReadExecutionStatus status, ReadUnavailableReason unavailable)
         {
-            return new ReadExecutionResult(status, null, unavailable, status == ReadExecutionStatus.Refused ? RefusalExplanation.Corrupt : RefusalExplanation.None);
+            return new ReadExecutionResult(status, unavailable, status == ReadExecutionStatus.Refused ? RefusalExplanation.Corrupt : RefusalExplanation.None);
         }
 
         // [Constraint] a zero-video handoff: no frozen job, finite Seal and Publish work.
