@@ -33,6 +33,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal string Domain { get; set; }
         internal ProcessState RunnerState { get; set; }
         internal Action AfterRead { get; set; }
+        internal Func<ObserveProcessesRequest, CancellationToken, ObserveProcessesResult> OnObserve { get; set; }
 
         internal ClockReading[] Readings { get { lock (_gate) return _readings.ToArray(); } }
         internal ObserveProcessesRequest[] Observations { get { lock (_gate) return _observations.ToArray(); } }
@@ -66,6 +67,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             _journal.Add("ObserveProcesses");
             lock (_gate) _observations.Add(request);
+            Func<ObserveProcessesRequest, CancellationToken, ObserveProcessesResult> observe = OnObserve;
+            if (observe != null) return observe(request, cancellation);
             long now = _clock.GetTimestamp();
             var finding = new ObservationTime(LifecycleRig.Domain, false, 0, ObservedDuration.ToPersistedUnits(now, _clock.TimestampFrequency), Disposition.Observed, _clock.GetUtcNow(), _clock.GetUtcNow(), TimeShape.Point, TimeSpan.FromTicks(1));
             var standings = new List<ProcessStanding>();

@@ -75,6 +75,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly List<PendingLoss> _pendingLosses = new List<PendingLoss>();
         private readonly Dictionary<string, LifecycleFact> _frozenFacts = new Dictionary<string, LifecycleFact>();
         private readonly Dictionary<string, bool> _recordedFacts = new Dictionary<string, bool>();
+        private LifecycleFact _hostAssociation;
+        private LifecycleFact _runnerObservation;
+        private ObservationTime _runnerFinding;
         private ObservationTime _closureObserved;
         private LifecycleFact _pendingCleanup;
         private ObservedEffect? _lastCleanup;
@@ -637,6 +640,36 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             lock (_gate)
             {
                 if (_pendingLosses.Count > 0) _pendingLosses.RemoveAt(0);
+            }
+        }
+
+        // [Constraint] supplemental process facts keep their first complete candidate before any write. A later
+        //   ending/startup turn resends that same value, never a fresh Self/finding under the same identity.
+        internal LifecycleFact HostAssociation { get { lock (_gate) return _hostAssociation; } }
+        internal LifecycleFact RunnerObservation { get { lock (_gate) return _runnerObservation; } }
+        // [Constraint] the actual supplied finding, distinct from an explicit unavailable record-time wrapper.
+        //   Delivery keeps its existing rule; a missing finding is not made known by constructing that wrapper.
+        internal ObservationTime RunnerFinding { get { lock (_gate) return _runnerFinding; } }
+
+        internal LifecycleFact HoldHostAssociation(LifecycleFact candidate)
+        {
+            lock (_gate)
+            {
+                if (_hostAssociation == null) _hostAssociation = candidate;
+                return _hostAssociation;
+            }
+        }
+
+        internal LifecycleFact HoldRunnerObservation(LifecycleFact candidate, ObservationTime finding)
+        {
+            lock (_gate)
+            {
+                if (_runnerObservation == null && candidate != null)
+                {
+                    _runnerObservation = candidate;
+                    _runnerFinding = finding;
+                }
+                return _runnerObservation;
             }
         }
 

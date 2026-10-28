@@ -171,7 +171,7 @@ namespace Mega.Tests.CooperationGuarantees
                 _closedKick = new PendingClosedKick();
                 _stop = new PendingScriptStop();
                 var liveObligations = new ExecutionObligationsOffer(p.Obligations.Handoff, p.Obligations.Recovery, _closedKick, p.Obligations.KickRetirement, p.Obligations.Dispatch);
-                p.RunControl = LiveExecutionBox.Create(new LiveExecutionOptions(holder, time), p.Record, p.Writer.Authority, p.Policy, p.Browser.Sessions, p.Browser.Effects, _captureView, liveObligations, p.Owned.Control, p.Host);
+                p.RunControl = LiveExecutionBox.Create(new LiveExecutionOptions(holder, time), p.Record, p.Writer.Authority, p.Policy, p.Browser.Sessions, p.Browser.Effects, _captureView, liveObligations, p.Owned.Control, p.Owned.Read, p.Host);
             }
             return p;
         }

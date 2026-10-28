@@ -1,4 +1,4 @@
-// ◆ A scripted owned-process box (IOwnedProcessControl) as the lifecycle uses it: scope retirement only.
+// ◆ A scripted owned-process box: scope retirement and the actual Self offered by the separate read capability.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,16 +9,28 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     // [Constraint] queued Retire statuses first, then Retired; nothing is launched, adopted or killed here.
-    internal sealed class ScriptedProcesses : IOwnedProcessControl
+    internal sealed class ScriptedProcesses : IOwnedProcessControl, IOwnedProcessRead
     {
         private readonly object _gate = new object();
         private readonly CallJournal _journal;
         private readonly Queue<RetireOwnedStatus> _retires = new Queue<RetireOwnedStatus>();
         private readonly List<RetireOwnedRequest> _requests = new List<RetireOwnedRequest>();
+        private readonly List<OwnedScope> _reads = new List<OwnedScope>();
 
         internal ScriptedProcesses(CallJournal journal) { _journal = journal; }
 
         internal RetireOwnedRequest[] Requests { get { lock (_gate) return _requests.ToArray(); } }
+        internal ProcessRef Self { get; set; }
+        internal Func<OwnedScope, OwnedMembers> OnReadMembers { get; set; }
+        internal OwnedScope[] Reads { get { lock (_gate) return _reads.ToArray(); } }
+
+        public OwnedMembers ReadMembers(OwnedScope scope)
+        {
+            _journal.Add("ReadMembers");
+            lock (_gate) _reads.Add(scope);
+            Func<OwnedScope, OwnedMembers> read = OnReadMembers;
+            return read == null ? new OwnedMembers(Self, ImmutableArray<ProcessRef>.Empty) : read(scope);
+        }
 
         internal void QueueRetire(params RetireOwnedStatus[] answers)
         {

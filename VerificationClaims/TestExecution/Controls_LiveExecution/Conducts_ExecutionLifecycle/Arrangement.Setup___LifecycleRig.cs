@@ -47,7 +47,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Stop = new RecordingStop(Journal);
             Deadline = new ExecutionDeadline(Clock);
             Progress = new OwedEndingProgress(Clock);
-            Run = new ExecutionLifecycle(Lines, Authority, Record, Record, Record, Policy, Browser, Browser, Capture, Obligations, Obligations, Processes, Host, Deadline, Progress, Holder, Clock);
+            Run = new ExecutionLifecycle(Lines, Authority, Record, Record, Record, Policy, Browser, Browser, Capture, Obligations, Obligations, Processes, Processes, Host, Deadline, Progress, Holder, Clock);
         }
 
         internal WakeClock Clock { get; }

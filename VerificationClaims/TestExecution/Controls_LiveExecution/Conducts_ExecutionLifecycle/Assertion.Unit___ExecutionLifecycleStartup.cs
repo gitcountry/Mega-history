@@ -1,6 +1,7 @@
 // ◆ Cases for ExecutionLifecycle's startup: S1 to S4, the startup fence, the predecessor gate, retries under held
 //   inputs, clock absence and abandonment, over scripted collaborators.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -24,6 +25,139 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   or authority behind it. Interleavings are rendezvous holds on one substitute call, never sleeps.
     public sealed class ExecutionLifecycleStartupUnitTest
     {
+        [Fact]
+        public void Activate_AssociatesOnlyTheReceivedActualSelf_NeutrallyBeforeCaptureWithoutCleanupOwnership()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                var self = new ProcessRef(777, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.FromHours(-4)),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                var unrelated = new ProcessRef(999, self.StartTime, self.Scope);
+                rig.Processes.OnReadMembers = scope => new OwnedMembers(self, ImmutableArray.Create(unrelated));
+
+                RunActivationAnswer activated = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                LifecycleFact association = Assert.Single(Array.FindAll(rig.Record.Facts,
+                    fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, association.Kind);
+                Assert.Equal(BoundaryKind.RuntimeHost, association.Boundary);
+                Assert.Equal(self.Pid, association.Participant.Pid);
+                Assert.Equal(self.StartTime, association.Participant.StartTime);
+                Assert.Equal("RuntimeHost", association.Participant.Role);
+                Assert.Null(association.ParticipantId);
+                Assert.Null(association.Command);
+                Assert.Null(association.Session);
+                Assert.Null(association.OwnClosureBegan);
+                Assert.Equal(OwnClosureScope.None, association.ClosureScope);
+                Assert.Equal(ObservedEffect.None, association.Effect);
+                Assert.Equal(TerminalDeliveryStanding.None, association.Delivery);
+                Assert.False(association.Source.SourceKnown);
+                Assert.Equal(Disposition.Unavailable, association.Source.UtcDisposition);
+                Assert.Same(rig.Host.Readings[1].Observed, association.Observed);
+                Assert.Equal(rig.Binding.ExecutionId, Assert.Single(rig.Processes.Reads).ScopeId);
+                Assert.DoesNotContain(rig.Record.Facts, fact => fact.Kind == LifecycleFactKind.Participant);
+                AssertOrder(rig.Journal.Calls(), "Activate", "ReadMembers", "RecordLifecycle:" + association.Identity, "StartCapture");
+                EndAnswer end = rig.End();
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                Assert.Single(Array.FindAll(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+            }
+        }
+
+        [Fact]
+        public void Activate_OptionalAssociationFailuresDoNotBlockStartupOrRelease_AndUnconfirmedFactsStayFrozen()
+        {
+            foreach (string variant in new[] { "missing-self", "read-throws", "clock-unread", "clock-throws", "write-unavailable", "write-throws" })
+            using (var rig = new LifecycleRig())
+            {
+                var self = new ProcessRef(778, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                if (variant != "missing-self") rig.Processes.Self = self;
+                if (variant == "read-throws") rig.Processes.OnReadMembers = scope => { throw new InvalidOperationException("Self unread"); };
+                if (variant == "clock-unread")
+                {
+                    int readings = 0;
+                    rig.Host.AfterRead = () => { if (++readings == 1) rig.Host.FailReadings(1); };
+                }
+                if (variant == "clock-throws")
+                {
+                    int readings = 0;
+                    rig.Host.AfterRead = () => { if (++readings == 2) throw new InvalidOperationException("optional finding unread"); };
+                }
+                bool injected = false;
+                rig.Record.BeforeLifecycle = request =>
+                {
+                    if (request.Fact.Observation != BoundaryObservationKind.ProcessIdentityObserved || injected) return;
+                    injected = true;
+                    if (variant == "write-unavailable") rig.Record.Fail(request.Fact.Identity, LifecycleStatus.Unavailable);
+                    if (variant == "write-throws") rig.Record.ThrowOnce(request.Fact.Identity);
+                };
+
+                RunActivationAnswer activated = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                Assert.Single(rig.Capture.StartRequests);
+                if (variant == "clock-unread" || variant == "clock-throws")
+                {
+                    LifecycleFact known = Assert.Single(Array.FindAll(rig.Record.Facts,
+                        fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+                    Assert.Equal(self.Pid, known.Participant.Pid);
+                    Assert.False(known.Observed.SourceKnown);
+                    Assert.Equal("", known.Observed.ClockDomain);
+                    Assert.Equal(Disposition.Unavailable, known.Observed.UtcDisposition);
+                    Assert.Equal(0, known.Observed.ReceiptTick);
+                }
+                else Assert.DoesNotContain(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
+                rig.Processes.Self = new ProcessRef(779, self.StartTime.AddTicks(1), self.Scope);
+                EndAnswer end = rig.End();
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                if (variant == "write-unavailable" || variant == "write-throws")
+                {
+                    LifecycleRequest[] attempts = Array.FindAll(rig.Record.LifecycleRequests,
+                        request => request.Fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
+                    Assert.Equal(2, attempts.Length);
+                    Assert.Same(attempts[0].Fact, attempts[1].Fact);
+                    Assert.Equal(self.Pid, attempts[1].Fact.Participant.Pid);
+                    Assert.Equal(self.StartTime, attempts[1].Fact.Participant.StartTime);
+                    Assert.Single(rig.Processes.Reads);
+                }
+            }
+        }
+
+        [Fact]
+        public void Activate_StaleAuthorityFromAssociationPreservesTheExistingFence_WhileUnavailableAddsNoBlocker()
+        {
+            foreach (LifecycleStatus status in new[] { LifecycleStatus.StaleAuthority, LifecycleStatus.Unavailable })
+            using (var rig = new LifecycleRig())
+            {
+                rig.Processes.Self = new ProcessRef(780, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                bool injected = false;
+                rig.Record.BeforeLifecycle = request =>
+                {
+                    if (request.Fact.Observation != BoundaryObservationKind.ProcessIdentityObserved || injected) return;
+                    injected = true;
+                    rig.Record.Fail(request.Fact.Identity, status);
+                };
+
+                RunActivationAnswer answer = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.True(injected);
+                if (status == LifecycleStatus.StaleAuthority)
+                {
+                    Assert.NotEqual(RunActivationStatus.Activated, answer.Status);
+                    Assert.Empty(rig.Capture.StartRequests);
+                    Assert.Equal(ReleaseStatus.Refused, rig.AwaitRelease("terminal-1").Status);
+                }
+                else
+                {
+                    Assert.Equal(RunActivationStatus.Activated, answer.Status);
+                    EndAnswer end = rig.End();
+                    Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                }
+            }
+        }
+
         [Fact]
         public void Activate_CompletesS1ToS4InOrder_WithOneStampedCutAndTheExactHeldInputs()
         {

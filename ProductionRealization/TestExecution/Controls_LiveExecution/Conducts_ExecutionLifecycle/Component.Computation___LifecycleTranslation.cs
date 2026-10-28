@@ -7,6 +7,7 @@ using System.Globalization;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -34,6 +35,66 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal static string CleanupIdentity(int change)
         {
             return "cleanup:" + change.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // [Constraint] the exact associated process and neutral kind identify one fact, independently of poll time.
+        //   UTC ticks identify birth; the stored participant retains its original offset. Execution IDs are derived
+        //   ASCII, folded for their existing case-insensitive identity. The six-part tuple is normative on
+        //   IExecutionRecoveryRecord.RecordRecoveredProcessObservation; this owner conforms independently.
+        internal static string ProcessObservationIdentity(ExecutionBinding binding, string role, ProcessRef process, BoundaryObservationKind kind)
+        {
+            return ValueDigest.Of(ImmutableArray.Create(LowerExecution(binding.ExecutionId), "process-observation", role,
+                process.Pid.ToString(CultureInfo.InvariantCulture), process.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture), ProcessObservationName(kind)));
+        }
+
+        private static string LowerExecution(string execution)
+        {
+            char[] folded = new char[execution.Length];
+            for (int i = 0; i < execution.Length; i++)
+            {
+                char value = execution[i];
+                folded[i] = value >= 'A' && value <= 'Z' ? (char)(value - 'A' + 'a') : value;
+            }
+            return new string(folded);
+        }
+
+        private static string ProcessObservationName(BoundaryObservationKind kind)
+        {
+            switch (kind)
+            {
+                case BoundaryObservationKind.ProcessIdentityObserved: return "ProcessIdentityObserved";
+                case BoundaryObservationKind.ProcessExitObserved: return "ProcessExitObserved";
+                case BoundaryObservationKind.ProcessNotPresent: return "ProcessNotPresent";
+                default: throw new ArgumentException("Unsupported neutral process observation", nameof(kind));
+            }
+        }
+
+        internal static LifecycleFact HostAssociation(ExecutionBinding binding, ProcessRef self, ObservationTime observed)
+        {
+            return ProcessFact(binding, self, "RuntimeHost", BoundaryKind.RuntimeHost,
+                BoundaryObservationKind.ProcessIdentityObserved, Unavailable(), observed);
+        }
+
+        // [Constraint] only an actual exact associated standing is supplied here. NotPresent stays distinct from an
+        //   exit; absence/unknown/alive is never inferred to be a control loss, occurrence or ownership assertion.
+        internal static LifecycleFact RunnerObservation(ExecutionBinding binding, ProcessStanding standing)
+        {
+            if (standing == null || standing.Process == null || standing.Process.Pid <= 0 || standing.Process.StartTime == default(DateTimeOffset)) return null;
+            BoundaryObservationKind kind;
+            if (standing.State == ProcessState.Exited) kind = BoundaryObservationKind.ProcessExitObserved;
+            else if (standing.State == ProcessState.NotPresent) kind = BoundaryObservationKind.ProcessNotPresent;
+            else return null;
+            return ProcessFact(binding, standing.Process, "Runner", BoundaryKind.Runner, kind,
+                standing.SourceTime ?? Unavailable(), standing.Observed ?? Unavailable());
+        }
+
+        private static LifecycleFact ProcessFact(ExecutionBinding binding, ProcessRef process, string role, BoundaryKind boundary,
+            BoundaryObservationKind kind, ObservationTime source, ObservationTime observed)
+        {
+            return new LifecycleFact(ProcessObservationIdentity(binding, role, process, kind), LifecycleFactKind.BoundaryObservation,
+                boundary, kind, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                new ParticipantIdentity(process.Pid, process.StartTime, role), null, observed, source, null,
+                OwnClosureScope.None, null, null, null, 0);
         }
 
         // [Constraint] an observation built from one raw TimeProvider timestamp the lifecycle froze (the normal end's

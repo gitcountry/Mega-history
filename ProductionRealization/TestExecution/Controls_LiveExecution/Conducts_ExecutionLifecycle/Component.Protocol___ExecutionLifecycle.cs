@@ -292,9 +292,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   slot), it calls OwedEndingProgress.Schedule(binding, established, attempt), where `established` is the bit this
     //   attempt passes to EndLifecycleAttempt: true when it established at least one step. One wake-up after a bounded
     //   backoff; the wake-up runs one attempt; no loop, no busy wait. - Delivery owed with no AwaitRelease:
-    //   RunStanding.RunnerLost (the latched channel loss) records Undeliverable; otherwise the attempt reads
-    //   IHostObservation.ObserveProcesses for the held Runner: Exited records Undeliverable; Alive or Unknown leaves
-    //   delivery owed (a runner still connected still owes AwaitRelease). - Steps are records, retirements and release
+    //   RunStanding.RunnerLost (the latched channel retirement/loss) records Undeliverable; an independently found
+    //   Exited held Runner with an actual supplied finding also records Undeliverable. Alive, Unknown or NotPresent
+    //   leaves delivery owed (a runner still connected still owes AwaitRelease). The neutral process probe runs on
+    //   each existing ending turn until its first conclusive standing, independently of both latch and delivery;
+    //   its optional record never adds a blocker or grants cleanup ownership. - Steps are records, retirements and release
     //   only: no browser or authored effect is retried (RetireBrowser only closes), and the handoff never waits for
     //   video. - Storage that never recovers stays Owed: at most one wake-up per 60 s and one attempt at a time, the
     //   blockers reported to any later call, authority kept because no durable terminal exists. A later writer sees
@@ -371,6 +373,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly ILiveHandoff _handoff;
         private readonly IWorkKick _kick;
         private readonly IOwnedProcessControl _processes;
+        private readonly IOwnedProcessRead _processRead;
         private readonly IHostObservation _observation;
         private readonly IExecutionDeadline _deadline;
         private readonly IOwedEndingProgress _progress;
@@ -378,7 +381,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly TimeProvider _time;
         private readonly RunStanding _standing;
 
-        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time)
+        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time)
         {
             if (lines == null) throw new ArgumentNullException(nameof(lines));
             if (authority == null) throw new ArgumentNullException(nameof(authority));
@@ -392,6 +395,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (handoff == null) throw new ArgumentNullException(nameof(handoff));
             if (kick == null) throw new ArgumentNullException(nameof(kick));
             if (processes == null) throw new ArgumentNullException(nameof(processes));
+            if (processRead == null) throw new ArgumentNullException(nameof(processRead));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
             if (deadline == null) throw new ArgumentNullException(nameof(deadline));
             if (progress == null) throw new ArgumentNullException(nameof(progress));
@@ -409,6 +413,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             _handoff = handoff;
             _kick = kick;
             _processes = processes;
+            _processRead = processRead;
             _observation = observation;
             _deadline = deadline;
             _progress = progress;
@@ -645,6 +650,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             held = _standing.Startup;
             if (held.Stage == StartupStage.ActivationDurable)
             {
+                ObserveHostAssociation(held, attempt);
+                if (_standing.Fenced)
+                {
+                    Abandon(AbandonCause.Fenced, attempt);
+                    return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
+                }
+                if (EnterDeadline(attempt.Cut, attempt.Cancellation)) return Activation(RunActivationStatus.Failed, binding, RefusalExplanation.None);
                 CaptureAnswer capture = _capture.StartCapture(new StartCaptureRequest(held.Grant, Scope(binding), held.DeadlineCut, request.Cut), attempt.Cancellation);
                 if (capture == null) return Activation(RunActivationStatus.Unavailable, binding, RefusalExplanation.None);
                 switch (capture.Status)
@@ -1064,6 +1076,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   the terminal hold before step 5, keeping their order.
         private bool Course(StartupStanding held, Attempt attempt)
         {
+            ObserveHostAssociation(held, attempt);
+            ObserveRunnerProcess(held, attempt);
+            if (_standing.Fenced) return false;
             if (!TerminalStep(held, attempt)) return false;
             LateStanding late = LateFacts(held, attempt);
             if (late == LateStanding.Owed) return false;
@@ -1378,6 +1393,74 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return false;
         }
 
+        // [Constraint] Supplemental facts run only on already owned startup/ending turns and under this attempt's
+        //   unchanged cut/token. No optional failure schedules another turn or holds capture, result or release.
+        //   An established StaleAuthority still applies the existing fence through RecordFact/Record.
+        private void ObserveHostAssociation(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Fenced || held.Stage < StartupStage.ActivationDurable) return;
+            LifecycleFact fact = _standing.HostAssociation;
+            if (fact == null)
+            {
+                ProcessRef self = null;
+                try
+                {
+                    if (!Within(attempt)) return;
+                    OwnedMembers members = _processRead.ReadMembers(Scope(held.Binding));
+                    if (members != null) self = members.Self;
+                }
+                catch (Exception) { return; }
+                if (self == null || self.Pid <= 0 || self.StartTime == default(DateTimeOffset)) return;
+                ObservationTime finding = LifecycleTranslation.Unavailable();
+                try
+                {
+                    if (Within(attempt))
+                    {
+                        ClockReading reading = _observation.ReadClock();
+                        if (reading != null && reading.Observed != null) finding = reading.Observed;
+                    }
+                }
+                catch (Exception) { }
+                fact = _standing.HoldHostAssociation(LifecycleTranslation.HostAssociation(held.Binding, self, finding));
+            }
+            RecordProcessFact(held, fact, attempt);
+        }
+
+        private void ObserveRunnerProcess(StartupStanding held, Attempt attempt)
+        {
+            if (_standing.Fenced || held.Stage < StartupStage.ActivationDurable || held.Runner == null) return;
+            LifecycleFact fact = _standing.RunnerObservation;
+            if (fact == null)
+            {
+                try
+                {
+                    if (!Within(attempt)) return;
+                    ObserveProcessesResult seen = _observation.ObserveProcesses(
+                        new ObserveProcessesRequest(ImmutableArray.Create(held.Runner), attempt.Cut), attempt.Cancellation);
+                    ProcessStanding runner = LifecycleTranslation.StandingOf(seen, held.Runner);
+                    LifecycleFact candidate = LifecycleTranslation.RunnerObservation(held.Binding, runner);
+                    if (candidate != null) fact = _standing.HoldRunnerObservation(candidate, runner.Observed);
+                }
+                catch (Exception) { return; }
+            }
+            RecordProcessFact(held, fact, attempt);
+        }
+
+        private void RecordProcessFact(StartupStanding held, LifecycleFact fact, Attempt attempt)
+        {
+            if (fact == null || _standing.Fenced || _standing.Recorded(fact.Identity)) return;
+            try
+            {
+                if (Within(attempt) && RecordFact(held, fact, attempt)) attempt.Established = true;
+            }
+            catch (Exception) { }
+        }
+
+        private bool Within(Attempt attempt)
+        {
+            return !attempt.Cancellation.IsCancellationRequested && !attempt.Cut.Lapsed(_time.GetElapsedTime(attempt.Cut.EntryTimestamp));
+        }
+
         // [Constraint] step 5: Delivered from an AwaitRelease naming the terminal; Undeliverable from the runner-loss
         //   latch or an observed exit of the held runner; Alive or Unknown leaves delivery owed.
         private bool DeliveryStep(StartupStanding held, Attempt attempt)
@@ -1386,11 +1469,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_standing.Delivery == TerminalDeliveryStanding.None)
             {
                 if (_standing.RunnerLost) _standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, _standing.RunnerLossObserved);
-                else if (held.Runner != null)
+                else
                 {
-                    ObserveProcessesResult seen = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(held.Runner), attempt.Cut), attempt.Cancellation);
-                    ProcessStanding runner = LifecycleTranslation.StandingOf(seen, held.Runner);
-                    if (runner != null && runner.State == ProcessState.Exited && runner.Observed != null) _standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, runner.Observed);
+                    LifecycleFact runner = _standing.RunnerObservation;
+                    ObservationTime finding = _standing.RunnerFinding;
+                    if (runner != null && runner.Observation == BoundaryObservationKind.ProcessExitObserved && finding != null)
+                        _standing.RecordDelivery(TerminalDeliveryStanding.Undeliverable, finding);
                 }
             }
             TerminalDeliveryStanding delivery = _standing.Delivery;
