@@ -89,18 +89,26 @@ namespace Mega.Tests.ProductGoals
         //   and remains a final delivery obligation.
         // [Constraint] The shipping/portable leg of the bounded AttemptSummary disclosure: a separate "job-attempts"
         //   line, qualified by the SAME job identity as the "job " line (never by adjacency or count alone), binds
-        //   the recorded attempt facts to the exact held job and the exact interrupted process. Before recovery the
-        //   interrupted attempt is still Latest (Open, never yet found); after recovery the SAME identity (number,
-        //   id, pid, birth and its original Opened instant, compared byte for byte, not re-derived) reappears as
-        //   LastFoundOpen, now State FoundUnclosed with a newly present FoundOpen instant, and a genuinely new
-        //   Latest carries State Completed. FoundOpen is asserted only as a later opener's finding (a presence and
-        //   an identity fact); it is never read as an exit, a cause or a death time, and no resource deferral is
-        //   assumed to open a new attempt. The total opened count is asserted only to have increased, not to an
-        //   exact literal, since a real resource pause may add attempts; found-open-count and
-        //   deferrals-before-first are exact because exactly one attempt was ever actually interrupted and no
-        //   attempt ever opens before the first. Birth-text equality additionally assumes the production read and
-        //   this case's own OS read of the same process's creation time agree exactly, the same assumption the
-        //   Setup's own Validate() already makes for revalidation.
+        //   the recorded attempt facts to the exact held job and the exact interrupted process. The attempt actually
+        //   held is NOT assumed to be attempt number one: EncodingAttempt.Begin can answer EncodeStatus.StartupFailed
+        //   with Defer(request, StartupFailed, null, HeldOpening(...)) after an opening and before any payload read,
+        //   so a self-deferred retry can validly precede the attempt that reaches the hold (JobRules.cs's Deferred
+        //   state is a planned stop by the attempt's own holder, never FoundUnclosed, so it leaves no open
+        //   predecessor for a later opener to find). The one producer-justified relation held before recovery is
+        //   internal coherence: the Latest attempt's Number equals the current Opened count, whatever that count
+        //   actually is; one process identity (a PID) is never read as an attempt number. After recovery the SAME
+        //   identity (number, id, pid, birth and its original Opened instant, compared byte for byte, not
+        //   re-derived) reappears as LastFoundOpen, now State FoundUnclosed with a newly present FoundOpen instant,
+        //   and a genuinely new Latest carries State Completed. FoundOpen is asserted only as a later opener's
+        //   finding (a presence and an identity fact); it is never read as an exit, a cause or a death time, and no
+        //   resource deferral is assumed to open a new attempt. The total opened count is asserted only to have
+        //   increased, not to an exact literal, since a real resource pause may add attempts; found-open-count is
+        //   exact because exactly one attempt was ever actually interrupted, and deferrals-before-first is asserted
+        //   only to be unchanged (a field fixed before any attempt ever opens). Birth is compared twice: the
+        //   product's own two renderings of the same recorded ProcessStart (before vs. after), and directly against
+        //   this case's own OS read loss["worker-birth"] by parsing the rendered instant (invariant culture, exact
+        //   round-trip format) and comparing UtcTicks -- the same absolute creation-time identity Pid already binds
+        //   to the OS observation, not an assumption left unproved.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
         {
@@ -168,13 +176,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Job(loss["processing-job"]), Job(retained[0]));
             string jobIdentity = Job(retained[0]);
             JobAttempts attemptsBeforeRecovery = JobAttempts.Find(after.Output, jobIdentity);
-            Assert.Equal(1, attemptsBeforeRecovery.Opened);
+            Assert.True(attemptsBeforeRecovery.Opened >= 1, "expected at least one opened attempt before recovery");
             Assert.Equal(0, attemptsBeforeRecovery.FoundOpenCount);
             Assert.Null(attemptsBeforeRecovery.LastFoundOpen);
             Assert.NotNull(attemptsBeforeRecovery.Latest);
-            Assert.Equal(1, attemptsBeforeRecovery.Latest.Number);
+            // [Constraint] Coherent, not assumed: a self-deferred StartupFailed retry can validly precede the held
+            //   attempt (see the class Constraint above), so Number is bound to the actually observed Opened count,
+            //   never to a literal first.
+            Assert.Equal(attemptsBeforeRecovery.Opened, attemptsBeforeRecovery.Latest.Number);
             Assert.Equal("Open", attemptsBeforeRecovery.Latest.State);
             Assert.Equal(loss["worker-pid"], attemptsBeforeRecovery.Latest.Pid);
+            Assert.Equal(long.Parse(loss["worker-birth"], CultureInfo.InvariantCulture), ParseInstantTicks(attemptsBeforeRecovery.Latest.Birth));
             Assert.NotEqual("none", attemptsBeforeRecovery.Latest.Opened);
             Assert.Equal("none", attemptsBeforeRecovery.Latest.FoundOpen);
             string[] automation = Lines(after.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray();
@@ -309,6 +321,17 @@ namespace Mega.Tests.ProductGoals
             return output.Split(new[] { "\r\n" }, StringSplitOptions.None);
         }
 
+        // [Constraint] The rendered birth token is ObservationTimeText.Instant's exact round-trip shape
+        //   (yyyy-MM-ddTHH:mm:ss.fffffffzzz, invariant culture, no local-clock or default-format guess). A value
+        //   that does not parse is an explicit failure to establish, never a fabricated birth.
+        private static long ParseInstantTicks(string instant)
+        {
+            DateTimeOffset parsed;
+            bool ok = DateTimeOffset.TryParseExact(instant, "yyyy-MM-dd\\THH:mm:ss.fffffffzzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+            Assert.True(ok, "the rendered birth instant could not be parsed as an exact round-trip instant: " + instant);
+            return parsed.UtcTicks;
+        }
+
         // [Constraint] The single-writer authority's folding rule for an execution's directory segment, as
         //   InventoryStore locates its own folder; the case composes the held path, it does not read it from product.
         private static string Folded(string executionId)
@@ -326,9 +349,12 @@ namespace Mega.Tests.ProductGoals
         //   opened <count> found-open-count <count> deferrals-before-first <count> latest <AttemptFact-or-none>
         //   last-found-open <AttemptFact-or-none>", where an AttemptFact is "number <n> id <id> pid <pid> birth
         //   <instant> <state> opened <ObservationTime-or-none> found-open <ObservationTime-or-none>" and an
-        //   ObservationTime is its own nine space-separated fields or the literal "none". Qualified by the exact
-        //   job identity the caller supplies, never by position or count alone. This parser is owned by this Fact
-        //   only and is not shared with the portable scenario's own, separate, lighter parse.
+        //   ObservationTime is its own nine space-separated fields or the literal "none". The grammar's typed
+        //   "unavailable" (a whole absent AttemptSummary) is recognized and named explicitly, not left to fail on a
+        //   confusing "expected opened" token mismatch: this course positively requires the summary to be
+        //   available. Qualified by the exact job identity the caller supplies, never by position or count alone.
+        //   This parser is scoped to this Fact only; it shares no code with the portable scenario's own, separate,
+        //   lighter parse.
         private sealed class JobAttempts
         {
             internal int Opened, FoundOpenCount, DeferralsBeforeFirst;
@@ -343,6 +369,8 @@ namespace Mega.Tests.ProductGoals
                 int i = 0;
                 Expect(tokens, ref i, "job-attempts");
                 i += 3; // the qualified job identity: "<execution>/<job>", "trigger", "<triggerId>"
+                Assert.False(tokens.Length > i && tokens[i] == "unavailable",
+                    "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
                 Expect(tokens, ref i, "opened");
                 var attempts = new JobAttempts { Opened = int.Parse(tokens[i++], CultureInfo.InvariantCulture) };
                 Expect(tokens, ref i, "found-open-count");

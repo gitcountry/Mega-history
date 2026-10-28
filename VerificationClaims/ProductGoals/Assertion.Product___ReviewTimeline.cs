@@ -204,16 +204,20 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(" payload Present review-copy true", snapshot.Video.IndexLine);
             Assert.Contains(" use VideoOutput ", snapshot.Video.IndexLine);
             // [Constraint] The shipping/portable leg of the bounded AttemptSummary disclosure, qualified by the SAME
-            //   job identity as completedJob (never by adjacency or count alone): this job completed through a
-            //   single uninterrupted attempt, so opened/found-open-count/deferrals-before-first are each exact, the
-            //   latest attempt is Number 1 and State Completed, and nothing was ever found unclosed. FoundOpen/
-            //   FoundUnclosed are owned by the other scenario's interruption course and claimed nowhere here.
+            //   job identity as completedJob (never by adjacency or count alone). An intended healthy/uninterrupted
+            //   run does not bound resource deferrals: the stock admission's own CpuBusy pending report can defer
+            //   before any attempt opens (incrementing DeferralsBeforeFirst), and a mid-attempt pause can defer an
+            //   open attempt and require a fresh opening to complete (incrementing Opened/LatestNumber together) --
+            //   both legitimate on a perfectly healthy course. Pinning those to a literal would false-red a valid
+            //   run; this course asserts only the producer-justified relations: a positive opened count, the latest
+            //   attempt's Number coherent with that same count (never assumed to be one), State Completed, and no
+            //   attempt ever found unclosed here -- this course never interrupts a worker, so it establishes that
+            //   fact directly rather than deferring to another scenario's course.
             PortableAttemptSummary attempts = ParseJobAttempts(snapshot.Lines, JobIdentity(completedJob));
-            Assert.Equal(1, attempts.Opened);
+            Assert.True(attempts.Opened >= 1, "expected at least one opened attempt for " + JobIdentity(completedJob));
             Assert.Equal(0, attempts.FoundOpenCount);
-            Assert.Equal(0, attempts.DeferralsBeforeFirst);
             Assert.True(attempts.LatestPresent, "expected a present latest attempt for " + JobIdentity(completedJob));
-            Assert.Equal(1, attempts.LatestNumber);
+            Assert.Equal(attempts.Opened, attempts.LatestNumber);
             Assert.Equal("Completed", attempts.LatestState);
             Assert.False(attempts.LastFoundOpenPresent, "expected no found-unclosed attempt for " + JobIdentity(completedJob));
         }
@@ -258,8 +262,10 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] A light, bounded read of the settled grammar's summary counts and the latest attempt's
         //   number/state only: "job-attempts <execution>/<job> trigger <trigger> opened <count> found-open-count
         //   <count> deferrals-before-first <count> latest <AttemptFact-or-none> last-found-open
-        //   <AttemptFact-or-none>". This scenario never interrupts a worker, so it reads no pid/birth/instant
-        //   field; it only establishes presence/absence and the two bounded facts this course actually promises.
+        //   <AttemptFact-or-none>", or the typed "unavailable" in place of the whole summary, recognized and named
+        //   explicitly since this course positively requires an available summary. This scenario never interrupts
+        //   a worker, so it reads no pid/birth/instant field; DeferralsBeforeFirst is parsed only to keep the
+        //   cursor aligned -- an intended healthy run does not bound it, so the Fact asserts no value for it.
         private struct PortableAttemptSummary
         {
             internal int Opened, FoundOpenCount, DeferralsBeforeFirst, LatestNumber;
@@ -271,6 +277,8 @@ namespace Mega.Tests.ProductGoals
         {
             string[] tokens = SingleJobAttemptsLine(lines, jobIdentity).Split(' ');
             int i = 4; // "job-attempts", "<execution>/<job>", "trigger", "<triggerId>"
+            Assert.False(tokens.Length > i && tokens[i] == "unavailable",
+                "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
             Assert.Equal("opened", tokens[i++]);
             var summary = new PortableAttemptSummary { Opened = int.Parse(tokens[i++], CultureInfo.InvariantCulture) };
             Assert.Equal("found-open-count", tokens[i++]);
