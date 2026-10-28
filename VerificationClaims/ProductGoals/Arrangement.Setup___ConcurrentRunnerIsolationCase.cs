@@ -11,10 +11,13 @@ using System.Threading.Tasks;
 namespace Mega.Tests.ProductGoals
 {
     // [Constraint] One data root is shared by every runner of this case on purpose: it is the resource under proof.
-    //   Each runner keeps its own StockRunnerCase root, its own TEMP and TMP, its own publication root, its own
-    //   settings file, its own page and its own owned Job. Only MEGA_DATA_ROOT (RuntimeDeployment's data-root setting
-    //   name) is replaced, in this case's own copy of that runner's CompleteEnvironment(); no process-wide environment
-    //   is mutated and no StockRunnerCase default or body changes.
+    //   Each runner keeps its own StockRunnerCase root, its own TEMP and TMP, its own settings file, its own page and
+    //   its own owned Job. Only MEGA_DATA_ROOT (RuntimeDeployment's data-root setting name) is replaced, in this
+    //   case's own copy of that runner's CompleteEnvironment(); no process-wide environment is mutated and no
+    //   StockRunnerCase default or body changes. The two-argument constructor additionally replaces
+    //   MEGA_PUBLICATION_ROOT with one further shared short root, for a campaign that also needs one common
+    //   destination namespace; the original single-argument constructor, used by this file's own two Facts, is
+    //   unchanged and still gives every runner its own distinct publication root.
     // [Constraint] Provisioned here: the shared root and its .frames child only, exactly what one case provisions for
     //   its own root. The shared .catalog, .browser-profiles, .video-scratch and the dispatch and video exclusions stay
     //   the runtime's own fixed children of that root (DataRootLayout), never created or repaired here.
@@ -42,18 +45,35 @@ namespace Mega.Tests.ProductGoals
         internal const int MaxLocatePages = 8;
 
         private const string DataRootSetting = "MEGA_DATA_ROOT";
+        private const string PublicationRootSetting = "MEGA_PUBLICATION_ROOT";
         private readonly string _shared;
+        private readonly string _sharedPublication;
         private readonly StockRunnerCase[] _runners;
         private readonly bool[] _run;
 
         // [Constraint] Builds exactly runners live cases, each a full StockRunnerCase deployment with its own pinned
         //   image verification, and points all of them at one fresh shared data root. A case that throws while being
         //   built leaves the cases already built as retained evidence and starts no process.
-        internal ConcurrentRunnerIsolationCase(int runners)
+        internal ConcurrentRunnerIsolationCase(int runners) : this(runners, false)
+        {
+        }
+
+        // [Constraint] sharedPublicationRoot true additionally provisions one further short-named root directly
+        //   under the platform temp path (never under the shared data root or any runner's own case root) and
+        //   replaces every included runner's own MEGA_PUBLICATION_ROOT with it, so every runner's own automatic
+        //   worker and every runner's own read reach the one common destination. Explicit and opt-in: constructed
+        //   only by a case that names its own topology choice; this file's own two existing Facts keep calling the
+        //   one-argument constructor above and are unaffected.
+        internal ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot)
         {
             if (runners < 2) throw new ArgumentOutOfRangeException(nameof(runners), "a shared-resource campaign needs at least two runners");
             _shared = Path.Combine(Path.GetTempPath(), "mega-cri-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(_shared, ".frames"));
+            if (sharedPublicationRoot)
+            {
+                _sharedPublication = Path.Combine(Path.GetTempPath().TrimEnd('\\'), Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(_sharedPublication);
+            }
             _runners = new StockRunnerCase[runners];
             _run = new bool[runners];
             for (int i = 0; i < runners; i++)
@@ -65,6 +85,9 @@ namespace Mega.Tests.ProductGoals
 
         internal string SharedDataRoot { get { return _shared; } }
 
+        // [Constraint] Null unless the two-argument constructor was used.
+        internal string SharedPublicationRoot { get { return _sharedPublication; } }
+
         // [Constraint] The shared root's own browser-profile parent, whose per-session children the live hosts create.
         internal string SharedBrowserProfiles { get { return Path.Combine(_shared, ".browser-profiles"); } }
 
@@ -73,12 +96,14 @@ namespace Mega.Tests.ProductGoals
             return _runners[index];
         }
 
-        // [Constraint] This runner's complete child environment with the shared data root in place of its own. A fresh
-        //   dictionary every call, so no runner and no later read shares one.
+        // [Constraint] This runner's complete child environment with the shared data root, and (when provisioned)
+        //   the shared publication root, in place of its own. A fresh dictionary every call, so no runner and no
+        //   later read shares one.
         private Dictionary<string, string> SharedEnvironment(int index)
         {
             Dictionary<string, string> environment = _runners[index].CompleteEnvironment();
             environment[DataRootSetting] = _shared;
+            if (_sharedPublication != null) environment[PublicationRootSetting] = _sharedPublication;
             return environment;
         }
 
