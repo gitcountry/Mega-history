@@ -164,7 +164,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public PublicationReadIssue Issue { get; }
     }
 
-    public enum PublishedReviewList { Timeline, Index, Jobs, Triggers, Gaps, CoverageLimits, FailureItems }
+    public enum PublishedReviewList { Timeline, Index, Jobs, Triggers, Gaps, CoverageLimits, FailureItems, ItemUses }
     public enum PublicationPageEnd { More, Complete }
 
     // [Constraint] exactly one source arm. FailureItems uses the qualified original failure record, never a foundation;
@@ -181,9 +181,18 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
             PublicationReadCursor continuation, MonotonicCut cut)
         { Binding = binding; Failure = failure; List = PublishedReviewList.FailureItems; FromIndex = fromIndex;
             PageBudget = pageBudget; WorkBudget = workBudget; Continuation = continuation; Cut = cut; }
+        public ReadPublicationPageRequest(ExecutionBinding binding, PublicationRef publication,
+            EvidenceReference parentItem, long fromIndex, PublicationReadPageBudget pageBudget,
+            PublicationReadWorkBudget workBudget, PublicationReadCursor continuation, MonotonicCut cut)
+        { Binding = binding; Publication = publication; ParentItem = parentItem; List = PublishedReviewList.ItemUses;
+            FromIndex = fromIndex; PageBudget = pageBudget; WorkBudget = workBudget;
+            Continuation = continuation; Cut = cut; }
         public ExecutionBinding Binding { get; }
         public PublicationRef Publication { get; }
         public PublicationFailure Failure { get; }
+        // [Constraint] set only for ItemUses; the complete sealed item identity and original use ordinal are bound to
+        //   this exact qualified publication and to any private continuation, never replaced with a newer item.
+        public EvidenceReference ParentItem { get; }
         public PublishedReviewList List { get; }
         public long FromIndex { get; }
         public PublicationReadPageBudget PageBudget { get; }
@@ -224,8 +233,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
             PublicationPageEnd end, PublicationReadCursor continuation)
         { Failure = failure; FromIndex = fromIndex; List = PublishedReviewList.FailureItems; FailureItems = failureItems;
             End = end; Continuation = continuation; }
+        public PublicationPage(PublicationRef publication, EvidenceReference parentItem, long fromIndex,
+            ImmutableArray<ItemUse> itemUses, PublicationPageEnd end, PublicationReadCursor continuation)
+        { Publication = publication; ParentItem = parentItem; FromIndex = fromIndex; List = PublishedReviewList.ItemUses;
+            ItemUses = itemUses; End = end; Continuation = continuation; }
         public PublicationRef Publication { get; }
         public PublicationFailure Failure { get; }
+        public EvidenceReference ParentItem { get; }
         public PublishedReviewList List { get; }
         public long FromIndex { get; }
         public PublicationPageEnd End { get; }
@@ -242,6 +256,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         //   source order; no invented coverage fact. Legacy rows retain their original encoded text/order.
         public ImmutableArray<string> CoverageLimits { get; }
         public ImmutableArray<EvidenceReference> FailureItems { get; }
+        // [Constraint] original use rows/order/defaults for ParentItem only; missing and unknown parent summaries
+        //   never become an empty list or a positive complete-parent aggregate.
+        public ImmutableArray<ItemUse> ItemUses { get; }
     }
 
     // [Constraint] Missing establishes an encoded missing list, never unreadability or inferred empty membership.

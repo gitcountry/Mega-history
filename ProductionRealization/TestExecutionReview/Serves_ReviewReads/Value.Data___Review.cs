@@ -148,6 +148,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public ReviewSlice(ReviewStatus status, ReviewFilter applied, bool final, ImmutableArray<TimelineEntry> timeline, ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers, ImmutableArray<EvidenceGap> gaps, int unknownExcluded, string continuation)
         { Status = status; Applied = applied; Final = final; Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; UnknownExcluded = unknownExcluded; Continuation = continuation; }
+        public ReviewSlice(ReviewStatus status, ReviewFilter applied, bool final, ImmutableArray<TimelineEntry> timeline,
+            ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers,
+            ImmutableArray<EvidenceGap> gaps, int unknownExcluded, string continuation, ReviewItemSource itemSource)
+        { Status = status; Applied = applied; Final = final; Timeline = timeline; Index = index; Jobs = jobs;
+            Triggers = triggers; Gaps = gaps; UnknownExcluded = unknownExcluded; Continuation = continuation;
+            ItemSource = itemSource; }
         public ReviewStatus Status { get; }
         // [Constraint] the selection actually applied, echoed as data (the disclosed selection); with Continuation it
         //   says this is a bounded slice, never the whole case.
@@ -157,6 +163,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool Final { get; }
         public ImmutableArray<TimelineEntry> Timeline { get; }
         public ImmutableArray<IndexEntry> Index { get; }
+        // [Constraint] for usable index headers, the exact source their complete parent/use summaries came from;
+        //   follow-up uses must use this context. It is retrieval context, not another V1 wire field or authority.
+        public ReviewItemSource ItemSource { get; }
         // [Constraint] the sealed jobs that pin any returned index entry (or match a trigger constraint), so job,
         //   trigger, window and frame links are traversable from the slice.
         public ImmutableArray<SealedJob> Jobs { get; }

@@ -22,6 +22,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //   integrity precede usable references; temporary pressure never proves missing or permits partial success.
         ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
 
+        // [Constraint] ReadReviewItemUses [REQ-007, REQ-038]: Page the index parent's original uses under exactly its
+        //   captured inventory pin or qualified publication, preserving every use/order/default/unknown. Full source
+        //   integrity precedes usable rows; no newer source substitution, deduplication or same-name parent lookup.
+        //   Honor original Cut/cancellation and temporary whole-use fit pressure; release private read state on exit.
+        ReviewItemUsesPage ReadItemUses(ReadReviewItemUsesRequest request, CancellationToken cancellation);
+
         // [Constraint] ReadReview [REQ-013, REQ-040, REQ-038]: Return a bounded filtered slice over the index fields
         //   (time, type, provenance, availability, command, window, trigger, session) paging the timeline, index,
         //   triggers, jobs and gaps under one row bound with a continuation, that echoes the applied selection, counts
