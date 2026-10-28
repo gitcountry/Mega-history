@@ -6,6 +6,17 @@
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
+  <!-- Root's selected browser SDK and its exact 19-library closure (compatibility-handback.md cfd3727b): the original four SDK pins
+       plus the explicit JSON-writer pin; TimeProvider, AsyncInterfaces and Immutable keep their shared compile pins. The closure's three
+       source generators (Logging, Options, Text.Json) are declined once, for every compilation, in Mega.Skeleton.targets. -->
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="PuppeteerSharp" Version="20.2.5" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="9.0.20" />
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="9.0.20" />
+    <PackageReference Include="System.Collections.Immutable" Version="1.5.0" ExcludeAssets="compile" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />

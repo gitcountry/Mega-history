@@ -128,7 +128,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         public ProgressRequest(WriterGrant grant, JobRef job, ProgressKind kind, PendingReason pending, JobFailure failure, VideoCandidate candidate, string scratchLocator, AttemptOpening opening, MonotonicCut cut)
         { Grant = grant; Job = job; Kind = kind; Pending = pending; Failure = failure; Candidate = candidate; ScratchLocator = scratchLocator; Opening = opening; Cut = cut; }
-        // [Constraint] required for Processing, null otherwise (see AttemptOpening).
+        // [Constraint] required for Processing. For Pending: the original opening of the attempt this deferral ends,
+        //   resent verbatim (never rebuilt with a later clock), only once that attempt's native work has joined or
+        //   positively never started; null for a deferral that ends no attempt, which leaves an open attempt open. The
+        //   inventory matches it by the facts the attempt records: AttemptId, ProcessId, ProcessStart and Opened;
+        //   PredecessorAttemptId is not recorded, so it is not compared. Null for Completed and Irrecoverable (see
+        //   AttemptOpening, AttemptState.Deferred).
         public AttemptOpening Opening { get; }
         public WriterGrant Grant { get; }
         public JobRef Job { get; }

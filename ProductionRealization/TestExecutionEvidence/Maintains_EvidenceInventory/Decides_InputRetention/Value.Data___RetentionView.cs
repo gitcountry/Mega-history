@@ -10,10 +10,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
     //   not assumed.
     public sealed class RemovalObservation
     {
-        public RemovalObservation(EvidenceReference input, RemovalStatus status, long markedRevision) { Input = input; Status = status; MarkedRevision = markedRevision; }
+        public RemovalObservation(EvidenceReference input, RemovalStatus status, long observedRevision) { Input = input; Status = status; ObservedRevision = observedRevision; }
         public EvidenceReference Input { get; }
         public RemovalStatus Status { get; }
-        public long MarkedRevision { get; }
+        // [Constraint] the record revision, already holding the input's mark, under which the delete was made and its
+        //   absence re-read: the observation is judged only against a view of exactly that revision.
+        public long ObservedRevision { get; }
     }
 
     public sealed class RetentionView

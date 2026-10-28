@@ -1,14 +1,868 @@
-// ◆ Intent only: owed unit cases for Holds_OwnedProcessHandles; no Fact exists yet.
+// ◆ Real Windows cases for Holds_OwnedProcessHandles: the actual NativeProcessHost and OwnedProcesses launching,
+//   pinning and killing compiled children of this test executable, inside owned Jobs where a case reads the Job.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Owed real-OS cases with a compiled owned child: Create inherits no unintended handle (calibrated
-    //   inheritable-handle witness), allowed stdio only, exact start identity; Terminate/Intervene end with an observed
-    //   exit; a late, cancelled or closed-scope acquisition gets exact bounded orphan cleanup and stays owed until exit
-    //   is established; LaunchIndependent's worker outlives its launcher, holds no pin and enters no scope (created
-    //   after the cut answers Created with Expired, never a late Launched, never killed); ReleaseExited releases an
-    //   observed exit once, keeps live/unknown/contended pins owned, and NoPin claims no physical exit.
-    internal sealed class Holds_OwnedProcessHandlesUnitTest
+    // [Constraint] Register followed by intervention, retirement or passive release over real children is in
+    //   NativeOwnedProcessesUnitTest. Stop and OwnedPipes stay owed.
+    // [Constraint] The owned Jobs are test containment only; the box adds no Job. A case reading a Job tells the
+    //   product's observed termination (its own report, the Job completing normally) apart from the Job retiring a
+    //   process the case left running on purpose (forced cleanup naming that member).
+    // [Constraint] A process a case starts in this test process ends before disposal completes: its release file is
+    //   written, its exit awaited through the pin or a test handle, and only a process that ignores its release is
+    //   killed, which is reported as a failure. Every wait has a watchdog of this test.
+    public sealed class Holds_OwnedProcessHandlesUnitTest : IDisposable
     {
+        private const int KillExitCode = 137;
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
+        private readonly List<ChildRoot> _roots = new List<ChildRoot>();
+        private readonly List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>> _pins = new List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>>();
+        private readonly List<Process> _watched = new List<Process>();
+        private readonly List<IDisposable> _children = new List<IDisposable>();
+
+        // [Constraint] The calibrated witness first: the same probe, given the handle in a listed-inheritance launch,
+        //   resets the parent's event, so the witness can see an inherited handle. Created through the host, it cannot.
+        [Fact]
+        public void Create_StartsTheImageInheritingNoHandle_WhereTheCalibratedWitnessSeesAListedOne()
+        {
+            using (var witness = new InheritanceWitness())
+            {
+                ChildRoot root = Root("probe-");
+                string listed = Path.Combine(root.Path, "listed.txt"), created = Path.Combine(root.Path, "created.txt");
+                witness.Arm();
+                string command = ChildRoot.Quote(LaunchedChild.Executable) + " inherit-probe " + witness.Value + " " + ChildRoot.Quote(listed);
+                JobLaunchResult calibration = JobLaunch.Run(command, root.Path, Path.Combine(root.Path, "stdout.txt"), Path.Combine(root.Path, "stderr.txt"), 60000, witness.Handle);
+                Assert.True(calibration.NormalCompletion, calibration.Describe());
+                Assert.StartsWith("reset=True", File.ReadAllText(listed));
+                Assert.False(witness.StillArmed(), "the calibration child could not reset a listed inheritable handle");
+
+                witness.Arm();
+                var host = new NativeProcessHost(TimeProvider.System);
+                var spec = new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("inherit-probe", witness.Value, created), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+                NativeLaunchOutcome outcome = host.Create(spec, SystemCut(), CancellationToken.None);
+                Assert.Equal(NativeLaunchStatus.Created, outcome.Status);
+                PinnedProcess pin = Track(host, outcome.Process, SystemCut);
+                NativeExitOutcome ended = AwaitExit(host, pin, SystemCut);
+
+                Assert.Equal(NativeExitStatus.Exited, ended.Status);
+                Assert.Equal(0, ended.ExitCode);
+                Assert.StartsWith("reset=", File.ReadAllText(created));
+                Assert.True(witness.StillArmed(), "the created child reset the parent's inheritable event: it inherited the handle");
+            }
+        }
+
+        // [Constraint] The parent is a launcher sharing its own parent's console, as the private host shares a console
+        //   runner's, whose standard output and error are two pipes it owns (LaunchedChild's stdio cases). The console
+        //   probe it starts with stdio disabled attempts a write to each and ends; neither pipe receives a byte and,
+        //   once the launcher closed its own write ends, no writer of either is left. The Job completing normally with
+        //   exactly the launcher and the probe shows the probe joined the shared console without a further console
+        //   host. One case for each course a launch takes: Create, CreateContained and LaunchIndependent.
+        [Fact]
+        public void Create_GivesAConsoleChildNoStandardHandle_OfAParentWhoseOwnArePipes()
+        {
+            AssertNoStandardHandleReached("plain");
+        }
+
+        [Fact]
+        public void CreateContained_GivesAConsoleRootNoStandardHandle_OfAParentWhoseOwnArePipes()
+        {
+            AssertNoStandardHandleReached("contained");
+        }
+
+        [Fact]
+        public void LaunchIndependent_GivesTheConsoleWorkerNoStandardHandle_OfALauncherWhoseOwnArePipes()
+        {
+            AssertNoStandardHandleReached("independent");
+        }
+
+        private void AssertNoStandardHandleReached(string course)
+        {
+            ChildRoot launcher = Root("launcher-"), probe = Root("stdio-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "stdio-" + course, probe.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(0, job.ExitCode);
+            Assert.Equal(2, job.TotalProcesses);
+            Assert.False(job.ForcedCleanup);
+            Assert.Equal("attached", report["console"]);
+            if (course == "independent")
+            {
+                Assert.Equal("Launched", report["launch"]);
+                Assert.Equal("Retired", report["acquisitions"]);
+                Assert.Contains(report["exit"], new[] { "Exited", "Gone" });
+            }
+            else
+            {
+                Assert.Equal("Created", report["launch"]);
+                Assert.Equal("Exited", report["exit"]);
+            }
+            if (course == "contained") Assert.Equal("Empty", report["containment"]);
+            Assert.Equal("True", report["beforeOut"]);
+            Assert.Equal("True", report["beforeErr"]);
+            Assert.Equal("", report["out"]);
+            Assert.Equal("", report["err"]);
+            Assert.Equal("closed", report["outWriters"]);
+            Assert.Equal("closed", report["errWriters"]);
+        }
+
+        [Fact]
+        public void Create_PinsTheExactCreatedProcess_ByItsOwnStartTime()
+        {
+            ChildRoot root = Root("worker-");
+            var host = new NativeProcessHost(TimeProvider.System);
+
+            NativeLaunchOutcome outcome = host.Create(LaunchedChild.WorkerSpec(root.Path), SystemCut(), CancellationToken.None);
+
+            Assert.Equal(NativeLaunchStatus.Created, outcome.Status);
+            PinnedProcess pin = Track(host, outcome.Process, SystemCut);
+            Assert.NotNull(pin.StartTime);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(root.Path, Watchdog, out published, out publishedStart), "the worker published nothing");
+            Assert.Equal(pin.Pid, published);
+            Assert.Equal(publishedStart, pin.StartTime.Value);
+            using (Process independent = Process.GetProcessById(pin.Pid)) Assert.Equal(independent.StartTime.ToUniversalTime(), pin.StartTime.Value.UtcDateTime);
+            Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, SystemCut(), CancellationToken.None).Status);
+            root.Release();
+            NativeExitOutcome ended = AwaitExit(host, pin, SystemCut);
+            Assert.Equal(NativeExitStatus.Exited, ended.Status);
+            Assert.Equal(LaunchedChild.WorkerExitCode, ended.ExitCode);
+        }
+
+        // [Constraint] Create's checks read the clock in order: on entry, before CreateProcess, before the start-time
+        //   read. The step lands on the third, so creation happened and only the identity read is refused.
+        [Fact]
+        public void Create_LapseOrWithdrawalBeforeTheStartTimeRead_KeepsTheUnidentifiedProcessOwnedAndKillable()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+
+            ChildRoot lapsedRoot = Root("unidentified-");
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 3);
+            NativeLaunchOutcome lapsed = host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), cut, CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, lapsed.Status);
+            PinnedProcess lapsedPin = Track(host, lapsed.Process, fresh);
+            Assert.Null(lapsedPin.StartTime);
+            AssertRunsAndDiesByKill(host, lapsedPin, lapsedRoot, fresh);
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot withdrawnRoot = Root("unidentified-");
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 3, withdrawal);
+                NativeLaunchOutcome withdrawn = host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), live, withdrawal.Token);
+                Assert.Equal(NativeLaunchStatus.Created, withdrawn.Status);
+                PinnedProcess withdrawnPin = Track(host, withdrawn.Process, fresh);
+                Assert.Null(withdrawnPin.StartTime);
+                AssertRunsAndDiesByKill(host, withdrawnPin, withdrawnRoot, fresh);
+            }
+        }
+
+        // [Constraint] Pin's checks read the clock before the open and before the start-time read; the step lands on
+        //   the second. A healthy pin of the same live process is the control.
+        [Fact]
+        public void Pin_LapseOrWithdrawalBeforeTheStartTimeRead_AdoptsNothing_WhileAHealthyPinIdentifies()
+        {
+            using (var child = new OwnedChildSetup())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var clock = new SteppingClock();
+                var host = new NativeProcessHost(clock);
+                Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+
+                MonotonicCut cut = fresh();
+                clock.LapseAt(clock.Reads + 2);
+                Assert.Equal(NativePinStatus.Expired, host.Pin(child.Pid, cut, CancellationToken.None).Status);
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, live, withdrawal.Token).Status);
+
+                PinnedProcess healthy = host.Pin(child.Pid, fresh(), CancellationToken.None).Process;
+                Assert.NotNull(healthy);
+                Assert.Equal(child.IndependentStartTime, healthy.StartTime);
+                host.Release(healthy);
+                Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+            }
+        }
+
+        // [Constraint] The retained pin is a control capability: Kill through it ends the exact child, observed through
+        //   the same handle; the Job then reports that child's own exit code 137 with no cleanup of its own.
+        [Fact]
+        public void Pin_ForControl_KillsTheExactProcessThroughTheRetainedHandle()
+        {
+            var child = new OwnedChildSetup();
+            _children.Add(child);
+            var host = new NativeProcessHost(TimeProvider.System);
+            PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
+            Assert.NotNull(pin);
+            Assert.Equal(child.IndependentStartTime, pin.StartTime);
+
+            NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, SystemCut(), CancellationToken.None);
+
+            Assert.Equal(NativeExitStatus.Exited, killed.Status);
+            Assert.Equal(KillExitCode, killed.ExitCode);
+            host.Release(pin);
+            JobLaunchResult job = child.Join();
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(KillExitCode, job.ExitCode);
+            Assert.False(job.ForcedCleanup);
+        }
+
+        // [Constraint] Windows refuses PROCESS_TERMINATE on this worker while the same pid opens for query, so Pin
+        //   answers null, adopts nothing and leaves the worker running; its creator then ends it through its release.
+        [Fact]
+        public void Pin_RefusesAProcessItCannotTerminate_AndLeavesItRunning()
+        {
+            var worker = new RestrictedChildSetup(RestrictedChildSetup.QueryOnly);
+            _children.Add(worker);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the restricted worker published nothing");
+            var host = new NativeProcessHost(TimeProvider.System);
+
+            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
+
+            Assert.Null(pin);
+            Assert.True(worker.OpensWithoutTerminate(), "the restricted worker could not be opened even for query");
+            Assert.True(worker.Running(), "the refused pin ended the worker");
+        }
+
+        // [Constraint] The positive twin: the worker's DACL grants exactly SYNCHRONIZE,
+        //   PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE, so Windows grants Pin's open only if it asks for
+        //   no more than those, and Kill then ends the worker through that very handle.
+        [Fact]
+        public void Pin_ForControl_AsksForExactlyTheControlRights_AndKillsThroughThem()
+        {
+            var worker = new RestrictedChildSetup(RestrictedChildSetup.ControlOnly);
+            _children.Add(worker);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the control-only worker published nothing");
+            var host = new NativeProcessHost(TimeProvider.System);
+
+            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
+
+            Assert.NotNull(pin);
+            Assert.Equal(publishedStart, pin.StartTime);
+            NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, killed.Status);
+            Assert.Equal(KillExitCode, killed.ExitCode);
+            host.Release(pin);
+            Assert.False(worker.Running(), "the worker still runs after the observed kill");
+        }
+
+        // [Constraint] Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
+        //   time, then in the observation before the poll and before the exit-code read. After a signalled wait, a
+        //   lapse and a withdrawal each land on the observation's first check (the fourth reading) and on its second
+        //   (the fifth, after the poll): the answer is the stop, the handle stays owned, and a later poll gives
+        //   Exited 137.
+        [Fact]
+        public void Terminate_LapseOrWithdrawalAfterTheSignalledWait_AnswersTheStop_AndALaterObservationEstablishesTheExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            foreach (int reading in new[] { 4, 5 })
+            {
+                ChildRoot lapsedRoot = Root("worker-");
+                PinnedProcess lapsedPin = Track(host, host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                Assert.True(ChildRoot.ReadPublished(lapsedRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                MonotonicCut cut = fresh();
+                clock.LapseAt(clock.Reads + reading);
+                Assert.Equal(NativeExitStatus.Expired, host.Terminate(lapsedPin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+                Assert.False(lapsedPin.Handle.IsClosed);
+                NativeExitOutcome lapsedEnd = AwaitExit(host, lapsedPin, fresh);
+                Assert.Equal(NativeExitStatus.Exited, lapsedEnd.Status);
+                Assert.Equal(KillExitCode, lapsedEnd.ExitCode);
+
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    ChildRoot withdrawnRoot = Root("worker-");
+                    PinnedProcess withdrawnPin = Track(host, host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                    Assert.True(ChildRoot.ReadPublished(withdrawnRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                    MonotonicCut live = fresh();
+                    clock.WithdrawAt(clock.Reads + reading, withdrawal);
+                    Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(withdrawnPin, InterventionKind.Kill, live, withdrawal.Token).Status);
+                    NativeExitOutcome withdrawnEnd = AwaitExit(host, withdrawnPin, fresh);
+                    Assert.Equal(NativeExitStatus.Exited, withdrawnEnd.Status);
+                    Assert.Equal(KillExitCode, withdrawnEnd.ExitCode);
+                }
+            }
+        }
+
+        // [Constraint] ObserveExit reads the clock before the poll and again after it, before the exit-code read; the
+        //   step lands on the second reading, after a poll that saw the exited process signalled. The stop is the
+        //   answer and the handle stays owned; the same observation under a passing check reads Exited 29.
+        [Fact]
+        public void ObserveExit_LapseOrWithdrawalAfterThePoll_AnswersTheStop_WhileAPassingCheckReadsTheExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("worker-");
+            PinnedProcess pin = Track(host, host.Create(LaunchedChild.WorkerSpec(root.Path), fresh(), CancellationToken.None).Process, fresh);
+            root.Release();
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, pin, fresh).Status);
+
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 2);
+            Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, cut, CancellationToken.None).Status);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, live, withdrawal.Token).Status);
+            }
+            Assert.False(pin.Handle.IsClosed);
+            NativeExitOutcome passing = host.ObserveExit(pin, fresh(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, passing.Status);
+            Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
+        }
+
+        // [Constraint] Kill on a process that already exited: Windows refuses TerminateProcess, and one admitted
+        //   observation decides. A lapse or withdrawal on the reading right after the refused kill answers the stop;
+        //   under a passing check the answer is the process's own exit code 29, so nothing was killed.
+        [Fact]
+        public void Terminate_OfAnExitedProcess_LapseOrWithdrawalAfterTheRefusedKill_AnswersTheStop_ElseItsOwnExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("worker-");
+            PinnedProcess pin = Track(host, host.Create(LaunchedChild.WorkerSpec(root.Path), fresh(), CancellationToken.None).Process, fresh);
+            root.Release();
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, pin, fresh).Status);
+
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 2);
+            Assert.Equal(NativeExitStatus.Expired, host.Terminate(pin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(pin, InterventionKind.Kill, live, withdrawal.Token).Status);
+            }
+            NativeExitOutcome passing = host.Terminate(pin, InterventionKind.Kill, fresh(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, passing.Status);
+            Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
+        }
+
+        // [Constraint] Windows keeps per-drive current directories as hidden entries named =X:, which the managed
+        //   environment API does not list. The environment change happens only inside an owned launcher child in its
+        //   own Job, never in this shared test host: the launcher sets =Q: (a drive no case uses) in its own block,
+        //   then creates two probes through the real host, one with an overlay and one inheriting. Both report
+        //   exactly the launcher's hidden entries, the overlay never lands in the launcher's own environment, and this
+        //   test host's hidden entries are unchanged.
+        [Fact]
+        public void Create_EnvironmentOverlayKeepsTheParentsHiddenPerDriveEntries()
+        {
+            string[] hostBefore = HiddenEnvironment.Entries();
+            ChildRoot launcher = Root("launcher-"), probes = Root("hidden-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "hidden", probes.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.True(job.RootExitEstablished);
+            Assert.Equal(0, job.ExitCode);
+            Assert.Equal(3, job.TotalProcesses);
+            Assert.Equal(0, job.LiveMembers);
+            Assert.False(job.ForcedCleanup);
+            Assert.True(job.CleanupConfirmed);
+            string[] parent = report["parentHidden"].Length == 0 ? new string[0] : report["parentHidden"].Split(',');
+            Assert.Contains(HiddenEnvironment.Marker, parent);
+            Assert.Equal("Created Exited 0", report["overlay"]);
+            Assert.Equal("Created Exited 0", report["plain"]);
+            Assert.Equal(parent, File.ReadAllLines(Path.Combine(probes.Path, "overlay.txt")));
+            Assert.Equal(parent, File.ReadAllLines(Path.Combine(probes.Path, "plain.txt")));
+            Assert.Equal("unset", report["parentAdded"]);
+            Assert.Equal(hostBefore, HiddenEnvironment.Entries());
+        }
+
+        // [Constraint] Terminate's checks read the clock before TerminateProcess and before the wait; the step lands on
+        //   the second, after the kill was submitted. Submission alone is no exit: the answer is the stop, the handle
+        //   stays owned, and a later observation under a fresh cut establishes the exit with the kill's code.
+        [Fact]
+        public void Terminate_LapseOrWithdrawalAfterTheKillIsSubmitted_AnswersTheStop_AndALaterObservationEstablishesTheExit()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+
+            ChildRoot lapsedRoot = Root("worker-");
+            PinnedProcess lapsedPin = Track(host, host.Create(LaunchedChild.WorkerSpec(lapsedRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+            Assert.True(ChildRoot.ReadPublished(lapsedRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 2);
+            Assert.Equal(NativeExitStatus.Expired, host.Terminate(lapsedPin, InterventionKind.Kill, cut, CancellationToken.None).Status);
+            Assert.False(lapsedPin.Handle.IsClosed);
+            NativeExitOutcome lapsedEnd = AwaitExit(host, lapsedPin, fresh);
+            Assert.Equal(NativeExitStatus.Exited, lapsedEnd.Status);
+            Assert.Equal(KillExitCode, lapsedEnd.ExitCode);
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot withdrawnRoot = Root("worker-");
+                PinnedProcess withdrawnPin = Track(host, host.Create(LaunchedChild.WorkerSpec(withdrawnRoot.Path), fresh(), CancellationToken.None).Process, fresh);
+                Assert.True(ChildRoot.ReadPublished(withdrawnRoot.Path, Watchdog, out _, out _), "the worker published nothing");
+                MonotonicCut live = fresh();
+                clock.WithdrawAt(clock.Reads + 2, withdrawal);
+                Assert.Equal(NativeExitStatus.Cancelled, host.Terminate(withdrawnPin, InterventionKind.Kill, live, withdrawal.Token).Status);
+                NativeExitOutcome withdrawnEnd = AwaitExit(host, withdrawnPin, fresh);
+                Assert.Equal(NativeExitStatus.Exited, withdrawnEnd.Status);
+                Assert.Equal(KillExitCode, withdrawnEnd.ExitCode);
+            }
+        }
+
+        // [Constraint] Each argument reaches the child exactly as given, whatever spaces, quotes, tabs, backslashes or
+        //   emptiness it holds; the child reports what its runtime parsed from the command line Create built.
+        [Fact]
+        public void Create_PassesEachArgumentExactly()
+        {
+            ChildRoot root = Root("arguments-");
+            string result = Path.Combine(root.Path, "arguments.txt");
+            string[] given = { "plain", "with space", "", "quote\"inside", "trailing\\", "trailing space\\", "\\\\server\\share", "tab\there", "\\\"", "a\\\\\"b" };
+            var host = new NativeProcessHost(TimeProvider.System);
+
+            PinnedProcess probe = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("args-probe", result).AddRange(given), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, probe, SystemCut).Status);
+            Assert.Equal(given.Select(LaunchedChild.Hex).ToArray(), File.ReadAllLines(result));
+        }
+
+        // [Constraint] The launcher creates a worker and kills it through the host inside one owned Job; the launcher's
+        //   report is the product's observation, and the Job completing normally with two processes shows the Job
+        //   itself terminated nothing.
+        [Fact]
+        public void Terminate_Kill_EndsTheCreatedProcessThroughItsHandle_InsideTheOwnedJob()
+        {
+            ChildRoot launcher = Root("launcher-"), worker = Root("worker-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "kill", worker.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(0, job.ExitCode);
+            Assert.Equal(2, job.TotalProcesses);
+            Assert.False(job.ForcedCleanup);
+            Assert.Equal("Created", report["create"]);
+            Assert.Equal(report["pid"] + " " + report["start"], report["published"]);
+            Assert.Equal("Exited", report["terminate"]);
+            Assert.Equal(KillExitCode.ToString(CultureInfo.InvariantCulture), report["code"]);
+            Assert.Equal("True", report["released"]);
+        }
+
+        // [Constraint] With an overlay, Create reads the clock on entry, before the environment read, before
+        //   CreateProcess and before the start-time read. A lapse on the fourth reading leaves the creation Created
+        //   without a start time, held and killable; without the environment read's own check that reading would never
+        //   come and the creation would be identified.
+        [Fact]
+        public void Create_WithAnOverlay_ChecksBeforeItsEnvironmentRead_AndStillHoldsALateUnidentifiedCreation()
+        {
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            Func<MonotonicCut> fresh = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+            ChildRoot root = Root("overlay-");
+            NativeLaunchSpec spec = LaunchedChild.Overlay(ImmutableArray.Create("worker", root.Path), new EnvironmentEntry("MEGA_B1_ADDED", "added"));
+            MonotonicCut cut = fresh();
+            clock.LapseAt(clock.Reads + 4);
+
+            NativeLaunchOutcome late = host.Create(spec, cut, CancellationToken.None);
+
+            Assert.Equal(NativeLaunchStatus.Created, late.Status);
+            PinnedProcess pin = Track(host, late.Process, fresh);
+            Assert.Null(pin.StartTime);
+            AssertRunsAndDiesByKill(host, pin, root, fresh);
+        }
+
+        [Fact]
+        public void Create_ExpiredOrCancelledBeforeSubmission_StartsNoProcess_InTheOwnedJob()
+        {
+            ChildRoot launcher = Root("launcher-"), worker = Root("worker-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "lapsed", worker.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(1, job.TotalProcesses);
+            Assert.Equal("Expired process=none", report["lapsed"]);
+            Assert.Equal("Expired NotCreated", report["independent"]);
+            Assert.Equal("Cancelled process=none", report["withdrawn"]);
+            Assert.Equal("Cancelled NotCreated", report["independentWithdrawn"]);
+            Assert.Equal("Expired process=none", report["readLapsed"]);
+            Assert.Equal("Cancelled process=none", report["readWithdrawn"]);
+            Assert.False(File.Exists(Path.Combine(worker.Path, "pid.txt")));
+        }
+
+        [Fact]
+        public void Create_MalformedOrUnsupportedRequests_FailBeforeSubmission_InTheOwnedJob()
+        {
+            ChildRoot launcher = Root("launcher-"), worker = Root("worker-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "malformed", worker.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.True(job.NormalCompletion, job.Describe());
+            Assert.Equal(1, job.TotalProcesses);
+            foreach (string request in new[] { "missingEnvironment", "missingArguments", "duplicate", "equalsInName", "emptyName", "nullValue", "nullEntry" })
+                Assert.Equal(request + "=Failed 87 none", request + "=" + report[request]);
+            Assert.Equal("Failed 50 none", report["ownedPipes"]);
+        }
+
+        // [Constraint] SystemRoot is inherited untouched; MEGA_B1_ADDED is added; TEMP is replaced through the
+        //   lower-case name temp, and the child sees one TEMP with the new value. An empty overlay inherits all three.
+        [Fact]
+        public void Create_EnvironmentInheritsTheParent_AndOverlaysEntriesByCaseInsensitiveName()
+        {
+            ChildRoot root = Root("environment-");
+            string replaced = Path.Combine(root.Path, "replacement");
+            var host = new NativeProcessHost(TimeProvider.System);
+            ImmutableArray<string> probe = ImmutableArray.Create("env-probe", Path.Combine(root.Path, "overlay.txt"), "SystemRoot", "MEGA_B1_ADDED", "TEMP");
+            ImmutableArray<string> plain = ImmutableArray.Create("env-probe", Path.Combine(root.Path, "plain.txt"), "SystemRoot", "MEGA_B1_ADDED", "TEMP");
+
+            PinnedProcess overlaid = Created(host, LaunchedChild.Overlay(probe, new EnvironmentEntry("MEGA_B1_ADDED", "added"), new EnvironmentEntry("temp", replaced)));
+            PinnedProcess inherited = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, plain, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, overlaid, SystemCut).Status);
+            Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, inherited, SystemCut).Status);
+
+            string systemRoot = Environment.GetEnvironmentVariable("SystemRoot"), temp = Environment.GetEnvironmentVariable("TEMP");
+            Assert.Equal(new[] { "SystemRoot=" + systemRoot, "MEGA_B1_ADDED=added", "TEMP=" + replaced }, File.ReadAllLines(Path.Combine(root.Path, "overlay.txt")));
+            Assert.Equal(new[] { "SystemRoot=" + systemRoot, "MEGA_B1_ADDED", "TEMP=" + temp }, File.ReadAllLines(Path.Combine(root.Path, "plain.txt")));
+        }
+
+        // [Constraint] The worker launched from inside the Job outlives its launcher: the launcher joined its
+        //   acquisition activity (Retired) and ended (exit 0) while the worker was the Job's one live member, with
+        //   exactly the identity LaunchIndependent answered. The Job then retired it; that forced cleanup is this
+        //   arrangement's containment, not the product's termination.
+        [Fact]
+        public void LaunchIndependent_WorkerOutlivesItsLauncher_AndTheOwnedJobContainsIt()
+        {
+            ChildRoot launcher = Root("launcher-"), worker = Root("worker-");
+
+            JobLaunchResult job = LaunchedChild.RunLauncher(launcher, "independent", worker.Path);
+
+            Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
+            Assert.Equal("Launched", report["disposition"]);
+            Assert.Equal("Retired", report["acquisitions"]);
+            Assert.Equal("Created", report["creation"]);
+            Assert.Equal("none", report["scope"]);
+            Assert.Equal(report["pid"] + " " + report["start"], report["published"]);
+            Assert.True(job.RootExitEstablished, job.Describe());
+            Assert.Equal(0, job.ExitCode);
+            Assert.Equal(2, job.TotalProcesses);
+            Assert.Equal(1, job.LiveMembers);
+            JobMember live = job.Members.Single(member => member.State == "live");
+            Assert.False(live.IsRoot);
+            Assert.Equal(int.Parse(report["pid"], CultureInfo.InvariantCulture), live.Pid);
+            Assert.Equal(new DateTime(long.Parse(report["start"], CultureInfo.InvariantCulture), DateTimeKind.Utc), live.CreatedUtc);
+            Assert.True(job.ForcedCleanup);
+            Assert.True(job.CleanupConfirmed, job.Describe());
+        }
+
+        // [Constraint] The real healthy independent launch through the slot; the root's acquisition retirement then
+        //   joins the slot's activity and leaves the worker running.
+        [Fact]
+        public void LaunchIndependent_Launched_ReleasesItsOnlyPin_AndTheWorkerRunsOnUnowned()
+        {
+            ChildRoot worker = Root("worker-");
+            var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
+            var composed = new ComposedOwnedProcesses(recorder, TimeProvider.System, LaunchedChild.Executable);
+
+            IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", worker.Path), SystemCut()), CancellationToken.None);
+
+            Assert.Equal(IndependentLaunchDisposition.Launched, launched.Disposition);
+            Assert.Equal(IndependentCreation.Created, launched.Creation);
+            Assert.Equal(OwnedRefusal.None, launched.Refusal);
+            Assert.Null(launched.Process.Scope);
+            AssertOnlyPinReleased(recorder, launched);
+            Process running = Watch(launched.Process);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+            Assert.False(running.HasExited);
+            Assert.Equal(0, recorder.Terminations);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(worker.Path, Watchdog, out published, out publishedStart), "the worker published nothing");
+            Assert.Equal(launched.Process.Pid, published);
+            Assert.Equal(launched.Process.StartTime, publishedStart);
+            worker.Release();
+            Assert.True(running.WaitForExit((int)Watchdog.TotalMilliseconds), "the worker did not end after its release");
+            Assert.Equal(LaunchedChild.WorkerExitCode, running.ExitCode);
+        }
+
+        // [Constraint] The step after the real Create stands for the cut lapsing, or the caller withdrawing, before the
+        //   creation was delivered: the answer is a bounded snapshot (Expired or Cancelled, Creation Unknown, no
+        //   Process), the slot alone releases the temporary pin, nothing terminates the worker, the root's acquisition
+        //   retirement joins that tail, and the worker ends only through its own release.
+        [Fact]
+        public void LaunchIndependent_CreationReadyAfterTheCutOrWithdrawal_AnswersASnapshot_AndTheSlotReleasesOnlyItsPin()
+        {
+            var clock = new UndeliveredTimerClock();
+            ChildRoot first = Root("worker-");
+            var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), () => clock.Advance(TimeSpan.FromSeconds(2)));
+            var lapsingBox = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable);
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+
+            IndependentLaunchResult expired = lapsingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
+
+            AssertSnapshot(expired, IndependentLaunchDisposition.Expired);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, lapsingBox.Quiesce());
+            AssertEndsOnlyByItsRelease(first, Watch(OnlyPinReleased(lapsing)));
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot second = Root("worker-");
+                var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), () => withdrawal.Cancel());
+                var withdrawingBox = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable);
+
+                IndependentLaunchResult cancelled = withdrawingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
+
+                AssertSnapshot(cancelled, IndependentLaunchDisposition.Cancelled);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, withdrawingBox.Quiesce());
+                AssertEndsOnlyByItsRelease(second, Watch(OnlyPinReleased(withdrawing)));
+            }
+        }
+
+        // [Constraint] The step after the real Release of a delivered creation's temporary pin stands for the cut
+        //   lapsing, or the caller withdrawing, before the answer: the creation was delivered, so the answer reports
+        //   the created worker with Expired or Cancelled, never a late Launched; nothing terminates it, and it ends
+        //   only through its own release.
+        [Fact]
+        public void LaunchIndependent_DeliveredCreation_LapseOrWithdrawalDuringItsPinRelease_IsReportedCreated_AndNeverKilled()
+        {
+            var clock = new UndeliveredTimerClock();
+            ChildRoot first = Root("worker-");
+            var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), null, () => clock.Advance(TimeSpan.FromSeconds(2)));
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+
+            IndependentLaunchResult expired = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
+
+            Assert.Equal(IndependentLaunchDisposition.Expired, expired.Disposition);
+            Assert.Equal(IndependentCreation.Created, expired.Creation);
+            AssertOnlyPinReleased(lapsing, expired);
+            AssertEndsOnlyByItsRelease(first, Watch(expired.Process));
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ChildRoot second = Root("worker-");
+                var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null, () => withdrawal.Cancel());
+
+                IndependentLaunchResult cancelled = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
+
+                Assert.Equal(IndependentLaunchDisposition.Cancelled, cancelled.Disposition);
+                Assert.Equal(IndependentCreation.Created, cancelled.Creation);
+                AssertOnlyPinReleased(withdrawing, cancelled);
+                AssertEndsOnlyByItsRelease(second, Watch(cancelled.Process));
+            }
+        }
+
+        [Fact]
+        public void LaunchIndependent_RefusedStoppedOrFailed_StartsNoProcess()
+        {
+            ChildRoot worker = Root("worker-");
+            ImmutableArray<string> arguments = ImmutableArray.Create("worker", worker.Path);
+            var unconfiguredHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
+            IndependentLaunchResult unconfigured = new ComposedOwnedProcesses(unconfiguredHost, TimeProvider.System).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            AssertNotCreated(unconfigured, IndependentLaunchDisposition.Refused, OwnedRefusal.InvalidImage, 0);
+            Assert.Empty(unconfiguredHost.Created);
+
+            var clock = new UndeliveredTimerClock();
+            var stoppedHost = new RecordingProcessHost(new NativeProcessHost(clock), null);
+            BoundedOwnedProcesses configured = new ComposedOwnedProcesses(stoppedHost, clock, LaunchedChild.Executable).Processes;
+            IndependentLaunchResult invalid = configured.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", (string)null), Live(clock)), CancellationToken.None);
+            AssertNotCreated(invalid, IndependentLaunchDisposition.Refused, OwnedRefusal.Invalid, 0);
+            var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+            clock.Advance(TimeSpan.FromSeconds(2));
+            AssertNotCreated(configured.LaunchIndependent(new IndependentLaunchRequest(arguments, lapsed), CancellationToken.None), IndependentLaunchDisposition.Expired, OwnedRefusal.None, 0);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawal.Cancel();
+                AssertNotCreated(configured.LaunchIndependent(new IndependentLaunchRequest(arguments, Live(clock)), withdrawal.Token), IndependentLaunchDisposition.Cancelled, OwnedRefusal.None, 0);
+                AssertNotCreated(configured.LaunchIndependent(new IndependentLaunchRequest(arguments, lapsed), withdrawal.Token), IndependentLaunchDisposition.Expired, OwnedRefusal.None, 0);
+            }
+            Assert.Empty(stoppedHost.Created);
+
+            ChildRoot missing = Root("missing-");
+            var failingHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
+            IndependentLaunchResult failed = new ComposedOwnedProcesses(failingHost, TimeProvider.System, Path.Combine(missing.Path, "absent.exe")).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            AssertNotCreated(failed, IndependentLaunchDisposition.Failed, OwnedRefusal.None, 2);
+            Assert.Single(failingHost.Created);
+            Assert.Equal(NativeLaunchStatus.Failed, failingHost.Created[0].Status);
+            Assert.Empty(failingHost.Released);
+            Assert.False(File.Exists(Path.Combine(worker.Path, "pid.txt")));
+        }
+
+        public void Dispose()
+        {
+            var problems = new List<string>();
+            foreach (ChildRoot root in _roots) root.Release();
+            foreach (Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>> held in _pins)
+            {
+                if (held.Item2.Handle.IsClosed) continue;
+                if (AwaitExit(held.Item1, held.Item2, held.Item3).Status != NativeExitStatus.Exited)
+                {
+                    problems.Add("pid " + held.Item2.Pid + " did not end after its release and was killed");
+                    held.Item1.Terminate(held.Item2, InterventionKind.Kill, held.Item3(), CancellationToken.None);
+                }
+                held.Item1.Release(held.Item2);
+            }
+            foreach (Process watched in _watched)
+            {
+                if (!watched.WaitForExit((int)Watchdog.TotalMilliseconds))
+                {
+                    problems.Add("pid " + watched.Id + " did not end after its release and was killed");
+                    watched.Kill();
+                    watched.WaitForExit((int)Watchdog.TotalMilliseconds);
+                }
+                watched.Dispose();
+            }
+            foreach (IDisposable child in _children)
+            {
+                try { child.Dispose(); }
+                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+            }
+            foreach (ChildRoot root in _roots)
+            {
+                try { root.Dispose(); }
+                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+            }
+            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+        }
+
+        private void AssertRunsAndDiesByKill(NativeProcessHost host, PinnedProcess pin, ChildRoot root, Func<MonotonicCut> fresh)
+        {
+            Assert.False(pin.Handle.IsClosed);
+            int published;
+            DateTimeOffset publishedStart;
+            Assert.True(ChildRoot.ReadPublished(root.Path, Watchdog, out published, out publishedStart), "the unidentified worker published nothing");
+            Assert.Equal(pin.Pid, published);
+            NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, fresh(), CancellationToken.None);
+            Assert.Equal(NativeExitStatus.Exited, killed.Status);
+            Assert.Equal(KillExitCode, killed.ExitCode);
+        }
+
+        private static void AssertOnlyPinReleased(RecordingProcessHost host, IndependentLaunchResult launched)
+        {
+            Assert.Single(host.Created);
+            PinnedProcess capability = host.Created[0].Process;
+            Assert.NotNull(capability);
+            Assert.Single(host.Released);
+            Assert.Same(capability, host.Released[0]);
+            Assert.True(capability.Handle.IsClosed);
+            Assert.Equal(0, host.Terminations);
+            Assert.Equal(capability.Pid, launched.Process.Pid);
+            Assert.Equal(capability.StartTime, launched.Process.StartTime);
+        }
+
+        // [Constraint] The one created capability's identity, its pin released exactly once and nothing terminated.
+        private static ProcessRef OnlyPinReleased(RecordingProcessHost host)
+        {
+            Assert.Single(host.Created);
+            PinnedProcess capability = host.Created[0].Process;
+            Assert.NotNull(capability);
+            Assert.Single(host.Released);
+            Assert.Same(capability, host.Released[0]);
+            Assert.True(capability.Handle.IsClosed);
+            Assert.Equal(0, host.Terminations);
+            return new ProcessRef(capability.Pid, capability.StartTime.Value, null);
+        }
+
+        private static void AssertSnapshot(IndependentLaunchResult result, IndependentLaunchDisposition disposition)
+        {
+            Assert.Equal(disposition, result.Disposition);
+            Assert.Equal(IndependentCreation.Unknown, result.Creation);
+            Assert.Null(result.Process);
+            Assert.Equal(OwnedRefusal.None, result.Refusal);
+            Assert.Equal(0, result.Win32Error);
+        }
+
+        private void AssertEndsOnlyByItsRelease(ChildRoot root, Process worker)
+        {
+            Assert.False(worker.HasExited, "the worker did not outlive the launch");
+            root.Release();
+            Assert.True(worker.WaitForExit((int)Watchdog.TotalMilliseconds), "the worker did not end after its release");
+            Assert.Equal(LaunchedChild.WorkerExitCode, worker.ExitCode);
+        }
+
+        private static void AssertNotCreated(IndependentLaunchResult result, IndependentLaunchDisposition disposition, OwnedRefusal refusal, int win32Error)
+        {
+            Assert.Equal(disposition, result.Disposition);
+            Assert.Equal(IndependentCreation.NotCreated, result.Creation);
+            Assert.Null(result.Process);
+            Assert.Equal(refusal, result.Refusal);
+            Assert.Equal(win32Error, result.Win32Error);
+        }
+
+        private ChildRoot Root(string prefix)
+        {
+            var root = new ChildRoot(prefix);
+            _roots.Add(root);
+            return root;
+        }
+
+        private PinnedProcess Created(NativeProcessHost host, NativeLaunchSpec spec)
+        {
+            NativeLaunchOutcome outcome = host.Create(spec, SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, outcome.Status);
+            return Track(host, outcome.Process, SystemCut);
+        }
+
+        private PinnedProcess Track(IProcessHost host, PinnedProcess pin, Func<MonotonicCut> cut)
+        {
+            Assert.NotNull(pin);
+            _pins.Add(Tuple.Create(host, pin, cut));
+            return pin;
+        }
+
+        // [Constraint] A test handle on a process the product does not hold, opened by pid only together with an
+        //   exact start-time match, so it can only be the answered process. The handle is taken at once and kept, so
+        //   the exit code stays readable after the process ends.
+        private Process Watch(ProcessRef process)
+        {
+            Process watched = Process.GetProcessById(process.Pid);
+            _watched.Add(watched);
+            Assert.NotEqual(IntPtr.Zero, watched.Handle);
+            Assert.Equal(process.StartTime.UtcDateTime, watched.StartTime.ToUniversalTime());
+            return watched;
+        }
+
+        private static NativeExitOutcome AwaitExit(IProcessHost host, PinnedProcess pin, Func<MonotonicCut> cut)
+        {
+            var waited = Stopwatch.StartNew();
+            NativeExitOutcome observed = host.ObserveExit(pin, cut(), CancellationToken.None);
+            while (observed.Status == NativeExitStatus.StillRunning && waited.Elapsed < Watchdog)
+            {
+                Thread.Sleep(20);
+                observed = host.ObserveExit(pin, cut(), CancellationToken.None);
+            }
+            return observed;
+        }
+
+        private static MonotonicCut SystemCut()
+        {
+            return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
+        }
+
+        private static MonotonicCut Live(TimeProvider clock)
+        {
+            return new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+        }
     }
 }

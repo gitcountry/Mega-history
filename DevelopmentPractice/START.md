@@ -2,7 +2,7 @@
 
 This is the one development entry. The assignment supplies the permitted work, writable root and exact starting freeze. These pages grant no implementation, adoption, merge, push or deployment authority.
 
-**Current stage.** A clean source skeleton ([origin](../ORIGIN.md)): ownership, declarations, projects and composition are designed; product bodies and product tests are owed. The next step is the startup checks in [INITIAL-WORK](INITIAL-WORK.md), then the owner's decision on the first implementation wave.
+**Current stage.** Owner implementation is under way on the designed skeleton ([origin](../ORIGIN.md)): the startup checks in [INITIAL-WORK](INITIAL-WORK.md) are done, and assigned owners fill their owed bodies and product tests in reviewed freezes under the frozen execution plan, toward its real joins. Which owners are accepted, in progress or owed is not recorded here: the source's owed bodies and the current assignment state it.
 
 Use this entry, then read only the relevant authorities:
 
@@ -14,7 +14,7 @@ Use this entry, then read only the relevant authorities:
 | How work advances and is reviewed | [BUILD-PLAYBOOK.md](../BUILD-PLAYBOOK.md); startup checks and first-wave packets in [INITIAL-WORK.md](INITIAL-WORK.md) |
 | Actual local commands and proof limits | [COMMAND-ROUTE.md](COMMAND-ROUTE.md) |
 
-For an authorized owner-local code/regression change, use [mega-change-one-responsibility](AgentSkills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). They are not installed globally and still need a fresh-context trial in this repository.
+For an authorized owner-local code/regression change, use [mega-change-one-responsibility](AgentSkills/mega-change-one-responsibility/SKILL.md). For an independent coherent freeze or consequential contract/oracle change, use [mega-review-responsibility-freeze](AgentSkills/mega-review-responsibility-freeze/SKILL.md). These are repository-local guidance, not permission or proof of a change; each assignment still needs its own scoped verification and independent review.
 
 The source program is the Blueprint: ownership paths, offered/required declarations, composition and project references. Generated `inventory.json`, `edges.json` and `links.json` navigate compiled structure; links do not prove runtime reach or coverage. Purpose, exclusions and guarantees live with the owning source, not in a second structural map.
 

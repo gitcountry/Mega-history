@@ -15,7 +15,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   and to the box as history, effects, recovery and read.
         public static void Create(ICommandRules commands, IClassification classification, IOutcomeRules outcomes, StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, out IActivationCommit activation, out IExecutionHistoryRecord history, out IEffectAuthorization effects, out IExecutionRecoveryRecord recovery, out IExecutionRead read)
         {
-            HistoryCommitter committer = new HistoryCommitter(commands, classification, outcomes, new HistoryStore(root, writeTail, time), time);
+            HistoryCommitter committer = new HistoryCommitter(commands, classification, outcomes, new HistoryStore(root, writeTail, time, HistoryFormat.ProvisionalCommitBytes), time, HistoryFormat.ProvisionalCommitBytes);
             activation = committer;
             history = committer;
             effects = committer;

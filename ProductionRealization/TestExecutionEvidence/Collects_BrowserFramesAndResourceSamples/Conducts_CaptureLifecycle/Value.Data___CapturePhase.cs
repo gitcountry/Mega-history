@@ -9,5 +9,5 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     internal enum CapturePhase { Idle, Starting, Started, Retiring, Retired, Owed }
 
     [Flags]
-    internal enum CaptureStartSteps { None = 0, Begun = 1, Registered = 2, FramesStarted = 4, SeriesStarted = 8 }
+    internal enum CaptureStartSteps { None = 0, Begun = 1, Registered = 2, FramesStarted = 4, SeriesStarted = 8, SeriesClosed = 16 }
 }
