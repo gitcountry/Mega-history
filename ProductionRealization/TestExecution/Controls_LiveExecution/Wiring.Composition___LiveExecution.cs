@@ -36,7 +36,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             return Conducts_ExecutionLifecycle.UnitFactory.Create(
                 lines, authority, record.Activation, record.History, record.Read, policy,
                 sessions, effects, capture, obligations.Handoff, obligations.Kick,
-                processes, processRead, observation, options.Holder, time);
+                processes, processRead, observation, options.Holder, time, options.ReadPageBudget, options.ReadWorkBudget);
         }
     }
 }
