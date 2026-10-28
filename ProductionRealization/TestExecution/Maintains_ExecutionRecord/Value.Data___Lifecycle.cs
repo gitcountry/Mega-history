@@ -34,9 +34,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     public enum TerminalDeliveryStanding { None, Delivered, Undeliverable }
     public enum TerminalOutcome { Succeeded, Failed, Interrupted }
 
-    // [Constraint] neutral exact process identity: PID and start time exclude PID reuse; the closed role spellings
-    //   are Chrome, BrowserMember, RuntimeHost, Runner and SharedVideoWorker. Only Kind=Participant asserts owned
-    //   cleanup/adoption; a BoundaryObservation association grants neither, including for the originating host/runner.
+    // [Constraint] neutral exact process identity: PID and start time exclude PID reuse. Role is a string; its closed
+    //   spellings are Chrome, BrowserMember, RuntimeHost, Runner and SharedVideoWorker. Only Kind=Participant asserts
+    //   owned cleanup/adoption; a BoundaryObservation grants neither, including for the originating host/runner.
     public sealed class ParticipantIdentity
     {
         public ParticipantIdentity(int pid, DateTimeOffset startTime, string role) { Pid = pid; StartTime = startTime; Role = role; }

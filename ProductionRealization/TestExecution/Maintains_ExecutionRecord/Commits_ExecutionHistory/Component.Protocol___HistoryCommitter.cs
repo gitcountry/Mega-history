@@ -290,6 +290,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Grant.Purpose != GrantPurpose.Recovery || !ProcessObservation(request.Fact))
                 return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
+            if (string.IsNullOrEmpty(request.Grant.Binding.ExecutionId) || !string.Equals(request.Fact.Identity,
+                ProcessObservationIdentity.Of(request.Grant.Binding.ExecutionId, request.Fact.Participant, request.Fact.Observation), StringComparison.Ordinal))
+                return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
             return RecordFact(request, true, cancellation);
         }
 
