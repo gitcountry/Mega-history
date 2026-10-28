@@ -39,7 +39,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         // [Constraint] the exact associated process and neutral kind identify one fact, independently of poll time.
         //   UTC ticks identify birth; the stored participant retains its original offset. Execution IDs are derived
-        //   ASCII, folded for their existing case-insensitive identity. C's later writer uses the same vocabulary.
+        //   ASCII, folded for their existing case-insensitive identity. The six-part tuple is normative on
+        //   IExecutionRecoveryRecord.RecordRecoveredProcessObservation; this owner conforms independently.
         internal static string ProcessObservationIdentity(ExecutionBinding binding, string role, ProcessRef process, BoundaryObservationKind kind)
         {
             return ValueDigest.Of(ImmutableArray.Create(LowerExecution(binding.ExecutionId), "process-observation", role,

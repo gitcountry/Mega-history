@@ -19,7 +19,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   with no write after release and no further invocation; the stop contract is held until release.
         //   After durable activation, an optional neutral RuntimeHost association uses only actual received Self;
         //   absent identity/timing or an unconfirmed diagnostic write adds no startup/release prerequisite. Unknown
-        //   timing stays explicit. Established StaleAuthority still applies the existing fence.
+        //   timing stays explicit. The existing deadline check still applies after the optional association.
+        //   Established StaleAuthority still applies the existing fence.
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
 
         // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
@@ -63,6 +64,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   of channel/delivery standing and optionally record neutral Exited/NotPresent facts with the complete
         //   supplied source/finding, including explicit unavailable time; never wait for death, extend the cut or
         //   lifetime, change the terminal, grant cleanup ownership or block release for a missing diagnostic.
+        //   A durable supplemental commit counts as established ending progress for the existing wake/backoff;
+        //   an absent or unconfirmed diagnostic establishes no step.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
 
         // [Constraint] RetireRunControl [REQ-034]: Answer whether this host's live control may end with its process:
