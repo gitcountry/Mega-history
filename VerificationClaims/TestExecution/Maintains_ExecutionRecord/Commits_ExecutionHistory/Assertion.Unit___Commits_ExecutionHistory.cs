@@ -26,6 +26,18 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
     {
         private const long TestCommitBytes = 64 * 1024;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
+
+        // [Constraint] an independent literal ValueDigest vector of the six protocol strings pins ASCII execution
+        //   folding, exact kind/role, invariant PID and UTC birth. Neither finding time nor a job is an input.
+        [Fact]
+        public void ProcessObservationIdentity_MatchesTheLiteralProtocolVector()
+        {
+            var process = new ParticipantIdentity(7301, new DateTimeOffset(639285076800000000L, TimeSpan.Zero).ToOffset(TimeSpan.FromHours(5.5)), "RuntimeHost");
+            const string expected = "e1e975fc1f2eee5dc096ae59dbd8ee5dd2217c2a331f5740e69a0ff9c849bd3e";
+            Assert.Equal(expected, ProcessObservationIdentity.Of("EXECUTION-1", process, BoundaryObservationKind.ProcessExitObserved));
+            Assert.Equal(expected, ProcessObservationIdentity.Of("execution-1", process, BoundaryObservationKind.ProcessExitObserved));
+            Assert.NotEqual(expected, ProcessObservationIdentity.Of("execution-1", process, BoundaryObservationKind.ProcessNotPresent));
+        }
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly HeldHistoryStore _store = new HeldHistoryStore();
         private readonly ExecutionBinding _binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");

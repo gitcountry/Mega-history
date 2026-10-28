@@ -3,6 +3,7 @@
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions;
 using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome;
@@ -281,6 +282,30 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Fact == null || request.Fact.Kind != LifecycleFactKind.Cleanup || request.Grant.Purpose != GrantPurpose.Recovery)
                 return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
             return RecordFact(request, true, cancellation);
+        }
+
+        // [Constraint] this port admits only neutral process observation shape. The producing owner establishes its
+        //   association/OS reading; the shared record path verifies the current grant, terminal and LiveEpoch.
+        public LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation)
+        {
+            if (request == null || request.Grant == null || request.Grant.Binding == null || request.Grant.Purpose != GrantPurpose.Recovery || !ProcessObservation(request.Fact))
+                return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
+            if (string.IsNullOrEmpty(request.Grant.Binding.ExecutionId) || !string.Equals(request.Fact.Identity,
+                ProcessObservationIdentity.Of(request.Grant.Binding.ExecutionId, request.Fact.Participant, request.Fact.Observation), StringComparison.Ordinal))
+                return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
+            return RecordFact(request, true, cancellation);
+        }
+
+        private static bool ProcessObservation(LifecycleFact fact)
+        {
+            if (fact == null || string.IsNullOrEmpty(fact.Identity) || fact.Kind != LifecycleFactKind.BoundaryObservation || fact.Participant == null || fact.Participant.Pid <= 0 || fact.Participant.StartTime == default(DateTimeOffset)) return false;
+            if (fact.Observation != BoundaryObservationKind.ProcessIdentityObserved && fact.Observation != BoundaryObservationKind.ProcessExitObserved && fact.Observation != BoundaryObservationKind.ProcessNotPresent) return false;
+            ParticipantIdentity process = fact.Participant;
+            bool subject = (fact.Boundary == BoundaryKind.Runner && process.Role == "Runner") || (fact.Boundary == BoundaryKind.RuntimeHost && process.Role == "RuntimeHost") || (fact.Boundary == BoundaryKind.Encoder && process.Role == "SharedVideoWorker");
+            if (!subject || fact.Observed == null || fact.Source == null || fact.Effect != ObservedEffect.None || fact.Delivery != TerminalDeliveryStanding.None) return false;
+            if (fact.ParticipantId != null || fact.Command != null || fact.Session != null || fact.AuthorityEnd != null || fact.ClosureScope != OwnClosureScope.None || fact.ClosureTarget != null) return false;
+            if (fact.OwnClosureBegan != null && (fact.OwnClosureBegan.SourceKnown || fact.OwnClosureBegan.UtcDisposition != Disposition.Unavailable)) return false;
+            return fact.Observation != BoundaryObservationKind.ProcessNotPresent || (!fact.Source.SourceKnown && fact.Source.UtcDisposition == Disposition.Unavailable);
         }
 
         // [Constraint] no gate: a read never waits behind a write. While this process's commit of the record still
