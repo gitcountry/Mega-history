@@ -26,21 +26,23 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public enum ReviewCoverageStatus { Page, Missing, Absent, Unavailable, Expired, Cancelled, Refused }
 
     // [Constraint] Page contains qualified complete strings in original order, with present Empty at an established
-    //   end. Total is the qualified count; NextIndex null establishes enumeration complete. Missing preserves an
-    //   originally encoded missing list, with no count or usable strings. Non-page statuses carry no usable text.
+    //   end. Total is the qualified count; NextIndex null establishes enumeration complete. A present NextIndex is
+    //   strictly greater than FromIndex; an empty nonterminal page is not progress. A whole string that cannot fit is
+    //   temporary Unavailable, never a truncated value or permanent cap. Missing preserves an originally encoded
+    //   missing list, with no count or usable strings. Non-page statuses carry no usable text.
     //   The exact digests bind repeated fresh-process calls; they are never an owner-local continuation token.
     public sealed class ReviewCoveragePage
     {
         public ReviewCoveragePage(ReviewCoverageStatus status, string sourceManifestDigest, string foundationDigest,
-            long fromIndex, long? total, ImmutableArray<string> limits, long? nextIndex)
+            long fromIndex, long? total, ImmutableArray<string> coverageLimits, long? nextIndex)
         { Status = status; SourceManifestDigest = sourceManifestDigest; FoundationDigest = foundationDigest;
-            FromIndex = fromIndex; Total = total; Limits = limits; NextIndex = nextIndex; }
+            FromIndex = fromIndex; Total = total; CoverageLimits = coverageLimits; NextIndex = nextIndex; }
         public ReviewCoverageStatus Status { get; }
         public string SourceManifestDigest { get; }
         public string FoundationDigest { get; }
         public long FromIndex { get; }
         public long? Total { get; }
-        public ImmutableArray<string> Limits { get; }
+        public ImmutableArray<string> CoverageLimits { get; }
         public long? NextIndex { get; }
     }
 }

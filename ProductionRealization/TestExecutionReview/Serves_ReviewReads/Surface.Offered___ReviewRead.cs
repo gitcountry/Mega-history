@@ -17,6 +17,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //   output stream its complete coverage array/lines without retaining that array in the compact spine.
         ReviewCoveragePage ReadCoverage(ReadReviewCoverageRequest request, CancellationToken cancellation);
 
+        // [Constraint] ReadReviewFailureItems [REQ-007, REQ-013, REQ-043]: Page the exact original qualified failure
+        //   record's item list, preserving order and Missing versus Empty. Original-cut/cancellation and complete
+        //   integrity precede usable references; temporary pressure never proves missing or permits partial success.
+        ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
+
         // [Constraint] ReadReview [REQ-013, REQ-040, REQ-038]: Return a bounded filtered slice over the index fields
         //   (time, type, provenance, availability, command, window, trigger, session) paging the timeline, index,
         //   triggers, jobs and gaps under one row bound with a continuation, that echoes the applied selection, counts
