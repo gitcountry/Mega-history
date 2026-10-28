@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private readonly TimeProvider _clock = TimeProvider.System;
         private readonly List<AuthorityRootSetup> _roots = new List<AuthorityRootSetup>();
-        private readonly List<KeyValuePair<AuthorityStore, ExecutionBinding>> _holds = new List<KeyValuePair<AuthorityStore, ExecutionBinding>>();
+        private readonly List<Tuple<AuthorityStore, ExecutionBinding, TimeProvider>> _holds = new List<Tuple<AuthorityStore, ExecutionBinding, TimeProvider>>();
         private readonly AuthorityRootSetup _root;
 
         public AuthorityStoreEpochUnitTest()
@@ -37,10 +37,11 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void Dispose()
         {
             var problems = new List<string>();
-            foreach (KeyValuePair<AuthorityStore, ExecutionBinding> hold in _holds)
+            foreach (Tuple<AuthorityStore, ExecutionBinding, TimeProvider> hold in _holds)
             {
-                ExclusionStatus released = hold.Key.ReleaseExclusion(hold.Value, Cut(), CancellationToken.None).Status;
-                if (released != ExclusionStatus.Released) problems.Add("hold on " + hold.Value.ExecutionId + " answered " + released + " to release");
+                MonotonicCut cleanup;
+                ExclusionStatus released = ReleaseHeld(hold, out cleanup);
+                if (released != ExclusionStatus.Released) problems.Add("hold on " + hold.Item2.ExecutionId + " answered " + released + " to release");
             }
             foreach (AuthorityRootSetup root in _roots)
             {
@@ -243,7 +244,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             var writer = new AuthorityStore(root, clock);
             ExecutionBinding binding = Binding(_root, "exec-late-write");
             Assert.Equal(ExclusionStatus.Held, writer.TakeExclusion(binding, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None).Status);
-            _holds.Add(new KeyValuePair<AuthorityStore, ExecutionBinding>(writer, binding));
+            var held = Tuple.Create(writer, binding, (TimeProvider)clock);
+            _holds.Add(held);
 
             long stamp = clock.Reads;
             clock.LapseAt(stamp + 9);
@@ -252,6 +254,12 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, written);
             Assert.Equal(stamp + 9, clock.Reads);
             AssertFound(Read(Store(_root), binding), 1, "just-in-time");
+
+            // The next read fires the scripted one-day lapse. Cleanup must stamp its own fresh cut in this
+            // writer's domain, not the class's System domain or the operation's earlier cut.
+            MonotonicCut cleanup;
+            Assert.Equal(ExclusionStatus.Released, ReleaseHeld(held, out cleanup));
+            Assert.Equal(TimeSpan.FromDays(1).Ticks, cleanup.EntryTimestamp);
         }
 
         [Fact]
@@ -420,8 +428,14 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private ExclusionStatus Take(AuthorityStore store, ExecutionBinding binding)
         {
             ExclusionStatus taken = store.TakeExclusion(binding, Cut(), CancellationToken.None).Status;
-            if (taken == ExclusionStatus.Held) _holds.Add(new KeyValuePair<AuthorityStore, ExecutionBinding>(store, binding));
+            if (taken == ExclusionStatus.Held) _holds.Add(Tuple.Create(store, binding, _clock));
             return taken;
+        }
+
+        private static ExclusionStatus ReleaseHeld(Tuple<AuthorityStore, ExecutionBinding, TimeProvider> hold, out MonotonicCut cleanup)
+        {
+            cleanup = new MonotonicCut(hold.Item3.GetTimestamp(), Generous);
+            return hold.Item1.ReleaseExclusion(hold.Item2, cleanup, CancellationToken.None).Status;
         }
 
         private ExclusionStatus Release(AuthorityStore store, ExecutionBinding binding)
