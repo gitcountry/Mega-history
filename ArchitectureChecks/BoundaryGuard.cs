@@ -209,7 +209,10 @@ namespace Mega.ArchitectureChecks
             bool sameAssembly = SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, context.SemanticModel.Compilation.Assembly);
             if (sameAssembly)
             {
-                if (Within(context.ContainingSymbol, type.OriginalDefinition)) return;
+                // Non-test lexical helpers belong to the nearest assertion owner; a nested assertion starts another.
+                INamedTypeSymbol assertion = context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType;
+                while (assertion != null && !DeclaresTestMethods(assertion.OriginalDefinition)) assertion = assertion.ContainingType;
+                if (SymbolEqualityComparer.Default.Equals(assertion?.OriginalDefinition, type.OriginalDefinition)) return;
             }
             else if (!places.TryGetValue(type.ContainingAssembly, out owner) || !owner.IsTest) return;
             if (DeclaresTestMethods(type.OriginalDefinition))
