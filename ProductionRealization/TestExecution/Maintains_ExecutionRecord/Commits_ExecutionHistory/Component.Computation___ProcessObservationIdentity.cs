@@ -11,12 +11,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   ASCII case is folded; role/kind spellings and the process's UTC birth stay exact.
         internal static string Of(string executionId, ParticipantIdentity process, BoundaryObservationKind observation)
         {
-            char[] folded = executionId.ToCharArray();
+            char[] folded = new char[executionId.Length];
             for (int i = 0; i < folded.Length; i++)
-                if (folded[i] >= 'A' && folded[i] <= 'Z') folded[i] = (char)(folded[i] + ('a' - 'A'));
+            {
+                char value = executionId[i];
+                folded[i] = value >= 'A' && value <= 'Z' ? (char)(value + ('a' - 'A')) : value;
+            }
+            string kind = observation == BoundaryObservationKind.ProcessIdentityObserved ? "ProcessIdentityObserved"
+                : observation == BoundaryObservationKind.ProcessExitObserved ? "ProcessExitObserved" : "ProcessNotPresent";
             return ValueDigest.Of(ImmutableArray.Create(new string(folded), "process-observation", process.Role,
                 process.Pid.ToString(CultureInfo.InvariantCulture), process.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture),
-                observation.ToString()));
+                kind));
         }
     }
 }
