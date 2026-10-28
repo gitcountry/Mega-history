@@ -652,9 +652,6 @@ namespace Mega.Tests.ProductGoals
             return left <= 0 ? 0 : (int)Math.Min(int.MaxValue, left);
         }
 
-        // [Constraint] One short poll of the oplock's own break notification. False once the hold is gone, so a
-        //   release from this case's own Finish while the observer still waits ends the wait as "no break observed"
-        //   rather than as a thrown fault.
         // [Constraint] true while this case's own oplock is still held, so the before fact cannot be credited to a
         //   read taken after the hold was released.
         private bool HoldStanding()
@@ -662,6 +659,9 @@ namespace Mega.Tests.ProductGoals
             lock (_gate) return _hold != null;
         }
 
+        // [Constraint] One short poll of the oplock's own break notification. False once the hold is gone, so a
+        //   release from this case's own Finish while the observer still waits ends the wait as "no break observed"
+        //   rather than as a thrown fault.
         private bool BreakArrived()
         {
             FileOpenOplock hold;
