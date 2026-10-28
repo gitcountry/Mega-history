@@ -1,5 +1,7 @@
 // ◆ Emitted multi-revision bytes and independently assembled expected values for selective history reads.
+using System;
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
@@ -38,6 +40,47 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         internal readonly byte[] Log;
         internal readonly HistoryHead Head;
         internal readonly HistoryRecord Expected;
+
+        internal byte[] Append(HistoryDelta delta, out HistoryHead head)
+        {
+            byte[] suffix = HistoryFormat.EncodeRevision(Binding, Head.Revision + 1, delta, Head.TailDigest);
+            head = new HistoryHead(Head.Revision + 1, Log.Length + suffix.Length,
+                HistoryFormat.InspectChunks(suffix, Head.Revision + 1, Head.TailDigest).TailDigest);
+            return Join(Log, suffix);
+        }
+
+        // [Constraint] A validly hashed/chained final empty revision whose sole corruption is an invalid closure
+        //   presence byte or an extra body byte. Private layout belongs to this own-unit negative fixture: payload
+        //   length at28, payload SHA256 in the final32 header bytes. These are not public producer values.
+        internal byte[] MalformedSuffix(bool trailing, out HistoryHead head)
+        {
+            byte[] suffix = HistoryFormat.EncodeRevision(Binding, Head.Revision + 1,
+                new HistoryDelta(null, null, 0, null, null, null), Head.TailDigest);
+            if (trailing)
+            {
+                var extended = new byte[suffix.Length + 1];
+                Array.Copy(suffix, extended, suffix.Length);
+                suffix = extended;
+                Array.Copy(BitConverter.GetBytes(suffix.Length - HistoryFormat.ChunkHeaderBytes), 0, suffix, 28, 4);
+            }
+            else suffix[suffix.Length - 1] = 2;
+            using (var sha = new SHA256Managed())
+            {
+                byte[] digest = sha.ComputeHash(suffix, HistoryFormat.ChunkHeaderBytes, suffix.Length - HistoryFormat.ChunkHeaderBytes);
+                Array.Copy(digest, 0, suffix, HistoryFormat.ChunkHeaderBytes - 32, 32);
+            }
+            head = new HistoryHead(Head.Revision + 1, Log.Length + suffix.Length,
+                HistoryFormat.InspectChunks(suffix, Head.Revision + 1, Head.TailDigest).TailDigest);
+            return Join(Log, suffix);
+        }
+
+        internal static byte[] Join(byte[] first, byte[] second)
+        {
+            var all = new byte[first.Length + second.Length];
+            Array.Copy(first, all, first.Length);
+            Array.Copy(second, 0, all, first.Length, second.Length);
+            return all;
+        }
 
         private CommandFact At(CommandFact source, long sequence, long revision)
         {

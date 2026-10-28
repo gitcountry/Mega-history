@@ -166,45 +166,96 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             int offset = 0;
             while (content != null && offset < content.Length)
             {
-                long next = revision + 1;
-                int start = offset;
-                int count = -1;
-                int index = 0;
-                int version = 0;
-                long bodyLength = 0;
-                string chain = previous;
-                while (count < 0 || index < count)
-                {
-                    byte[] frame = Frame(content, offset);
-                    if (frame == null) return Broken(HistoryFrameStatus.Corrupt);
-                    ChunkHeader header = ReadChunkHeader(frame);
-                    if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, chain)) return Broken(HistoryFrameStatus.Corrupt);
-                    count = header.Count;
-                    version = header.Version;
-                    bodyLength += header.PayloadLength;
-                    chain = Digest(frame);
-                    offset += frame.Length;
-                    index++;
-                }
-                byte[] body = new byte[bodyLength];
-                int filled = 0;
-                for (int at = start; at < offset;)
-                {
-                    ChunkHeader header = ReadChunkHeader(Slice(content, at, ChunkHeaderBytes));
-                    for (int i = 0; i < header.PayloadLength; i++) body[filled + i] = content[at + ChunkHeaderBytes + i];
-                    filled += header.PayloadLength;
-                    at += ChunkHeaderBytes + header.PayloadLength;
-                }
-                HistoryFold applied = ApplyBody(record, next, body, binding, version);
-                if (applied.Status != HistoryFrameStatus.Valid) return applied;
-                record = applied.Record;
-                revision = next;
-                previous = chain;
+                HistoryDecodedRevision decoded = ReadRevision(content, offset, revision, previous, binding,
+                    record != null, record != null && record.Terminal != null, record != null && record.RecordingClosure != null);
+                if (decoded.Status != HistoryFrameStatus.Valid) return Broken(decoded.Status);
+                record = HistoryRevision.Apply(record, decoded.Binding, decoded.Revision, decoded.Delta);
+                revision = decoded.Revision;
+                previous = decoded.TailDigest;
+                offset = decoded.NextOffset;
             }
             return new HistoryFold(HistoryFrameStatus.Valid, record, revision, previous);
         }
 
-        private static HistoryFold ApplyBody(HistoryRecord record, long revision, byte[] body, ExecutionBinding binding, int version)
+        // [Constraint] scans exactly the captured committed prefix, from genesis. A match never ends validation;
+        //   only after end-offset, revision and tail digest agree may a null selected value establish absence.
+        //   Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
+        //   No record arrays or counts are built. This still receives whole bytes and decodes each whole revision.
+        internal static HistorySelected Select(byte[] content, ExecutionBinding binding, HistoryHead head, HistorySelection selection)
+        {
+            if (selection == null || selection.Kind < HistorySelectionKind.Header || selection.Kind > HistorySelectionKind.FactIdentity)
+                throw new ArgumentException("history selection");
+            if (head == null || head.Revision < 0 || head.EndOffset != (content == null ? 0 : content.Length)) return SelectionBroken(HistoryFrameStatus.Corrupt);
+            ActivationSnapshot activation = null;
+            TerminalSnapshot terminal = null;
+            CommandRecordingClosure closure = null;
+            CommandFact command = null;
+            LifecycleFact fact = null;
+            ExecutionBinding stored = null;
+            long highWater = 0;
+            long revision = 0;
+            string previous = GenesisDigest;
+            int offset = 0;
+            while (content != null && offset < content.Length)
+            {
+                HistoryDecodedRevision decoded = ReadRevision(content, offset, revision, previous, binding,
+                    revision != 0, terminal != null, closure != null);
+                if (decoded.Status != HistoryFrameStatus.Valid) return SelectionBroken(decoded.Status);
+                HistoryDelta delta = decoded.Delta;
+                if (revision == 0) activation = delta.Activation;
+                stored = decoded.Binding;
+                highWater = Math.Max(highWater, delta.HighWater);
+                if (delta.Terminal != null) terminal = delta.Terminal;
+                if (delta.Closure != null) closure = delta.Closure;
+                if (selection.Kind == HistorySelectionKind.CommandSequence && delta.Command != null && delta.Command.Admission.Reference.Sequence == selection.Sequence) command = delta.Command;
+                if (selection.Kind == HistorySelectionKind.FactIdentity && delta.Appended != null && string.Equals(delta.Appended.Identity, selection.Identity)) fact = delta.Appended;
+                revision = decoded.Revision;
+                previous = decoded.TailDigest;
+                offset = decoded.NextOffset;
+            }
+            if (revision != head.Revision || !string.Equals(previous, head.TailDigest)) return SelectionBroken(HistoryFrameStatus.Corrupt);
+            return new HistorySelected(HistoryFrameStatus.Valid, head, stored, activation, highWater, terminal, closure, command, fact, true);
+        }
+
+        // [Constraint] the sole chunk/revision/body decoder shared by Fold and Select. The three seen flags retain
+        //   the original fold's cross-revision checks without requiring any command or lifecycle arrays.
+        private static HistoryDecodedRevision ReadRevision(byte[] content, int offset, long revision, string previous,
+            ExecutionBinding binding, bool hasRecord, bool hasTerminal, bool hasClosure)
+        {
+            long next = revision + 1;
+            int start = offset;
+            int count = -1;
+            int index = 0;
+            int version = 0;
+            long bodyLength = 0;
+            string chain = previous;
+            while (count < 0 || index < count)
+            {
+                byte[] frame = Frame(content, offset);
+                if (frame == null) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                ChunkHeader header = ReadChunkHeader(frame);
+                if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, chain)) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                count = header.Count;
+                version = header.Version;
+                bodyLength += header.PayloadLength;
+                chain = Digest(frame);
+                offset += frame.Length;
+                index++;
+            }
+            byte[] body = new byte[bodyLength];
+            int filled = 0;
+            for (int at = start; at < offset;)
+            {
+                ChunkHeader header = ReadChunkHeader(Slice(content, at, ChunkHeaderBytes));
+                for (int i = 0; i < header.PayloadLength; i++) body[filled + i] = content[at + ChunkHeaderBytes + i];
+                filled += header.PayloadLength;
+                at += ChunkHeaderBytes + header.PayloadLength;
+            }
+            return DecodeBody(next, chain, body, binding, version, hasRecord, hasTerminal, hasClosure, offset);
+        }
+
+        private static HistoryDecodedRevision DecodeBody(long revision, string tailDigest, byte[] body, ExecutionBinding binding,
+            int version, bool hasRecord, bool hasTerminal, bool hasClosure, int nextOffset)
         {
             try
             {
@@ -212,24 +263,27 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
                     ExecutionBinding stored = ReadBinding(stream, reader);
-                    if (!SameBinding(stored, binding)) return Broken(HistoryFrameStatus.Foreign);
-                    if (reader.ReadInt64() != revision) return Broken(HistoryFrameStatus.Corrupt);
+                    if (!SameBinding(stored, binding)) return RevisionBroken(HistoryFrameStatus.Foreign);
+                    if (reader.ReadInt64() != revision) return RevisionBroken(HistoryFrameStatus.Corrupt);
                     long highWater = reader.ReadInt64();
                     ActivationSnapshot activation = ReadActivation(stream, reader);
                     CommandFact command = ReadCommand(stream, reader, version);
                     LifecycleFact appended = ReadEvent(stream, reader, version);
                     TerminalSnapshot terminal = ReadTerminal(stream, reader);
                     CommandRecordingClosure closure = ReadClosure(stream, reader);
-                    if (stream.Position != stream.Length) return Broken(HistoryFrameStatus.Corrupt);
-                    if ((record == null) != (activation != null)) return Broken(HistoryFrameStatus.Corrupt);
-                    if (record != null && (record.Terminal != null && terminal != null || record.RecordingClosure != null && closure != null)) return Broken(HistoryFrameStatus.Corrupt);
+                    if (stream.Position != stream.Length) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                    if ((!hasRecord) != (activation != null)) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                    if (hasRecord && (hasTerminal && terminal != null || hasClosure && closure != null)) return RevisionBroken(HistoryFrameStatus.Corrupt);
                     var delta = new HistoryDelta(activation, command, highWater, appended, terminal, closure);
-                    return new HistoryFold(HistoryFrameStatus.Valid, HistoryRevision.Apply(record, stored, revision, delta), revision, null);
+                    return new HistoryDecodedRevision(HistoryFrameStatus.Valid, stored, revision, tailDigest, delta, nextOffset);
                 }
             }
-            catch (EndOfStreamException) { return Broken(HistoryFrameStatus.Corrupt); }
-            catch (ArgumentException) { return Broken(HistoryFrameStatus.Corrupt); }
+            catch (EndOfStreamException) { return RevisionBroken(HistoryFrameStatus.Corrupt); }
+            catch (ArgumentException) { return RevisionBroken(HistoryFrameStatus.Corrupt); }
         }
+
+        private static HistoryDecodedRevision RevisionBroken(HistoryFrameStatus status) { return new HistoryDecodedRevision(status, null, 0, null, null, 0); }
+        private static HistorySelected SelectionBroken(HistoryFrameStatus status) { return new HistorySelected(status, null, null, null, 0, null, null, null, null, false); }
 
         internal static byte[] EncodeHead(ExecutionBinding binding, HistoryHead head)
         {
