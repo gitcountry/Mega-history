@@ -27,8 +27,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
-    // [Constraint] format versions: every frame and head is written at Version 5; Versions 1 to 5 are read, and a
-    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 5 adds requested ReadSelection in
+    // [Constraint] format versions: every frame and head is written at Version 6; Versions 1 to 6 are read, and a
+    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 6 adds each sealed job's bounded
+    //   AttemptSummary (manifest encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather
+    //   than no attempts, and those seals keep the manifest digests they were written with.
+    //   Version 5 adds requested ReadSelection in
     //   sealed command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in
     //   a job's attempt facts, every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
@@ -39,7 +42,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed
     //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
     //   rewritten. A manifest's digest covers the manifest version it was sealed under (ManifestDigestOf): its frame's
-    //   version up to 3, encoding 3 in a Version 4 frame, and encoding 4 in a Version 5 frame.
+    //   version up to 3, encoding 3 in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a
+    //   Version 6 frame.
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -51,12 +55,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
-        // [Constraint] Frame 5 writes manifest encoding 4 with explicit ReadSelection. An old frame 4 seal keeps
-        //   encoding 3; set-once seals remain in their original log frame when later deltas change cleanup.
-        internal const int Version = 5;
+        // [Constraint] Frame 6 writes manifest encoding 5 with each sealed job's bounded attempt summary. An old frame
+        //   5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain in their original log frame
+        //   when later deltas change cleanup.
+        internal const int Version = 6;
         // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
-        //   remains encoding 3. Frame 5's new manifest encoding 4 includes explicit requested ReadSelection.
-        internal const int ManifestVersion = 4;
+        //   remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
+        //   manifest encoding 5 appends each sealed job's AttemptSummary after its windows.
+        internal const int ManifestVersion = 5;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -652,13 +658,18 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteFailure(w, j.Failure);
             WriteWindows(w, j.Windows);
             WriteSpecification(w, j.Specification);
-            WriteFlag(w, j.Attempts != null);
-            if (j.Attempts == null) return;
-            w.Write(j.Attempts.AttemptsOpened);
-            w.Write(j.Attempts.FoundUnclosedCount);
-            w.Write(j.Attempts.DeferralsBeforeFirstAttempt);
-            WriteAttempt(w, j.Attempts.Latest);
-            WriteAttempt(w, j.Attempts.LastFoundUnclosed);
+            WriteAttempts(w, j.Attempts);
+        }
+
+        private static void WriteAttempts(BinaryWriter w, AttemptSummary a)
+        {
+            WriteFlag(w, a != null);
+            if (a == null) return;
+            w.Write(a.AttemptsOpened);
+            w.Write(a.FoundUnclosedCount);
+            w.Write(a.DeferralsBeforeFirstAttempt);
+            WriteAttempt(w, a.Latest);
+            WriteAttempt(w, a.LastFoundUnclosed);
         }
 
         private static JobSummary ReadJob(MemoryStream s, BinaryReader r, int version)
@@ -931,14 +942,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             string executionId = ReadText(s, r);
             string digest = ReadText(s, r);
             long revision = r.ReadInt64();
+            int manifestVersion = ManifestEncodingOf(version);
             ImmutableArray<ManifestEntry> entries = ReadEntries(s, r);
-            ImmutableArray<SealedJob> jobs = ReadSealedJobs(s, r);
+            ImmutableArray<SealedJob> jobs = ReadSealedJobs(s, r, version, manifestVersion);
             ImmutableArray<TriggerFact> triggers = ReadTriggers(s, r);
             FrozenPolicyResolution policy = ReadPolicy(s, r);
             SampleSeriesReference series = ReadSeries(s, r);
             Completeness completeness = (Completeness)ReadEnum(r, (int)Completeness.Unknown);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
-            int manifestVersion = version >= 5 ? 4 : Math.Min(version, 3);
             return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, manifestVersion));
         }
 
@@ -953,9 +964,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ManifestDigestOf(m, ManifestVersion);
         }
 
-        // [Constraint] the digest a manifest has under format `version` (1, 2 or 3): Version 1 is the digest manifests
-        //   sealed before LifecycleFact.Session carry, without it; Version 2 the one sealed before
-        //   CommandFact.Observations, without them.
+        // [Constraint] the manifest encoding a frame of this version carries: 5 from frame 6, 4 from frame 5, else the
+        //   frame's own version bounded at 3.
+        internal static int ManifestEncodingOf(int version)
+        {
+            return version >= 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
+        }
+
+        // [Constraint] the digest a manifest has under manifest encoding `version` (1 to 5): encoding 1 is the digest
+        //   manifests sealed before LifecycleFact.Session carry, without it; encoding 2 the one sealed before
+        //   CommandFact.Observations, without them; encodings 1 to 4 carry no sealed-job attempt summary.
         internal static string ManifestDigestOf(SourceManifest m, int version)
         {
             byte[] body;
@@ -986,7 +1004,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteArrayFlag(w, m.Entries.IsDefault, m.Entries.IsDefault ? 0 : m.Entries.Length);
             if (!m.Entries.IsDefault) for (int i = 0; i < m.Entries.Length; i++) WriteEntry(w, m.Entries[i]);
             WriteArrayFlag(w, m.Jobs.IsDefault, m.Jobs.IsDefault ? 0 : m.Jobs.Length);
-            if (!m.Jobs.IsDefault) for (int i = 0; i < m.Jobs.Length; i++) WriteSealedJob(w, m.Jobs[i]);
+            if (!m.Jobs.IsDefault) for (int i = 0; i < m.Jobs.Length; i++) WriteSealedJob(w, m.Jobs[i], version);
             WriteArrayFlag(w, m.Triggers.IsDefault, m.Triggers.IsDefault ? 0 : m.Triggers.Length);
             if (!m.Triggers.IsDefault) for (int i = 0; i < m.Triggers.Length; i++) WriteTrigger(w, m.Triggers[i]);
             WritePolicy(w, m.Policy);
@@ -1046,7 +1064,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new ManifestEntry(item, producer, occurrence, uses, payload, ReadFlag(r));
         }
 
-        private static void WriteSealedJob(BinaryWriter w, SealedJob j)
+        // [Constraint] the attempt summary follows the windows only from manifest encoding 5, so an earlier encoding's
+        //   bytes and its stored digest stay exactly as written.
+        private static void WriteSealedJob(BinaryWriter w, SealedJob j, int manifestVersion)
         {
             WriteFlag(w, j != null);
             if (j == null) return;
@@ -1057,18 +1077,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteReference(w, j.VerifiedOutput);
             WriteFailure(w, j.Failure);
             WriteWindows(w, j.Windows);
+            if (manifestVersion >= 5) WriteAttempts(w, j.Attempts);
         }
 
-        private static ImmutableArray<SealedJob> ReadSealedJobs(MemoryStream s, BinaryReader r)
+        private static ImmutableArray<SealedJob> ReadSealedJobs(MemoryStream s, BinaryReader r, int version, int manifestVersion)
         {
             int count = ReadArrayCount(s, r);
             if (count < 0) return default(ImmutableArray<SealedJob>);
             SealedJob[] values = new SealedJob[count];
-            for (int i = 0; i < count; i++) values[i] = ReadSealedJob(s, r);
+            for (int i = 0; i < count; i++) values[i] = ReadSealedJob(s, r, version, manifestVersion);
             return ImmutableArray.Create(values);
         }
 
-        private static SealedJob ReadSealedJob(MemoryStream s, BinaryReader r)
+        // [Constraint] a seal written under an earlier manifest encoding holds no attempt summary: its jobs read null,
+        //   which says the summary is not available and never that no attempt opened.
+        private static SealedJob ReadSealedJob(MemoryStream s, BinaryReader r, int version, int manifestVersion)
         {
             if (!ReadFlag(r)) return null;
             JobRef job = ReadJobRef(s, r);
@@ -1077,7 +1100,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             JobDisposition disposition = (JobDisposition)ReadEnum(r, (int)JobDisposition.Irrecoverable);
             EvidenceReference output = ReadReference(s, r);
             JobFailure failure = ReadFailure(s, r);
-            return new SealedJob(job, producer, triggerClass, disposition, output, failure, ReadWindows(s, r));
+            ImmutableArray<JobWindow> windows = ReadWindows(s, r);
+            return new SealedJob(job, producer, triggerClass, disposition, output, failure, windows, manifestVersion >= 5 ? ReadAttempts(s, r, version) : null);
         }
 
         private static void WriteTrigger(BinaryWriter w, TriggerFact t)

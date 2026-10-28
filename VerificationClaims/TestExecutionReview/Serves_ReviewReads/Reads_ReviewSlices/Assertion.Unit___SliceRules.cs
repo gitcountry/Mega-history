@@ -450,6 +450,37 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Same(kept, jobs[0].VerifiedOutput);
             Assert.Equal(JobDisposition.Completed, jobs[0].Disposition);
             Assert.Equal(summary.Windows, jobs[0].Windows);
+            Assert.Same(summary.Attempts, jobs[0].Attempts);
+        }
+
+        // [Constraint] the live view hands each snapshot's own bounded attempt summary through unchanged, a nontrivial
+        //   one by reference with every field intact, and a summary the snapshot did not have as null: never a zero
+        //   summary standing for "no attempt opened", and never read from anywhere but that snapshot.
+        [Fact]
+        public void LiveJobs_CarryEachSnapshotsOwnAttemptSummary_AndKeepAMissingOneUnavailable()
+        {
+            EvidenceReference output = ReviewRows.Item("out");
+            SealedJob shape = ReviewRows.Job("job-9", "trigger-9", output, output);
+            var found = new AttemptFact(2, "attempt-2", 1717, new DateTimeOffset(2026, 10, 27, 21, 1, 2, 3, TimeSpan.FromHours(2)), ReviewRows.At(7), AttemptState.FoundUnclosed, ReviewRows.At(8));
+            var attempts = new AttemptSummary(3, 2, 1, new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), ReviewRows.At(6), AttemptState.Open, null), found);
+            JobSummary carried = Summary(shape, output, attempts), bare = Summary(shape, output, null);
+
+            ImmutableArray<SealedJob> jobs = SliceRules.LiveJobs(ImmutableArray.Create(carried, bare));
+
+            Assert.Same(attempts, jobs[0].Attempts);
+            Assert.Equal(3, jobs[0].Attempts.AttemptsOpened);
+            Assert.Equal(2, jobs[0].Attempts.FoundUnclosedCount);
+            Assert.Equal(1, jobs[0].Attempts.DeferralsBeforeFirstAttempt);
+            Assert.Equal(AttemptState.Open, jobs[0].Attempts.Latest.State);
+            Assert.Null(jobs[0].Attempts.Latest.FoundAt);
+            Assert.Same(found, jobs[0].Attempts.LastFoundUnclosed);
+            Assert.Equal(1717, jobs[0].Attempts.LastFoundUnclosed.ProcessId);
+            Assert.Null(jobs[1].Attempts);
+        }
+
+        private static JobSummary Summary(SealedJob shape, EvidenceReference output, AttemptSummary attempts)
+        {
+            return new JobSummary(shape.Job, shape.Producer, shape.TriggerClass, JobDisposition.Completed, PendingReason.None, output, null, shape.Windows, null, attempts);
         }
     }
 }

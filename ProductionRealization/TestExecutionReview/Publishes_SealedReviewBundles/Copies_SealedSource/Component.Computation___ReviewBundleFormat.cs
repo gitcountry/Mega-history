@@ -30,9 +30,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   gains, loses or renumbers a member no longer matches its count, and the encoding needs a new Version.
     internal static class ReviewBundleFormat
     {
-        // [Constraint] Version 2 retains requested ReadSelection in meaning. Version 1 is still read with that
+        // [Constraint] Version 3 appends each sealed job's bounded AttemptSummary after its windows; a Version 1 or 2
+        //   bundle's jobs read it null, meaning not available rather than no attempts. Version 2 retains requested
+        //   ReadSelection in meaning. Version 1 is still read with that
         //   descriptor unestablished; old bytes and their digests are verified without re-encoding.
-        internal const int Version = 2;
+        internal const int Version = 3;
         internal const string FoundationPath = "foundation";
         internal const string SeriesPath = "series";
         private const string PayloadDirectory = "payloads/";
@@ -73,6 +75,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const int ItemRoleMembers = 5;
         internal const int SealedPayloadMembers = 3;
         internal const int JobDispositionMembers = 4;
+        internal const int AttemptStateMembers = 5;
         internal const int TriggerSourceKindMembers = 4;
         internal const int GapKindMembers = 8;
         internal const int OwnedScopeKindMembers = 2;
@@ -282,7 +285,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             count = Array(s, r);
             bool jobsMissing = count < 0;
             SealedJob[] jobs = new SealedJob[Math.Max(count, 0)];
-            for (int i = 0; i < count; i++) jobs[i] = Job(s, r);
+            for (int i = 0; i < count; i++) jobs[i] = Job(s, r, version);
             count = Array(s, r);
             bool triggersMissing = count < 0;
             TriggerFact[] triggers = new TriggerFact[Math.Max(count, 0)];
@@ -892,29 +895,84 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 Time(w, v.Failure.Observed);
             }
             Array(w, v.Windows.IsDefault, v.Windows.IsDefault ? 0 : v.Windows.Length);
-            if (v.Windows.IsDefault) return;
-            foreach (JobWindow window in v.Windows)
+            // [Constraint] a missing (not set) or empty window array writes its count and no window, and every later
+            //   field of the job is still written: this guards the loop and never returns, so the reader's own
+            //   unconditional later reads stay aligned with the writer.
+            if (!v.Windows.IsDefault)
             {
-                if (!Present(w, window != null)) continue;
-                Text(w, window.WindowId);
-                Time(w, window.From);
-                Time(w, window.To);
-                Bool(w, window.Clamped);
-                Array(w, window.Frames.IsDefault, window.Frames.IsDefault ? 0 : window.Frames.Length);
-                if (!window.Frames.IsDefault)
+                foreach (JobWindow window in v.Windows)
                 {
-                    foreach (JobFrame frame in window.Frames)
+                    if (!Present(w, window != null)) continue;
+                    Text(w, window.WindowId);
+                    Time(w, window.From);
+                    Time(w, window.To);
+                    Bool(w, window.Clamped);
+                    Array(w, window.Frames.IsDefault, window.Frames.IsDefault ? 0 : window.Frames.Length);
+                    if (!window.Frames.IsDefault)
                     {
-                        if (!Present(w, frame != null)) continue;
-                        Reference(w, frame.Item);
-                        Occurrence(w, frame.Occurrence);
+                        foreach (JobFrame frame in window.Frames)
+                        {
+                            if (!Present(w, frame != null)) continue;
+                            Reference(w, frame.Item);
+                            Occurrence(w, frame.Occurrence);
+                        }
                     }
+                    Gaps(w, window.Missing);
                 }
-                Gaps(w, window.Missing);
             }
+            Attempts(w, v.Attempts);
         }
 
-        private static SealedJob Job(MemoryStream s, BinaryReader r)
+        // [Constraint] the bounded summary as the seal carried it: counts, then the latest attempt and the last
+        //   found-unclosed one, each absent on its own flag. A found-open attempt's FoundAt is the finding time, never
+        //   a death or stop time.
+        private static void Attempts(BinaryWriter w, AttemptSummary v)
+        {
+            if (!Present(w, v != null)) return;
+            w.Write(v.AttemptsOpened);
+            w.Write(v.FoundUnclosedCount);
+            w.Write(v.DeferralsBeforeFirstAttempt);
+            Attempt(w, v.Latest);
+            Attempt(w, v.LastFoundUnclosed);
+        }
+
+        private static void Attempt(BinaryWriter w, AttemptFact v)
+        {
+            if (!Present(w, v != null)) return;
+            w.Write(v.Number);
+            Text(w, v.AttemptId);
+            w.Write(v.ProcessId);
+            Moment(w, v.ProcessStart);
+            Time(w, v.Opened);
+            Enum(w, (int)v.State, AttemptStateMembers);
+            Time(w, v.FoundAt);
+        }
+
+        private static AttemptSummary Attempts(MemoryStream s, BinaryReader r)
+        {
+            if (!Present(r)) return null;
+            int opened = r.ReadInt32();
+            int foundUnclosed = r.ReadInt32();
+            int deferrals = r.ReadInt32();
+            AttemptFact latest = Attempt(s, r);
+            return new AttemptSummary(opened, foundUnclosed, deferrals, latest, Attempt(s, r));
+        }
+
+        private static AttemptFact Attempt(MemoryStream s, BinaryReader r)
+        {
+            if (!Present(r)) return null;
+            int number = r.ReadInt32();
+            string id = Text(s, r);
+            int pid = r.ReadInt32();
+            DateTimeOffset start = Moment(r);
+            ObservationTime opened = Time(s, r);
+            var state = (AttemptState)Enum(r, AttemptStateMembers);
+            return new AttemptFact(number, id, pid, start, opened, state, Time(s, r));
+        }
+
+        // [Constraint] a bundle written before Version 3 holds no attempt summary: its jobs read null, which says the
+        //   summary is not available and never that no attempt opened.
+        private static SealedJob Job(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             JobRef job = JobReference(s, r);
@@ -950,7 +1008,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 }
                 windows[i] = new JobWindow(windowId, from, to, clamped, Of(frames, framesMissing), Gaps(s, r));
             }
-            return new SealedJob(job, producer, triggerClass, disposition, output, failure, Of(windows, windowsMissing));
+            return new SealedJob(job, producer, triggerClass, disposition, output, failure, Of(windows, windowsMissing), version >= 3 ? Attempts(s, r) : null);
         }
 
         private static void Trigger(BinaryWriter w, TriggerFact v)
