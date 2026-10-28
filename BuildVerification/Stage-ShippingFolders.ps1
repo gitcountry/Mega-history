@@ -122,7 +122,7 @@ function Test-EncoderReceipt([string]$Receipt, [string[]]$Cases, [string]$Out, $
   if ($asm.Count -ne 1) { return (& $no 'the required cases are not all in one test assembly the receipt names') }
   $built = $null
   foreach ($mf in @(Get-ChildItem -LiteralPath (Join-Path $Out 'manifest') -Filter '*.txt')) {
-    $lines = @(Get-Content -LiteralPath $mf.FullName)
+    $lines = @(Get-Content -LiteralPath $mf.FullName -Encoding UTF8)
     if ($lines -contains ('assembly=' + $asm[0])) { $built = @($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0] }
   }
   if (-not $built -or -not (Test-Path -LiteralPath $built -PathType Leaf)) { return (& $no "this build holds no test assembly $($asm[0])") }
@@ -306,10 +306,10 @@ if ($dirty.Count) { Fail 'the source tree is not clean; a stage names one exact 
 $commit = (& $git -C $root rev-parse HEAD).Trim()
 $branch = (& $git -C $root branch --show-current).Trim()
 $remote = @(& $git -C $root remote get-url origin 2>$null)
-$provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw | ConvertFrom-Json
+$provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $drift = @(Compare-MegaSnapshot $provenance.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace since the build')
 if ($drift.Count) { $drift | Select-Object -First 5 | ForEach-Object { Write-Output $_ }; Fail "$BuildName is not a build of this tree" }
-$inventory = Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw | ConvertFrom-Json
+$inventory = Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $entries = @($inventory.Projects | Where-Object { $_.Role -eq 'Entry' })
 if ($entries.Count -eq 0) { Fail 'the build inventory names no Role=Entry project' }
 
@@ -354,7 +354,7 @@ foreach ($e in $entries) {
     if (-not $provArtifacts.ContainsKey($key) -or $provArtifacts[$key] -ne $f.Sha256) { Fail "staged $name\$($f.Path) is not the file the build provenance hashed" }
   }
   $mpath = Join-Path (Join-Path $out 'manifest') ($e.Assembly + '.txt')
-  $manifests += [pscustomobject]@{ Name = $name; Assembly = $e.Assembly; Lines = @(Get-Content -LiteralPath $mpath); Path = $mpath }
+  $manifests += [pscustomobject]@{ Name = $name; Assembly = $e.Assembly; Lines = @(Get-Content -LiteralPath $mpath -Encoding UTF8); Path = $mpath }
   $folders += [pscustomobject]@{ name = $name; stageName = $name; assembly = $e.Assembly; project = $e.Project; buildOutput = $src; files = $copied }
 }
 

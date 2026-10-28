@@ -50,7 +50,7 @@ function CheckBuildBinding {
   $issues=New-Object System.Collections.Generic.List[string]
   $path=Join-Path $out 'provenance.json'
   if(-not(Test-Path -LiteralPath $path)){ $issues.Add('no verified build provenance; rebuild through Invoke-VerifiedBuild'); return $issues.ToArray() }
-  $record=Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+  $record=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
   foreach($issue in @(Compare-MegaSnapshot $record.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace')){$issues.Add($issue)}
   foreach($issue in @(Compare-MegaSnapshot $record.artifacts (Get-MegaRunArtifacts $root $out) 'artifact')){$issues.Add($issue)}
   foreach($issue in @(Test-MegaCompileFacts $out)){$issues.Add($issue)}
@@ -62,7 +62,7 @@ if([IO.Path]::GetFullPath($Bin) -ne [IO.Path]::GetFullPath((Join-Path $out 'bin'
 # manifest names inside this build's bin, never a file found by name elsewhere.
 $assemblyPath=@{}
 foreach($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt' -ErrorAction SilentlyContinue)){
-  $lines=Get-Content $m.FullName
+  $lines=Get-Content $m.FullName -Encoding UTF8
   $name=@($lines | Where-Object { $_ -like 'assembly=*' } | ForEach-Object { $_.Substring(9) })[0]
   $output=@($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0]
   if($name -and $output){
@@ -85,7 +85,7 @@ else { $recorded = (Get-Content $inventory -Raw | ConvertFrom-Json).Summary.Fail
 function Inputs {
   $map = [ordered]@{}
   foreach ($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt')) {
-    $lines = Get-Content $m.FullName
+    $lines = Get-Content $m.FullName -Encoding UTF8
     $output = @($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0]
     $map["output:$output"] = Hash $output
     foreach ($s in @($lines | Where-Object { $_ -like 'source=*' } | ForEach-Object { $_.Substring(7) })) { if(-not $map.Contains("source:$s")){$map["source:$s"] = Hash $s} }
