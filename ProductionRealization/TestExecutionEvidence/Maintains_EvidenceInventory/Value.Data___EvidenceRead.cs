@@ -1,4 +1,4 @@
-// ◆ Snapshot, source and payload reads with O88 meanings.
+// ◆ Inventory snapshots, resource-series pages and payload reads with O88 meanings.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -189,23 +189,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public EvidenceReadStatus Status { get; }
         public EvidenceSnapshot Snapshot { get; }
         public EvidenceRefusal Refusal { get; }
-    }
-
-    public sealed class OpenSourceRequest
-    {
-        public OpenSourceRequest(ExecutionBinding binding, string manifestDigest, MonotonicCut cut) { Binding = binding; ManifestDigest = manifestDigest; Cut = cut; }
-        public ExecutionBinding Binding { get; }
-        public string ManifestDigest { get; }
-        public MonotonicCut Cut { get; }
-    }
-
-    public enum SourceStatus { Opened, NotSealed, Unavailable, Refused, Expired, Cancelled }
-
-    public sealed class SourceAnswer
-    {
-        public SourceAnswer(SourceStatus status, SourceManifest manifest) { Status = status; Manifest = manifest; }
-        public SourceStatus Status { get; }
-        public SourceManifest Manifest { get; }
     }
 
     public sealed class PayloadRequest

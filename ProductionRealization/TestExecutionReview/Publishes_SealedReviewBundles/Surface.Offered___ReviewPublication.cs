@@ -6,8 +6,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     public interface IReviewPublication
     {
         // [Constraint] PublishReview [REQ-043, REQ-044, REQ-038]: Stage, verify by length and digest against the sealed
-        //   manifest, and rename into the execution-unique namespace with the derived foundation; idempotent; staging
-        //   never masquerades as finalized; never changes the outcome.
+        //   manifest, and rename into the execution-unique namespace with the derived foundation; stream the complete
+        //   qualified EI source through bounded rows into owned staging, never a whole foundation graph. Idempotent;
+        //   staging never masquerades as finalized; never changes the outcome or replaces the sealed source pin.
         PublicationResult PublishReview(PublishRequest request, CancellationToken cancellation);
     }
 }
