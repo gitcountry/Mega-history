@@ -17,6 +17,11 @@ namespace Mega.Tests.ProductGoals
         private const int RecoveryBoundMs = 300000;
         private const int ReadBoundMs = 180000;
 
+        // [Constraint] The evidence view's own disclosed --max-bytes ceiling (OfflineReviewEntry's evidence
+        //   Constraint): a published output longer than this needs more than one read, which this case refuses
+        //   rather than exporting a prefix whose digest the entry would not check.
+        private const long MaxEvidenceBytes = 23592960;
+
         // [Constraint] Composition: the stock FitSharp runner drives the pinned fixture, whose private host runs an
         //   owned Chrome session under evidence terms that require FailureVideo. One authored verification fails, so
         //   the host accepts its failure window as retained-video work and the job stays Pending while the script
@@ -43,23 +48,46 @@ namespace Mega.Tests.ProductGoals
         //     host-killed-before-encode precondition (RecoverAcceptedEvidenceProductTest), where no host remains to
         //     answer a release;
         //   - exactly that owned worker is interrupted, by pid and birth, and its actual exit is observed;
+        //   - one job identity carries the whole course: the durably Processing job the Setup already chained to the
+        //     job that was Pending at the hold is the same job the post-loss rows retain and the same job recovery
+        //     completes. Sole-job-plus-append-only-storage is an inference, so the identity is asserted, not inferred;
         //   - after the loss the job is still retained with no output and is not Irrecoverable (REQ-028: accepted work
         //     is durable and recoverable, and this course invents no irrecoverable failure), the execution is not
         //     final, and its readiness still names the same pending job;
         //   - the operator's exact recovery completes it: readiness Published, the job Completed with a verified
         //     output, a published VideoOutput item, a terminal on the spine, the recovery Job's worker exit 0 and no
         //     browser process in it;
-        //   - the original attempt's automation is preserved verbatim: the three authored command timeline lines read
-        //     back byte for byte identical before and after recovery, so recovery neither replayed nor appended
-        //     automation, and a repeated exact recovery leaves the sealed rows and overview unchanged: completed once.
+        //   - recovery neither replayed nor appended automation: the three authored command timeline lines read back
+        //     byte for byte identical before and after recovery, and a repeated exact recovery leaves the sealed rows
+        //     and overview unchanged: completed exactly once;
+        //   - the recovered VideoOutput is retrievable and byte-bound: one shipping evidence export of that exact
+        //     published reference writes bytes whose length and SHA-256 equal the published ones.
+        // [Constraint] The three timeline lines establish automation preservation only. They do NOT establish that
+        //   the dead EncodingAttempt A is preserved verbatim or that no deferral was fabricated to close it: the rows
+        //   rendering carries no AttemptId or predecessor, so no public view can witness those. That promise is not
+        //   waived; it stays at its owner, where the predecessor rule lives (JobRules.Progress opening Constraint,
+        //   Component.Computation___JobRules.cs:104-110: the open predecessor becomes FoundUnclosed keeping its own
+        //   recorded facts, and an opening naming any other predecessor is Changed/Refused) and is asserted over
+        //   closed values by Decides_VideoJobTransitionsUnitTest, whose
+        //   Progress_ALaterOpening_FindsItsStatedPredecessorUnclosed_AndRefusesChangedForAnyOtherPredecessor case
+        //   names it with its sibling deferral and closure cases. That controlled transition scope carries its own
+        //   run; this live-interruption Fact claims none of it and is not evidence for it.
         // [Constraint] Proof limits: this establishes interruption after a durable attempt-open at a held payload
         //   read. It does not establish an actively executing codec or frame write (the payload read precedes the
         //   decode, MediaFoundationEncoder's frame Constraint), nor a concurrently live peer execution; both remain
-        //   owed. "Playable qualified output" is the product's own verified output and published VideoOutput item read
-        //   through shipping views; this case decodes no MP4 itself.
+        //   owed. "Qualified" is the product's own attestation and is real: completion runs only after
+        //   EncodingAttempt's Decode actually decodes the output back, its timeline Matches and its content binding
+        //   holds, before IVideoJobs.RecordWorkProgress qualifies the producer-bound MP4 once and issues the verified
+        //   output. Independent consumer playback or export is NOT established here, by the digest export either; it
+        //   stays owned by the portable review/decoder course
+        //   (ReviewTimelineProductTest.OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage)
+        //   and remains a final delivery obligation.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
         {
+            // [Constraint] Static subject-navigation anchors only: they bind the two composition roots this course
+            //   reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
+            //   through the stock runner's own child processes and is not established by these static edges.
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateLiveHost);
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateRecovery);
             var live = new StockRunnerCase();
@@ -118,6 +146,7 @@ namespace Mega.Tests.ProductGoals
             AssertCompleted(after);
             string[] retained = Lines(after.Output).Where(line => line.StartsWith("job ", StringComparison.Ordinal)).ToArray();
             Assert.True(retained.Length == 1 && retained[0].EndsWith(" output none", StringComparison.Ordinal) && !retained[0].Contains(" Irrecoverable "), after.Describe());
+            Assert.Equal(Job(loss["processing-job"]), Job(retained[0]));
             string[] automation = Lines(after.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray();
             Assert.Equal(3, automation.Length);
             CommandRun standing = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
@@ -144,7 +173,9 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(rows);
                 Assert.Contains(Lines(rows.Output), line => line.StartsWith("job " + Job(retained[0]) + " ", StringComparison.Ordinal) &&
                     line.Contains(" Completed output --item-id ") && !line.EndsWith(" output none", StringComparison.Ordinal));
-                Assert.Contains(Lines(rows.Output), line => line.StartsWith("index --item-id ", StringComparison.Ordinal) && line.Contains(" payload Present ") && line.Contains(" use VideoOutput "));
+                string[] output = Lines(rows.Output).Where(line => line.StartsWith("index --item-id ", StringComparison.Ordinal) &&
+                    line.Contains(" payload Present ") && line.Contains(" use VideoOutput ")).ToArray();
+                Assert.True(output.Length == 1, rows.Describe());
                 Assert.Equal(automation, Lines(rows.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray());
                 CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                 AssertCompleted(overview);
@@ -160,6 +191,26 @@ namespace Mega.Tests.ProductGoals
                 CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                 AssertCompleted(repeatedOverview);
                 Assert.Equal(overview.Output, repeatedOverview.Output);
+
+                // [Constraint] One shipping evidence export of exactly the published VideoOutput reference, whose
+                //   ten reference tokens the rows index line already carries in this view's own flag spelling. The
+                //   entry hands back only digest-checked bytes, and the case independently recomputes the file's
+                //   length and SHA-256 against the published ones: real byte binding and retrievability of the
+                //   recovered output after the interruption. It is not playback, and it adds no decoder, diagnostic
+                //   or portable-review arrangement; the hash helper is the existing neutral Setup export.
+                string[] reference = output[0].Split(' ').Skip(1).Take(10).ToArray();
+                long length = long.Parse(reference[7], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(length > 0 && length <= MaxEvidenceBytes, "the recovered output's published length " + length + " is outside one evidence read: " + output[0]);
+                string exported = live.NewFile("recovered-video-output.mp4");
+                var arguments = new List<string> { "--mega-review", "evidence", "--execution", execution.ExecutionId, execution.ActivationId };
+                arguments.AddRange(reference);
+                arguments.AddRange(new[] { "--offset", "0", "--max-bytes", length.ToString(System.Globalization.CultureInfo.InvariantCulture), "--out-file", exported });
+                CommandRun extracted = reads.Run(recovering, ReadBoundMs, arguments.ToArray());
+                AssertCompleted(extracted);
+                Assert.Contains("evidence: Bytes", extracted.Output);
+                Assert.True(File.Exists(exported), extracted.Describe());
+                Assert.Equal(length, new FileInfo(exported).Length);
+                Assert.Equal(reference[9], NextTestReleaseCase.Hash(exported));
             });
         }
 
