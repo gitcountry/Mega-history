@@ -497,7 +497,44 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Null(ReviewBundleFormat.DecodeFoundation(bytes));
         }
 
-        // [Constraint] These three vectors have no command meaning and no sealed job, so Versions 2 and 3 changed only
+        // [Constraint] v4 carries exactly observations 0..8; v1..3 still carry 0..5. These sparse foundations have no
+        //   command/job versioned fields, so changing only the header is an isolated enum-domain control.
+        [Fact]
+        public void Foundation_Version4PreservesNeutralProcesses_WhileOlderDomainsRejectThem()
+        {
+            var spine = new ExecutionSpine("process", null, null, null, new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), Completeness.Unknown, ImmutableArray<string>.Empty);
+            foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.StopObserved, BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent, (BoundaryObservationKind)9 })
+            {
+                ObservationTime observed = SealedSourceValues.Time(20);
+                ObservationTime source = observation == BoundaryObservationKind.ProcessNotPresent ? new ObservationTime(observed.ClockDomain, false, 0, observed.ReceiptTick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(3)) : SealedSourceValues.Time(7);
+                var fact = new LifecycleFact("process-domain", LifecycleFactKind.BoundaryObservation, BoundaryKind.Encoder, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                    new ParticipantIdentity(7002, new DateTimeOffset(2026, 10, 28, 9, 0, 0, TimeSpan.Zero), "SharedVideoWorker"), null, observed, source, null, OwnClosureScope.None, null, null, null, 2);
+                var foundation = new ReviewFoundation(ContentKind.Success, spine, ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Lifecycle, null, fact)), ImmutableArray<IndexEntry>.Empty,
+                    ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, ImmutableArray<EvidenceGap>.Empty, "source");
+                if ((int)observation == 9)
+                {
+                    Assert.Throws<ArgumentException>(() => ReviewBundleFormat.EncodeFoundation(foundation));
+                    continue;
+                }
+                byte[] encoded = ReviewBundleFormat.EncodeFoundation(foundation);
+                Assert.Equal(4, BitConverter.ToInt32(encoded, 5));
+                ReviewFoundation found = ReviewBundleFormat.DecodeFoundation(encoded);
+                SameFoundation(foundation, found);
+                Assert.Equal(observation, found.Timeline[0].Lifecycle.Observation);
+                Assert.Equal(source.SourceTick, found.Timeline[0].Lifecycle.Source.SourceTick);
+                Assert.Equal(source.ReceiptTick, found.Timeline[0].Lifecycle.Source.ReceiptTick);
+                Assert.Equal(source.Precision, found.Timeline[0].Lifecycle.Source.Precision);
+                for (int version = 1; version <= 3; version++)
+                {
+                    byte[] prior = (byte[])encoded.Clone();
+                    Array.Copy(BitConverter.GetBytes(version), 0, prior, 5, 4);
+                    if (observation == BoundaryObservationKind.StopObserved) SameFoundation(foundation, ReviewBundleFormat.DecodeFoundation(prior));
+                    else Assert.Null(ReviewBundleFormat.DecodeFoundation(prior));
+                }
+            }
+        }
+
+        // [Constraint] These three vectors have no command meaning and no sealed job, so Versions 2, 3 and 4 change only
         //   their declared header. The current version is pinned here as a literal, not taken from the encoder's own
         //   constant, so a later version must be written here deliberately; the original literal Version 1 vectors
         //   above remain independent read controls.
@@ -505,7 +542,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             byte[] bytes = Bytes(hex);
             Assert.Equal(1, bytes[5]);
-            bytes[5] = 3;
+            bytes[5] = 4;
             return bytes;
         }
 

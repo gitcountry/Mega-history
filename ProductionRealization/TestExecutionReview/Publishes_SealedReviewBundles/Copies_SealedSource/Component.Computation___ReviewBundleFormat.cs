@@ -34,7 +34,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         //   bundle's jobs read it null, meaning not available rather than no attempts. Version 2 retains requested
         //   ReadSelection in meaning. Version 1 is still read with that
         //   descriptor unestablished; old bytes and their digests are verified without re-encoding.
-        internal const int Version = 3;
+        // [Constraint] Version 4 admits the three neutral process observations (values 6 to 8), with the same fields.
+        //   Versions 1 to 3 retain their six-member observation domain and their original bytes/digests.
+        internal const int Version = 4;
         internal const string FoundationPath = "foundation";
         internal const string SeriesPath = "series";
         private const string PayloadDirectory = "payloads/";
@@ -68,7 +70,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const int DispositionMembers = 3;
         internal const int LifecycleFactKindMembers = 7;
         internal const int BoundaryKindMembers = 6;
-        internal const int BoundaryObservationKindMembers = 6;
+        internal const int BoundaryObservationKindMembers = 9;
         internal const int ObservedEffectMembers = 4;
         internal const int TerminalDeliveryStandingMembers = 3;
         internal const int OwnClosureScopeMembers = 3;
@@ -515,7 +517,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             if (!Present(r)) return null;
             var kind = (TimelineEntryKind)Enum(r, TimelineEntryKindMembers);
             CommandFact command = Command(s, r, version);
-            return new TimelineEntry(kind, command, Lifecycle(s, r));
+            return new TimelineEntry(kind, command, Lifecycle(s, r, version));
         }
 
         private static void Command(BinaryWriter w, CommandFact v)
@@ -775,7 +777,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Text(w, v.Identity);
             Enum(w, (int)v.Kind, LifecycleFactKindMembers);
             Enum(w, (int)v.Boundary, BoundaryKindMembers);
-            Enum(w, (int)v.Observation, BoundaryObservationKindMembers);
+            Enum(w, (int)v.Observation, ObservationMembers(Version));
             Enum(w, (int)v.Effect, ObservedEffectMembers);
             Enum(w, (int)v.Delivery, TerminalDeliveryStandingMembers);
             Text(w, v.ParticipantId);
@@ -800,13 +802,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             w.Write(v.Revision);
         }
 
-        private static LifecycleFact Lifecycle(MemoryStream s, BinaryReader r)
+        private static LifecycleFact Lifecycle(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             string identity = Text(s, r);
             var kind = (LifecycleFactKind)Enum(r, LifecycleFactKindMembers);
             var boundary = (BoundaryKind)Enum(r, BoundaryKindMembers);
-            var observation = (BoundaryObservationKind)Enum(r, BoundaryObservationKindMembers);
+            var observation = (BoundaryObservationKind)Enum(r, ObservationMembers(version));
             var effect = (ObservedEffect)Enum(r, ObservedEffectMembers);
             var delivery = (TerminalDeliveryStanding)Enum(r, TerminalDeliveryStandingMembers);
             string participantId = Text(s, r);
@@ -1417,6 +1419,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static ImmutableArray<T> Of<T>(T[] values, bool missing)
         {
             return missing ? default(ImmutableArray<T>) : ImmutableArray.Create(values);
+        }
+
+        private static int ObservationMembers(int version)
+        {
+            return version >= 4 ? BoundaryObservationKindMembers : 6;
         }
 
         private static void Enum(BinaryWriter w, int value, int members)
