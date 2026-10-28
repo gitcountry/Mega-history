@@ -59,8 +59,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             IProviderPage page;
             ImmutableArray<ProcessRef> members;
             string code;
-            return Provider.Open(new BrowserLaunchTerms("refused-before-native-launch", Parent, 800, 600), _scope,
-                new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)), cancellation, out page, out members, out code);
+            ProviderDiagnostics diagnostics;
+            return Provider.Open(new BrowserLaunchTerms("refused-before-native-launch", Parent, 800, 600), _scope, new SessionRef("exec-profile", "session-1", 1),
+                new Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)), cancellation, out page, out members, out code, out diagnostics);
         }
         internal BrowserRetireAnswer Retire()
         {

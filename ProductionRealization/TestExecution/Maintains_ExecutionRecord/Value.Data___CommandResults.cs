@@ -43,8 +43,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ImmutableArray<ComparisonCell> Cells { get; }
     }
 
-    // [Constraint] one bounded diagnostic the browser already produced for this operation (console, script or provider
-    //   message), kept as a neutral record fact: its kind, its message as the browser bounded it, the bytes it omitted,
+    // [Constraint] one bounded diagnostic returned by the browser (console, script or provider message), including
+    //   explicitly marked provider windows carried from preceding idle time; carrying never establishes command
+    //   causality. Kept as a neutral record fact: its kind, its message as the browser bounded it, the bytes it omitted,
     //   and its own source and receipt time. The record keeps it once, in this command's result; no evidence item
     //   duplicates it.
     public sealed class ResultDiagnostic
@@ -63,7 +64,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     //   attached for the whole operation, so an empty list is an observed empty. Interrupted: collection covered only
     //   part of the operation (attached late, or lost before it ended); the entries and omissions received are kept,
     //   and nothing outside the covered part is claimed. NotCollected: collection was never attached (NotStarted,
-    //   refused, an attach failure, or a session line, whose protocol collects none); an empty list proves nothing.
+    //   refused, or an attach failure); an empty list proves nothing.
     //   NotApplicable: no browser operation ran (a local setting).
     public enum DiagnosticsCollection { NotApplicable, Observed, Interrupted, NotCollected }
 
@@ -86,8 +87,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string ProviderCode { get; }
         // [Constraint] the operation's detail tree as the browser reported it.
         public ImmutableArray<CommandDetail> Details { get; }
-        // [Constraint] the bounded diagnostics and their omissions, in observation order; empty when the browser
-        //   produced none.
+        // [Constraint] the bounded diagnostics and omissions in producer admission order; explicit provider-window
+        //   markers delimit idle carry separately from this line's operation. Empty when the response carried none;
+        //   only the actual collection fact can establish observed empty for the operation.
         public ImmutableArray<ResultDiagnostic> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         // [Constraint] the wait's polls in order, as actually taken (none when its cut lapsed before the first);

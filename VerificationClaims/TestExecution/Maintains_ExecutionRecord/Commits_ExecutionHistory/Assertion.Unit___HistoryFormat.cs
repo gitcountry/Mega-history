@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using System.Security.Cryptography;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -13,6 +14,71 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class HistoryFormatUnitTest
     {
+        // [Constraint] opaque provider fields use the real codec; fixed historical specimens remain unchanged.
+        [Fact]
+        public void ProviderDiagnostics_RoundTripOpaquely_WithoutChangingHistoricalSpecimens()
+        {
+            CommandFact basis = HistorySpecimen.Full(Binding, 2).Commands[0];
+            CommandObservations old = basis.Result.Observations;
+            var diagnostics = ImmutableArray.Create<ResultDiagnostic>(null,
+                new ResultDiagnostic("mega.http.response.v1", "{\"version\":1,\"status\":500}", 0, HistorySpecimen.Time(4)),
+                new ResultDiagnostic("mega.http.collection.v1", "{\"version\":1,\"phase\":\"end\"}", 0, null),
+                new ResultDiagnostic("mega.http.response.v999", null, 13, HistorySpecimen.Time(4)));
+            var observations = new CommandObservations(old.ProviderCode, old.Details, diagnostics, old.DiagnosticsCollection, old.Polls, old.Session, old.EffectStarted, old.EffectObserved, old.CompletionObserved, old.Elapsed, old.Observed);
+            var fact = new CommandFact(basis.Admission, basis.Stage, basis.Issuance, new ObjectiveResult(basis.Result.Kind, observations), basis.Uncertainty, basis.Observations, basis.Continuation, basis.SoftFailureCount, basis.Revision);
+            var delta = new HistoryDelta(null, fact, 1, null, null, null);
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "provider-facts"), delta }, out head);
+            HistoryFold fold = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, Binding);
+            Assert.Equal(HistoryFrameStatus.Valid, fold.Status);
+            var expected = new HistoryRecord(Binding, 2, fold.Record.Activation, ImmutableArray.Create(fact), 1, ImmutableArray<LifecycleFact>.Empty, null, null);
+            AssertSameFields(HistoryFieldView.Of(expected), HistoryFieldView.Of(fold.Record));
+        }
+
+        // [Constraint] conservative full-metadata envelope size through the real codec, not HTTP validity,
+        //   a second size estimator, a live receipt or an arbitrary whole-command admission guarantee.
+        [Fact]
+        public void BoundedDiagnosticCarrier_WithFullObservationMetadata_FitsTheExistingRevisionAdmission()
+        {
+            var observed = new ObservationTime(new string('d', 64), false, 0, 123456789, Disposition.Observed,
+                new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero), new DateTimeOffset(2026, 10, 28, 1, 2, 4, TimeSpan.Zero), TimeShape.Point, TimeSpan.FromTicks(7));
+            var diagnostics = new List<ResultDiagnostic>();
+            int consoleBytes = 0;
+            for (int at = 0; at < 4096; at++)
+            {
+                const string kind = "console.log";
+                string text = new string('x', 245);
+                int bytes = 2 * (kind.Length + text.Length);
+                if (consoleBytes + bytes > 2 * 1024 * 1024 - 4096) break;
+                diagnostics.Add(new ResultDiagnostic(kind, text, 17, observed));
+                consoleBytes += bytes;
+            }
+            diagnostics.Add(new ResultDiagnostic("mega.diagnostics.omitted.v1", new string('m', 2048), 0, observed));
+            for (int window = 0; window < 2; window++)
+            {
+                diagnostics.Add(new ResultDiagnostic("mega.http.collection.v1", new string('b', 2048), 0, observed));
+                int remaining = 128 * 1024 - 8 * 1024;
+                for (int at = 0; at < 128 && remaining > "mega.http.response.v1".Length; at++)
+                {
+                    string text = new string('r', Math.Min(2048, remaining - "mega.http.response.v1".Length));
+                    diagnostics.Add(new ResultDiagnostic("mega.http.response.v1", text, 0, observed));
+                    remaining -= text.Length + "mega.http.response.v1".Length;
+                }
+                diagnostics.Add(new ResultDiagnostic("mega.http.collection.v1", new string('e', 2048), 0, observed));
+            }
+            CommandFact basis = HistorySpecimen.Full(Binding, 2).Commands[0];
+            CommandObservations old = basis.Result.Observations;
+            var observations = new CommandObservations(old.ProviderCode, old.Details, ImmutableArray.CreateRange(diagnostics), DiagnosticsCollection.Observed, old.Polls, old.Session, observed, true, true, old.Elapsed, observed);
+            var fact = new CommandFact(basis.Admission, CommandStage.Completed, basis.Issuance, new ObjectiveResult(basis.Result.Kind, observations), UncertaintyKind.None, null, basis.Continuation, basis.SoftFailureCount, basis.Revision);
+            var delta = new HistoryDelta(null, fact, 1, null, null, null);
+            long measured = HistoryFormat.MeasureRevision(Binding, delta);
+            Console.WriteLine("bounded diagnostic carrier actual measured bytes=" + measured);
+            Assert.True(measured <= HistoryFormat.ProvisionalCommitBytes, "actual encoded diagnostic carrier bytes=" + measured);
+            byte[] encoded = HistoryFormat.EncodeRevision(Binding, 2, delta, HistoryFormat.GenesisDigest);
+            Assert.True(encoded.Length >= measured);
+            Assert.True(consoleBytes > 2 * 1024 * 1024 - 8192);
+        }
+
         private static readonly ExecutionBinding Binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
 
         [Fact]
