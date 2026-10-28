@@ -24,10 +24,15 @@ namespace Mega.Tests.ProductGoals
     //   exchange: after bye and the actual runner exit it performs the fixed worker cleanup and final public read.
     //   The same observer and remaining step budget survive through that tail; an earlier fault still attempts safe
     //   owned cleanup, with failed prerequisites retained. Other runs have no tail.
+    // [Constraint] hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
+    //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
+    //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
+    //   again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
     // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
     //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
     //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
-    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, then "transport
+    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, per held-payload step
+    //   its own "held-payload ..." lines, then "transport
     //   <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and "drained <true|false>
     //   <members left>". Text fields are ChildText; a value that could not be read is null.
     // [Constraint] Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
@@ -75,6 +80,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     var budget = Stopwatch.StartNew();
                     using (var nextRelease = new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
+                    using (var heldPayload = new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
                     {
                         Exception primary = null;
                         string fault = null;
@@ -122,6 +128,18 @@ namespace Mega.Tests.ProductGoals
                                     {
                                         if (parts.Length != 3) throw new InvalidDataException("next-release-checkpoint needs a phase and owned report path");
                                         nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
+                                        continue;
+                                    }
+                                    if (parts[0] == "hold-payload")
+                                    {
+                                        if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
+                                        heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]));
+                                        continue;
+                                    }
+                                    if (parts[0] == "interrupt-held-worker")
+                                    {
+                                        if (parts.Length != 2) throw new InvalidDataException("interrupt-held-worker needs one owned report path");
+                                        heldPayload.Interrupt(ChildText.Decode(parts[1]));
                                         continue;
                                     }
                                     if (parts[0] == "next-release-after-runner") continue;
