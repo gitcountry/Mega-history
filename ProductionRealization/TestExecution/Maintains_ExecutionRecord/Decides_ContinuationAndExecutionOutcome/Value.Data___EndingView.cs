@@ -25,6 +25,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         //   public summary's greatest-stored-Revision query over potentially irregular legacy values.
         public ObservedEffect? LastCleanupEffect { get; }
         public bool DeadlineRecorded { get; }
+        // [Constraint] complete Participant membership for the exact proposed participant (null included).
+        //   This probe cannot establish presence or absence for another key; OnLifecycle refuses that mismatch.
         public ParticipantIdentity ParticipantProbe { get; }
         public bool ParticipantRecorded { get; }
         public TerminalSnapshot Terminal { get; }

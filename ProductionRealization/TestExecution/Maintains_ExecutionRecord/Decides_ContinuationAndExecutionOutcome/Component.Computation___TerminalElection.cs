@@ -52,6 +52,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
         public EndingDecision OnLifecycle(EndingView ending, CommandOutcomeView commands, LifecycleFact fact, GrantPurpose purpose)
         {
             if (!ending.LifecycleEstablished || !commands.Established) return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
+            if (fact.Kind == LifecycleFactKind.Participant && !SameProcess(ending.ParticipantProbe, fact.Participant))
+                return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
             if (fact.Observation == BoundaryObservationKind.LiveAuthorityEnded) return Refuse(RefusalExplanation.Invalid, ending.Terminal != null);
             int sameIdentity = SameIdentityContent(ending, fact);
             if (sameIdentity == ChangedContent) return Refuse(RefusalExplanation.Conflict, ending.Terminal != null);

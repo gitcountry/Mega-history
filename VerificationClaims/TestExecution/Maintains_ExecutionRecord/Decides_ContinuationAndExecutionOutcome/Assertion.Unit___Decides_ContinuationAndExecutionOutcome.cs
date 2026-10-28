@@ -49,6 +49,31 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         private readonly IClassification classification = new Classification();
         private readonly OutcomeCase outcomes = new OutcomeCase(new TerminalElection());
 
+        // [Constraint] participant membership is complete for the exact proposed key, including its admitted null
+        //   form. A mismatched probe cannot establish absence and append a duplicate under another identity.
+        [Fact]
+        public void ParticipantMembership_RefusesAMismatchedProbe_AndKeepsExactAndNullProbeRetriesIdempotent()
+        {
+            IOutcomeRules rules = new TerminalElection();
+            var process = new ParticipantIdentity(7301, new DateTimeOffset(639285076800000000L, TimeSpan.Zero), "Runner");
+            LifecycleFact proposed = OutcomeValues.Fact("retry-new-identity", LifecycleFactKind.Participant, participant: process);
+            var commands = new CommandOutcomeView(true, null, 0, false, false, false, false, null, null);
+            foreach (ParticipantIdentity probe in new[] { null, new ParticipantIdentity(process.Pid, process.StartTime.AddTicks(1), process.Role) })
+            foreach (bool recorded in new[] { false, true })
+            {
+                var wrong = new EndingView("exec-1", 10, 4, true, null, null, false, probe, recorded, null, null);
+                EndingDecision answer = rules.OnLifecycle(wrong, commands, proposed, GrantPurpose.Live);
+                Assert.Equal(EndingDecisionKind.Refused, answer.Kind);
+                Assert.Equal(RefusalExplanation.Invalid, answer.Refusal);
+                Assert.Null(answer.Proposal);
+            }
+            var exact = new EndingView("exec-1", 10, 4, true, null, null, false, process, true, null, null);
+            Assert.Equal(EndingDecisionKind.NoChange, rules.OnLifecycle(exact, commands, proposed, GrantPurpose.Live).Kind);
+            var missing = new EndingView("exec-1", 10, 4, true, null, null, false, null, true, null, null);
+            Assert.Equal(EndingDecisionKind.NoChange, rules.OnLifecycle(missing, commands,
+                OutcomeValues.Fact("null-participant", LifecycleFactKind.Participant), GrantPurpose.Live).Kind);
+        }
+
         // [Constraint] the complete latest-command fold counts prior failures excluding the proposed result's
         //   actual sequence, and keeps its scalar policy facts separate from raw stored counters/high water.
         [Fact]
