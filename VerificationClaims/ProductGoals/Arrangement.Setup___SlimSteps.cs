@@ -28,7 +28,8 @@ namespace Mega.Tests.ProductGoals
     //   test-owned file barrier: the script waits until that path holds exactly that nonce, so a case whose own
     //   observer must arm something before a later step can wait for it instead of guessing a pause. It sends
     //   nothing, reads no product state and expects no outcome; its bound is clamped to the one remaining step
-    //   budget and a timeout is a reported fault that stops the steps like any other.
+    //   budget and a timeout is a reported fault that stops the steps like any other. Every field of its two report
+    //   lines is ChildText, including the two spans, so the report reader decodes them like any other value.
     // [Constraint] hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
     //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
     //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
@@ -243,12 +244,12 @@ namespace Mega.Tests.ProductGoals
                 string seen = ReadMarker(path);
                 if (string.Equals(seen, nonce, StringComparison.Ordinal))
                 {
-                    report.Add("await-marker matched " + ChildText.Encode(path) + " " + Number(waited.ElapsedMilliseconds));
+                    report.Add("await-marker matched " + ChildText.Encode(path) + " " + ChildText.Encode(Number(waited.ElapsedMilliseconds)));
                     return null;
                 }
                 if (waited.ElapsedMilliseconds >= boundMs)
                 {
-                    report.Add("await-marker timeout " + ChildText.Encode(path) + " " + Number(boundMs) + " " + ChildText.Encode(seen));
+                    report.Add("await-marker timeout " + ChildText.Encode(path) + " " + ChildText.Encode(Number(boundMs)) + " " + ChildText.Encode(seen));
                     return "await-marker saw no expected nonce at " + path + " within " + Number(boundMs) + " ms";
                 }
                 System.Threading.Thread.Sleep(MarkerPollMs);

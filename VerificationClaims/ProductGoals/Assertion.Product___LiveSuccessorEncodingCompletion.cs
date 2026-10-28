@@ -19,25 +19,21 @@ namespace Mega.Tests.ProductGoals
     // [Constraint] What this Fact claims: A's accepted video became Completed and qualified inside an interval in
     //   which B's one authored supported command was durably outstanding, and B then completed that same authored
     //   operation and released successfully.
-    // [Constraint] Which public stage carries "outstanding", read from the producer rather than the enum's order: a
-    //   WaitCondition performs no effect, so CommandStages.Issue refuses to issue it (NeedsEffect excludes
-    //   WaitCondition/VerifyProperty/VerifyCollection and the local timeout commands) and Complete:91 takes such a
-    //   command straight from Admitted to Completed. Admitted is therefore its durable outstanding stage; Issued is
-    //   unreachable for it and is never required here.
-    // [Constraint] Why the sandwich holds without any stage ordering: CommandStages builds every transition as a new
-    //   fact at commands.Revision + 1 (Admit:30, Issue:58, Complete:93, MarkUncertain:121,126), while an exact
-    //   idempotent re-call answers Existing(fact) unchanged. So reading the SAME admission with the SAME rendered
-    //   revision, still Admitted, before and after A's completion establishes that the record for that command was
-    //   never replaced in between — no claim that the enum is ordered, and no reading of Uncertain as a later stage.
+    // [Constraint] Which stage carries "outstanding" and what an unchanged revision establishes are owned by
+    //   LiveSuccessorEncodingCompletionCase.OutstandingStage and SuccessorCommandRow.Revision; this Fact reads them
+    //   and asserts no stage ordering of its own.
     // [Constraint] What outstanding does NOT mean, stated plainly: Admitted is a durable record stage spanning the
     //   whole authored line — its dispatch, the provider's own polling and its completion-record settlement. It is
-    //   NOT proof that a native Chrome instruction was executing at the instant A's job completed. This Fact claims
-    //   no CPU parallelism, no internal completion timestamp, no process death time and no speedup. It does
-    //   establish video completion inside an outstanding supported-command interval of the next execution.
+    //   NOT proof that a native Chrome instruction was executing, or that the provider had been entered, at the
+    //   instant A's job completed; for an effect-free intent the product records no issuance at all, so no public
+    //   witness of dispatch exists and none is claimed. No CPU simultaneity, internal completion timestamp, process
+    //   death time or speedup is claimed, and the export establishes byte and digest equality only, never that the
+    //   MP4 decodes or plays. It does establish video completion inside an outstanding supported-command interval
+    //   of the next execution.
     // [Constraint] Ordering comes from ONE observer reading the shipping live views in one thread, in a fixed order,
     //   under one monotonic course deadline; no clock domain is compared and no product instant is inferred.
-    //   JobDisposition as a whole is NOT monotone (Processing may defer back to Pending), so the held hold plus a
-    //   positive Processing read supply the before fact.
+    //   JobDisposition as a whole is NOT monotone, so the standing hold plus a positive Processing read, waited for
+    //   on the same phase bound as every other phase, supply the before fact.
     // [Constraint] The hold is this case's own stimulus: an oplock on one of A's own accepted frame payloads, whose
     //   locator is composed from A's own public accepted reference and the current inventory adapter layout. That
     //   layout is a disclosed dependency of this case, never a product promise; a different storage adapter is an
@@ -74,7 +70,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
                 Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == Answers, run.Describe());
 
-                // A: its own real accepted-video failure, released Failed (REQ-042) and disposed.
                 Assert.Equal("OK", run.Answers[0]);
                 Assert.StartsWith("Mega ", run.Answers[1]);
                 Assert.StartsWith("Passed:", run.Answers[2]);
@@ -84,7 +79,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith("Released: Failed", run.Answers[5]);
                 Assert.Equal(Void, run.Answers[6]);
 
-                // B: the successor's own session, its supported wait actually passing, then an ordinary release.
                 Assert.Equal("OK", run.Answers[7]);
                 Assert.StartsWith("Mega ", run.Answers[8]);
                 foreach (string row in run.Answers.Skip(9).Take(4)) Assert.StartsWith("Passed:", row);
@@ -96,14 +90,11 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(videoExecution, witness.VideoExecution.ExecutionId);
                 Assert.Equal(successorExecution, witness.SuccessorExecution.ExecutionId);
 
-                // The armed stimulus: A's own accepted frame, held at its composed payload locator, and a real open
-                // of it observed. The break is the positive sign that a product read actually arrived and is held.
                 AssertCleanPage(witness.ArmRead);
                 Assert.True(witness.HeldFrame != null && witness.HeldFrame.IsVideoInputUse, witness.Describe());
                 Assert.True(witness.MarkerPublished && !string.IsNullOrEmpty(witness.HeldPayloadPath), witness.Describe());
                 Assert.True(witness.BreakObserved, witness.Describe());
 
-                // The ordered overlap, all from the one observer's own successive reads.
                 AssertCleanPage(witness.OutstandingRead);
                 Assert.True(witness.OutstandingCommand != null, witness.Describe());
                 Assert.Equal(LiveSuccessorEncodingCompletionCase.OutstandingStage, witness.OutstandingCommand.Stage);
@@ -129,7 +120,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(witness.OutstandingCommand.Sequence, witness.StillOutstandingCommand.Sequence);
                 Assert.Equal(witness.OutstandingCommand.Revision, witness.StillOutstandingCommand.Revision);
 
-                // B's same admission later records its own completion: the authored operation really finished.
                 SuccessorRead successorAfter = Rows(subject, witness.SuccessorExecution, "B after");
                 AssertCleanPage(successorAfter);
                 SuccessorCommandRow finished = SuccessorCommandRow.Parse(successorAfter.Run.Output)
@@ -139,9 +129,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(LiveSuccessorEncodingCompletionCase.CompletedStage, finished.Stage);
                 Assert.True(finished.Revision > witness.OutstandingCommand.Revision, finished.Describe());
 
-                // A's own settlement, then the full output-reference join: qualified reference, its VideoOutput index
-                // entry, and one complete shipping export whose bytes match that reference. Exported-byte digest
-                // equality only; decoding or playing the MP4 is a distinct, unmade claim.
                 string report = subject.Runner.NewFile("video-final-wait.txt");
                 CommandRun wait = subject.Read("A final wait", LiveSuccessorEncodingCompletionCase.PostRunReadBoundMs,
                     "--mega-final-wait", "--report-file", report,

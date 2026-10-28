@@ -1,7 +1,6 @@
-// ◆ Scenario-local mechanics for the live-successor encoding-completion case: one stock runner driving execution A
-//   (accepted FailureVideo) then successor execution B in the same owned Job, a delayed local page for B's supported
-//   wait, and ONE ordered observer, under ONE monotonic course deadline, that arms a held frame payload, reads the
-//   shipping live views in a fixed order and releases the hold. It records what it read; the Fact owns every oracle.
+// ◆ Mechanics for the live-successor encoding-completion case: one runner driving execution A then successor B in one
+//   owned Job, a delayed local page for B's wait, and one ordered observer that holds a frame payload, reads the live
+//   views in order and releases it. It records what it read; the Fact owns every oracle.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -154,8 +153,8 @@ namespace Mega.Tests.ProductGoals
     //   [0] timeline [1] command [2] sequence [3] admission [4] "stage" [5] stage [6] "continuation" [7] continuation
     //   [8] "revision" [9] revision [10] "execution" [11] quoted execution [12] "admission" [13] quoted admission.
     //   A row whose CommandReference was null renders "command none stage ...", which fails this shape and is
-    //   skipped. The bare "command " prefix of the grammar summary is NOT what the renderer emits and parses to
-    //   nothing here; Assertion.Tool___LiveSuccessorReadGrammar.cs holds that regression.
+    //   skipped. The bare "command " prefix never appears in the emission; its regression lives in
+    //   Assertion.Tool___LiveSuccessorReadGrammar.cs.
     internal sealed class SuccessorCommandRow
     {
         private SuccessorCommandRow(long sequence, string admissionId, string stage, long revision, string executionId, bool selfConsistent)
@@ -167,10 +166,10 @@ namespace Mega.Tests.ProductGoals
         internal string AdmissionId { get; }
         internal string Stage { get; }
 
-        // [Constraint] The CommandFact's own record revision as rendered. Every CommandStages transition builds a new
-        //   fact at commands.Revision + 1 (Admit:30, Issue:58, Complete:93, MarkUncertain:121,126) while an exact
-        //   idempotent re-call answers Existing(fact) unchanged, so an unchanged revision across two reads means the
-        //   record for that admission was never replaced in between.
+        // [Constraint] The CommandFact's own record revision as rendered, and the canonical home of what this case
+        //   infers from it: CommandStages builds every transition as a new fact at commands.Revision + 1 while an
+        //   exact idempotent re-call answers the existing fact unchanged, so the same admission read twice at an
+        //   unchanged revision was never replaced in between. No stage ordering is assumed anywhere.
         internal long Revision { get; }
 
         // [Constraint] The execution id the row's own fact line carries, unquoted from FactValueText.Quote's
@@ -344,10 +343,10 @@ namespace Mega.Tests.ProductGoals
         internal const string SuccessorTest = "script-live-successor-next";
         internal const string SuccessorAttempt = "attempt-successor-b";
 
-        // [Constraint] The authored row this case keeps outstanding: B's third row, its supported wait. A wait
-        //   performs no effect, so CommandStages.Issue refuses it (NeedsEffect) and Complete:91 takes it straight
-        //   from Admitted to Completed. Admitted is therefore its durable outstanding stage, and the stage this case
-        //   reads on both sides of A's completion.
+        // [Constraint] The authored row this case keeps outstanding, and the canonical home of which stage carries
+        //   that: B's third row is a supported wait, which performs no effect, so CommandStages.Issue refuses to
+        //   issue it and Complete accepts it only from Admitted. Admitted is therefore its one durable outstanding
+        //   stage, read on both sides of A's completion; Issued is unreachable for it and is never required.
         internal const int SuccessorWaitRow = 3;
         internal const string OutstandingStage = "Admitted";
         internal const string CompletedStage = "Completed";
@@ -526,20 +525,38 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        // [Constraint] The required before fact, read while the hold still stands and after B's wait row was read
-        //   outstanding: A's own job positively Processing with no verified output. JobDisposition as a whole is not
-        //   monotone (Processing may defer back to Pending), so this positive Processing read, not a mere
-        //   "not Completed", is what establishes that the encode was underway and unfinished here.
+        // [Constraint] The before fact, waited for on the same phase and course bound as every other phase: A's own
+        //   single job read positively Processing with no verified output while this case's hold still stands. A
+        //   Pending read is a legal transient, since an EncodingAttempt defer route records Pending with the attempt
+        //   still recorded, so it is neither accepted nor taken as a negative. Three outcomes end the wait at once
+        //   instead of burning the bound: a Completed or output-bearing job and a released hold are negatives,
+        //   because the before fact can no longer be established, and a Processing job with no output is the fact.
         private bool ReadPreCompletion()
         {
-            SuccessorRead read = Rows("A pre-completion", _witness.VideoExecution);
+            SuccessorRead read = null;
+            SuccessorJobRow processing = null;
+            string negative = null;
+            long waited = Wait(() =>
+            {
+                if (!HoldStanding()) { negative = "this case's own hold was released before A's job read Processing"; return true; }
+                read = Rows("A pre-completion", _witness.VideoExecution);
+                if (read == null || !read.CleanPage) return false;
+                List<SuccessorJobRow> own = SuccessorJobRow.Parse(read.Run.Output)
+                    .Where(job => string.Equals(job.ExecutionId, _witness.VideoExecution.ExecutionId, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (own.Count != 1) return false;
+                if (own[0].Disposition == "Completed" || own[0].HasOutput)
+                {
+                    negative = "A's job was already settled before its outstanding overlap was established: " + own[0].Describe();
+                    return true;
+                }
+                if (own[0].Disposition != "Processing") return false;
+                processing = own[0];
+                return true;
+            }, PhaseBoundMs);
             _witness.PreCompletionRead = read;
-            if (read == null || !read.CleanPage) { Refuse("A's pre-completion read was not one clean complete page"); return false; }
-            List<SuccessorJobRow> jobs = SuccessorJobRow.Parse(read.Run.Output)
-                .Where(job => string.Equals(job.ExecutionId, _witness.VideoExecution.ExecutionId, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (jobs.Count != 1) { Refuse("A does not list exactly one own job before completion: " + jobs.Count.ToString(CultureInfo.InvariantCulture)); return false; }
-            _witness.PreCompletionJob = jobs[0];
-            if (jobs[0].Disposition != "Processing" || jobs[0].HasOutput) { Refuse("A's job was not positively Processing without an output while held: " + jobs[0].Describe()); return false; }
+            _witness.PreCompletionJob = processing;
+            if (negative != null) { Refuse(negative); return false; }
+            if (waited < 0 || processing == null) { Refuse("A's job never read positively Processing with no output on a clean page while the hold stood"); return false; }
             return true;
         }
 
@@ -562,10 +579,8 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        // [Constraint] The same admission, read right after A's completion was read: same sequence, same admission id
-        //   and the SAME rendered record revision, still Admitted. An unchanged revision is what establishes that the
-        //   record was never replaced between the two reads (CommandStages builds every transition at
-        //   commands.Revision + 1), so no stage ordering and no reading of Uncertain as a later stage is needed.
+        // [Constraint] The same admission, read right after A's completion: same sequence, same admission id and the
+        //   same rendered record revision, still Admitted, on the inference SuccessorCommandRow.Revision owns.
         private void ReadStillOutstanding()
         {
             SuccessorRead read = Rows("B still outstanding", _witness.SuccessorExecution);
@@ -640,6 +655,13 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] One short poll of the oplock's own break notification. False once the hold is gone, so a
         //   release from this case's own Finish while the observer still waits ends the wait as "no break observed"
         //   rather than as a thrown fault.
+        // [Constraint] true while this case's own oplock is still held, so the before fact cannot be credited to a
+        //   read taken after the hold was released.
+        private bool HoldStanding()
+        {
+            lock (_gate) return _hold != null;
+        }
+
         private bool BreakArrived()
         {
             FileOpenOplock hold;
