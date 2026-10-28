@@ -309,7 +309,7 @@ $remote = @(& $git -C $root remote get-url origin 2>$null)
 $provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $drift = @(Compare-MegaSnapshot $provenance.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace since the build')
 if ($drift.Count) { $drift | Select-Object -First 5 | ForEach-Object { Write-Output $_ }; Fail "$BuildName is not a build of this tree" }
-$inventory = Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw | ConvertFrom-Json
+$inventory = Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $entries = @($inventory.Projects | Where-Object { $_.Role -eq 'Entry' })
 if ($entries.Count -eq 0) { Fail 'the build inventory names no Role=Entry project' }
 
