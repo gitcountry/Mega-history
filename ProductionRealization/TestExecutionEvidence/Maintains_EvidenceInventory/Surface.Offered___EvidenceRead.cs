@@ -5,10 +5,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 {
     public interface IEvidenceRead
     {
-        // [Constraint] ReadEvidence [REQ-008, REQ-019, REQ-013]: Return the inventory snapshot with readiness and
-        //   completeness; expected records that cannot be found are Unavailable; an absent inventory never means no
-        //   accepted work.
+        // [Constraint] ReadEvidence [REQ-007, REQ-008, REQ-019, REQ-013]: Return only the closed bounded selection at
+        //   its captured inventory pin, satisfying exact/minimum expectations. Entire-prefix validation precedes Ready
+        //   or selection absence/unknown, including after an early match. Qualified expected Job/Item missing is
+        //   Unavailable(ExpectedDataMissing), never a borrowed same-id row; absent inventory never means no accepted
+        //   work. Scanning carries no usable facts. Honor the original Cut/cancellation; never repair or grant effects.
+        //   Changing applies only while this process's write acts; readers never hold its writer gate.
+        //   Pages retain source order and their exact pin; after writes a fresh current settlement is a new traversal.
+        //   Incomplete aggregate knowledge never establishes all-clean, no pending work or healthy census/idle.
         EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation);
+
+        // [Constraint] ReleaseEvidenceRead [REQ-007]: Idempotent owner-memory reclamation, including stale tokens;
+        //   no native retirement. Completed state is reclaimed; expiry/sweep use SourceReadAdmissionLimits' policy.
+        void ReleaseEvidenceRead(EvidenceReadCursor cursor);
 
         // [Constraint] ReadSeries [REQ-016, REQ-005]: Return a bounded page of the recorded resource samples in order,
         //   checked against the expected series when one is named; an expected series that cannot be read is

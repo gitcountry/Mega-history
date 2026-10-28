@@ -109,7 +109,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 
     // [Constraint] positive owner admission, independent of writer state; caller budgets only narrow it. Accounted
     //   bytes include rows/output/derived state. Lifetime begins on the owner's monotonic clock and is not renewed by
-    //   polling. Concrete values/decoded accounting/legacy progress need body-level proof, not encoded-size inference.
+    //   polling. Account live and sealed reads together. Remove expired admissions before each new admission decision;
+    //   expired entries alone never cause ReaderCapacity. Clock expiry ends usability; derived bytes are reclaimed on
+    //   completion/Release/sweep/eviction within these bounds, without a timer or exact-GC promise. Concrete decoded
+    //   accounting/legacy progress need body-level proof, not encoded-size inference.
     public sealed class SourceReadAdmissionLimits
     {
         public SourceReadAdmissionLimits(int maxReads, long maxStateBytesPerRead, long maxStateBytesTotal,
@@ -175,7 +178,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public SourceReadIssue Issue { get; }
     }
 
-    public enum SealedSourceList { Commands, Lifecycle, Entries, Jobs, Triggers, Gaps }
+    public enum SealedSourceList { Commands, Lifecycle, Entries, Jobs, Triggers, Gaps, ItemUses }
     public enum SourcePageEnd { More, Complete }
 
     public sealed class ReadSourcePageRequest
@@ -185,8 +188,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
             MonotonicCut cut)
         { Source = source; List = list; FromIndex = fromIndex; PageBudget = pageBudget; WorkBudget = workBudget;
             Continuation = continuation; Cut = cut; }
+        public ReadSourcePageRequest(SealedSourceReference source, EvidenceReference parentItem, long fromIndex,
+            SourceReadPageBudget pageBudget, SourceReadWorkBudget workBudget, SourceReadCursor continuation,
+            MonotonicCut cut)
+        { Source = source; List = SealedSourceList.ItemUses; ParentItem = parentItem; FromIndex = fromIndex;
+            PageBudget = pageBudget; WorkBudget = workBudget; Continuation = continuation; Cut = cut; }
         public SealedSourceReference Source { get; }
         public SealedSourceList List { get; }
+        // [Constraint] required only for ItemUses: the full qualified parent, never an ItemId-only match. FromIndex
+        //   then names its original use ordinal, bound to this exact sealed source; no sorting or deduplication.
+        public EvidenceReference ParentItem { get; }
         public long FromIndex { get; }
         public SourceReadPageBudget PageBudget { get; }
         public SourceReadWorkBudget WorkBudget { get; }
@@ -223,8 +234,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
             SourcePageEnd end, SourceReadCursor continuation)
         { Source = source; FromIndex = fromIndex; List = SealedSourceList.Gaps; Gaps = gaps;
             End = end; Continuation = continuation; }
+        public SealedSourcePage(SealedSourceReference source, EvidenceReference parentItem, long fromIndex,
+            ImmutableArray<ItemUse> itemUses, SourcePageEnd end, SourceReadCursor continuation)
+        { Source = source; ParentItem = parentItem; FromIndex = fromIndex; List = SealedSourceList.ItemUses;
+            ItemUses = itemUses; End = end; Continuation = continuation; }
         public SealedSourceReference Source { get; }
         public SealedSourceList List { get; }
+        public EvidenceReference ParentItem { get; }
         public long FromIndex { get; }
         public SourcePageEnd End { get; }
         public SourceReadCursor Continuation { get; }
@@ -236,6 +252,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   footage; never reconstructed from evidence acceptance or a later history prefix.
         public ImmutableArray<TriggerFact> Triggers { get; }
         public ImmutableArray<EvidenceGap> Gaps { get; }
+        public ImmutableArray<ItemUse> ItemUses { get; }
     }
 
     // [Constraint] Missing is an established missing ledger, never an unreadable/unqualified source or inferred zero.
