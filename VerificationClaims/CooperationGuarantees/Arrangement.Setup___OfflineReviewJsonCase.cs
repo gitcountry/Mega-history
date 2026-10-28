@@ -143,6 +143,15 @@ namespace Mega.Tests.CooperationGuarantees
                 resolvedPolicy ? Policy : new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                 new DeadlineCoordinates(BaseTick, "export-corpus-clock", duration), At(BaseTick), Cut()), CancellationToken.None);
             if (activated.Status != ActivateStatus.Accepted) throw new InvalidOperationException("public activation failed: " + activated.Status);
+            // [Constraint] A live review needs an actual inventory record as well as activated history. This public
+            //   zero-observation producer is already retired; absent inventory is never relabelled empty success.
+            ProducerRef empty = Producer(acquired.Grant, "zero-lifecycle", EvidenceSourceKind.LifecycleObservations);
+            ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(acquired.Grant, empty,
+                ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
+            if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public empty producer retirement failed: " + retired.Status);
+            EvidenceAnswer inventory = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
+            if (inventory.Status != EvidenceReadStatus.Found || inventory.Snapshot == null)
+                throw new InvalidOperationException("public inventory setup did not establish a readable record: " + inventory.Status);
             return acquired.Grant;
         }
 
@@ -223,15 +232,27 @@ namespace Mega.Tests.CooperationGuarantees
             if (answer.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public resource samples failed: " + answer.Status);
         }
 
-        internal EvidenceReference Diagnostic(WriterGrant grant, string text)
+        internal EvidenceReference Still(WriterGrant grant, out byte[] bytes)
         {
-            ProducerRef producer = Producer(grant, "diagnostics", EvidenceSourceKind.BrowserDiagnostics);
-            byte[] bytes = new UTF8Encoding(false, true).GetBytes(text);
-            var occurrence = new SourceOccurrence("text-1", new ObservedSession("session-1", 3), At(BaseTick + 40), false, new ContentBinding(bytes.Length, Hash(bytes)));
+            ProducerRef producer = Producer(grant, "stills", EvidenceSourceKind.BrowserFrames);
+            bytes = JpegBytes();
+            var occurrence = new SourceOccurrence("still-1", new ObservedSession("session-1", 3), At(BaseTick + 40), false,
+                new ContentBinding(bytes.Length, Hash(bytes)));
             AcceptAnswer accepted = Inventory.Intake.AcceptCandidate(new CandidateRequest(grant, producer, ImmutableArray.Create(bytes),
-                CandidateKind.Utf8Text, occurrence, new ItemUse(ItemRole.Diagnostic, EvidenceRequirement.Optional, null, "", null), Cut()), CancellationToken.None);
-            if (accepted.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public diagnostic candidate failed: " + accepted.Status + "/" + accepted.Refusal);
+                CandidateKind.Jpeg, occurrence, new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Optional, null, "", null), Cut()), CancellationToken.None);
+            if (accepted.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public still candidate failed: " + accepted.Status + "/" + accepted.Refusal);
             return accepted.Item;
+        }
+
+        private static byte[] JpegBytes()
+        {
+            using (var stream = new MemoryStream())
+            using (var image = new Bitmap(16, 12))
+            {
+                image.SetPixel(3, 4, Color.CornflowerBlue);
+                image.Save(stream, ImageFormat.Jpeg);
+                return stream.ToArray();
+            }
         }
 
         internal void Gap(WriterGrant grant)
@@ -246,20 +267,14 @@ namespace Mega.Tests.CooperationGuarantees
         internal JobRef FailedPreSubmitJob(WriterGrant grant, CommandReference command)
         {
             ProducerRef producer = Producer(grant, "window-frames", EvidenceSourceKind.BrowserFrames);
-            byte[] bytes;
-            using (var stream = new MemoryStream())
-            using (var image = new Bitmap(16, 12))
-            {
-                image.SetPixel(3, 4, Color.CornflowerBlue);
-                image.Save(stream, ImageFormat.Jpeg);
-                bytes = stream.ToArray();
-            }
+            byte[] bytes = JpegBytes();
             var occurrence = new SourceOccurrence("frame-1", new ObservedSession("session-1", 3), At(BaseTick + 5000000), true,
                 new ContentBinding(bytes.Length, Hash(bytes)));
             AcceptAnswer frame = Inventory.Intake.AcceptCandidate(new CandidateRequest(grant, producer, ImmutableArray.Create(bytes), CandidateKind.Jpeg,
                 occurrence, new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, command, "window-1", TriggerClass.ContinuedFailure), Cut()), CancellationToken.None);
             if (frame.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public frame candidate failed: " + frame.Status + "/" + frame.Refusal);
-            var missing = new EvidenceGap("window-gap", new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
+            string gapId = ValueDigest.Of(ImmutableArray.Create(grant.Binding.ExecutionId, "window-missing", "window-1", "1"));
+            var missing = new EvidenceGap(gapId, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
                 EvidenceRequirement.Optional, GapKind.CaptureMissing, "known-pre-submit-control", At(BaseTick + 4000000), At(BaseTick + 4100000), "intentional corpus gap");
             var window = new JobWindow("window-1", At(BaseTick), At(BaseTick + 7000000), true,
                 ImmutableArray.Create(new JobFrame(frame.Item, occurrence)), ImmutableArray.Create(missing));
@@ -291,10 +306,13 @@ namespace Mega.Tests.CooperationGuarantees
             EvidenceAnswer snapshot = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, Cut()), CancellationToken.None);
             foreach (ProducerSummary producer in snapshot.Snapshot.Producers)
             {
+                if (producer.Standing == ProducerStanding.Retired) continue;
                 ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer.Producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
                 if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
             }
-            HandoffAnswer handoff = Inventory.Finalization.BindHandoff(new HandoffRequest(grant, ended.Terminal.Identity, true, Cut()), CancellationToken.None);
+            // [Constraint] No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
+            //   never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.
+            HandoffAnswer handoff = Inventory.Finalization.BindHandoff(new HandoffRequest(grant, ended.Terminal.Identity, false, Cut()), CancellationToken.None);
             if (handoff.Status != HandoffStatus.Bound) throw new InvalidOperationException("public handoff failed: " + handoff.Status);
             SealAnswer sealedSource = Inventory.Finalization.SealEvidenceSource(new SealRequest(grant, Cut()), CancellationToken.None);
             if (sealedSource.Status != SealStatus.Sealed) throw new InvalidOperationException("public seal failed: " + sealedSource.Status);
@@ -324,7 +342,8 @@ namespace Mega.Tests.CooperationGuarantees
             };
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(command.ToString(), Root, environment,
                 stem + ".stdout.txt", stem + ".stderr.txt", 30000);
-            return new ReviewCommand(launch, File.ReadAllText(stem + ".stdout.txt"), File.ReadAllText(stem + ".stderr.txt"));
+            return new ReviewCommand(launch, File.ReadAllText(stem + ".stdout.txt"), File.ReadAllText(stem + ".stderr.txt"),
+                File.ReadAllBytes(stem + ".stdout.txt"));
         }
 
         private void ReleaseWriters()
@@ -392,10 +411,12 @@ namespace Mega.Tests.CooperationGuarantees
 
     internal sealed class ReviewCommand
     {
-        internal ReviewCommand(JobLaunchResult launch, string output, string error) { Launch = launch; Output = output; Error = error; }
+        internal ReviewCommand(JobLaunchResult launch, string output, string error, byte[] rawOutput)
+        { Launch = launch; Output = output; Error = error; RawOutput = rawOutput; }
         internal JobLaunchResult Launch { get; }
         internal string Output { get; }
         internal string Error { get; }
+        internal byte[] RawOutput { get; }
         internal string Describe() { return Launch.Describe() + Environment.NewLine + Output + Environment.NewLine + Error; }
     }
 }

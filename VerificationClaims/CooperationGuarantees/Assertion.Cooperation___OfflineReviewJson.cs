@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -106,7 +107,9 @@ namespace Mega.Tests.CooperationGuarantees
                     string text = values[i];
                     WriterGrant grant = owner.Seed("unicode-" + i.ToString(CultureInfo.InvariantCulture), new ExternalReferences("unicode", text, ""));
                     owner.Command(grant, text);
-                    using (JsonDocument document = Json(Rows(owner, grant)))
+                    ReviewCommand read = Rows(owner, grant);
+                    foreach (byte encoded in read.RawOutput) Assert.InRange(encoded, (byte)0, (byte)127);
+                    using (JsonDocument document = Json(read))
                     {
                         JsonElement command = document.RootElement.GetProperty("answer").GetProperty("timeline")[0].GetProperty("command");
                         JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
@@ -176,10 +179,13 @@ namespace Mega.Tests.CooperationGuarantees
                 CommandReceipt failed = owner.Command(grant, "literal console 500", failed: true);
                 owner.Command(grant, "unknown-completion", uncertain: true);
                 owner.Samples(grant);
-                owner.Diagnostic(grant, "accepted diagnostic bytes");
+                owner.Still(grant, out _);
                 owner.Gap(grant);
                 JobRef job = owner.FailedPreSubmitJob(grant, failed.Fact.Admission.Reference);
                 SourceManifest manifest = owner.Publish(grant);
+                EvidenceAnswer inventory = owner.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, owner.Cut()), CancellationToken.None);
+                Assert.Equal(EvidenceReadStatus.Found, inventory.Status);
+                Assert.Contains(inventory.Snapshot.OpenCleanup, duty => duty.Kind == CleanupKind.TemporaryFrames && !duty.Done);
                 using (JsonDocument overview = Json(owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "json")))
                 {
                     JsonElement answer = overview.RootElement.GetProperty("answer");
@@ -294,8 +300,10 @@ namespace Mega.Tests.CooperationGuarantees
                 using (JsonDocument mismatch = Json(Series(owner, grant, manifest, 0, new string('0', 64)), 1))
                 {
                     JsonElement answer = mismatch.RootElement.GetProperty("answer");
-                    Assert.NotEqual("Read", answer.GetProperty("status").GetString());
-                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("samples").ValueKind);
+                    Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
+                    Assert.Equal("DigestMismatch", answer.GetProperty("unavailable").GetString());
+                    Assert.Equal(JsonValueKind.Array, answer.GetProperty("samples").ValueKind);
+                    Assert.Equal(0, answer.GetProperty("samples").GetArrayLength());
                 }
             });
         }
@@ -306,10 +314,8 @@ namespace Mega.Tests.CooperationGuarantees
             OfflineReviewJsonCase.WithCase(owner =>
             {
                 WriterGrant grant = owner.Seed("payload-facts", new ExternalReferences("payload", "qualified bytes", "attempt"), true);
-                string payload = "qualified UTF8 payload \u00E9\n";
-                EvidenceReference item = owner.Diagnostic(grant, payload);
+                EvidenceReference item = owner.Still(grant, out byte[] expected);
                 string output = Path.Combine(owner.Root, "payload.out");
-                byte[] expected = new UTF8Encoding(false, true).GetBytes(payload);
                 using (JsonDocument result = Json(Evidence(owner, grant, item, output, 0)))
                 {
                     JsonElement root = result.RootElement;
@@ -371,6 +377,26 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewCommand text = owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "text");
                 Assert.True(text.Launch.NormalCompletion && text.Launch.ExitCode == 0, text.Describe());
                 Assert.Contains("overview: Found", text.Output);
+                CommandReceipt failed = owner.Command(grant, "retained live failure", failed: true);
+                Assert.NotNull(failed.Terminal);
+                using (JsonDocument live = Json(owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "json")))
+                {
+                    JsonElement answer = live.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.False(answer.GetProperty("final").GetBoolean());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("overview").ValueKind);
+                    JsonElement summary = answer.GetProperty("live");
+                    Assert.Equal(grant.Binding.ExecutionId, Text(summary.GetProperty("executionId")));
+                    Assert.Equal("Unknown", summary.GetProperty("completeness").GetString());
+                    Assert.Equal("Failed", summary.GetProperty("terminal").GetProperty("outcome").GetString());
+                    Assert.Equal(failed.Terminal.Basis.FactId, Text(summary.GetProperty("terminal").GetProperty("basis").GetProperty("factId")));
+                    JsonElement counts = summary.GetProperty("counts");
+                    Assert.Equal("1", counts.GetProperty("timeline").GetString());
+                    Assert.Equal("0", counts.GetProperty("index").GetString());
+                    Assert.Equal("0", counts.GetProperty("jobs").GetString());
+                    Assert.Equal("0", counts.GetProperty("triggers").GetString());
+                    Assert.Equal("0", counts.GetProperty("gaps").GetString());
+                }
             });
         }
 

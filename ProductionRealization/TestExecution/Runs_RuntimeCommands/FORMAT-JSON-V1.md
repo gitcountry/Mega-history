@@ -4,6 +4,9 @@
 --format text|json. Omission preserves text. JSON is one compact object followed
 by a newline; concatenated complete page objects are JSONL. The caller selects
 and resumes each bounded page. The entry never follows a continuation itself.
+The writer keeps the JSON library's default ASCII escaping, including well-formed
+Unicode text. This is load-bearing: stdout uses the inherited console encoding,
+so the ASCII wire remains exact under supported Windows OEM output encodings.
 
 The envelope is {schema:"mega.offline-review",schemaVersion:1,view,request,entryExit,answer}.
 Field meanings and units are fixed by this version. Unsupported versions must be
@@ -43,7 +46,7 @@ No property is discovered through reflection and no second DTO graph is built.
   Consumers treat it as a measurement only when disposition is Observed.
   Units are byte, tick100ns, or percent-of-machine (0..100).
   No second semantic-value/null substitution is made.
-- Double uses invariant G17 JSON text, including explicit -0, NaN,
+- Double uses an invariant G17 JSON string, including explicit -0, NaN,
   Infinity and -Infinity. Raw CPU percentages are not cast to integer display
   permille. Machine busy/capacity times and all own-process raw counters remain.
 - An original default/missing ImmutableArray is null, a present empty array is

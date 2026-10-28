@@ -15,6 +15,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   empty and null entries. Control cuts/input digests are excluded as declared; payload bytes use the actual
     //   checked operator file, never a second inline identity. This technology owns only method-local memory;
     //   it performs no filesystem/native submission, starts no activity and retains no caller capability.
+    // [Constraint] Keep Utf8JsonWriter's default ASCII-escaping encoder. Console uses the inherited encoding;
+    //   ASCII bytes preserve V1 text under supported Windows OEM output encodings without changing text mode.
     internal sealed class ReviewJson : IReviewJson
     {
         public string Locate(Mega.TestExecutionReview.Serves_ReviewReads.LocateRequest request, Mega.TestExecutionReview.Serves_ReviewReads.LocateAnswer answer, int exit)
