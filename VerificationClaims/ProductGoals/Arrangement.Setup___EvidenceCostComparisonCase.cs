@@ -51,6 +51,7 @@ namespace Mega.Tests.ProductGoals
         internal long ExportedLength { get; private set; }
         internal string ExpectedVideoHash { get; private set; }
         internal string ExportedHash { get; private set; }
+        internal bool OwnedCleanupEstablished { get; private set; }
 
         internal SlimRun Run()
         {
@@ -91,6 +92,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     if (!driver.Wait(TimeSpan.FromSeconds(450))) throw new TimeoutException("the bounded measurement driver did not join");
                     result = driver.GetAwaiter().GetResult();
+                    OwnedCleanupEstablished = result.Launch.CleanupConfirmed && result.Launch.LiveMembers == 0 && result.Launch.Unestablished == null;
                 }
                 catch (Exception error) { cleanup = cleanup == null ? error : new AggregateException(cleanup, error); }
                 wall.Stop();
@@ -211,10 +213,11 @@ namespace Mega.Tests.ProductGoals
 
         private CommandRun Read(params string[] arguments)
         {
-            if (_reads.ElapsedMilliseconds > 150000) throw new TimeoutException("post-work measurement reads exceeded their course bound");
+            long remaining = 150000 - _reads.ElapsedMilliseconds;
+            if (remaining <= 0) throw new TimeoutException("post-work measurement reads exceeded their course bound");
             string prefix = Path.Combine(_sampleRoot, "read-" + (++_readNumber).ToString("000", CultureInfo.InvariantCulture));
             string command = Quote(_runner.RuntimeImage) + " " + string.Join(" ", arguments.Select(Quote));
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(command, _sampleRoot, _runner.CompleteEnvironment(), prefix + ".out", prefix + ".err", 60000);
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(command, _sampleRoot, _runner.CompleteEnvironment(), prefix + ".out", prefix + ".err", (int)Math.Min(60000, remaining));
             var run = new CommandRun(launch, Shared(prefix + ".out"), Shared(prefix + ".err"));
             File.WriteAllText(prefix + ".command.txt", command + "\n" + launch.Describe(), new UTF8Encoding(false));
             if (!launch.NormalCompletion || launch.ExitCode != 0) throw new InvalidDataException("measurement public read failed: " + run.Describe());

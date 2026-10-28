@@ -1,5 +1,5 @@
 // ◆ Characterizes one fixed failing execution followed by a healthy successor on the same real runner, with and
-//   without required failure video. All ten samples are retained; functional qualification is no numeric budget.
+//   without required failure video. Every attempted sample is retained; functional qualification is no numeric budget.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,9 +21,10 @@ namespace Mega.Tests.ProductGoals
             string pageHash = null;
             for (int i = 0; i < treatments.Length; i++)
             {
+                EvidenceCostComparisonCase sample = null;
                 try
                 {
-                    var sample = new EvidenceCostComparisonCase(root, i, treatments[i]);
+                    sample = new EvidenceCostComparisonCase(root, i, treatments[i]);
                     SlimRun run = sample.Run();
                     Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
                     Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained, run.Describe());
@@ -43,7 +44,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(treatments[i], sample.VideoEnabled);
                     if (pageHash == null) pageHash = sample.PageHash;
                     Assert.Equal(pageHash, sample.PageHash);
-    
+
                     foreach (EvidenceCostExecution execution in sample.Executions)
                     {
                         Assert.True(execution.Rows.Contains("rows: Found\r\n") && execution.Rows.Contains("final: true\r\n"), execution.Rows);
@@ -69,6 +70,9 @@ namespace Mega.Tests.ProductGoals
                 {
                     File.WriteAllText(Path.Combine(root, "failed-sample-" + i + ".txt"), error.ToString());
                     failures.Add(error);
+                    // [Constraint] A functional red may continue only after actual owned cleanup; never overlap an
+                    //   unjoined sample with the next treatment and call that a comparable measurement.
+                    if (sample != null && !sample.OwnedCleanupEstablished) break;
                 }
             }
             if (failures.Count != 0) throw new AggregateException("unqualified evidence-cost samples; every attempted sample retained at " + root, failures);
