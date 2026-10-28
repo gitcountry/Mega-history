@@ -49,7 +49,7 @@ function Test-MegaCompileFacts([string]$Out) {
   $projects=@(Get-ChildItem -LiteralPath (Join-Path $Out 'manifest') -Filter '*.txt')
   if($facts.Count -ne $projects.Count -or -not $facts.Count) { $bad.Add('missing compiler-input provenance'); return $bad.ToArray() }
   foreach($fact in $facts) {
-    foreach($line in @(Get-Content -LiteralPath $fact.FullName | Where-Object {$_})) {
+    foreach($line in @(Get-Content -LiteralPath $fact.FullName -Encoding UTF8 | Where-Object {$_})) {
       $parts=$line -split '\|',2
       if($parts.Count -ne 2 -or -not(Test-Path -LiteralPath $parts[0])){$bad.Add("compile input missing: $($parts[0])");continue}
       if(-not $hashes.ContainsKey($parts[0])){$hashes.Add($parts[0],(Get-MegaHash $parts[0]))}
@@ -69,7 +69,7 @@ function Test-MegaCompileFacts([string]$Out) {
 # Package bytes are recorded at compilation and rechecked here for build consistency; that is not authenticity or proof
 # of a third-party package's effects. Dependency adoption, runtime loading and shipping remain owed by their owners.
 function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=$null) {
-  $lines=Get-Content -LiteralPath $Manifest
+  $lines=Get-Content -LiteralPath $Manifest -Encoding UTF8
   $values={param($key) @($lines | Where-Object {$_.StartsWith($key+'=')} | ForEach-Object {$_.Substring($key.Length+1)})}
   $single={param($key) $found=@(& $values $key); if($found.Count -ne 1){throw "missing or repeated $key in $Manifest"}; $found[0]}
   $project=& $single 'project'
@@ -85,7 +85,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   if(-not(Test-Path -LiteralPath $assets)){throw "$project has no restore assets"}
   if($null -ne $Started -and (Get-Item -LiteralPath $assets).LastWriteTimeUtc -lt $Started){throw "$project has stale restore assets"}
   $inputHashes=New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
-  foreach($line in @(Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Manifest,'.inputs')))) {
+  foreach($line in @(Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Manifest,'.inputs')) -Encoding UTF8)) {
     $parts=$line -split '\|',2
     if($parts.Count -ne 2){throw "malformed compiler input in $Manifest"}
     $path=[IO.Path]::GetFullPath($parts[0])
@@ -99,7 +99,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   }
   $null=& $bound $project
   $null=& $bound $assets
-  $doc=Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json
+  $doc=Get-Content -LiteralPath $assets -Raw -Encoding UTF8 | ConvertFrom-Json
   if($doc.project.restore.projectPath -ne $project -or $doc.project.restore.projectUniqueName -ne $project -or $doc.project.restore.projectStyle -ne 'PackageReference'){throw "$project has a mismatched restore project"}
   if([IO.Path]::GetFullPath($doc.project.restore.outputPath).TrimEnd('\') -ne [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($assets))){throw "$project has a mismatched restore output"}
   # The same single-folder policy the shared targets enforced before restore, rechecked from the bound assets against the
