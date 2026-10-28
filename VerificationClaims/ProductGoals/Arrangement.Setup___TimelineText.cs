@@ -22,7 +22,9 @@ namespace Mega.Tests.ProductGoals
         //   observed <nine time fields>" and then LifecycleFactText's key/value tokens, anchored on the first
         //   unquoted identity key after the prefix (as that grammar asks), whose time keys are source and
         //   own-closure-began. Observed belongs to the display prefix, whose domain need not be quoted; retain its
-        //   nine token values separately, never invent an observed member in the printed fact.
+        //   nine token values separately, never invent an observed member in the printed fact. A canonical empty
+        //   domain leaves an empty raw field immediately after the observed marker's separator; preserve it before
+        //   assigning the nine fields, without guessing from boolean token values.
         internal static List<TimelineLifecycle> Lifecycles(string rowsOutput)
         {
             var entries = new List<TimelineLifecycle>();
@@ -32,6 +34,9 @@ namespace Mega.Tests.ProductGoals
                 List<Token> tokens = Tokens(line);
                 if (tokens.Count < 17 || tokens[4].Text != "revision" || tokens[6].Text != "observed")
                     throw new FormatException("not a lifecycle timeline line: " + line);
+                int domainStart = tokens[6].RawEnd + 1;
+                if (domainStart < line.Length && line[domainStart] == ' ')
+                    tokens.Insert(7, new Token("", false, domainStart));
                 var observed = new string[9];
                 for (int field = 0; field < observed.Length; field++) observed[field] = tokens[7 + field].Text;
                 int at = 16;
@@ -128,7 +133,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     int end = line.IndexOf(' ', at);
                     if (end < 0) end = line.Length;
-                    tokens.Add(new Token(line.Substring(at, end - at), false));
+                    tokens.Add(new Token(line.Substring(at, end - at), false, end));
                     at = end;
                     continue;
                 }
@@ -155,16 +160,17 @@ namespace Mega.Tests.ProductGoals
                     }
                     else throw new FormatException("unknown escape \\" + e + " at " + at);
                 }
-                tokens.Add(new Token(text.ToString(), true));
+                tokens.Add(new Token(text.ToString(), true, at));
             }
             return tokens;
         }
 
         private struct Token
         {
-            internal Token(string text, bool quoted) { Text = text; Quoted = quoted; }
+            internal Token(string text, bool quoted, int rawEnd) { Text = text; Quoted = quoted; RawEnd = rawEnd; }
             internal string Text { get; }
             internal bool Quoted { get; }
+            internal int RawEnd { get; }
         }
     }
 
