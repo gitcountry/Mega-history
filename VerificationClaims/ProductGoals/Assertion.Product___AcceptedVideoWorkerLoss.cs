@@ -2,10 +2,16 @@
 //   interrupted at a held frame read, and a later real recovery completes the retained job exactly once.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -126,8 +132,11 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllText(live.SettingsFile, string.Join("\n", terms) + "\n", new UTF8Encoding(false));
             string holdPath = live.NewFile("held-payload-hold.txt");
             string interruptPath = live.NewFile("held-payload-interrupt.txt");
-
-            SlimRun run = live.Run(
+            string pinRelease = live.NewFile("worker-pin-release.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            var announced = new TaskCompletionSource<string>();
+            Task<WatchedRecovery> recoveryTask = null;
+            Task<SlimRun> running = Task.Run(() => live.Run(live.CompleteEnvironment(), path => announced.SetResult(path),
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "invocation-victim", Run, Test, "", "", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Victim", "1", "Session", "SetOperationTimeout", "\t3000"),
@@ -138,145 +147,341 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("hold-payload", holdPath, Run, Test, Attempt),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("interrupt-held-worker", interruptPath),
-                StockRunnerCase.Step("call", "Dispose"));
-            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
-            Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained, run.Describe());
-            Assert.Equal("OK", run.Answers[0]);
-            Assert.StartsWith("Passed: ", run.Answers[3]);
-            Assert.Contains("__EXCEPTION__", run.Answers[4]);
-            Assert.StartsWith("Released: Failed", run.Answers[5]);
-
-            Dictionary<string, string> held = HeldPayloadWorkerInterruption.ReadFields(holdPath);
-            Dictionary<string, string> loss = HeldPayloadWorkerInterruption.ReadFields(interruptPath);
-            AssertNoFault(held, holdPath);
-            AssertNoFault(loss, interruptPath);
-            LocatedExecution execution = live.Locate().ByReferences("run " + Run + ", test " + Test + ", attempt " + Attempt);
-            Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
-            Assert.Equal(execution.ExecutionId, held["execution"]);
-            Assert.Equal(execution.ActivationId, held["activation"]);
-            Assert.Equal("true", held["armed"]);
-            Assert.Equal(Path.Combine(live.DataRoot, Folded(execution.ExecutionId), "inventory", "payloads", held["generation"]), held["payload-path"]);
-            Assert.Equal(held["item-length"], held["payload-length"]);
-            Assert.EndsWith(" ContinuedFailure Pending output none", held["pending-job"]);
-
-            Assert.Equal("true", loss["break-observed"]);
-            Assert.Equal("0", loss["window-rows-at-break-exit"]);
-            Assert.EndsWith(" ContinuedFailure Processing output none", loss["processing-job"]);
-            Assert.Equal("1", loss["worker-candidates"]);
-            Assert.Equal("true", loss["worker-live-at-break"]);
-            Assert.Equal("true", loss["worker-interrupted"]);
-            Assert.Equal("true", loss["worker-exit-observed"]);
-            Assert.Equal("9", loss["worker-exit"]);
-            Assert.Equal("true", loss["hold-released"]);
-
-            CommandRun after = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-            AssertCompleted(after);
-            string[] retained = Lines(after.Output).Where(line => line.StartsWith("job ", StringComparison.Ordinal)).ToArray();
-            Assert.True(retained.Length == 1 && retained[0].EndsWith(" output none", StringComparison.Ordinal) && !retained[0].Contains(" Irrecoverable "), after.Describe());
-            Assert.Equal(Job(loss["processing-job"]), Job(retained[0]));
-            string jobIdentity = Job(retained[0]);
-            JobAttempts attemptsBeforeRecovery = JobAttempts.Find(after.Output, jobIdentity);
-            Assert.True(attemptsBeforeRecovery.Opened >= 1, "expected at least one opened attempt before recovery");
-            Assert.Equal(0, attemptsBeforeRecovery.FoundOpenCount);
-            Assert.Null(attemptsBeforeRecovery.LastFoundOpen);
-            Assert.NotNull(attemptsBeforeRecovery.Latest);
-            // [Constraint] Coherent, not assumed: a self-deferred StartupFailed retry can validly precede the held
-            //   attempt (see the class Constraint above), so Number is bound to the actually observed Opened count,
-            //   never to a literal first.
-            Assert.Equal(attemptsBeforeRecovery.Opened, attemptsBeforeRecovery.Latest.Number);
-            Assert.Equal("Open", attemptsBeforeRecovery.Latest.State);
-            Assert.Equal(loss["worker-pid"], attemptsBeforeRecovery.Latest.Pid);
-            Assert.Equal(long.Parse(loss["worker-birth"], CultureInfo.InvariantCulture), ParseInstantTicks(attemptsBeforeRecovery.Latest.Birth));
-            Assert.NotEqual("none", attemptsBeforeRecovery.Latest.Opened);
-            Assert.Equal("none", attemptsBeforeRecovery.Latest.FoundOpen);
-            string[] automation = Lines(after.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray();
-            Assert.Equal(3, automation.Length);
-            CommandRun standing = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-            AssertCompleted(standing);
-            Assert.Contains("final: false", standing.Output);
-            Assert.Contains(Lines(standing.Output), line => line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal) && line.Contains(" job " + Job(retained[0]) + " "));
-
-            // [Constraint] The recovery and every later read run under one publication root short enough for the
-            //   publication owner's staging paths. The victim host published nothing; its root stays the case's own.
-            string publication = live.NewRetainedPublicationRoot();
-            Dictionary<string, string> recovering = live.CompleteEnvironment();
-            recovering["MEGA_PUBLICATION_ROOT"] = publication;
-            ShippingRuntimeCommand.WithRoots("reads", reads =>
+                StockRunnerCase.Step("observe-clock", "worker-pin-ready"),
+                StockRunnerCase.Step("await-marker", pinRelease, nonce, "90000"),
+                StockRunnerCase.Step("call", "Dispose")));
+            Exception primary = null;
+            var failures = new List<Exception>();
+            try
             {
-                WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-                AssertRecovered(recovery);
+                Assert.True(announced.Task.Wait(30000), "the owned Slim launch did not announce its report");
+                var ready = Stopwatch.StartNew();
+                StockRunnerProgress progress;
+                do
+                {
+                    progress = StockRunnerProgress.Read(announced.Task.Result);
+                    if (progress.ClockLabels.Contains("worker-pin-ready")) break;
+                    if (running.IsCompleted) Assert.True(false, "the script ended before retaining the interrupted worker: " + running.Result.Describe());
+                    Thread.Sleep(100);
+                } while (ready.ElapsedMilliseconds < 180000);
+                Assert.Contains("worker-pin-ready", progress.ClockLabels);
+                Dictionary<string, string> held = HeldPayloadWorkerInterruption.ReadFields(holdPath);
+                Dictionary<string, string> loss = HeldPayloadWorkerInterruption.ReadFields(interruptPath);
+                AssertNoFault(held, holdPath);
+                AssertNoFault(loss, interruptPath);
+                LocatedExecution execution = live.Locate().ByReferences("run " + Run + ", test " + Test + ", attempt " + Attempt);
+                Assert.NotNull(execution);
+                Assert.Equal(execution.ExecutionId, held["execution"]);
+                Assert.Equal(execution.ActivationId, held["activation"]);
+                Assert.Equal("true", held["armed"]);
+                Assert.Equal(Path.Combine(live.DataRoot, Folded(execution.ExecutionId), "inventory", "payloads", held["generation"]), held["payload-path"]);
+                Assert.Equal(held["item-length"], held["payload-length"]);
+                Assert.EndsWith(" ContinuedFailure Pending output none", held["pending-job"]);
 
-                string report = live.NewFile("final-wait.txt");
-                CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
-                string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
-                Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+                Assert.Equal("true", loss["break-observed"]);
+                Assert.Equal("0", loss["window-rows-at-break-exit"]);
+                Assert.EndsWith(" ContinuedFailure Processing output none", loss["processing-job"]);
+                Assert.Equal("1", loss["worker-candidates"]);
+                Assert.Equal("true", loss["worker-live-at-break"]);
+                Assert.Equal("true", loss["worker-interrupted"]);
+                Assert.Equal("true", loss["worker-exit-observed"]);
+                Assert.Equal("9", loss["worker-exit"]);
+                Assert.Equal("true", loss["hold-released"]);
 
-                CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-                AssertCompleted(rows);
-                string[] completed = Lines(rows.Output).Where(line => line.StartsWith("job " + Job(retained[0]) + " ", StringComparison.Ordinal)).ToArray();
-                Assert.True(completed.Length == 1 && completed[0].Contains(" Completed output --item-id ") &&
-                    !completed[0].EndsWith(" output none", StringComparison.Ordinal), rows.Describe());
-                JobAttempts attemptsAfterRecovery = JobAttempts.Find(rows.Output, jobIdentity);
-                Assert.True(attemptsAfterRecovery.Opened > attemptsBeforeRecovery.Opened, rows.Describe());
-                Assert.Equal(1, attemptsAfterRecovery.FoundOpenCount);
-                Assert.Equal(attemptsBeforeRecovery.DeferralsBeforeFirst, attemptsAfterRecovery.DeferralsBeforeFirst);
-                JobAttempts.AttemptFound foundOpen = attemptsAfterRecovery.LastFoundOpen;
-                Assert.NotNull(foundOpen);
-                Assert.Equal(attemptsBeforeRecovery.Latest.Number, foundOpen.Number);
-                Assert.Equal(attemptsBeforeRecovery.Latest.Id, foundOpen.Id);
-                Assert.Equal(attemptsBeforeRecovery.Latest.Pid, foundOpen.Pid);
-                Assert.Equal(attemptsBeforeRecovery.Latest.Birth, foundOpen.Birth);
-                Assert.Equal(attemptsBeforeRecovery.Latest.Opened, foundOpen.Opened);
-                Assert.Equal("FoundUnclosed", foundOpen.State);
-                Assert.NotEqual("none", foundOpen.FoundOpen);
-                JobAttempts.AttemptFound latestSuccessor = attemptsAfterRecovery.Latest;
-                Assert.NotNull(latestSuccessor);
-                Assert.NotEqual(attemptsBeforeRecovery.Latest.Number, latestSuccessor.Number);
-                Assert.Equal("Completed", latestSuccessor.State);
-                Assert.Equal("none", latestSuccessor.FoundOpen);
-                // [Constraint] The job's own verified output reference, the seven job fields then the evidence view's
-                //   five flag/value pairs (ReviewText's job and reference renderings). The index line for the export
-                //   is then selected by equality with all ten of those canonical tokens, so the exported bytes are
-                //   bound to this job's output by identity; being the only VideoOutput item would not establish it.
-                string[] reference = completed[0].Split(' ').Skip(7).Take(10).ToArray();
-                Assert.Equal(new[] { "--item-id", "--inventory-revision", "--generation", "--length", "--sha256" },
-                    new[] { reference[0], reference[2], reference[4], reference[6], reference[8] });
-                string[] indexed = Lines(rows.Output).Where(line => line.StartsWith("index " + string.Join(" ", reference) + " ", StringComparison.Ordinal)).ToArray();
-                Assert.True(indexed.Length == 1 && indexed[0].Contains(" payload Present ") && indexed[0].Contains(" use VideoOutput "), rows.Describe());
-                Assert.Equal(automation, Lines(rows.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray());
-                CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-                AssertCompleted(overview);
-                Assert.Contains("final: true", overview.Output);
-                Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
-                Assert.DoesNotContain(", terminal none,", overview.Output);
+                CommandRun after = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                AssertCompleted(after);
+                string[] retained = Lines(after.Output).Where(line => line.StartsWith("job ", StringComparison.Ordinal)).ToArray();
+                Assert.True(retained.Length == 1 && retained[0].EndsWith(" output none", StringComparison.Ordinal) && !retained[0].Contains(" Irrecoverable "), after.Describe());
+                Assert.Equal(Job(loss["processing-job"]), Job(retained[0]));
+                string jobIdentity = Job(retained[0]);
+                JobAttempts attemptsBeforeRecovery = JobAttempts.Find(after.Output, jobIdentity);
+                Assert.True(attemptsBeforeRecovery.Opened >= 1, "expected at least one opened attempt before recovery");
+                Assert.Equal(0, attemptsBeforeRecovery.FoundOpenCount);
+                Assert.Null(attemptsBeforeRecovery.LastFoundOpen);
+                Assert.NotNull(attemptsBeforeRecovery.Latest);
+                // [Constraint] Coherent, not assumed: a self-deferred StartupFailed retry can validly precede the held
+                //   attempt (see the class Constraint above), so Number is bound to the actually observed Opened count,
+                //   never to a literal first.
+                Assert.Equal(attemptsBeforeRecovery.Opened, attemptsBeforeRecovery.Latest.Number);
+                Assert.Equal("Open", attemptsBeforeRecovery.Latest.State);
+                Assert.Equal(loss["worker-pid"], attemptsBeforeRecovery.Latest.Pid);
+                Assert.Equal(long.Parse(loss["worker-birth"], CultureInfo.InvariantCulture), ParseInstantTicks(attemptsBeforeRecovery.Latest.Birth));
+                Assert.NotEqual("none", attemptsBeforeRecovery.Latest.Opened);
+                Assert.Equal("none", attemptsBeforeRecovery.Latest.FoundOpen);
+                string[] automation = Lines(after.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(3, automation.Length);
+                CommandRun standing = live.Command("--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                AssertCompleted(standing);
+                Assert.Contains("final: false", standing.Output);
+                Assert.Contains(Lines(standing.Output), line => line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal) && line.Contains(" job " + Job(retained[0]) + " "));
 
-                WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
-                AssertRecovered(again);
-                CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
-                AssertCompleted(repeatedRows);
-                Assert.Equal(rows.Output, repeatedRows.Output);
-                CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
-                AssertCompleted(repeatedOverview);
-                Assert.Equal(overview.Output, repeatedOverview.Output);
+                // [Constraint] The recovery and every later read run under one publication root short enough for the
+                //   publication owner's staging paths. The victim host published nothing; its root stays the case's own.
+                string publication = live.NewRetainedPublicationRoot();
+                Dictionary<string, string> recovering = live.CompleteEnvironment();
+                recovering["MEGA_PUBLICATION_ROOT"] = publication;
+                ShippingRuntimeCommand.WithRoots("reads", reads =>
+                {
+                    recoveryTask = Task.Run(() => RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs,
+                        "--mega-recover", execution.ExecutionId, execution.ActivationId));
+                    // [Constraint] The existing interruption handle remains open until this actual public finding.
+                    //   StateFoundUnclosed is not an OS exit observation. Release the pin before waiting for encode.
+                    TimelineLifecycle exited = null;
+                    var finding = Stopwatch.StartNew();
+                    do
+                    {
+                        int remaining = 90000 - (int)finding.ElapsedMilliseconds;
+                        if (remaining <= 0) break;
+                        CommandRun observed = reads.Run(recovering, Math.Min(30000, remaining), "--mega-review", "rows", "--execution",
+                            execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                        AssertCompleted(observed);
+                        exited = TimelineText.Lifecycles(observed.Output).SingleOrDefault(fact => fact.Kind == "BoundaryObservation" &&
+                            fact.Fact["boundary"].Value == "Encoder" && fact.Fact["observation"].Value == "ProcessExitObserved" &&
+                            !fact.Fact["participant"].IsNone && fact.Fact["participant"]["pid"].Value == loss["worker-pid"]);
+                        if (exited != null) { AssertWorkerProcess(observed.Output, execution.ExecutionId, loss); break; }
+                        Thread.Sleep(100);
+                    } while (finding.ElapsedMilliseconds < 90000);
+                    Assert.NotNull(exited);
+                    File.WriteAllText(pinRelease, nonce, new UTF8Encoding(false));
+                    SlimRun run = running.GetAwaiter().GetResult();
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
+                    Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained, run.Describe());
+                    Assert.Equal("OK", run.Answers[0]);
+                    Assert.StartsWith("Passed: ", run.Answers[3]);
+                    Assert.Contains("__EXCEPTION__", run.Answers[4]);
+                    Assert.StartsWith("Released: Failed", run.Answers[5]);
+                    Assert.Equal("Mega " + execution.ExecutionId, run.Answers[1]);
+                    WatchedRecovery recovery = recoveryTask.GetAwaiter().GetResult();
+                    AssertRecovered(recovery);
 
-                // [Constraint] One shipping evidence export of exactly that reference. The entry hands back only
-                //   digest-checked bytes, and the case independently recomputes the file's length and SHA-256
-                //   against the published ones: real byte binding and retrievability of the recovered output after
-                //   the interruption. It is not playback, and it adds no decoder, diagnostic or portable-review
-                //   arrangement; the hash helper is the existing neutral Setup export.
-                long length = long.Parse(reference[7], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
-                Assert.True(length > 0 && length <= MaxEvidenceBytes, "the recovered output's published length " + length + " is outside one evidence read: " + indexed[0]);
-                string exported = live.NewFile("recovered-video-output.mp4");
-                var arguments = new List<string> { "--mega-review", "evidence", "--execution", execution.ExecutionId, execution.ActivationId };
-                arguments.AddRange(reference);
-                arguments.AddRange(new[] { "--offset", "0", "--max-bytes", length.ToString(System.Globalization.CultureInfo.InvariantCulture), "--out-file", exported });
-                CommandRun extracted = reads.Run(recovering, ReadBoundMs, arguments.ToArray());
-                AssertCompleted(extracted);
-                Assert.Contains("evidence: Bytes", extracted.Output);
-                Assert.True(File.Exists(exported), extracted.Describe());
-                Assert.Equal(length, new FileInfo(exported).Length);
-                Assert.Equal(reference[9], NextTestReleaseCase.Hash(exported));
-            });
+                    string report = live.NewFile("final-wait.txt");
+                    CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+                    string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
+                    Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+
+                    CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                    AssertCompleted(rows);
+                    Assert.Equal(exited.Line, AssertWorkerProcess(rows.Output, execution.ExecutionId, loss).Line);
+                    string[] completed = Lines(rows.Output).Where(line => line.StartsWith("job " + Job(retained[0]) + " ", StringComparison.Ordinal)).ToArray();
+                    Assert.True(completed.Length == 1 && completed[0].Contains(" Completed output --item-id ") &&
+                        !completed[0].EndsWith(" output none", StringComparison.Ordinal), rows.Describe());
+                    JobAttempts attemptsAfterRecovery = JobAttempts.Find(rows.Output, jobIdentity);
+                    Assert.True(attemptsAfterRecovery.Opened > attemptsBeforeRecovery.Opened, rows.Describe());
+                    Assert.Equal(1, attemptsAfterRecovery.FoundOpenCount);
+                    Assert.Equal(attemptsBeforeRecovery.DeferralsBeforeFirst, attemptsAfterRecovery.DeferralsBeforeFirst);
+                    JobAttempts.AttemptFound foundOpen = attemptsAfterRecovery.LastFoundOpen;
+                    Assert.NotNull(foundOpen);
+                    Assert.Equal(attemptsBeforeRecovery.Latest.Number, foundOpen.Number);
+                    Assert.Equal(attemptsBeforeRecovery.Latest.Id, foundOpen.Id);
+                    Assert.Equal(attemptsBeforeRecovery.Latest.Pid, foundOpen.Pid);
+                    Assert.Equal(attemptsBeforeRecovery.Latest.Birth, foundOpen.Birth);
+                    Assert.Equal(attemptsBeforeRecovery.Latest.Opened, foundOpen.Opened);
+                    Assert.Equal("FoundUnclosed", foundOpen.State);
+                    Assert.NotEqual("none", foundOpen.FoundOpen);
+                    JobAttempts.AttemptFound latestSuccessor = attemptsAfterRecovery.Latest;
+                    Assert.NotNull(latestSuccessor);
+                    Assert.NotEqual(attemptsBeforeRecovery.Latest.Number, latestSuccessor.Number);
+                    Assert.Equal("Completed", latestSuccessor.State);
+                    Assert.Equal("none", latestSuccessor.FoundOpen);
+                    // [Constraint] The job's own verified output reference, the seven job fields then the evidence view's
+                    //   five flag/value pairs (ReviewText's job and reference renderings). The index line for the export
+                    //   is then selected by equality with all ten of those canonical tokens, so the exported bytes are
+                    //   bound to this job's output by identity; being the only VideoOutput item would not establish it.
+                    string[] reference = completed[0].Split(' ').Skip(7).Take(10).ToArray();
+                    Assert.Equal(new[] { "--item-id", "--inventory-revision", "--generation", "--length", "--sha256" },
+                        new[] { reference[0], reference[2], reference[4], reference[6], reference[8] });
+                    string[] indexed = Lines(rows.Output).Where(line => line.StartsWith("index " + string.Join(" ", reference) + " ", StringComparison.Ordinal)).ToArray();
+                    Assert.True(indexed.Length == 1 && indexed[0].Contains(" payload Present ") && indexed[0].Contains(" use VideoOutput "), rows.Describe());
+                    Assert.Equal(automation, Lines(rows.Output).Where(line => line.StartsWith("timeline command ", StringComparison.Ordinal)).ToArray());
+                    CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                    AssertCompleted(overview);
+                    Assert.Contains("final: true", overview.Output);
+                    Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
+                    Assert.DoesNotContain(", terminal none,", overview.Output);
+
+                    WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                    AssertRecovered(again);
+                    CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                    AssertCompleted(repeatedRows);
+                    Assert.Equal(rows.Output, repeatedRows.Output);
+                    CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                    AssertCompleted(repeatedOverview);
+                    Assert.Equal(overview.Output, repeatedOverview.Output);
+
+                    // [Constraint] One shipping evidence export of exactly that reference. The entry hands back only
+                    //   digest-checked bytes, and the case independently recomputes the file's length and SHA-256
+                    //   against the published ones: real byte binding and retrievability of the recovered output after
+                    //   the interruption. It is not playback, and it adds no decoder, diagnostic or portable-review
+                    //   arrangement; the hash helper is the existing neutral Setup export.
+                    long length = long.Parse(reference[7], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.True(length > 0 && length <= MaxEvidenceBytes, "the recovered output's published length " + length + " is outside one evidence read: " + indexed[0]);
+                    string exported = live.NewFile("recovered-video-output.mp4");
+                    var arguments = new List<string> { "--mega-review", "evidence", "--execution", execution.ExecutionId, execution.ActivationId };
+                    arguments.AddRange(reference);
+                    arguments.AddRange(new[] { "--offset", "0", "--max-bytes", length.ToString(System.Globalization.CultureInfo.InvariantCulture), "--out-file", exported });
+                    CommandRun extracted = reads.Run(recovering, ReadBoundMs, arguments.ToArray());
+                    AssertCompleted(extracted);
+                    Assert.Contains("evidence: Bytes", extracted.Output);
+                    Assert.True(File.Exists(exported), extracted.Describe());
+                    Assert.Equal(length, new FileInfo(exported).Length);
+                    Assert.Equal(reference[9], NextTestReleaseCase.Hash(exported));
+                    AssertCopiedProcessFact(reads, recovering, publication, execution, rows.Output, exited);
+                });
+            }
+            catch (Exception failure) { primary = failure; }
+            // [Constraint] Every failure releases the driver first, then joins both actual activities independently.
+            //   Their existing launch bounds own forced cleanup; a forced or unknown result fails the prerequisite.
+            try { File.WriteAllText(pinRelease, nonce, new UTF8Encoding(false)); } catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                SlimRun joined = running.GetAwaiter().GetResult();
+                Assert.True(joined.Launch.NormalCompletion && joined.Launch.ExitCode == FixtureEntryChild.Completed && joined.Drained, joined.Describe());
+                Assert.True(joined.Transport == null && joined.RunnerExit == "0", joined.Describe());
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (recoveryTask != null)
+                try { AssertRecovered(recoveryTask.GetAwaiter().GetResult()); } catch (Exception failure) { failures.Add(failure); }
+            if (primary != null) failures.Insert(0, primary);
+            if (failures.Count != 0) throw new AggregateException("worker-loss course or owned cleanup failed", failures);
+        }
+
+        // [Constraint] This OS exit was observed while the existing interruption handle was retained. The attempt's
+        //   FoundUnclosed relation is checked separately above and never supplies death, identity or occurrence time.
+        private static TimelineLifecycle AssertWorkerProcess(string rows, string execution, Dictionary<string, string> loss)
+        {
+            TimelineLifecycle[] facts = TimelineText.Lifecycles(rows).ToArray();
+            long birth = long.Parse(loss["worker-birth"], CultureInfo.InvariantCulture);
+            Assert.DoesNotContain(facts, fact => fact.Kind == "Participant" && !fact.Fact["participant"].IsNone &&
+                fact.Fact["participant"]["pid"].Value == loss["worker-pid"] &&
+                long.Parse(fact.Fact["participant"]["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                long.Parse(fact.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture) == birth);
+            TimelineLifecycle exited = Assert.Single(facts.Where(fact => fact.Kind == "BoundaryObservation" &&
+                fact.Fact["boundary"].Value == "Encoder" && fact.Fact["observation"].Value == "ProcessExitObserved" &&
+                !fact.Fact["participant"].IsNone && fact.Fact["participant"]["pid"].Value == loss["worker-pid"]));
+            TimelineNode process = exited.Fact["participant"];
+            Assert.Equal(birth, long.Parse(process["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                long.Parse(process["start-offset-ticks"].Value, CultureInfo.InvariantCulture));
+            Assert.Equal("SharedVideoWorker", process["role"].Value);
+            Assert.Equal("None", exited.Fact["effect"].Value);
+            Assert.Equal("None", exited.Fact["delivery"].Value);
+            Assert.Equal("None", exited.Fact["closure-scope"].Value);
+            Assert.True(exited.Fact["participant-id"].IsNone && exited.Fact["command"].IsNone && exited.Fact["authority-end"].IsNone);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create(Folded(execution), "process-observation", "SharedVideoWorker",
+                loss["worker-pid"], loss["worker-birth"], "ProcessExitObserved")), exited.Identity);
+            string[] source = exited.Fact["source"].TimeFields;
+            string[] observed = exited.Fact["observed"].TimeFields;
+            Assert.Equal(9, source.Length);
+            Assert.Equal(9, observed.Length);
+            Assert.Equal("Observed", source[4]);
+            Assert.Equal("false", source[1]);
+            Assert.Equal(long.Parse(loss["worker-exit-utc-ticks"], CultureInfo.InvariantCulture), ParseInstantTicks(source[5]));
+            Assert.True(ParseInstantTicks(source[6]) > ParseInstantTicks(source[5]));
+            Assert.Equal("Interval", source[7]);
+            Assert.Equal(observed[0], source[0]);
+            Assert.Equal(observed[3], source[3]);
+            return exited;
+        }
+
+        // [Constraint] A fresh EXE reads this killed worker's actual sealed publication from a checked complete copy,
+        //   with an empty receiving record root. Text and JSON bind the same exact event and both complete time
+        //   objects; the source and copied bytes remain unchanged. This adds no independent video playback claim.
+        private static void AssertCopiedProcessFact(ShippingRuntimeCommand reads, Dictionary<string, string> original,
+            string publication, LocatedExecution execution, string rows, TimelineLifecycle exited)
+        {
+            CommandRun sourceJson = reads.Run(original, ReadBoundMs, "--mega-review", "rows", "--format", "json", "--execution",
+                execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            AssertCompleted(sourceJson);
+            JsonElement source = ProcessJson(sourceJson.Output, exited.Identity);
+            Assert.Equal("ProcessExitObserved", source.GetProperty("observation").GetString());
+            Assert.Equal("Encoder", source.GetProperty("boundary").GetString());
+            Assert.Equal("SharedVideoWorker", source.GetProperty("participant").GetProperty("role").GetString());
+            Assert.Equal(int.Parse(exited.Fact["participant"]["pid"].Value, CultureInfo.InvariantCulture),
+                source.GetProperty("participant").GetProperty("pid").GetInt32());
+            Assert.Equal(long.Parse(exited.Fact["participant"]["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                long.Parse(exited.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture),
+                ParseInstantTicks(source.GetProperty("participant").GetProperty("startTime").GetString()));
+            AssertJsonTime(source.GetProperty("source"), exited.Fact["source"].TimeFields);
+            AssertJsonTime(source.GetProperty("observed"), exited.Fact["observed"].TimeFields);
+            string[] originalMap = PublicationFiles(publication);
+            Assert.NotEmpty(originalMap);
+            string copied = reads.PublicationRootOfLength(reads.PublicationRoot.Length);
+            CopyPublication(publication, copied);
+            Assert.Equal(originalMap, PublicationFiles(copied));
+            string[] emptyData = PublicationFiles(reads.DataRoot);
+            Assert.Equal(new[] { ".frames/:directory" }, emptyData);
+            Dictionary<string, string> receiving = reads.CompleteEnvironment();
+            receiving["MEGA_PUBLICATION_ROOT"] = copied;
+            CommandRun copiedRows = reads.Run(receiving, ReadBoundMs, "--mega-review", "rows", "--execution",
+                execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            AssertCompleted(copiedRows);
+            Assert.Contains("final: true", copiedRows.Output);
+            Assert.Equal(rows, copiedRows.Output);
+            Assert.Equal(exited.Line, TimelineText.Lifecycles(copiedRows.Output).Single(fact => fact.Identity == exited.Identity).Line);
+            CommandRun copiedJson = reads.Run(receiving, ReadBoundMs, "--mega-review", "rows", "--format", "json", "--execution",
+                execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            AssertCompleted(copiedJson);
+            Assert.Equal(source.GetRawText(), ProcessJson(copiedJson.Output, exited.Identity).GetRawText());
+            Assert.Equal(emptyData, PublicationFiles(reads.DataRoot));
+            Assert.Equal(originalMap, PublicationFiles(publication));
+            Assert.Equal(originalMap, PublicationFiles(copied));
+        }
+
+        private static JsonElement ProcessJson(string output, string identity)
+        {
+            using (JsonDocument json = JsonDocument.Parse(output))
+            {
+                Assert.True(json.RootElement.GetProperty("answer").GetProperty("final").GetBoolean());
+                return Assert.Single(json.RootElement.GetProperty("answer").GetProperty("timeline").EnumerateArray()
+                    .Select(entry => entry.GetProperty("lifecycle")).Where(fact => fact.ValueKind == JsonValueKind.Object &&
+                        fact.GetProperty("identity").GetString() == identity)).Clone();
+            }
+        }
+
+        private static void AssertJsonTime(JsonElement time, string[] fields)
+        {
+            Assert.Equal(fields[0], time.GetProperty("clockDomain").GetString());
+            Assert.Equal(fields[1] == "true", time.GetProperty("sourceKnown").GetBoolean());
+            Assert.Equal(fields[2], time.GetProperty("sourceTick").GetString());
+            Assert.Equal(fields[3], time.GetProperty("receiptTick").GetString());
+            Assert.Equal(fields[4], time.GetProperty("utcDisposition").GetString());
+            Assert.Equal(fields[5], time.GetProperty("utcBefore").GetString());
+            Assert.Equal(fields[6], time.GetProperty("utcAfter").GetString());
+            Assert.Equal(fields[7], time.GetProperty("shape").GetString());
+            Assert.Equal(fields[8], time.GetProperty("precisionTicks").GetString());
+        }
+
+        // [Constraint] These are copies of this completed course's operator-owned publication only. As in the
+        //   existing portable course, refuse reparse entries; record directories plus every file length and digest.
+        private static void CopyPublication(string source, string target)
+        {
+            if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) throw new IOException("reparse publication: " + source);
+            foreach (string entry in Directory.GetFileSystemEntries(source))
+            {
+                FileAttributes attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("reparse publication entry: " + entry);
+                string copied = Path.Combine(target, Path.GetFileName(entry));
+                if ((attributes & FileAttributes.Directory) != 0) { Directory.CreateDirectory(copied); CopyPublication(entry, copied); }
+                else File.Copy(entry, copied);
+            }
+        }
+
+        private static string[] PublicationFiles(string root)
+        {
+            if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) throw new IOException("reparse publication: " + root);
+            var entries = new List<string>();
+            foreach (string path in Directory.GetFileSystemEntries(root))
+            {
+                FileAttributes attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("reparse publication entry: " + path);
+                string name = Path.GetFileName(path);
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    entries.Add(name + "/:directory");
+                    entries.AddRange(PublicationFiles(path).Select(entry => name + "/" + entry));
+                }
+                else entries.Add(name + ":" + new FileInfo(path).Length.ToString(CultureInfo.InvariantCulture) + ":" + NextTestReleaseCase.Hash(path));
+            }
+            return entries.OrderBy(entry => entry, StringComparer.Ordinal).ToArray();
         }
 
         // [Constraint] One exact recovery: its kick admitted and its one launched attempt retired, exactly one worker

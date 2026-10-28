@@ -2,9 +2,12 @@
 //   recovery, the shipping shared-worker start, and the recovery kick's native worker launch, all through the EXE.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -80,6 +83,7 @@ namespace Mega.Tests.ProductGoals
             string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
             AssertCompleted(before);
             Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
+            TimelineLifecycle association = HostProcess(before.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessIdentityObserved");
 
             // [Constraint] The recovery and every later read run under one publication root short enough for the
             //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
@@ -104,6 +108,11 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(rows);
                 string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
                 Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+                // [Constraint] All original owners have drained: this is the unpinned nonpresence lane, no exit claim.
+                TimelineLifecycle absent = HostProcess(rows.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessNotPresent");
+                Assert.Equal("false", absent.Fact["source"].TimeFields[1]);
+                Assert.Equal("Unavailable", absent.Fact["source"].TimeFields[4]);
+                Assert.Equal(association.Line, TimelineText.Lifecycles(rows.Output).Single(f => f.Identity == association.Identity).Line);
                 Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
                 CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                 AssertCompleted(overview);
@@ -124,6 +133,35 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(repeatedOverview);
                 Assert.Equal(overview.Output, repeatedOverview.Output);
             });
+        }
+
+        private static TimelineLifecycle HostProcess(string rows, string execution, int pid, long birth, string observation)
+        {
+            TimelineLifecycle[] facts = TimelineText.Lifecycles(rows).ToArray();
+            Assert.DoesNotContain(facts, f => f.Kind == "Participant" && !f.Fact["participant"].IsNone &&
+                f.Fact["participant"]["pid"].Value == pid.ToString(CultureInfo.InvariantCulture) &&
+                long.Parse(f.Fact["participant"]["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                long.Parse(f.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture) == birth);
+            TimelineLifecycle found = Assert.Single(facts.Where(f => f.Kind == "BoundaryObservation" &&
+                f.Fact["boundary"].Value == "RuntimeHost" && f.Fact["observation"].Value == observation &&
+                !f.Fact["participant"].IsNone && f.Fact["participant"]["pid"].Value == pid.ToString(CultureInfo.InvariantCulture)));
+            TimelineNode process = found.Fact["participant"];
+            Assert.Equal(birth, long.Parse(process["start-ticks"].Value, CultureInfo.InvariantCulture) - long.Parse(process["start-offset-ticks"].Value, CultureInfo.InvariantCulture));
+            Assert.Equal("RuntimeHost", process["role"].Value);
+            Assert.Equal("None", found.Fact["effect"].Value);
+            Assert.Equal("None", found.Fact["delivery"].Value);
+            Assert.Equal("None", found.Fact["closure-scope"].Value);
+            Assert.True(found.Fact["participant-id"].IsNone && found.Fact["command"].IsNone && found.Fact["authority-end"].IsNone);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create(execution.ToLowerInvariant(), "process-observation", "RuntimeHost",
+                pid.ToString(CultureInfo.InvariantCulture), birth.ToString(CultureInfo.InvariantCulture), observation)), found.Identity);
+            Assert.Equal(9, found.Fact["observed"].TimeFields.Length);
+            Assert.Equal(9, found.Fact["source"].TimeFields.Length);
+            if (observation != "ProcessIdentityObserved")
+            {
+                Assert.Equal(found.Fact["observed"].TimeFields[0], found.Fact["source"].TimeFields[0]);
+                Assert.Equal(found.Fact["observed"].TimeFields[3], found.Fact["source"].TimeFields[3]);
+            }
+            return found;
         }
 
         // [Constraint] Cumulative Job creation accounting includes even children which ended before the watch's first

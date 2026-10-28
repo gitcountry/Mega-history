@@ -15,7 +15,10 @@ namespace Mega.Tests.ProductGoals
     //   becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
     //   Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
     //   sent), kill-host <host image> (KillHost; its one report line), kill-observed-browser <browser image> (the
-    //   one exact browser root from the last observation, pinned through subsequent calls). After the last step: bye, the runner's exit,
+    //   one exact browser root from the last observation, pinned through subsequent calls). kill-runner terminates
+    //   only the exact already-owned runner handle and retains it through later local marker steps; its "killed"
+    //   and "runner-exit-occurrence" rows retain the native identity and exit UTC ticks. It skips bye. Otherwise,
+    //   after the last step: bye, the runner's exit,
     //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
     //   bye.
     // [Constraint] make-as <instance> and call-as <instance> <method> <arguments...> use ordinary distinct Slim
@@ -94,6 +97,7 @@ namespace Mega.Tests.ProductGoals
                     {
                         Exception primary = null;
                         string fault = null;
+                        bool runnerKilled = false;
                         bool exited = false;
                         int? exitCode = null;
                         try
@@ -148,6 +152,24 @@ namespace Mega.Tests.ProductGoals
                                         report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
                                         continue;
                                     }
+                                    if (parts[0] == "kill-runner")
+                                    {
+                                        if (parts.Length != 1 || runnerKilled) throw new InvalidDataException("kill-runner is one exact owned-runner stimulus");
+                                        long birth = CreatedTicks(runner.Handle);
+                                        if (birth <= 0 || !Members().Contains(runner.Id) || WaitForSingleObject(runner.Handle, 0) != 258)
+                                            throw new InvalidOperationException("the exact owned runner was not established live");
+                                        int bound = Left(budget, RunnerExitBoundMs);
+                                        if (bound <= 0 || !TerminateProcess(runner.Handle, KilledExitCode) || WaitForSingleObject(runner.Handle, (uint)bound) != 0)
+                                            throw new InvalidOperationException("the owned runner's termination was not observed");
+                                        uint code;
+                                        if (!GetExitCodeProcess(runner.Handle, out code)) throw new InvalidOperationException("the owned runner's exit code was unavailable");
+                                        long exit;
+                                        if (CreatedTicks(runner.Handle, out exit) != birth || exit <= 0) throw new InvalidOperationException("the owned runner's exit occurrence was unavailable");
+                                        report.Add("killed " + Number(runner.Id) + " " + Number(birth) + " " + Number(code));
+                                        report.Add("runner-exit-occurrence " + Number(exit));
+                                        runnerKilled = true;
+                                        continue;
+                                    }
                                     if (parts[0] == "kill-observed-browser")
                                     {
                                         report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
@@ -197,8 +219,8 @@ namespace Mega.Tests.ProductGoals
                                     report.Add("answer " + ChildText.Encode(result));
                                 }
                             }
-                            if (fault == null) Send(input, Encoding.ASCII.GetBytes("bye"));
-                            else report.Add("transport " + ChildText.Encode(fault));
+                            if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
+                            else if (fault != null) report.Add("transport " + ChildText.Encode(fault));
                             input.Close();
                             exited = runner.WaitForExit(RunnerExitBoundMs);
                             exitCode = exited ? (int?)runner.ExitCode : null;
@@ -622,8 +644,17 @@ namespace Mega.Tests.ProductGoals
 
         internal static long CreatedTicks(IntPtr process)
         {
+            long exited;
+            return CreatedTicks(process, out exited);
+        }
+
+        // [Constraint] Retain the exit field of the same existing exact-handle query; this adds no observer or pin.
+        internal static long CreatedTicks(IntPtr process, out long exitTicks)
+        {
             long created, exited, kernel, user;
-            return GetProcessTimes(process, out created, out exited, out kernel, out user) ? DateTime.FromFileTimeUtc(created).Ticks : -1;
+            bool read = GetProcessTimes(process, out created, out exited, out kernel, out user);
+            exitTicks = read && exited > 0 ? DateTime.FromFileTimeUtc(exited).Ticks : -1;
+            return read ? DateTime.FromFileTimeUtc(created).Ticks : -1;
         }
 
         internal static string Image(IntPtr process)
