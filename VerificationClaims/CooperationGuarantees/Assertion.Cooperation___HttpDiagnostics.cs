@@ -26,26 +26,42 @@ namespace Mega.Tests.CooperationGuarantees
             Exception failure = null;
             try
             {
+                p.Progress("prepare: begin");
                 p.Prepare();
+                p.Progress("prepare: returned");
                 Assert.Equal(RunActivationStatus.Activated, p.Activate().Status);
+                Assert.Equal(PublicationReadStatus.Absent, p.Publication.Read.ReadPublication(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None).Status);
+                p.Progress("activation: returned; initial public publication read Absent");
                 Assert.Equal(LineStatus.Passed, p.Line("timeout", 1, CommandIntent.SetOperationTimeout, "", ImmutableArray<string>.Empty, BrowserReadSelection.None, TimeSpan.FromSeconds(60)).Status);
+                p.Progress("line: timeout returned Passed");
                 Assert.Equal(LineStatus.Passed, p.Line("login", 2, CommandIntent.EstablishSession, p.Origin + "/login", ImmutableArray<string>.Empty, BrowserReadSelection.None).Status);
+                p.Progress("line: login returned Passed");
                 Assert.Equal(LineStatus.Passed, p.Line("action", 3, CommandIntent.ActivateTarget, "#act", ImmutableArray<string>.Empty, BrowserReadSelection.None).Status);
+                p.Progress("line: action returned Passed");
                 var read = new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
                 Assert.Equal(LineStatus.Passed, p.Line("wait-ready", 4, CommandIntent.WaitCondition, "#ready", ImmutableArray.Create("ready"), read).Status);
+                p.Progress("line: wait-ready returned Passed");
                 Assert.Equal(LineStatus.Passed, p.Line("logout", 5, CommandIntent.EndSession, "Logout", ImmutableArray<string>.Empty, BrowserReadSelection.None).Status);
+                p.Progress("line: logout returned Passed");
                 ReadExecutionResult persisted = p.Record.Read.ReadExecution(new ReadExecutionRequest(p.Binding, 0, "", p.Cut()), CancellationToken.None);
                 Assert.Equal(ReadExecutionStatus.Found, persisted.Status);
                 List<ResultDiagnostic> original = Diagnostics(persisted.Snapshot.Commands);
                 AssertFacts(original, p.Origin);
+                p.Progress("history: Found; initial diagnostic oracles passed");
                 Assert.Equal(TerminalOutcome.Succeeded, p.EndAndRelease().Outcome); // HTTP metadata elects nothing.
                 Assert.Contains(p.Kick.Kicked, binding => binding.ExecutionId == p.Binding.ExecutionId);
+                p.Progress("end-and-release: Succeeded; returned and live retired");
                 // Public dispatch is the later-writer caller; Recovery is never invoked directly by the test.
-                DispatchSummary dispatched = p.Obligations.Dispatch.RunDispatch(new RunDispatchRequest(p.Storage, TimeSpan.Zero, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(30), p.Binding), CancellationToken.None);
+                p.Progress("dispatch: begin; separate test watchdog60s (not a product deadline)");
+                DispatchSummary dispatched;
+                using (var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+                    dispatched = p.Obligations.Dispatch.RunDispatch(new RunDispatchRequest(p.Storage, TimeSpan.Zero, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(30), p.Binding), watchdog.Token);
+                p.Progress("dispatch: returned " + dispatched.Exit + "; pending=" + dispatched.StillPending);
                 Assert.Equal(DispatchExit.Idle, dispatched.Exit);
                 Assert.Equal(0, dispatched.StillPending);
                 FoundationAnswer published = p.Publication.Read.ReadFoundation(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None);
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
+                p.Progress("publication: Found");
                 string copy = p.CopyPublication();
                 var reopened = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(copy, TimeProvider.System), p.Inventory.Read, p.Writer.WriteTail);
                 FoundationAnswer reloaded = reopened.Read.ReadFoundation(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None);
@@ -66,13 +82,19 @@ namespace Mega.Tests.CooperationGuarantees
                         Assert.Equal(original[at].Observed.Precision, copied[at].Observed.Precision);
                     }
                 }
+                p.Progress("copy-reload: Found; all original facts and observation metadata equal");
                 File.WriteAllLines(Path.Combine(p.Root, "native-http-context.txt"), new[] { p.Storage.Identity, p.Binding.ExecutionId, p.Binding.ActivationId, copy, p.Origin });
                 Console.WriteLine("native HTTP retained context=" + Path.Combine(p.Root, "native-http-context.txt"));
                 // JSON export and strict endpoint queries belong to the separate CI adapter proof; final tail stays
                 //   unknown. This test proves neither independent worker startup nor a Jenkins/product entry run.
             }
-            catch (Exception found) { failure = found; }
-            finally { failure = SessionLineParticipants.Combine(failure, p.Cleanup()); }
+            catch (Exception found) { failure = found; p.Progress("primary failure before cleanup: " + found); }
+            finally
+            {
+                Exception cleanup = p.Cleanup();
+                p.Progress(cleanup == null ? "cleanup: completed without error" : "cleanup failure after primary: " + cleanup);
+                failure = SessionLineParticipants.Combine(failure, cleanup);
+            }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
