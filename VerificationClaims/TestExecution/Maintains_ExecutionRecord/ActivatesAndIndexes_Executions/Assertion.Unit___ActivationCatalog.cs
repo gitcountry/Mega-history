@@ -21,11 +21,25 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ScriptedHistory _history;
         private readonly ActivationCatalog _subject;
 
+        [Fact]
+        public void Activate_ReaderCapacityCannotIndexOrFreeze_AndHealthyAbsenceCanProceedLater()
+        {
+            WriterGrant grant = Grant("capacity", 3);
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None));
+            Assert.Equal(ActivateStatus.Unavailable, _subject.Activate(ActivationSpecimen.Request(grant, "capacity", Cut()), CancellationToken.None).Status);
+            Assert.Equal(new[] { "history.read" }, _calls);
+            _calls.Clear();
+            FreezeReached reached = Assert.Throws<FreezeReached>(() => _subject.Activate(ActivationSpecimen.Request(grant, "capacity", Cut()), CancellationToken.None));
+            Assert.Same(grant, reached.Freeze.Grant);
+            Assert.Equal(new[] { "history.read", "catalog.append", "history.freeze" }, _calls);
+        }
+
         public ActivationCatalogUnitTest()
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, new ScriptedPause(), _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, new ScriptedPause(), _clock,
+                new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
