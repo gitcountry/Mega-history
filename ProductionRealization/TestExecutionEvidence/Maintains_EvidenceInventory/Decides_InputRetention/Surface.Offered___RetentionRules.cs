@@ -18,9 +18,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
         //   so nothing the sealed review copies is ever retired.
         RetentionDecision Decide(RetentionView view, JobRef job, EvidenceReference verifiedOutput, ImmutableArray<EvidenceReference> inputs);
 
-        // [Constraint] Precondition: InventoryCommitter calls this only with the store Adapter's own observation, made
-        //   after its delete returned and absence was re-read; only Absent establishes the deletion. The real-platform
-        //   proof belongs to that Adapter.
+        // [Constraint] Precondition: InventoryCommitter supplies only the store Adapter's own definitive absence
+        //   observation, either initial AlreadyAbsent or Committed after delete and re-read under DeletePayload's
+        //   constraint. Only Absent confirms removal; an unknown or failed probe never does. Real-platform proof
+        //   belongs to that Adapter.
         RetentionDecision ConfirmDeletion(RetentionView view, RemovalObservation observed);
     }
 }

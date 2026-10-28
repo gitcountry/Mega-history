@@ -60,7 +60,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public bool DeletionEstablished { get; }
     }
 
-    public enum AttemptState { Open, Completed, Irrecoverable, FoundUnclosed }
+    // [Constraint] Deferred (appended; the earlier ordinals keep their meaning): the attempt's own holder ended it
+    //   with a recorded Pending carrying that attempt's original AttemptOpening (matched by its recorded AttemptId,
+    //   ProcessId, ProcessStart and Opened; see ProgressRequest.Opening), after its native work joined or positively
+    //   never started. A planned stop, never FoundUnclosed; the reason is the job's Pending at that commit and no stop
+    //   time is recorded (Opened and FoundAt never stand for one). Not an open attempt, so it cannot be Completed.
+    public enum AttemptState { Open, Completed, Irrecoverable, FoundUnclosed, Deferred }
 
     public sealed class AttemptFact
     {
@@ -116,6 +121,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     }
 
     // [Constraint] The recorded resource series: one authoritative copy in the inventory, pinned by count and digest.
+    //   Count is bounded by the capture producer's schedule (ticks within the execution's original cut at the frozen
+    //   cadence), not by a cap of its own. Sha256 is the owner's chain digest of the pinned prefix's last batch record,
+    //   which commits to every batch's bytes, order, count, identity and the binding; it is not a file digest. Revision
+    //   is the inventory revision that committed that record.
     public sealed class SampleSeriesReference
     {
         public SampleSeriesReference(long count, string sha256, long revision) { Count = count; Sha256 = sha256; Revision = revision; }
@@ -129,14 +138,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public ReadSeriesRequest(ExecutionBinding binding, SampleSeriesReference expected, long fromIndex, int maxItems, MonotonicCut cut) { Binding = binding; Expected = expected; FromIndex = fromIndex; MaxItems = maxItems; Cut = cut; }
         public ExecutionBinding Binding { get; }
         // [Constraint] Null for a live read; a sealed or published read names the series it expects, and a mismatch is
-        //   Unavailable.
+        //   Unavailable. A negative Count or Revision, or a Sha256 that is not 64 lowercase hex digits, is Refused.
         public SampleSeriesReference Expected { get; }
         public long FromIndex { get; }
         public int MaxItems { get; }
         public MonotonicCut Cut { get; }
     }
 
-    public enum SeriesReadStatus { Read, Missing, Unavailable, Changing, Expired, Cancelled }
+    public enum SeriesReadStatus { Read, Missing, Unavailable, Changing, Expired, Cancelled, Refused }
 
     public sealed class SeriesAnswer
     {

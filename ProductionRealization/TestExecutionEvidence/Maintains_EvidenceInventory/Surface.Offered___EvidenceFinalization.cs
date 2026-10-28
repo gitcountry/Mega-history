@@ -21,6 +21,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         // [Constraint] RecordCleanup [REQ-007]: Close an auxiliary cleanup duty on the remover's established Removed or
         //   AlreadyAbsent observation, or keep it owed on Remaining; also after seal and publication; never touches an
         //   accepted payload or the sealed manifest; an equal retry answers Existing.
+        // [Constraint] an EncoderScratch duty closes only once its job is terminal (Completed or Irrecoverable): while
+        //   the job is Pending or Processing, Removed or AlreadyAbsent answers Refused(Conflict) and the duty stays
+        //   open, since a later Processing reuses that one duty and may create scratch again.
         CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation);
     }
 }

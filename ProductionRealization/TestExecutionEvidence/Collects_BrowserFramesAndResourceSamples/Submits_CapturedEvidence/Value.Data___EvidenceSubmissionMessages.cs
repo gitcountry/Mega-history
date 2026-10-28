@@ -1,4 +1,4 @@
-// ◆ Evidence submission messages: registration scope, window delivery and producer retirement answers.
+// ◆ The submission contract's values: the Begin scope and the submission, window delivery and retirement answers.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -15,8 +15,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   frozen activation.
     public sealed class SubmissionScope
     {
-        public SubmissionScope(ProducerRef producer, int maxOwedRecords, EvidenceRequirement samples, WriterGrant grant, System.TimeSpan sampleCadence, VideoSpecification video) { Producer = producer; MaxOwedRecords = maxOwedRecords; Samples = samples; Grant = grant; SampleCadence = sampleCadence; Video = video; }
-        public ProducerRef Producer { get; }
+        public SubmissionScope(ProducerRef frameProducer, ProducerRef resourceProducer, int maxOwedRecords, EvidenceRequirement samples, WriterGrant grant, System.TimeSpan sampleCadence, VideoSpecification video) { FrameProducer = frameProducer; ResourceProducer = resourceProducer; MaxOwedRecords = maxOwedRecords; Samples = samples; Grant = grant; SampleCadence = sampleCadence; Video = video; }
+        // [Constraint] the exact BrowserFrames producer established for this run's media (frames, stills, windows and
+        //   their gaps); null when the frozen terms request no frame-consuming evidence, and then nothing is submitted
+        //   or fenced for media.
+        public ProducerRef FrameProducer { get; }
+        // [Constraint] the exact ResourceSeries producer established for the O75 series (sample batches, their
+        //   BatchSequence and the resource-sampling gaps); always present when a scope exists. Both producers share
+        //   Grant; neither one's registration or retirement stands for the other.
+        public ProducerRef ResourceProducer { get; }
+        // [Constraint] one bound shared by every owed record of both producers.
         public int MaxOwedRecords { get; }
         public EvidenceRequirement Samples { get; }
         // [Constraint] the live grant fixed at Begin and the frozen cadence: the authority and per-batch cut of sample
@@ -32,7 +40,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class SubmissionAnswer
     {
-        internal SubmissionAnswer(SubmissionStatus status, JobRef job, int pending, int dropped) { Status = status; Job = job; Pending = pending; Dropped = dropped; }
+        public SubmissionAnswer(SubmissionStatus status, JobRef job, int pending, int dropped) { Status = status; Job = job; Pending = pending; Dropped = dropped; }
         public SubmissionStatus Status { get; }
         public JobRef Job { get; }
         public int Pending { get; }
@@ -43,7 +51,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class WindowDelivery
     {
-        internal WindowDelivery(WindowDeliveryStatus status, JobRef job, EvidenceRefusal refusal, ImmutableArray<FrameWindow> missing) { Status = status; Job = job; Refusal = refusal; Missing = missing; }
+        public WindowDelivery(WindowDeliveryStatus status, JobRef job, EvidenceRefusal refusal, ImmutableArray<FrameWindow> missing) { Status = status; Job = job; Refusal = refusal; Missing = missing; }
         public WindowDeliveryStatus Status { get; }
         public JobRef Job { get; }
         public EvidenceRefusal Refusal { get; }
@@ -54,7 +62,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
     public sealed class ProducerRetirement
     {
-        internal ProducerRetirement(ProducerRetirementStatus status, int finalGaps) { Status = status; FinalGaps = finalGaps; }
+        public ProducerRetirement(ProducerRetirementStatus status, int finalGaps) { Status = status; FinalGaps = finalGaps; }
         public ProducerRetirementStatus Status { get; }
         public int FinalGaps { get; }
     }

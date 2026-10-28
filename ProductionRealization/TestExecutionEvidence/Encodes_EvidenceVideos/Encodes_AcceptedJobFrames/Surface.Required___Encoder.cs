@@ -1,34 +1,48 @@
-// ◆ Native encode into scratch in bounded slices, decode back for the content binding, and scratch removal.
+// ◆ Native encode into scratch in bounded slices, decode back for the content binding, scratch-root provision
+//   and scratch removal.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    internal interface IEncoder
-    {
-        // [Constraint] Creates the native sink in scratch; the session is returned through `session` only when Started.
-        EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
-        DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation);
-        bool RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Retired only after every native call this encoder admitted has returned and its native context
-        //   was torn down on the encoder's own native thread; Owed while one still acts, then Retired once it returned
-        //   (never Retired while one may still act); abandons no call. Construction creates no native context; the
-        //   first session creates it.
-        EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
-    }
-
-    // [Constraint] the native owner thread. Each encoder instance owns one dedicated thread on which it creates,
+    // [Constraint] The native encode/decode owner thread. Each encoder instance owns one dedicated thread on which
+    //   it creates,
     //   operates and tears down its native context (its COM initialization balanced on that thread). A caller's cut
     //   bounds the caller's wait only: when it lapses while a native call still acts, the call answers Unfinished and
     //   the call continues on that thread; a later call for the same job resumes it, any other job answers Busy (the
     //   job stays Pending, EncoderBusy). Late completion is retained for the same job, never applied to another. The
     //   physical retirement (Owed until the call returns) and the scratch cleanup duty stay separate facts; a host
     //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
+    internal interface IEncoder
+    {
+        // [Constraint] Creates the native sink in scratch; the session is returned only when Started. One opening's
+        //   immutable result is retained through lapsed waits and consumed only by its admitted matching return.
+        //   Partial cleanup uncertainty keeps its actual owner and escaped failure; retirement remains Owed.
+        EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
+        DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Removed: this call deleted the file and its absence was then established; AlreadyAbsent: a
+        //   successful query found no file before any deletion; Remaining: anything else, the file kept or unknown.
+        CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Attempts to provide the encoder's scratch root before sampling the volume a session will write
+        //   on. Creates only that leaf, never a missing ancestor or a job's scratch, and only after an established
+        //   not-found query while the cut and token remain open. A denied or failed query is unknown, not absence.
+        //   No result promises existence or readable storage: the following disk sample supplies that actual fact.
+        //   Runs on the caller's thread, not gated by Retire; storage work is not cut-bounded once submitted.
+        void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Retired only after every admitted encode/decode owner-thread call returned and its context
+        //   was torn down on that thread. Owed while a call acts or a submitted teardown has not established release;
+        //   never Retired while an admitted call may act. Construction creates no native context; the first session
+        //   creates it. Caller-thread storage operations retain their separate actual completion duty. Retired does
+        //   not certify a physical Thread.Join.
+        EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
+    }
+
     internal enum EncoderRetirementStatus { Retired, Owed, Expired }
 
     internal sealed class EncoderRetirement
@@ -49,25 +63,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    internal sealed class EncodeJob
-    {
-        internal EncodeJob(JobRef job, ImmutableArray<JobWindow> windows, VideoSpecification specification, string scratchLocator) { Job = job; Windows = windows; Specification = specification; ScratchLocator = scratchLocator; }
-        internal JobRef Job { get; }
-        // [Constraint] the job's accepted windows unchanged (From, To, Clamped and frames with their occurrences), from
-        //   the JobSummary. Within a window frames are ordered by ReceiptTick; each frame is shown until the next
-        //   frame's ReceiptTick, the last until the window's decided To; the window is clipped to [From, To] and no
-        //   frame is fabricated, so equal last frame times in windows with different ends give different final
-        //   durations (REQ-027 actual elapsed duration). Held frames stay marked and gaps between windows stay explicit
-        //   segments. Each known Missing envelope is visibly disclosed over the frames it overlaps without
-        //   hiding/fabricating them or claiming an exact hole; an unestablished extent is disclosed for the whole
-        //   window without a guessed position. The encoder owns the presentation. Bytes are read through
-        //   Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
-        internal ImmutableArray<JobWindow> Windows { get; }
-        internal VideoSpecification Specification { get; }
-        internal string ScratchLocator { get; }
-    }
-
-    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy }
+    // [Constraint] Failed is an established contradiction/refusal under the frozen operation/representation,
+    //   including actual initial configured-format rejection after clean ending. Unavailable is current operation
+    //   inability, never permanence or clean release. Finalized/Abandoned/Failed END outcomes require joined cleanup;
+    //   a failed slice still requires Abandon. Unfinished/unknown cleanup retains the actual owner.
+    internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable }
 
     internal sealed class EncodeSlice
     {
@@ -79,10 +79,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class EncodeOutcome
     {
-        internal EncodeOutcome(EncodeStatus status, string scratchLocator, string failure) { Status = status; ScratchLocator = scratchLocator; Failure = failure; }
+        internal EncodeOutcome(EncodeStatus status, string scratchLocator, string failure, string nativeCall, int? nativeHResult) { Status = status; ScratchLocator = scratchLocator; Failure = failure; NativeCall = nativeCall; NativeHResult = nativeHResult; }
         internal EncodeStatus Status { get; }
         internal string ScratchLocator { get; }
         internal string Failure { get; }
+        // [Constraint] When present, paired actual Native.Check operation observation only; managed/unknown failures
+        //   leave both absent. Process-local diagnosis, not permanent failure or public/durable inventory data.
+        internal string NativeCall { get; }
+        internal int? NativeHResult { get; }
     }
 
     // [Constraint] ExcessSamples: the file holds more than expectedFrames samples; reading stopped at expectedFrames +
@@ -99,16 +103,20 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     }
 
     // [Constraint] TimescaleHz is the container's reported media timescale (units per second), read from the file,
-    //   never assumed. EncodeTimeline compares Samples with the submitted timeline quantized to that timescale; which
-    //   rounding the real Media Foundation MP4 sink applies is an owed real-provider observation before footage timing
-    //   is accepted.
+    //   never assumed. EncodeTimeline compares Samples with the submitted timeline quantized to that timescale; the
+    //   rounding the real Media Foundation MP4 sink applies is the provider observation stated at
+    //   EncodeTimeline.Compare with its scope, rechecked by this unit's real-sink case on each test run.
     internal sealed class DecodeBackOutcome
     {
-        internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; }
+        internal DecodeBackOutcome(DecodeBackStatus status, int decodedFrames, ContentBinding binding, ImmutableArray<DecodedSample> samples, long timescaleHz, string nativeCall = null, int? nativeHResult = null) { Status = status; DecodedFrames = decodedFrames; Binding = binding; Samples = samples; TimescaleHz = timescaleHz; NativeCall = nativeCall; NativeHResult = nativeHResult; }
         internal DecodeBackStatus Status { get; }
         internal int DecodedFrames { get; }
         internal ContentBinding Binding { get; }
         internal ImmutableArray<DecodedSample> Samples { get; }
         internal long TimescaleHz { get; }
+        // [Constraint] Paired actual Native.Check observation only; neither a synthetic stream flag nor managed
+        //   operation failure supplies a native call/HRESULT, and none of these facts declares permanence.
+        internal string NativeCall { get; }
+        internal int? NativeHResult { get; }
     }
 }

@@ -13,11 +13,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     public static class UnitFactory
     {
         // [Constraint] the page lifecycle with its own Chrome provider Adapter, offered as sessions and effects.
-        public static void Create(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IEffectAuthorization effectAuthorization, BrowserLaunchTerms launch, TimeProvider time, out IBrowserSessions sessions, out IBrowserEffects effects)
+        public static void Create(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IEffectAuthorization effectAuthorization, BrowserLaunchTerms launch, TimeProvider time, out IBrowserSessions sessions, out IBrowserEffects effects, out IBrowserRetirement retirement)
         {
-            PageLifecycle pages = new PageLifecycle(processes, observation, ingress, subscription, new ChromeProvider(processes, time), effectAuthorization, new OutstandingOperations(time), launch, time);
+            var table = new PageTable();
+            var operations = new OutstandingOperations(time);
+            var losses = new BoundaryLosses();
+            var chrome = new ChromeProvider(processes, observation, ingress, time);
+            var cleanup = new BrowserRetirement(processes, chrome, operations, table, losses, observation, time);
+            PageLifecycle pages = new PageLifecycle(observation, subscription, chrome, effectAuthorization, operations, cleanup, table, losses, launch, time);
             sessions = pages;
             effects = pages;
+            retirement = cleanup;
         }
     }
 }

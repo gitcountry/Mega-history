@@ -10,7 +10,8 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
     {
         public ObservationTime(string clockDomain, bool sourceKnown, long sourceTick, long receiptTick, Disposition utcDisposition, DateTimeOffset utcBefore, DateTimeOffset utcAfter, TimeShape shape, TimeSpan precision)
         { ClockDomain = clockDomain; SourceKnown = sourceKnown; SourceTick = sourceTick; ReceiptTick = receiptTick; UtcDisposition = utcDisposition; UtcBefore = utcBefore; UtcAfter = utcAfter; Shape = shape; Precision = precision; }
-        // [Constraint] the boot domain of both ticks; ticks of different domains are never compared (ObservedDuration).
+        // [Constraint] the producing clock domain of both ticks (ObservedDuration); ticks of different domains are
+        //   never compared.
         public string ClockDomain { get; }
         public bool SourceKnown { get; }
         // [Constraint] persisted monotonic units (ObservedDuration: 100 ns from the domain's origin): when the source

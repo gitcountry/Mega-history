@@ -1,15 +1,29 @@
-// ◆ Owed setup arrangement for Observes_HostMachine: nothing is built yet; nameof subjects are compile-bound intent,
-//   not coverage.
+// ◆ Composes this box through its public factory on the process's real clock; the box owns no resource to clean up.
+using System;
+using System.Diagnostics;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    // [Constraint] Options acquires one producing clock context through the box's own acquisition path, as a process
+    //   entry does, with TimeProvider.System; each Compose is a fresh box over a fresh context. Own names the test
+    //   process by its exact PID and start time as .NET reads them, an oracle independent of the box.
     internal static class ObservesHostMachineSetup
     {
-        internal static void Compose()
+        internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
+        internal static HostMachineOptions Options() { return new HostMachineOptions(TimeProvider.System, HostMachineBox.CreateClockContextSource().Acquire()); }
+
+        internal static IHostObservation Compose() { return HostMachineBox.Create(Options()); }
+
+        internal static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), Bound); }
+
+        internal static ProcessRef Own()
         {
-            _ = nameof(global::Mega.TestExecution.Observes_HostMachine.HostMachineBox);
-            throw new global::System.NotImplementedException("owed");
+            using (Process self = Process.GetCurrentProcess())
+                return new ProcessRef(self.Id, new DateTimeOffset(self.StartTime.ToUniversalTime(), TimeSpan.Zero), new OwnedScope("h1-box", OwnedScopeKind.Execution));
         }
     }
 }

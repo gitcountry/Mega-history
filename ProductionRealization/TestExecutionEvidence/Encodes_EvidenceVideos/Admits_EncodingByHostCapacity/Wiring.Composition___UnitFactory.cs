@@ -11,7 +11,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         // [Constraint] the encoding admission with its encoder exclusion Adapter.
         public static IEncodingAdmission Create(string exclusionDirectory, TimeProvider time)
         {
-            return new EncodingAdmission(new EncoderExclusion(exclusionDirectory, time), time);
+            return new EncodingAdmission(new EncoderExclusion(exclusionDirectory, time));
         }
     }
 }
