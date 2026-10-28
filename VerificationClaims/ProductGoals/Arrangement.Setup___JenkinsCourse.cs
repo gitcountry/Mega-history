@@ -98,6 +98,9 @@ namespace Mega.Tests.ProductGoals
                 foreach (Lane lane in _lanes)
                 {
                     lane.Run = lane.Task.GetAwaiter().GetResult(); _jobs.Add(lane.Run.Launch);
+                    _course["lane" + lane.Id]["completedDriverReport"] = new JsonArray(lane.Run.Report.Select(line => (JsonNode)JsonValue.Create(line)).ToArray());
+                    _course["lane" + lane.Id]["fitSharpExit"] = lane.Run.RunnerExit;
+                    _course["lane" + lane.Id]["driverDrainObserved"] = lane.Run.Drained;
                     if (!Healthy(lane.Run.Launch) || lane.Run.Transport != null || lane.Run.RunnerExit != "0" || !lane.Run.Drained) Gate("stock runner/process completion", lane.Run.Describe());
                     foreach (JenkinsCourseOccurrence occurrence in lane.Occurrences)
                     {
@@ -220,6 +223,7 @@ namespace Mega.Tests.ProductGoals
                 _overlap.Add(new JsonObject { ["lane"] = lane.Id, ["runnerPid"] = progress.RunnerPid, ["runnerBirthTicks"] = progress.RunnerCreatedTicks.ToString(CultureInfo.InvariantCulture),
                     ["executionId"] = S(first.Binding["executionId"]), ["activationId"] = S(first.Binding["activationId"]), ["nonce"] = _nonce,
                     ["observationReadUtc"] = DateTimeOffset.UtcNow.ToString("O"), ["resourceWitness"] = sample.DeepClone(),
+                    ["mappedFiles"] = new JsonArray(actual.Mapped.Select(path => (JsonNode)JsonValue.Create(path)).ToArray()),
                     ["principals"] = new JsonArray(actual.Members.Select(m => (JsonNode)new JsonObject { ["pid"] = m.Pid, ["birthTicks"] = m.CreatedTicks.ToString(CultureInfo.InvariantCulture), ["image"] = m.Image, ["commandLine"] = m.CommandLine }).ToArray()) });
                 if (first.Script == 9)
                 {
@@ -287,9 +291,11 @@ namespace Mega.Tests.ProductGoals
             string copy = Path.Combine(lane.Root, "copy-" + occurrence.Iteration);
             if (!Directory.Exists(copy)) CopyTree(lane.Publication, copy);
             var copiedEnvironment = new Dictionary<string, string>(lane.Environment, StringComparer.OrdinalIgnoreCase); copiedEnvironment["MEGA_PUBLICATION_ROOT"] = copy;
+            Dictionary<string, string> copyBefore = Tree(copy);
             JsonObject overview = RawCommand(lane, occurrence, copiedEnvironment, "--mega-review", "overview", "--format", "json", "--execution", execution, activation);
             occurrence.Overview = overview;
-            if (S(overview["answer"]?["status"]) != "Found" || !B(overview["answer"]["final"]) || S(overview["answer"]["readiness"]?["kind"]) != "Published") Gate("published overview", "not final Found/Published for " + occurrence.OccurrenceId);
+            bool qualifiedCopy = S(overview["answer"]?["status"]) == "Found" && B(overview["answer"]["final"]) && S(overview["answer"]["readiness"]?["kind"]) == "Published";
+            if (!qualifiedCopy) Gate("published overview", "not final Found/Published for " + occurrence.OccurrenceId);
             string after = null; int pages = 0;
             do
             {
@@ -331,6 +337,19 @@ namespace Mega.Tests.ProductGoals
                 if (!qualified) Gate("evidence", "actual exported item qualification failed");
             }
             if (Red && occurrence.Script == 10 && (S(overview["answer"]?["overview"]?["spine"]?["terminal"]?["outcome"]) != "Failed" || S(occurrence.Commands.ElementAtOrDefault(2)?["result"]?["kind"]) != "Failed")) Gate("real red stimulus", "T10 has not established an actual failed Mega terminal and failing authored assertion on200");
+            // Only this immutable test-owned copy is compared. Live data/publication can legitimately change
+            //   through background workers and are never hashed to attribute their writes to a read.
+            if (_course["copiedPublicationReads"] == null) _course["copiedPublicationReads"] = new JsonArray();
+            JsonObject copyEvidence = new JsonObject { ["occurrenceId"] = occurrence.OccurrenceId, ["copyRoot"] = copy, ["publicFinalPublished"] = qualifiedCopy,
+                ["beforeFiles"] = new JsonObject(copyBefore.Select(x => new KeyValuePair<string, JsonNode>(x.Key, JsonValue.Create(x.Value)))) };
+            if (qualifiedCopy)
+            {
+                bool same = copyBefore.OrderBy(x => x.Key, StringComparer.Ordinal).SequenceEqual(Tree(copy).OrderBy(x => x.Key, StringComparer.Ordinal));
+                copyEvidence["unchangedByCollection"] = same;
+                if (!same) Gate("immutable copied publication", "test-owned qualified copy changed during collection");
+            }
+            else copyEvidence["unchangedByCollection"] = null;
+            _course["copiedPublicationReads"].AsArray().Add(copyEvidence);
             if (occurrence.Index.Count == 0) Gate("required still evidence", "no published index for " + occurrence.OccurrenceId);
             if (Red && occurrence.Script == 10 && !occurrence.Jobs.Any(j => S(j["disposition"]) == "Completed" && long.Parse(S(j["attempts"]?["attemptsOpened"]) ?? "0", CultureInfo.InvariantCulture) > 0)) Gate("real queued/background video", "red failure has no actual completed worker attempt");
         }
@@ -435,6 +454,14 @@ namespace Mega.Tests.ProductGoals
         private static void WriteNew(string path, string text) { byte[] bytes = new UTF8Encoding(false, true).GetBytes(text); using (var s = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) s.Write(bytes, 0, bytes.Length); }
         private static string TextHash(string text) { using (SHA256 h = SHA256.Create()) return string.Concat(h.ComputeHash(new UTF8Encoding(false, true).GetBytes(text)).Select(b => b.ToString("x2", CultureInfo.InvariantCulture))); }
         private static string Hash(string path) { using (SHA256 h = SHA256.Create()) using (var s = File.OpenRead(path)) return string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2", CultureInfo.InvariantCulture))); }
+        // [Constraint] Whole owned file bytes only, including hidden files; no private record interpretation.
+        private static Dictionary<string, string> Tree(string root)
+        {
+            Plain(root); var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string directory in Directory.GetDirectories(root, "*", SearchOption.AllDirectories)) Plain(directory);
+            foreach (string path in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) { Plain(path); result.Add(path.Substring(root.Length + 1).Replace('\\', '/'), Hash(path)); }
+            return result;
+        }
         private static void CopyTree(string from, string to) { Plain(from); if (Directory.Exists(to) || File.Exists(to)) throw new IOException("copy collision"); Directory.CreateDirectory(to); foreach (string dir in Directory.GetDirectories(from)) CopyTree(dir, Path.Combine(to, Path.GetFileName(dir))); foreach (string file in Directory.GetFiles(from)) { Plain(file); string target = Path.Combine(to, Path.GetFileName(file)); File.Copy(file, target); if (Hash(file) != Hash(target)) throw new IOException("whole publication copy hash differs"); } }
         private static string Quote(string argument) { var s = new StringBuilder("\""); int slashes = 0; foreach (char c in argument) { if (c == '\\') { slashes++; continue; } s.Append('\\', c == '"' ? slashes * 2 + 1 : slashes); slashes = 0; s.Append(c); } return s.Append('\\', slashes * 2).Append('"').ToString(); }
 
