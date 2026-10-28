@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Security.Cryptography;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -92,6 +93,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(first.Attempts.Latest.FoundAt);
             Assert.Null(folded.Record.Seal.Jobs[1].Attempts);
 
+            // The v6 layout is unchanged: retain its own read control, separately from the current v7 writer.
+            byte[] legacy = SealFrame(carried);
+            PutInt32(legacy, 8, 6);
+            legacy = Redigest(legacy);
+            InventoryFold legacyFold = FoldOne(legacy);
+            Assert.Equal(InventoryFrameStatus.Valid, legacyFold.Status);
+            Assert.Equal(SealFieldView.Of(carried), SealFieldView.Of(legacyFold.Record.Seal));
+
             InventoryFold strippedFold = FoldAll(Frames(Binding, SealSequence(stripped)));
             Assert.Equal(InventoryFrameStatus.Valid, strippedFold.Status);
             Assert.All(strippedFold.Record.Seal.Jobs, job => Assert.True(job == null || job.Attempts == null));
@@ -104,9 +113,45 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             // [Constraint] the subject here is the current encoding, so it is named rather than written as the literal
             //   that happens to be current: a later bump must not silently turn this into a prior-encoding claim.
             Assert.NotEqual(InventoryFormat.ManifestDigestOf(stripped, InventoryFormat.ManifestVersion), InventoryFormat.ManifestDigestOf(carried, InventoryFormat.ManifestVersion));
-            Assert.Equal(5, InventoryFormat.ManifestEncodingOf(InventoryFormat.Version));
+            Assert.Equal(6, InventoryFormat.ManifestEncodingOf(7));
+            Assert.Equal(5, InventoryFormat.ManifestEncodingOf(6));
             Assert.Equal(4, InventoryFormat.ManifestEncodingOf(5));
             Assert.Equal(3, InventoryFormat.ManifestEncodingOf(4));
+        }
+
+        // [Constraint] the new observations survive v7/manifest6 without field changes; v6 keeps its old domain,
+        //   positively accepting the old stop value, and rejects neutral/unsupported values with the same layout.
+        [Fact]
+        public void NeutralProcessObservations_RoundTripAtVersion7_AndRespectTheLegacyDomain()
+        {
+            foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.StopObserved, BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent })
+            {
+                SourceManifest basis = SealSpecimen.Manifest();
+                DateTimeOffset utc = new DateTimeOffset(2026, 10, 28, 9, 0, 0, TimeSpan.Zero);
+                var observed = new ObservationTime("process-clock", true, 20, 20, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.FromTicks(3));
+                bool known = observation == BoundaryObservationKind.ProcessExitObserved || observation == BoundaryObservationKind.StopObserved;
+                var source = new ObservationTime(observed.ClockDomain, known, known ? 7 : 0, observed.ReceiptTick, known ? Disposition.Observed : Disposition.Unavailable,
+                    known ? utc.AddSeconds(-1) : default(DateTimeOffset), known ? utc.AddSeconds(-1) : default(DateTimeOffset), TimeShape.Interval, TimeSpan.FromTicks(5));
+                var fact = new LifecycleFact("process-domain", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, observation, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                    new ParticipantIdentity(7002, new DateTimeOffset(2026, 10, 28, 9, 0, 0, TimeSpan.Zero), "RuntimeHost"), null,
+                    observed, source, null, OwnClosureScope.None, null, null, null, 2);
+                SealedExecution old = basis.Execution;
+                var execution = new SealedExecution(old.HistoryRevision, old.ExternalReferences, old.Terminal, old.Commands, ImmutableArray.Create(fact));
+                var manifest = new SourceManifest(basis.ExecutionId, basis.ManifestDigest, basis.InventoryRevision, basis.Entries, basis.Jobs, basis.Triggers, basis.Policy, basis.Series, basis.Completeness, basis.Gaps, execution);
+                byte[] frame = SealFrame(manifest);
+                Assert.Equal(7, BitConverter.ToInt32(frame, 8));
+                InventoryFold folded = FoldOne(frame);
+                Assert.Equal(InventoryFrameStatus.Valid, folded.Status);
+                Assert.Equal(SealFieldView.Of(manifest), SealFieldView.Of(folded.Record.Seal));
+                byte[] prior = (byte[])frame.Clone();
+                PutInt32(prior, 8, 6);
+                Assert.Equal(observation == BoundaryObservationKind.StopObserved ? InventoryFrameStatus.Valid : InventoryFrameStatus.Corrupt, FoldOne(Redigest(prior)).Status);
+                int at = OnlyIndex(frame, Text(fact.Identity)) + Text(fact.Identity).Length + 8;
+                Assert.Equal((int)observation, BitConverter.ToInt32(frame, at));
+                byte[] beyond = (byte[])frame.Clone();
+                PutInt32(beyond, at, 9);
+                Assert.Equal(InventoryFrameStatus.Corrupt, FoldOne(Redigest(beyond)).Status);
+            }
         }
 
         // [Constraint] SealSpecimen's second sealed job exactly as the format writes it, every byte a declared value

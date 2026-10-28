@@ -49,6 +49,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         private readonly IClassification classification = new Classification();
         private readonly IOutcomeRules outcomes = new TerminalElection();
 
+        // [Constraint] neutral process facts are never an established control loss or a new terminal basis; the
+        //   existing actual control-loss cases remain positive comparators.
+        [Fact]
+        public void NeutralProcessObservations_AppendWithoutElectingAnOutcome()
+        {
+            foreach (BoundaryKind boundary in new[] { BoundaryKind.Runner, BoundaryKind.RuntimeHost, BoundaryKind.Encoder })
+            foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent })
+            {
+                LifecycleFact fact = OutcomeValues.Fact("neutral", LifecycleFactKind.BoundaryObservation, boundary, observation);
+                EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), fact, GrantPurpose.Live);
+                Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+                Assert.Null(decision.Proposal.Elected);
+                Assert.Same(fact, decision.Proposal.Appended);
+            }
+        }
+
         private static void AssertElected(EndingDecision decision, TerminalOutcome outcome, LifecycleFact basis)
         {
             Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);

@@ -23,6 +23,31 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
     {
         private readonly IObligationRules rules = new ObligationRules();
 
+        // [Constraint] every configured trigger class remains positively named, but neutral process observations add
+        //   no capture/video duty, trigger or completeness gap; a real control loss still triggers the same policy.
+        [Fact]
+        public void NeutralProcessObservations_AddNoTriggerOrCompletenessDuty_UnderEveryTriggerClass()
+        {
+            FrozenPolicyResolution all = Resolved(Enum.GetValues(typeof(TriggerClass)).Cast<TriggerClass>()
+                .Select(c => Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, c)).ToArray());
+            var events = ImmutableArray.CreateBuilder<LifecycleFact>();
+            foreach (BoundaryKind boundary in new[] { BoundaryKind.Runner, BoundaryKind.RuntimeHost, BoundaryKind.Encoder })
+            foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent })
+                events.Add(Event(boundary.ToString() + observation, LifecycleFactKind.BoundaryObservation, boundary, observation));
+            ObligationHistoryView neutral = History(ImmutableArray<CommandFact>.Empty, events.ToImmutable());
+            ObligationHistoryView baseline = History(ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty);
+            Assert.Empty(rules.Triggers(all, neutral, View()));
+            ImmutableArray<EvidenceObligation> expectedBefore = rules.Expected(all, baseline);
+            ImmutableArray<EvidenceObligation> expectedAfter = rules.Expected(all, neutral);
+            Assert.Equal(expectedBefore.Select(o => o.Source.ToString() + o.Requirement + o.TriggerClass), expectedAfter.Select(o => o.Source.ToString() + o.Requirement + o.TriggerClass));
+            CompletenessAssessment before = rules.Assess(expectedBefore, View(), baseline, all);
+            CompletenessAssessment after = rules.Assess(expectedAfter, View(), neutral, all);
+            Assert.Equal(before.Completeness, after.Completeness);
+            Assert.Equal(before.Gaps.Select(g => g.GapId), after.Gaps.Select(g => g.GapId));
+            var loss = History(ImmutableArray<CommandFact>.Empty, ImmutableArray.Create(Event("loss", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected)));
+            Assert.Single(rules.Triggers(all, loss, View()));
+        }
+
         private static EvidenceGap GapOf(CompletenessAssessment a, string id) { return a.Gaps.SingleOrDefault(g => g.GapId == id); }
 
         [Fact]

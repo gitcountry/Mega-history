@@ -27,8 +27,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
-    // [Constraint] format versions: every frame and head is written at Version 6; Versions 1 to 6 are read, and a
-    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 6 adds each sealed job's bounded
+    // [Constraint] format versions: every frame and head is written at Version 7; Versions 1 to 7 are read, and a
+    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 7 admits the neutral process
+    //   observations (6 to 8), manifest encoding 6, with unchanged fields; earlier versions retain observations 0 to 5.
+    //   Version 6 adds each sealed job's bounded
     //   AttemptSummary (manifest encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather
     //   than no attempts, and those seals keep the manifest digests they were written with.
     //   Version 5 adds requested ReadSelection in
@@ -43,7 +45,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
     //   rewritten. A manifest's digest covers the manifest version it was sealed under (ManifestDigestOf): its frame's
     //   version up to 3, encoding 3 in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a
-    //   Version 6 frame.
+    //   Version 6 frame, encoding 6 in a Version 7 frame.
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -55,14 +57,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
-        // [Constraint] Frame 6 writes manifest encoding 5 with each sealed job's bounded attempt summary. An old frame
+        // [Constraint] Frame 7 writes manifest encoding 6 with the neutral process observation domain; frame 6 keeps
+        //   encoding 5 with each sealed job's bounded attempt summary. An old frame
         //   5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain in their original log frame
         //   when later deltas change cleanup.
-        internal const int Version = 6;
+        internal const int Version = 7;
         // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
         //   remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
-        //   manifest encoding 5 appends each sealed job's AttemptSummary after its windows.
-        internal const int ManifestVersion = 5;
+        //   manifest encoding 5 appends each sealed job's AttemptSummary after its windows; encoding 6 only extends
+        //   the observation enum domain, without adding or moving fields.
+        internal const int ManifestVersion = 6;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -964,14 +968,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ManifestDigestOf(m, ManifestVersion);
         }
 
-        // [Constraint] the manifest encoding a frame of this version carries: 5 from frame 6, 4 from frame 5, else the
+        // [Constraint] the manifest encoding a frame of this version carries: 6 from frame 7, 5 from frame 6,
+        //   4 from frame 5, else the
         //   frame's own version bounded at 3.
         internal static int ManifestEncodingOf(int version)
         {
-            return version >= 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
+            return version >= 7 ? 6 : version == 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
         }
 
-        // [Constraint] the digest a manifest has under manifest encoding `version` (1 to 5): encoding 1 is the digest
+        // [Constraint] the digest a manifest has under manifest encoding `version` (1 to 6): encoding 1 is the digest
         //   manifests sealed before LifecycleFact.Session carry, without it; encoding 2 the one sealed before
         //   CommandFact.Observations, without them; encodings 1 to 4 carry no sealed-job attempt summary.
         internal static string ManifestDigestOf(SourceManifest m, int version)
@@ -1780,7 +1785,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             string identity = ReadText(s, r);
             LifecycleFactKind kind = (LifecycleFactKind)ReadEnum(r, (int)LifecycleFactKind.Participant);
             BoundaryKind boundary = (BoundaryKind)ReadEnum(r, (int)BoundaryKind.Encoder);
-            BoundaryObservationKind observation = (BoundaryObservationKind)ReadEnum(r, (int)BoundaryObservationKind.LiveAuthorityEnded);
+            BoundaryObservationKind observation = (BoundaryObservationKind)ReadEnum(r, version >= 6 ? (int)BoundaryObservationKind.ProcessNotPresent : (int)BoundaryObservationKind.LiveAuthorityEnded);
             ObservedEffect effect = (ObservedEffect)ReadEnum(r, (int)ObservedEffect.Unknown);
             TerminalDeliveryStanding delivery = (TerminalDeliveryStanding)ReadEnum(r, (int)TerminalDeliveryStanding.Undeliverable);
             string participantId = ReadText(s, r);
