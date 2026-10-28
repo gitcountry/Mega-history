@@ -1,6 +1,6 @@
 // ◆ One stock runner drives execution A to a real accepted FailureVideo job, then successor execution B in the same
 //   owned Job: A's own job is read Completed with its verified output while B's SAME authored supported command is
-//   publicly Issued, and B then completes that actual operation and releases successfully.
+//   durably outstanding, and B then completes that actual operation and releases successfully.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,26 +17,35 @@ namespace Mega.Tests.ProductGoals
     //   establishes its own Chrome session on this case's own page and waits, with a supported WaitCondition, for an
     //   element a real local timer appends after LatePageDelayMs.
     // [Constraint] What this Fact claims: A's accepted video became Completed and qualified inside an interval in
-    //   which B's one authored supported command was publicly Issued, and B then completed that same authored
+    //   which B's one authored supported command was durably outstanding, and B then completed that same authored
     //   operation and released successfully.
-    // [Constraint] What Issued does NOT mean, stated plainly: CommandStage.Issued is a durable command-stage witness
-    //   that the authored operation was dispatched and has not yet recorded its completion. It spans dispatch, the
-    //   provider's own polling and completion-record settlement, so it is NOT proof that a native Chrome instruction
-    //   was executing at the instant A's job completed. This Fact claims no CPU parallelism, no internal completion
-    //   timestamp, no process death time and no speedup. It does establish video completion inside an outstanding
-    //   supported-command interval of the next execution.
-    // [Constraint] Ordering comes from ONE observer reading the shipping live views in one thread, in a fixed order;
-    //   no clock domain is compared and no product instant is inferred. CommandStage is monotone for one admission,
-    //   so the same admission read Issued both before and after A's completion was outstanding throughout.
-    //   JobDisposition as a whole is NOT monotone (Processing may defer back to Pending); only Completed is
-    //   absorbing, so the held hold plus the positive pre-completion read supply the needed before fact.
+    // [Constraint] Which public stage carries "outstanding", read from the producer rather than the enum's order: a
+    //   WaitCondition performs no effect, so CommandStages.Issue refuses to issue it (NeedsEffect excludes
+    //   WaitCondition/VerifyProperty/VerifyCollection and the local timeout commands) and Complete:91 takes such a
+    //   command straight from Admitted to Completed. Admitted is therefore its durable outstanding stage; Issued is
+    //   unreachable for it and is never required here.
+    // [Constraint] Why the sandwich holds without any stage ordering: CommandStages builds every transition as a new
+    //   fact at commands.Revision + 1 (Admit:30, Issue:58, Complete:93, MarkUncertain:121,126), while an exact
+    //   idempotent re-call answers Existing(fact) unchanged. So reading the SAME admission with the SAME rendered
+    //   revision, still Admitted, before and after A's completion establishes that the record for that command was
+    //   never replaced in between — no claim that the enum is ordered, and no reading of Uncertain as a later stage.
+    // [Constraint] What outstanding does NOT mean, stated plainly: Admitted is a durable record stage spanning the
+    //   whole authored line — its dispatch, the provider's own polling and its completion-record settlement. It is
+    //   NOT proof that a native Chrome instruction was executing at the instant A's job completed. This Fact claims
+    //   no CPU parallelism, no internal completion timestamp, no process death time and no speedup. It does
+    //   establish video completion inside an outstanding supported-command interval of the next execution.
+    // [Constraint] Ordering comes from ONE observer reading the shipping live views in one thread, in a fixed order,
+    //   under one monotonic course deadline; no clock domain is compared and no product instant is inferred.
+    //   JobDisposition as a whole is NOT monotone (Processing may defer back to Pending), so the held hold plus a
+    //   positive Processing read supply the before fact.
     // [Constraint] The hold is this case's own stimulus: an oplock on one of A's own accepted frame payloads, whose
     //   locator is composed from A's own public accepted reference and the current inventory adapter layout. That
     //   layout is a disclosed dependency of this case, never a product promise; a different storage adapter is an
     //   explicit unsupported prerequisite. No recovery call, no kick, no product API, grant or policy change.
     // [Constraint] A refused prerequisite is a red, never a weakened pass: no armed hold, no observed break, a job
-    //   already Completed before the overlap, an admission already Completed, a missing, foreign or stale fact, an
-    //   incomplete page, or an unsuccessful B operation each fail this Fact with what was actually read.
+    //   not positively Processing while held, an admission whose record moved or went missing, a stopped or
+    //   deadlined observer course, an incomplete page, or an unsuccessful B operation each fail this Fact with what
+    //   was actually read. The observer's own refusal and any cleanup refusal are reported separately.
     public sealed class LiveSuccessorEncodingCompletionProductTest
     {
         private const string Void = "/__VOID__/";
@@ -44,7 +53,7 @@ namespace Mega.Tests.ProductGoals
         private const int Answers = 15;
 
         [Fact]
-        public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsIssued_ThenThatCommandPassesAndReleases()
+        public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
             using (var subject = new LiveSuccessorEncodingCompletionCase())
             {
@@ -61,6 +70,7 @@ namespace Mega.Tests.ProductGoals
 
                 LiveSuccessorWitness witness = subject.Witness;
                 Assert.True(witness.Refusal == null, "the observer refused: " + witness.Describe() + " | " + run.Describe());
+                Assert.True(witness.CleanupRefusal == null, "the observer's own cleanup refused: " + witness.Describe());
                 Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
                 Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained && run.Answers.Length == Answers, run.Describe());
 
@@ -94,34 +104,47 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(witness.BreakObserved, witness.Describe());
 
                 // The ordered overlap, all from the one observer's own successive reads.
-                AssertCleanPage(witness.IssuedRead);
-                Assert.True(witness.IssuedCommand != null && witness.IssuedCommand.Stage == "Issued" &&
-                    witness.IssuedCommand.Sequence == LiveSuccessorEncodingCompletionCase.SuccessorWaitRow, witness.Describe());
+                AssertCleanPage(witness.OutstandingRead);
+                Assert.True(witness.OutstandingCommand != null, witness.Describe());
+                Assert.Equal(LiveSuccessorEncodingCompletionCase.OutstandingStage, witness.OutstandingCommand.Stage);
+                Assert.Equal(LiveSuccessorEncodingCompletionCase.SuccessorWaitRow, witness.OutstandingCommand.Sequence);
+                Assert.True(witness.OutstandingCommand.SelfConsistent, witness.OutstandingCommand.Describe());
+                Assert.Equal(successorExecution, witness.OutstandingCommand.ExecutionId);
+
                 AssertCleanPage(witness.PreCompletionRead);
-                Assert.True(witness.PreCompletionJob != null && witness.PreCompletionJob.Disposition != "Completed" && !witness.PreCompletionJob.HasOutput, witness.Describe());
+                Assert.True(witness.PreCompletionJob != null, witness.Describe());
+                Assert.Equal("Processing", witness.PreCompletionJob.Disposition);
+                Assert.False(witness.PreCompletionJob.HasOutput, witness.PreCompletionJob.Describe());
                 Assert.Equal(videoExecution, witness.PreCompletionJob.ExecutionId);
+
                 Assert.True(witness.HoldReleased, witness.Describe());
                 AssertCleanPage(witness.CompletedRead);
                 Assert.True(witness.CompletedJob != null && witness.CompletedJob.Disposition == "Completed" && witness.CompletedJob.HasOutput, witness.Describe());
                 Assert.Equal(witness.PreCompletionJob.QualifiedJobId, witness.CompletedJob.QualifiedJobId);
-                AssertCleanPage(witness.StillIssuedRead);
-                Assert.True(witness.StillIssuedCommand != null && witness.StillIssuedCommand.Stage == "Issued", witness.Describe());
-                Assert.Equal(witness.IssuedCommand.AdmissionId, witness.StillIssuedCommand.AdmissionId);
-                Assert.Equal(witness.IssuedCommand.Sequence, witness.StillIssuedCommand.Sequence);
+
+                AssertCleanPage(witness.StillOutstandingRead);
+                Assert.True(witness.StillOutstandingCommand != null, witness.Describe());
+                Assert.Equal(LiveSuccessorEncodingCompletionCase.OutstandingStage, witness.StillOutstandingCommand.Stage);
+                Assert.Equal(witness.OutstandingCommand.AdmissionId, witness.StillOutstandingCommand.AdmissionId);
+                Assert.Equal(witness.OutstandingCommand.Sequence, witness.StillOutstandingCommand.Sequence);
+                Assert.Equal(witness.OutstandingCommand.Revision, witness.StillOutstandingCommand.Revision);
 
                 // B's same admission later records its own completion: the authored operation really finished.
                 SuccessorRead successorAfter = Rows(subject, witness.SuccessorExecution, "B after");
                 AssertCleanPage(successorAfter);
                 SuccessorCommandRow finished = SuccessorCommandRow.Parse(successorAfter.Run.Output)
-                    .FirstOrDefault(command => command.AdmissionId == witness.IssuedCommand.AdmissionId);
-                Assert.True(finished != null && finished.Stage == "Completed",
-                    "B's own admission did not record its completion: " + (finished == null ? "missing" : finished.Describe()) + " " + successorAfter.Describe());
+                    .FirstOrDefault(command => command.Sequence == witness.OutstandingCommand.Sequence &&
+                        string.Equals(command.AdmissionId, witness.OutstandingCommand.AdmissionId, StringComparison.Ordinal));
+                Assert.True(finished != null, "B's own admission was missing from the later read: " + successorAfter.Describe());
+                Assert.Equal(LiveSuccessorEncodingCompletionCase.CompletedStage, finished.Stage);
+                Assert.True(finished.Revision > witness.OutstandingCommand.Revision, finished.Describe());
 
                 // A's own settlement, then the full output-reference join: qualified reference, its VideoOutput index
                 // entry, and one complete shipping export whose bytes match that reference. Exported-byte digest
                 // equality only; decoding or playing the MP4 is a distinct, unmade claim.
                 string report = subject.Runner.NewFile("video-final-wait.txt");
-                CommandRun wait = subject.Read("A final wait", "--mega-final-wait", "--report-file", report,
+                CommandRun wait = subject.Read("A final wait", LiveSuccessorEncodingCompletionCase.PostRunReadBoundMs,
+                    "--mega-final-wait", "--report-file", report,
                     "--execution", videoExecution, witness.VideoExecution.ActivationId, "--timeout-seconds", "60", "--poll-ms", "500");
                 string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
                 Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"),
@@ -147,7 +170,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(sealedJob.Sha256, output[0].Sha256);
 
                 string exported = subject.Runner.NewFile("exported-video.mp4");
-                CommandRun evidence = subject.Read("A export", "--mega-review", "evidence", "--execution", videoExecution, witness.VideoExecution.ActivationId,
+                CommandRun evidence = subject.Read("A export", LiveSuccessorEncodingCompletionCase.PostRunReadBoundMs,
+                    "--mega-review", "evidence", "--execution", videoExecution, witness.VideoExecution.ActivationId,
                     "--item-id", sealedJob.ItemId, "--inventory-revision", sealedJob.InventoryRevision, "--generation", sealedJob.Generation,
                     "--length", sealedJob.Length, "--sha256", sealedJob.Sha256, "--offset", "0", "--max-bytes", "23592960", "--out-file", exported);
                 Assert.True(evidence.Launch.NormalCompletion && evidence.Launch.ExitCode == 0, evidence.Describe());
@@ -193,7 +217,8 @@ namespace Mega.Tests.ProductGoals
 
         private static SuccessorRead Rows(LiveSuccessorEncodingCompletionCase subject, SuccessorBinding binding, string what)
         {
-            return new SuccessorRead(what, subject.Read(what, "--mega-review", "rows", "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "500"));
+            return new SuccessorRead(what, subject.Read(what, LiveSuccessorEncodingCompletionCase.PostRunReadBoundMs,
+                "--mega-review", "rows", "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "500"));
         }
 
         // [Constraint] One shipping read that actually answered Found over one complete page, with nothing excluded

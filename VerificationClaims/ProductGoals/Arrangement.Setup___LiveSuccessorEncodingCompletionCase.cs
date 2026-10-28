@@ -1,7 +1,7 @@
 // ◆ Scenario-local mechanics for the live-successor encoding-completion case: one stock runner driving execution A
 //   (accepted FailureVideo) then successor execution B in the same owned Job, a delayed local page for B's supported
-//   wait, and ONE ordered observer that arms a held frame payload, reads the shipping live views in a fixed order and
-//   releases the hold. It records what it read; the Fact owns every oracle.
+//   wait, and ONE ordered observer, under ONE monotonic course deadline, that arms a held frame payload, reads the
+//   shipping live views in a fixed order and releases the hold. It records what it read; the Fact owns every oracle.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,7 +32,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "job " line of ReviewText.Slice, qualified by its own owning execution: the job's
+    // [Constraint] One parsed "job " line of ReviewText.Slice:71, qualified by its own owning execution: the job's
     //   identity, trigger class, disposition and, when present, its verified output's exact EvidenceReference fields.
     //   Item and job names are execution-scoped (JobRules), so nothing here is compared across executions.
     internal sealed class SuccessorJobRow
@@ -57,6 +57,9 @@ namespace Mega.Tests.ProductGoals
         internal string Sha256 { get; }
         internal string QualifiedJobId { get { return ExecutionId + "/" + JobId; } }
 
+        // [Constraint] ReviewText.Slice writes each job row as "job " + Job(JobRef) + " " + TriggerClass + " " +
+        //   Disposition + " output " + Reference, where Job() is "<execution>/<job> trigger <trigger>". A row whose
+        //   JobRef was null renders "job none ...", which fails the fixed token shape and is skipped, never guessed.
         internal static List<SuccessorJobRow> Parse(string rowsOutput)
         {
             var jobs = new List<SuccessorJobRow>();
@@ -91,10 +94,12 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "index " line of ReviewText.Slice: the item's own exact EvidenceReference (the fixed
+    // [Constraint] One parsed "index " line of ReviewText.Slice:66: the item's own exact EvidenceReference (the fixed
     //   --item-id.. shape up to the first " producer "), whether it carries a VideoInput or VideoOutput use, and its
-    //   own recorded capture ReceiptTick when an Occurrence was rendered (ObservationTimeText field 3 after
-    //   " captured "). The receipt tick orders this case's choice of frame; it is never compared to another clock.
+    //   own capture ReceiptTick when one was rendered. ReviewText.Index writes " captured " +
+    //   ObservationTimeText.Format, whose nine fields put ReceiptTick fourth, and which writes the single token
+    //   "none" when the Captured time is absent; an unreadable or absent tick leaves ReceiptKnown false rather than
+    //   inventing an order, and the case orders such frames last instead of rejecting them.
     internal sealed class SuccessorIndexRow
     {
         private SuccessorIndexRow(string itemId, string inventoryRevision, string generation, string length, string sha256,
@@ -141,46 +146,84 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "command " line of ReviewText.Slice: its authored sequence, admission id and durable
-    //   CommandStage. CommandStage is monotone for one admission (Admitted, Issued, Completed, Uncertain), which is
-    //   the only ordering this case reads from it.
+    // [Constraint] One parsed command row of a rows view. The producer emits it in exactly one place: ReviewText
+    //   .Slice:64 writes "timeline " + Timeline(entry), and Timeline:158 writes "command " + <sequence> + " " +
+    //   <admissionId> + " stage " + <Stage> + " continuation " + <Continuation> + " revision " + <Revision>, then
+    //   CommandFactText.Format appends " execution " + <quoted ExecutionId> + " admission " + <quoted AdmissionId>
+    //   and the rest of the fact. So a real row begins "timeline command " and its fixed head is
+    //   [0] timeline [1] command [2] sequence [3] admission [4] "stage" [5] stage [6] "continuation" [7] continuation
+    //   [8] "revision" [9] revision [10] "execution" [11] quoted execution [12] "admission" [13] quoted admission.
+    //   A row whose CommandReference was null renders "command none stage ...", which fails this shape and is
+    //   skipped. The bare "command " prefix of the grammar summary is NOT what the renderer emits and parses to
+    //   nothing here; Assertion.Tool___LiveSuccessorReadGrammar.cs holds that regression.
     internal sealed class SuccessorCommandRow
     {
-        private SuccessorCommandRow(long sequence, string admissionId, string stage) { Sequence = sequence; AdmissionId = admissionId; Stage = stage; }
+        private SuccessorCommandRow(long sequence, string admissionId, string stage, long revision, string executionId, bool selfConsistent)
+        {
+            Sequence = sequence; AdmissionId = admissionId; Stage = stage; Revision = revision; ExecutionId = executionId; SelfConsistent = selfConsistent;
+        }
+
         internal long Sequence { get; }
         internal string AdmissionId { get; }
         internal string Stage { get; }
+
+        // [Constraint] The CommandFact's own record revision as rendered. Every CommandStages transition builds a new
+        //   fact at commands.Revision + 1 (Admit:30, Issue:58, Complete:93, MarkUncertain:121,126) while an exact
+        //   idempotent re-call answers Existing(fact) unchanged, so an unchanged revision across two reads means the
+        //   record for that admission was never replaced in between.
+        internal long Revision { get; }
+
+        // [Constraint] The execution id the row's own fact line carries, unquoted from FactValueText.Quote's
+        //   double-quoted ASCII text, so a row can be qualified against the execution it was asked for.
+        internal string ExecutionId { get; }
+
+        // [Constraint] The row's two renderings of its own admission agree and name a real admission: the unquoted
+        //   Timeline token equals the quoted fact-line one, and neither is the "none" a missing value renders.
+        internal bool SelfConsistent { get; }
 
         internal static List<SuccessorCommandRow> Parse(string rowsOutput)
         {
             var commands = new List<SuccessorCommandRow>();
             foreach (string line in SuccessorJobRow.Lines(rowsOutput))
             {
-                if (!line.StartsWith("command ", StringComparison.Ordinal)) continue;
+                if (!line.StartsWith("timeline command ", StringComparison.Ordinal)) continue;
                 string[] parts = line.Split(' ');
-                if (parts.Length < 5 || parts[3] != "stage") continue;
-                long sequence;
-                if (!long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out sequence)) continue;
-                commands.Add(new SuccessorCommandRow(sequence, parts[2], parts[4]));
+                if (parts.Length < 14 || parts[4] != "stage" || parts[6] != "continuation" || parts[8] != "revision" ||
+                    parts[10] != "execution" || parts[12] != "admission") continue;
+                long sequence, revision;
+                if (!long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out sequence)) continue;
+                if (!long.TryParse(parts[9], NumberStyles.None, CultureInfo.InvariantCulture, out revision)) continue;
+                string execution = Unquoted(parts[11]), quotedAdmission = Unquoted(parts[13]);
+                bool consistent = parts[3] != "none" && quotedAdmission != null && string.Equals(quotedAdmission, parts[3], StringComparison.Ordinal);
+                commands.Add(new SuccessorCommandRow(sequence, parts[3], parts[5], revision, execution, consistent));
             }
             return commands;
         }
 
+        // [Constraint] A FactValueText double-quoted token's own text, or null when it is not one (its "none").
+        private static string Unquoted(string token)
+        {
+            if (token == null || token.Length < 2 || token[0] != '"' || token[token.Length - 1] != '"') return null;
+            return token.Substring(1, token.Length - 2);
+        }
+
         internal string Describe()
         {
-            return "command " + Sequence.ToString(CultureInfo.InvariantCulture) + " " + AdmissionId + " stage " + Stage;
+            return "row " + Sequence.ToString(CultureInfo.InvariantCulture) + " " + AdmissionId + " stage " + Stage +
+                " revision " + Revision.ToString(CultureInfo.InvariantCulture) + " execution " + ExecutionId + " consistent " + SelfConsistent;
         }
     }
 
-    // [Constraint] One shipping read as taken: its command run, the view's own status/final/continuation header
-    //   facts, and nothing inferred. A page that named a continuation is incomplete and is never read as the whole
-    //   view; "rows: Found", "final: <flag>" and "continuation: none" are each required facts, asserted by the Fact.
+    // [Constraint] One shipping read as taken: its command run and the view's own status/final/continuation header
+    //   facts, with nothing inferred. "rows: Found", a real "final:" flag, "continuation: none" and "unknown
+    //   excluded: 0" are each required facts the Fact asserts; a partial or filtered page establishes nothing.
     internal sealed class SuccessorRead
     {
         internal SuccessorRead(string what, CommandRun run)
         {
             What = what;
             Run = run;
+            if (run == null) return;
             foreach (string line in SuccessorJobRow.Lines(run.Output))
             {
                 if (Status == null && line.StartsWith("rows: ", StringComparison.Ordinal)) Status = line.Substring("rows: ".Length);
@@ -201,7 +244,7 @@ namespace Mega.Tests.ProductGoals
         {
             get
             {
-                return Run.Launch.NormalCompletion && Run.Launch.ExitCode == 0 && Status == "Found" &&
+                return Run != null && Run.Launch.NormalCompletion && Run.Launch.ExitCode == 0 && Status == "Found" &&
                     (Final == "true" || Final == "false") && Continuation == "none" && UnknownExcluded == "0";
             }
         }
@@ -209,7 +252,7 @@ namespace Mega.Tests.ProductGoals
         internal string Describe()
         {
             return What + ": status " + Status + " final " + Final + " unknown-excluded " + UnknownExcluded +
-                " continuation " + Continuation + " " + Run.Describe();
+                " continuation " + Continuation + " " + (Run == null ? "no read was launched" : Run.Describe());
         }
     }
 
@@ -243,11 +286,13 @@ namespace Mega.Tests.ProductGoals
     }
 
     // [Constraint] Everything this case's ONE observer read, in the exact order it read it, plus the refusal that
-    //   stopped it. Each stage is recorded only when its own read actually established it; a stage left null is an
-    //   unestablished prerequisite the Fact reds on, never a pass.
+    //   stopped its own course and, separately, any cleanup refusal from joining it. Each stage is recorded only
+    //   when its own read actually established it; a stage left null is an unestablished prerequisite the Fact reds
+    //   on, never a pass, and a stopped or deadlined course always leaves a refusal rather than a quiet success.
     internal sealed class LiveSuccessorWitness
     {
         internal string Refusal;
+        internal string CleanupRefusal;
         internal SuccessorBinding VideoExecution;
         internal SuccessorBinding SuccessorExecution;
         internal SuccessorRead ArmRead;
@@ -256,36 +301,40 @@ namespace Mega.Tests.ProductGoals
         internal bool MarkerPublished;
         internal bool BreakObserved;
         internal long BreakWaitedMs = -1;
-        internal SuccessorRead IssuedRead;
-        internal SuccessorCommandRow IssuedCommand;
+        internal SuccessorRead OutstandingRead;
+        internal SuccessorCommandRow OutstandingCommand;
         internal SuccessorRead PreCompletionRead;
         internal SuccessorJobRow PreCompletionJob;
         internal bool HoldReleased;
         internal SuccessorRead CompletedRead;
         internal SuccessorJobRow CompletedJob;
-        internal SuccessorRead StillIssuedRead;
-        internal SuccessorCommandRow StillIssuedCommand;
+        internal SuccessorRead StillOutstandingRead;
+        internal SuccessorCommandRow StillOutstandingCommand;
 
         internal string Describe()
         {
-            return "refusal [" + (Refusal ?? "none") + "] frame " + (HeldFrame == null ? "none" : HeldFrame.Generation) +
+            return "refusal [" + (Refusal ?? "none") + "] cleanup [" + (CleanupRefusal ?? "none") + "]" +
+                " frame " + (HeldFrame == null ? "none" : HeldFrame.Generation) +
                 " marker " + MarkerPublished + " break " + BreakObserved + "@" + BreakWaitedMs.ToString(CultureInfo.InvariantCulture) +
-                " issued [" + (IssuedCommand == null ? "none" : IssuedCommand.Describe()) + "]" +
+                " outstanding [" + (OutstandingCommand == null ? "none" : OutstandingCommand.Describe()) + "]" +
                 " pre [" + (PreCompletionJob == null ? "none" : PreCompletionJob.Describe()) + "]" +
                 " released " + HoldReleased +
                 " completed [" + (CompletedJob == null ? "none" : CompletedJob.Describe()) + "]" +
-                " still [" + (StillIssuedCommand == null ? "none" : StillIssuedCommand.Describe()) + "]";
+                " still [" + (StillOutstandingCommand == null ? "none" : StillOutstandingCommand.Describe()) + "]";
         }
     }
 
     // [Constraint] Owns one StockRunnerCase (its own data root, publication root, TEMP/TMP, settings file and page),
     //   this case's own delayed page and marker, and the one observer thread with the one held oplock. Every bound
     //   here is this case's own case-local workload bound: no product policy, admission or driver budget is changed.
-    // [Constraint] Lifetime: Start begins the observer before the Slim child is launched, because the observer must
-    //   arm the hold before the script's await-marker barrier lets A reach EndExecution. Finish always closes the
-    //   oplock and joins the observer within ObserverJoinBoundMs, including after a failed setup or assertion, so no
-    //   product read stays blocked and no worker is stranded. The case and publication roots are retained run-owned
-    //   diagnostic evidence; removal belongs to the run owner.
+    // [Constraint] Lifetime and budget: the observer runs under ONE monotonic course deadline (CourseBoundMs) begun
+    //   in Start. Every phase wait is clamped to what remains of that course, and every observer CLI read is both
+    //   clamped to that remainder and refused outright once it is spent or a stop was requested, so the observer
+    //   cannot launch a new child after Finish asks it to stop. ObserverJoinBoundMs is strictly greater than the
+    //   course, so a slow but legal course is joined on its own terms instead of being misreported as a hung task.
+    //   Finish stops new work, releases the hold first, then joins; an already-running read is bounded by its own
+    //   clamped launch timeout. The observer's own refusal and any cleanup refusal are kept apart, and Finish never
+    //   throws, so a primary assertion failure is never masked.
     internal sealed class LiveSuccessorEncodingCompletionCase : IDisposable
     {
         internal const string VideoRun = "runner-video-a";
@@ -295,28 +344,37 @@ namespace Mega.Tests.ProductGoals
         internal const string SuccessorTest = "script-live-successor-next";
         internal const string SuccessorAttempt = "attempt-successor-b";
 
-        // [Constraint] The authored row this case's successor keeps outstanding: B's third row, its supported wait.
+        // [Constraint] The authored row this case keeps outstanding: B's third row, its supported wait. A wait
+        //   performs no effect, so CommandStages.Issue refuses it (NeedsEffect) and Complete:91 takes it straight
+        //   from Admitted to Completed. Admitted is therefore its durable outstanding stage, and the stage this case
+        //   reads on both sides of A's completion.
         internal const int SuccessorWaitRow = 3;
+        internal const string OutstandingStage = "Admitted";
+        internal const string CompletedStage = "Completed";
         internal const int SuccessorWaitTimeoutMs = 60000;
 
         // [Constraint] The local page's own timer delay. It must outlast the observer's own read sequence between
-        //   reading B's wait Issued and reading it Issued again; it is this case's workload, not a product bound.
+        //   reading B's wait row outstanding and reading it outstanding again; it is this case's workload, not a
+        //   product bound.
         internal const int LatePageDelayMs = 25000;
         internal const int BarrierBoundMs = 120000;
-        private const int ArmBoundMs = 120000;
-        private const int BreakBoundMs = 120000;
-        private const int IssuedBoundMs = 120000;
-        private const int CompletedBoundMs = 120000;
-        private const int ReadBoundMs = 60000;
+
+        // [Constraint] The observer's one course deadline and the join bound that must exceed it.
+        private const int CourseBoundMs = 300000;
+        internal const int ObserverJoinBoundMs = 360000;
+        private const int PhaseBoundMs = 120000;
+        private const int ObserverReadBoundMs = 60000;
+        internal const int PostRunReadBoundMs = 120000;
         private const int PollMs = 250;
-        internal const int ObserverJoinBoundMs = 420000;
 
         private readonly StockRunnerCase _runner = new StockRunnerCase();
         private readonly string _nonce = Guid.NewGuid().ToString("N");
         private readonly LiveSuccessorWitness _witness = new LiveSuccessorWitness();
         private readonly object _gate = new object();
+        private readonly Stopwatch _course = new Stopwatch();
         private FileOpenOplock _hold;
         private Task _observer;
+        private int _stopping;
         private int _reads;
 
         internal StockRunnerCase Runner { get { return _runner; } }
@@ -324,7 +382,7 @@ namespace Mega.Tests.ProductGoals
         internal string MarkerPath { get { return _runner.NewFile("arm-marker.txt"); } }
         internal string Nonce { get { return _nonce; } }
 
-        // [Constraint] This case's own page: the stock page's markup plus one element a real local timer appends
+        // [Constraint] This case's own page: the stock page's greeting plus one element a real local timer appends
         //   after LatePageDelayMs, which is what B's supported wait actually polls for. No product timing changes.
         internal string LatePage
         {
@@ -350,22 +408,26 @@ namespace Mega.Tests.ProductGoals
         internal void Start()
         {
             LiveSuccessorEncodingCompletionTerms.Apply(_runner);
+            _course.Start();
             _observer = Task.Factory.StartNew(Observe, TaskCreationOptions.LongRunning);
         }
 
-        // [Constraint] Always closes the hold first, so a blocked product read is released even when the observer
-        //   itself failed, then joins the observer within its own bound. A join that does not complete is recorded as
-        //   a refusal rather than silently abandoned.
+        // [Constraint] Stops new observer work first, so no further child is launched, then releases the hold so a
+        //   blocked product read is freed even when the observer itself failed, then actually joins. Never throws: a
+        //   join that does not return is recorded as a cleanup refusal, kept apart from the observer's own refusal.
         internal void Finish()
         {
+            Volatile.Write(ref _stopping, 1);
             ReleaseHold();
             Task observer = _observer;
             if (observer == null) return;
-            if (!observer.Wait(ObserverJoinBoundMs)) Refuse("the observer did not return within " + ObserverJoinBoundMs.ToString(CultureInfo.InvariantCulture) + " ms");
+            if (!observer.Wait(ObserverJoinBoundMs))
+                _witness.CleanupRefusal = "the observer did not return within " + ObserverJoinBoundMs.ToString(CultureInfo.InvariantCulture) + " ms";
         }
 
         public void Dispose()
         {
+            Volatile.Write(ref _stopping, 1);
             ReleaseHold();
         }
 
@@ -375,37 +437,38 @@ namespace Mega.Tests.ProductGoals
         {
             try
             {
-                string videoReferences = References(VideoRun, VideoTest, VideoAttempt);
-                _witness.VideoExecution = AwaitBinding("A", videoReferences, ArmBoundMs);
+                _witness.VideoExecution = AwaitBinding("A", References(VideoRun, VideoTest, VideoAttempt));
                 if (_witness.VideoExecution == null) { Refuse("execution A never located by its own references"); return; }
                 if (!ArmHold()) return;
 
-                _witness.BreakWaitedMs = Wait(BreakArrived, BreakBoundMs);
+                _witness.BreakWaitedMs = Wait(BreakArrived, PhaseBoundMs);
                 _witness.BreakObserved = _witness.BreakWaitedMs >= 0;
-                if (!_witness.BreakObserved) { Refuse("no real open of the held frame payload arrived within " + BreakBoundMs.ToString(CultureInfo.InvariantCulture) + " ms"); return; }
+                if (!_witness.BreakObserved) { Refuse("no real open of the held frame payload arrived within this case's own break bound"); return; }
 
-                _witness.SuccessorExecution = AwaitBinding("B", References(SuccessorRun, SuccessorTest, SuccessorAttempt), IssuedBoundMs);
+                _witness.SuccessorExecution = AwaitBinding("B", References(SuccessorRun, SuccessorTest, SuccessorAttempt));
                 if (_witness.SuccessorExecution == null) { Refuse("successor execution B never located by its own references"); return; }
-                if (!AwaitIssued()) return;
+                if (!AwaitOutstanding()) return;
                 if (!ReadPreCompletion()) return;
 
                 ReleaseHold();
                 _witness.HoldReleased = true;
 
                 if (!AwaitCompleted()) return;
-                ReadStillIssued();
+                ReadStillOutstanding();
             }
             catch (Exception failure) { Refuse("the observer threw: " + failure); }
             finally { ReleaseHold(); }
         }
 
-        // [Constraint] Arms the hold on exactly one of A's own accepted VideoInput frames: the one with the lowest
-        //   recorded capture ReceiptTick of that one clean live page, so the encoder stalls at its first input read.
-        //   The payload locator is composed from this case's own public accepted reference (its generation) and the
-        //   current inventory adapter layout <data root>\<execution key>\inventory\payloads\<generation>. That layout
-        //   is a disclosed stimulus dependency of this case, not a product promise: a different storage adapter is an
-        //   explicit unsupported prerequisite, and no inventory or history content is parsed here. The marker is
-        //   published only after the oplock is actually granted.
+        // [Constraint] Arms the hold on one of A's own accepted VideoInput frames of one clean live page: the lowest
+        //   recorded capture ReceiptTick first, frames whose tick was not rendered last, then by generation, so the
+        //   choice is deterministic without depending on a field the renderer may omit. Every frame of the window is
+        //   an input the encoder must read, so the stall does not depend on which one is held. The payload locator is
+        //   composed from this case's own public accepted reference (its generation) and the current inventory
+        //   adapter layout <data root>\<execution key>\inventory\payloads\<generation> (InventoryStore.Locate:817-823).
+        //   That layout is a disclosed stimulus dependency of this case, not a product promise: a different storage
+        //   adapter is an explicit unsupported prerequisite, and no inventory or history content is parsed here. The
+        //   marker is published only after the oplock is actually granted.
         private bool ArmHold()
         {
             SuccessorRead read = null;
@@ -413,14 +476,17 @@ namespace Mega.Tests.ProductGoals
             long waited = Wait(() =>
             {
                 read = Rows("A arm", _witness.VideoExecution);
-                if (!read.CleanPage) return false;
+                if (read == null || !read.CleanPage) return false;
                 frame = SuccessorIndexRow.Parse(read.Run.Output)
-                    .Where(item => item.IsVideoInputUse && item.ReceiptKnown && !string.IsNullOrEmpty(item.Generation) && item.Generation != "none")
-                    .OrderBy(item => item.ReceiptTick).FirstOrDefault();
+                    .Where(item => item.IsVideoInputUse && !string.IsNullOrEmpty(item.Generation) && item.Generation != "none")
+                    .OrderBy(item => item.ReceiptKnown ? 0 : 1)
+                    .ThenBy(item => item.ReceiptTick)
+                    .ThenBy(item => item.Generation, StringComparer.Ordinal)
+                    .FirstOrDefault();
                 return frame != null;
-            }, ArmBoundMs);
+            }, PhaseBoundMs);
             _witness.ArmRead = read;
-            if (waited < 0 || frame == null) { Refuse("no accepted VideoInput frame with a recorded receipt tick appeared in A's own clean live page"); return false; }
+            if (waited < 0 || frame == null) { Refuse("no accepted VideoInput frame appeared in A's own clean live page"); return false; }
 
             string payload = Path.Combine(_runner.DataRoot, _witness.VideoExecution.ExecutionId.ToLowerInvariant(), "inventory", "payloads", frame.Generation);
             _witness.HeldFrame = frame;
@@ -436,41 +502,44 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        // [Constraint] B's own outstanding supported command: exactly one Issued row of a clean live page, whose
-        //   authored sequence is this case's own wait row. Exactly one, because one execution runs one authored line
-        //   at a time; a second would be an unexplained fact, not a choice to make.
-        private bool AwaitIssued()
+        // [Constraint] B's own outstanding supported command: exactly one row of a clean live page at this case's own
+        //   authored wait sequence, durably Admitted, self-consistent in its own two renderings of its admission and
+        //   carrying B's own execution id. Exactly one, because one execution runs one authored line at a time; a
+        //   second would be an unexplained fact rather than a choice to make.
+        private bool AwaitOutstanding()
         {
             SuccessorRead read = null;
-            SuccessorCommandRow issued = null;
+            SuccessorCommandRow outstanding = null;
             long waited = Wait(() =>
             {
-                read = Rows("B issued", _witness.SuccessorExecution);
-                if (!read.CleanPage) return false;
+                read = Rows("B outstanding", _witness.SuccessorExecution);
+                if (read == null || !read.CleanPage) return false;
                 List<SuccessorCommandRow> rows = SuccessorCommandRow.Parse(read.Run.Output)
-                    .Where(command => command.Stage == "Issued" && command.Sequence == SuccessorWaitRow).ToList();
-                issued = rows.Count == 1 ? rows[0] : null;
-                return issued != null;
-            }, IssuedBoundMs);
-            _witness.IssuedRead = read;
-            _witness.IssuedCommand = issued;
-            if (waited < 0 || issued == null) { Refuse("B's own authored wait row was never read Issued exactly once on a clean live page"); return false; }
+                    .Where(command => command.Sequence == SuccessorWaitRow && command.Stage == OutstandingStage && command.SelfConsistent &&
+                        string.Equals(command.ExecutionId, _witness.SuccessorExecution.ExecutionId, StringComparison.OrdinalIgnoreCase)).ToList();
+                outstanding = rows.Count == 1 ? rows[0] : null;
+                return outstanding != null;
+            }, PhaseBoundMs);
+            _witness.OutstandingRead = read;
+            _witness.OutstandingCommand = outstanding;
+            if (waited < 0 || outstanding == null) { Refuse("B's own authored wait row was never read durably outstanding exactly once on a clean live page"); return false; }
             return true;
         }
 
-        // [Constraint] The required before fact, read while the hold still stands: A's own job, not yet Completed and
-        //   with no verified output. JobDisposition as a whole is not monotone (Processing may defer back to Pending),
-        //   so only this positive pre-completion read, taken after B's wait was read Issued, establishes it.
+        // [Constraint] The required before fact, read while the hold still stands and after B's wait row was read
+        //   outstanding: A's own job positively Processing with no verified output. JobDisposition as a whole is not
+        //   monotone (Processing may defer back to Pending), so this positive Processing read, not a mere
+        //   "not Completed", is what establishes that the encode was underway and unfinished here.
         private bool ReadPreCompletion()
         {
             SuccessorRead read = Rows("A pre-completion", _witness.VideoExecution);
             _witness.PreCompletionRead = read;
-            if (!read.CleanPage) { Refuse("A's pre-completion read was not one clean complete page"); return false; }
+            if (read == null || !read.CleanPage) { Refuse("A's pre-completion read was not one clean complete page"); return false; }
             List<SuccessorJobRow> jobs = SuccessorJobRow.Parse(read.Run.Output)
                 .Where(job => string.Equals(job.ExecutionId, _witness.VideoExecution.ExecutionId, StringComparison.OrdinalIgnoreCase)).ToList();
             if (jobs.Count != 1) { Refuse("A does not list exactly one own job before completion: " + jobs.Count.ToString(CultureInfo.InvariantCulture)); return false; }
             _witness.PreCompletionJob = jobs[0];
-            if (jobs[0].Disposition == "Completed" || jobs[0].HasOutput) { Refuse("A's job was already Completed before its wait-row overlap was established: " + jobs[0].Describe()); return false; }
+            if (jobs[0].Disposition != "Processing" || jobs[0].HasOutput) { Refuse("A's job was not positively Processing without an output while held: " + jobs[0].Describe()); return false; }
             return true;
         }
 
@@ -482,60 +551,90 @@ namespace Mega.Tests.ProductGoals
             long waited = Wait(() =>
             {
                 read = Rows("A completed", _witness.VideoExecution);
-                if (!read.CleanPage) return false;
+                if (read == null || !read.CleanPage) return false;
                 completed = SuccessorJobRow.Parse(read.Run.Output)
                     .FirstOrDefault(job => job.QualifiedJobId == _witness.PreCompletionJob.QualifiedJobId && job.Disposition == "Completed" && job.HasOutput);
                 return completed != null;
-            }, CompletedBoundMs);
+            }, PhaseBoundMs);
             _witness.CompletedRead = read;
             _witness.CompletedJob = completed;
             if (waited < 0 || completed == null) { Refuse("A's same job never read Completed with a verified output after the hold was released"); return false; }
             return true;
         }
 
-        // [Constraint] The same admission, read Issued again right after A's completion was read: positively Issued,
-        //   never merely absent, unknown or "not Completed".
-        private void ReadStillIssued()
+        // [Constraint] The same admission, read right after A's completion was read: same sequence, same admission id
+        //   and the SAME rendered record revision, still Admitted. An unchanged revision is what establishes that the
+        //   record was never replaced between the two reads (CommandStages builds every transition at
+        //   commands.Revision + 1), so no stage ordering and no reading of Uncertain as a later stage is needed.
+        private void ReadStillOutstanding()
         {
-            SuccessorRead read = Rows("B still issued", _witness.SuccessorExecution);
-            _witness.StillIssuedRead = read;
-            if (!read.CleanPage) { Refuse("B's re-read was not one clean complete page"); return; }
-            _witness.StillIssuedCommand = SuccessorCommandRow.Parse(read.Run.Output)
-                .FirstOrDefault(command => command.AdmissionId == _witness.IssuedCommand.AdmissionId && command.Sequence == _witness.IssuedCommand.Sequence);
-            if (_witness.StillIssuedCommand == null) { Refuse("B's own admission was missing from the re-read"); return; }
-            if (_witness.StillIssuedCommand.Stage != "Issued") Refuse("B's own admission was no longer Issued at A's completion: " + _witness.StillIssuedCommand.Describe());
+            SuccessorRead read = Rows("B still outstanding", _witness.SuccessorExecution);
+            _witness.StillOutstandingRead = read;
+            if (read == null || !read.CleanPage) { Refuse("B's re-read was not one clean complete page"); return; }
+            _witness.StillOutstandingCommand = SuccessorCommandRow.Parse(read.Run.Output)
+                .FirstOrDefault(command => command.Sequence == _witness.OutstandingCommand.Sequence &&
+                    string.Equals(command.AdmissionId, _witness.OutstandingCommand.AdmissionId, StringComparison.Ordinal));
+            if (_witness.StillOutstandingCommand == null) { Refuse("B's own admission was missing from the re-read"); return; }
+            if (_witness.StillOutstandingCommand.Stage != OutstandingStage || _witness.StillOutstandingCommand.Revision != _witness.OutstandingCommand.Revision)
+                Refuse("B's own admission did not read the same outstanding record at A's completion: " + _witness.StillOutstandingCommand.Describe());
         }
 
-        private SuccessorBinding AwaitBinding(string what, string references, int boundMs)
+        private SuccessorBinding AwaitBinding(string what, string references)
         {
             SuccessorBinding binding = null;
             Wait(() =>
             {
-                CommandRun run = Read("locate " + what, "--mega-review", "locate", "--run", ReferenceRun(references), "--test", ReferenceTest(references),
+                CommandRun run = ObserverRead("locate " + what, "--mega-review", "locate", "--run", ReferenceRun(references), "--test", ReferenceTest(references),
                     "--attempt", ReferenceAttempt(references), "--max-items", "20", "--max-bytes", "1048576");
-                if (!run.Launch.NormalCompletion || run.Launch.ExitCode != 0) return false;
+                if (run == null || !run.Launch.NormalCompletion || run.Launch.ExitCode != 0) return false;
                 binding = SuccessorBinding.Parse(run.Output, references);
                 return binding != null;
-            }, boundMs);
+            }, PhaseBoundMs);
             return binding;
         }
 
         private SuccessorRead Rows(string what, SuccessorBinding binding)
         {
-            return new SuccessorRead(what, Read(what, "--mega-review", "rows", "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "500"));
+            CommandRun run = ObserverRead(what, "--mega-review", "rows", "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "500");
+            return run == null ? null : new SuccessorRead(what, run);
         }
 
-        // [Constraint] One shipping read over this case's own roots, in its own owned Job with its own output names,
-        //   so it never shares StockRunnerCase's own run counter with the driver launch on the other thread.
-        internal CommandRun Read(string what, params string[] arguments)
+        // [Constraint] One observer read, clamped to what remains of the one course deadline and refused outright
+        //   once that is spent or a stop was requested: null, never a new child. So no observer child is launched
+        //   after Finish asks the course to stop, and no single read can overrun the course the join bound covers.
+        private CommandRun ObserverRead(string what, params string[] arguments)
+        {
+            int remaining = Remaining();
+            if (remaining <= 0) return null;
+            return Launch(what, Math.Min(ObserverReadBoundMs, remaining), arguments);
+        }
+
+        // [Constraint] One shipping read the Fact itself owns, after the course: its own explicit bound, never the
+        //   observer's remaining course, and never cancelled by Finish.
+        internal CommandRun Read(string what, int timeoutMs, params string[] arguments)
+        {
+            return Launch(what, timeoutMs, arguments);
+        }
+
+        // [Constraint] One shipping command over this case's own roots, in its own owned Job with its own output
+        //   names, so it never shares StockRunnerCase's own run counter with the driver launch on the other thread.
+        private CommandRun Launch(string what, int timeoutMs, string[] arguments)
         {
             int read = Interlocked.Increment(ref _reads);
             string stem = "obs-" + read.ToString(CultureInfo.InvariantCulture);
             var line = new StringBuilder(Quote(_runner.RuntimeImage));
             foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
             string stdout = _runner.NewFile(stem + ".out"), stderr = _runner.NewFile(stem + ".err");
-            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line.ToString(), _runner.NewFile(""), _runner.CompleteEnvironment(), stdout, stderr, ReadBoundMs);
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line.ToString(), _runner.NewFile(""), _runner.CompleteEnvironment(), stdout, stderr, timeoutMs);
             return new CommandRun(launch, Shared(stdout), Shared(stderr));
+        }
+
+        // [Constraint] What remains of the one course deadline, or 0 once it is spent or a stop was requested.
+        private int Remaining()
+        {
+            if (Volatile.Read(ref _stopping) != 0) return 0;
+            long left = CourseBoundMs - _course.ElapsedMilliseconds;
+            return left <= 0 ? 0 : (int)Math.Min(int.MaxValue, left);
         }
 
         // [Constraint] One short poll of the oplock's own break notification. False once the hold is gone, so a
@@ -561,21 +660,26 @@ namespace Mega.Tests.ProductGoals
             if (hold != null) hold.Dispose();
         }
 
+        // [Constraint] The first refusal wins and is never overwritten. A refusal recorded while a stop was pending
+        //   says so, so a cancelled course can never be read as a finished proof.
         private void Refuse(string refusal)
         {
-            if (_witness.Refusal == null) _witness.Refusal = refusal;
+            if (_witness.Refusal != null) return;
+            _witness.Refusal = Volatile.Read(ref _stopping) != 0 ? "stopped before the course finished: " + refusal : refusal;
         }
 
-        // [Constraint] Polls one condition on this case's own bound: the elapsed milliseconds when it first held, or
-        //   -1 when the bound passed first. Never a retry of a failed assertion; only a bounded wait for a fact to
-        //   appear, and every call site records what it did or did not establish.
-        private static long Wait(Func<bool> established, int boundMs)
+        // [Constraint] Polls one condition on the lesser of its own phase bound and what remains of the one course
+        //   deadline: the elapsed milliseconds when it first held, or -1 when that bound passed or a stop was
+        //   requested first. Never a retry of a failed assertion; only a bounded wait for a fact to appear.
+        private long Wait(Func<bool> established, int phaseBoundMs)
         {
             var waited = Stopwatch.StartNew();
+            int bound = Math.Min(phaseBoundMs, Remaining());
             while (true)
             {
+                if (Volatile.Read(ref _stopping) != 0) return -1;
                 if (established()) return waited.ElapsedMilliseconds;
-                if (waited.ElapsedMilliseconds >= boundMs) return -1;
+                if (waited.ElapsedMilliseconds >= bound || Remaining() <= 0) return -1;
                 Thread.Sleep(PollMs);
             }
         }
