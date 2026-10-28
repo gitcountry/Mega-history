@@ -325,7 +325,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.True(File.Exists(exported), extracted.Describe());
                     Assert.Equal(length, new FileInfo(exported).Length);
                     Assert.Equal(reference[9], NextTestReleaseCase.Hash(exported));
-                    AssertCopiedProcessFact(reads, recovering, publication, execution, rows.Output, exited);
+                    AssertCopiedProcessFact(reads, recovering, publication, execution, rows.Output, exited,
+                        live.NewFile("recovered-worker-source-rows.json"), live.NewFile("recovered-worker-copied-rows.json"));
                 });
             }
             catch (Exception failure) { primary = failure; }
@@ -386,7 +387,8 @@ namespace Mega.Tests.ProductGoals
         //   with an empty receiving record root. Text and JSON bind the same exact event and both complete time
         //   objects; the source and copied bytes remain unchanged. This adds no independent video playback claim.
         private static void AssertCopiedProcessFact(ShippingRuntimeCommand reads, Dictionary<string, string> original,
-            string publication, LocatedExecution execution, string rows, TimelineLifecycle exited)
+            string publication, LocatedExecution execution, string rows, TimelineLifecycle exited,
+            string sourceJsonEvidence, string copiedJsonEvidence)
         {
             CommandRun sourceJson = reads.Run(original, ReadBoundMs, "--mega-review", "rows", "--format", "json", "--execution",
                 execution.ExecutionId, execution.ActivationId, "--max-items", "100");
@@ -424,6 +426,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(emptyData, PublicationFiles(reads.DataRoot));
             Assert.Equal(originalMap, PublicationFiles(publication));
             Assert.Equal(originalMap, PublicationFiles(copied));
+            // [Constraint] Both public responses are already validated. Keep their original stdout bytes in the
+            //   outer case's evidence area before WithRoots deletes its temporary command/publication roots.
+            sourceJson.RetainStdout(sourceJsonEvidence);
+            copiedJson.RetainStdout(copiedJsonEvidence);
         }
 
         private static JsonElement ProcessJson(string output, string identity)

@@ -170,7 +170,7 @@ namespace Mega.Tests.ProductGoals
             var line = new StringBuilder(Quote(ExecutablePath));
             foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line.ToString(), _root, environment, stdout, stderr, timeoutMs);
-            return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
+            return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr), stdout);
         }
 
         // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
@@ -241,10 +241,19 @@ namespace Mega.Tests.ProductGoals
 
     internal sealed class CommandRun
     {
-        internal CommandRun(JobLaunchResult launch, string output, string error) { Launch = launch; Output = output; Error = error; }
+        private readonly string _stdout;
+        internal CommandRun(JobLaunchResult launch, string output, string error, string stdout = null)
+        { Launch = launch; Output = output; Error = error; _stdout = stdout; }
         internal JobLaunchResult Launch { get; }
         internal string Output { get; }
         internal string Error { get; }
+        // [Constraint] Retain the completed fixture's exact stdout bytes before its owner cleans the case root.
+        //   The caller supplies a fresh outer evidence path; never serialize Output or overwrite existing evidence.
+        internal void RetainStdout(string destination)
+        {
+            if (_stdout == null) throw new InvalidOperationException("this command fixture supplied no stdout locator");
+            File.Copy(_stdout, destination, false);
+        }
         internal string Describe() { return Launch.Describe() + " stdout=[" + Output + "] stderr=[" + Error + "]"; }
     }
 }
