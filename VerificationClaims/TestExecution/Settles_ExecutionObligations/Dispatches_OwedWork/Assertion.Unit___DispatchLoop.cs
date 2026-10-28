@@ -268,6 +268,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _recovery.OnReconcile = r => Answer(ReconcileStatus.Refused);
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, summary.Exit);
+            Assert.Equal(0, summary.StillPending);
             Assert.Equal(new[] { "exec-a" }, Reconciled());
         }
 
