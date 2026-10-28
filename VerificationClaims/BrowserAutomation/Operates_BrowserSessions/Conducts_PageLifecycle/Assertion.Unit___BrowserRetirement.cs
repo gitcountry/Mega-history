@@ -305,6 +305,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void RetireBrowser_KeepsUnknownClosureTime_WhenConcurrentRootStopsBeforeTheHeldReadingReturns()
         {
             var world = World();
+            var page = new ScriptedPage(world.Log, "late-page-loss");
+            world.Chrome.Prepare(page);
             world.Established();
             var reading = new Hold();
             var removed = new ManualResetEventSlim(false);
@@ -359,6 +361,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(loss.Sequence, kept.Sequence);
                 Assert.Equal(ClosureScope.Execution, kept.ClosureScope);
                 Assert.Null(kept.ClosureBegan);
+                // [Constraint] A fresh later loss tests the owner's current closure context, beyond the kept object.
+                world.Clock.Advance(TimeSpan.FromSeconds(1));
+                page.Closure = new ProviderPageClosure(true, world.Host.Now());
+                var fresh = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, kept.Sequence, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
+                BrowserLoss later = Assert.Single(fresh.Losses);
+                Assert.True(later.Sequence > kept.Sequence);
+                Assert.Equal(BrowserLossKind.PageClosed, later.Kind);
+                Assert.Equal(ClosureScope.Execution, later.ClosureScope);
+                Assert.Null(later.ClosureBegan);
             }
             catch (Exception primary) { failure = primary; }
             finally
