@@ -69,10 +69,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         // [Constraint] BoundEpoch: the authority epoch of the grant under which BindHandoff committed (live host, or
         //   exact recovery after a host death).
-        public Handoff(string terminalIdentity, int frozenJobCount, ImmutableArray<OwedWork> work, long revision, long boundEpoch) { TerminalIdentity = terminalIdentity; FrozenJobCount = frozenJobCount; Work = work; Revision = revision; BoundEpoch = boundEpoch; }
+        public Handoff(string terminalIdentity, int frozenJobCount, long revision, long boundEpoch)
+        { TerminalIdentity = terminalIdentity; FrozenJobCount = frozenJobCount; Revision = revision;
+            BoundEpoch = boundEpoch; }
         public string TerminalIdentity { get; }
         public int FrozenJobCount { get; }
-        public ImmutableArray<OwedWork> Work { get; }
         public long Revision { get; }
         public long BoundEpoch { get; }
     }
@@ -113,12 +114,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 
     public sealed class ManifestEntry
     {
-        public ManifestEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, SealedPayload payload, bool reviewCopy)
-        { Item = item; Producer = producer; Occurrence = occurrence; Uses = uses; Payload = payload; ReviewCopy = reviewCopy; }
+        public ManifestEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
+            ItemUseSummary useSummary, SealedPayload payload, bool reviewCopy)
+        { Item = item; Producer = producer; Occurrence = occurrence; UseSummary = useSummary; Payload = payload;
+            ReviewCopy = reviewCopy; }
         public EvidenceReference Item { get; }
         public ProducerRef Producer { get; }
         public SourceOccurrence Occurrence { get; }
-        public ImmutableArray<ItemUse> Uses { get; }
+        public ItemUseSummary UseSummary { get; }
         public SealedPayload Payload { get; }
         // [Constraint] false exactly when the item is eligible for input retirement by the one IRetentionRules
         //   predicate, computed over all its uses and pins at the seal: every use is a VideoInput use (of either

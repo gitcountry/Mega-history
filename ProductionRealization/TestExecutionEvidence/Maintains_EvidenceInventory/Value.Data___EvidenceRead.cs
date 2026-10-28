@@ -1,4 +1,4 @@
-// ◆ Inventory snapshots, resource-series pages and payload reads with O88 meanings.
+// ◆ Producer, item and job headers, resource-series pages and payload reads with O88 meanings.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,22 +10,6 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    public sealed class EvidenceExpectation
-    {
-        public EvidenceExpectation(long inventoryRevision, ImmutableArray<JobRef> jobs, ImmutableArray<EvidenceReference> items) { InventoryRevision = inventoryRevision; Jobs = jobs; Items = items; }
-        public long InventoryRevision { get; }
-        public ImmutableArray<JobRef> Jobs { get; }
-        public ImmutableArray<EvidenceReference> Items { get; }
-    }
-
-    public sealed class ReadEvidenceRequest
-    {
-        public ReadEvidenceRequest(ExecutionBinding binding, EvidenceExpectation expected, MonotonicCut cut) { Binding = binding; Expected = expected; Cut = cut; }
-        public ExecutionBinding Binding { get; }
-        public EvidenceExpectation Expected { get; }
-        public MonotonicCut Cut { get; }
-    }
-
     public enum ProducerStanding { Registered, Retired }
     public enum JobDisposition { Pending, Processing, Completed, Irrecoverable }
     public enum EvidenceStage { Open, HandoffBound, Sealed }
@@ -42,20 +26,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public GrantPurpose? RetiredBy { get; }
     }
 
-    // [Constraint] one accepted item as the record keeps it and restores it after a restart: the producer and
-    //   occurrence it came from (identity, capture time, binding) and every immutable use accepted for it. Retention
+    // [Constraint] one accepted item's header: original producer/occurrence and complete-parent use knowledge. The
+    //   owner retains every immutable use through bounded ItemUses pages, also after restart. Retention
     //   keeps the item exactly as the RetentionRules predicate says (an AdmittedStill, diagnostic, lifecycle or output
     //   use, or a non-terminal pin; a Required VideoInput use is a priority/completeness class, retired after its
     //   verified containing output and the other conditions hold); encoding orders and times frames by
     //   Occurrence.Captured; review filters by use (command, window, role).
     public sealed class ItemSummary
     {
-        public ItemSummary(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, bool retirementMarked, bool deletionEstablished)
-        { Item = item; Producer = producer; Occurrence = occurrence; Uses = uses; RetirementMarked = retirementMarked; DeletionEstablished = deletionEstablished; }
+        public ItemSummary(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
+            ItemUseSummary useSummary, bool retirementMarked, bool deletionEstablished)
+        { Item = item; Producer = producer; Occurrence = occurrence; UseSummary = useSummary;
+            RetirementMarked = retirementMarked; DeletionEstablished = deletionEstablished; }
         public EvidenceReference Item { get; }
         public ProducerRef Producer { get; }
         public SourceOccurrence Occurrence { get; }
-        public ImmutableArray<ItemUse> Uses { get; }
+        public ItemUseSummary UseSummary { get; }
         public bool RetirementMarked { get; }
         public bool DeletionEstablished { get; }
     }
@@ -157,38 +143,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public ImmutableArray<MachineSample> Samples { get; }
         public long Total { get; }
         public bool Exhausted { get; }
-    }
-
-    public sealed class EvidenceSnapshot
-    {
-        public EvidenceSnapshot(long revision, EvidenceStage stage, ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<EvidenceGap> gaps, SampleSeriesReference series, ImmutableArray<JobSummary> jobs, Handoff handoff, string sealedManifestDigest, Completeness completeness, ImmutableArray<string> expectedButUnavailable, ImmutableArray<CleanupDuty> openCleanup)
-        { Revision = revision; Stage = stage; Producers = producers; Items = items; Gaps = gaps; Series = series; Jobs = jobs; Handoff = handoff; SealedManifestDigest = sealedManifestDigest; Completeness = completeness; ExpectedButUnavailable = expectedButUnavailable; OpenCleanup = openCleanup; }
-        public long Revision { get; }
-        public EvidenceStage Stage { get; }
-        public ImmutableArray<ProducerSummary> Producers { get; }
-        public ImmutableArray<ItemSummary> Items { get; }
-        public ImmutableArray<EvidenceGap> Gaps { get; }
-        public SampleSeriesReference Series { get; }
-        public ImmutableArray<JobSummary> Jobs { get; }
-        public Handoff Handoff { get; }
-        public string SealedManifestDigest { get; }
-        public Completeness Completeness { get; }
-        public ImmutableArray<string> ExpectedButUnavailable { get; }
-        // [Constraint] auxiliary cleanup duties not yet done; the census selects an execution for them also after seal
-        //   and publication.
-        public ImmutableArray<CleanupDuty> OpenCleanup { get; }
-    }
-
-    // [Constraint] Absent: no inventory record in a successfully read scope; historical acceptance unknown, never "no
-    //   accepted work".
-    public enum EvidenceReadStatus { Found, Absent, Changing, Unavailable, Refused, Expired, Cancelled }
-
-    public sealed class EvidenceAnswer
-    {
-        public EvidenceAnswer(EvidenceReadStatus status, EvidenceSnapshot snapshot, EvidenceRefusal refusal) { Status = status; Snapshot = snapshot; Refusal = refusal; }
-        public EvidenceReadStatus Status { get; }
-        public EvidenceSnapshot Snapshot { get; }
-        public EvidenceRefusal Refusal { get; }
     }
 
     public sealed class PayloadRequest
